@@ -13,8 +13,20 @@ export interface Repositories {
 
 export function createRepositories(mode: DataMode): Repositories {
   return mode === 'mock'
-    ? { auth: createMockAuthRepository(), trips: createMockTripsRepository() }
+    ? {
+        // Starts signed out so the public site and its log-in dialog show; remembers the session.
+        auth: createMockAuthRepository({ signedIn: false, remember: browserStorage() }),
+        trips: createMockTripsRepository(),
+      }
     : { auth: createApiAuthRepository(), trips: createApiTripsRepository() };
+}
+
+function browserStorage() {
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
 }
 
 const RepositoriesContext = createContext<Repositories | null>(null);

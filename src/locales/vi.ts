@@ -1,3 +1,5 @@
+import { landingVi } from './landing.vi';
+
 /** Vietnamese is the default language and the source of truth for translation keys. */
 export const vi = {
   common: {
@@ -37,21 +39,33 @@ export const vi = {
   },
   auth: {
     loginTitle: 'Chào mừng trở lại',
-    loginSubtitle: 'Đăng nhập để tiếp tục lên kế hoạch cùng nhóm của bạn.',
-    registerTitle: 'Tạo tài khoản Wolfari',
-    registerSubtitle: 'Một tài khoản cho mọi chuyến đi cùng bạn bè và gia đình.',
+    loginAccent: 'chuyến đi đang chờ bạn.',
+    registerTitle: 'Tạo tài khoản miễn phí',
+    registerAccent: 'để lên kế hoạch.',
     email: 'Email',
     password: 'Mật khẩu',
     fullName: 'Họ và tên',
     passwordHint: 'Ít nhất 8 ký tự.',
+    showPassword: 'Hiện mật khẩu',
+    hidePassword: 'Ẩn mật khẩu',
     submitLogin: 'Đăng nhập',
     submitRegister: 'Tạo tài khoản',
+    google: 'Tiếp tục với Google',
+    soon: 'Sắp có',
+    or: 'hoặc dùng email',
+    free: 'Miễn phí cho cả nhóm, không cần thẻ.',
     noAccount: 'Chưa có tài khoản?',
     haveAccount: 'Đã có tài khoản?',
+    planIt: 'Lên kế hoạch cùng Wolfari',
+    country: 'Việt Nam',
+    appTitle: 'Thích dùng trên điện thoại?',
+    appAccent: 'Ứng dụng Wolfari sắp ra mắt.',
     registeredTitle: 'Kiểm tra hộp thư của bạn',
     registeredBody:
       'Nếu email {{email}} hợp lệ, bạn sẽ nhận được thư xác minh. Bạn có thể đăng nhập ngay bây giờ.',
-    goToLogin: 'Đến trang đăng nhập',
+    goToLogin: 'Đăng nhập ngay',
+    demoHint: 'Dữ liệu thử: {{email}} / {{password}}',
+    demoFill: 'Điền giúp',
     sessionExpired: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
     errors: {
       invalidCredentials: 'Email hoặc mật khẩu không đúng.',
@@ -121,13 +135,7 @@ export const vi = {
     },
     sectionLabel: 'Mọi thứ trong chuyến đi',
   },
-  landing: {
-    heroTitle: 'Chuyến đi nhóm, gọn trong một nơi',
-    heroBody:
-      'Lịch trình từng ngày, bản đồ, quỹ chung và danh sách hành lý — cả nhóm cùng xem, cùng sửa.',
-    cta: 'Bắt đầu lên kế hoạch',
-    secondaryCta: 'Tôi đã có tài khoản',
-  },
+  landing: landingVi,
   footer: {
     rights: '© {{year}} Wolfari. Dự án học tập.',
   },

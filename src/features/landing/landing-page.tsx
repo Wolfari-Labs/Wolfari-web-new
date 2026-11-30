@@ -1,33 +1,39 @@
-import { Link } from 'react-router';
-import { useTranslation } from 'react-i18next';
-import { Button } from '@/components/ui/button';
-import { WolfMark } from '@/components/brand/logo';
+import { useEffect } from 'react';
+import { useLocation } from 'react-router';
+import { Hero } from './sections/hero';
+import { Destinations } from './sections/destinations';
+import { Steps } from './sections/steps';
+import { FundSpotlight } from './sections/fund';
+import { PriceWatchSpotlight } from './sections/price-watch';
+import { ExportSpotlight } from './sections/export';
+import { Everything, SampleTrips } from './sections/showcase';
+import { Faq, FinalCta } from './sections/closing';
 
-/** Phase 1 hero. The full story-led landing page arrives in Phase 2. */
+/**
+ * Story-led landing page: hero, destinations and city guides, the five steps of a group trip,
+ * close-ups of the shared fund, fare watch and PDF/Excel export, everything in the app, sample
+ * itineraries, FAQ and a closing call to action. Open sections and rounded panels alternate, and
+ * all of them sit on the same page grid (see components/layout/page-grid.ts).
+ */
 export function LandingPage() {
-  const { t } = useTranslation();
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (!hash) return;
+    // This page is a lazy chunk, so the browser's own jump to /#section ran before it existed.
+    document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView();
+  }, [hash]);
   return (
-    <section className="relative overflow-hidden">
-      <div
-        aria-hidden="true"
-        className="absolute inset-x-0 -top-32 -z-10 h-[32rem] bg-[radial-gradient(60%_60%_at_50%_0%,var(--primary-soft),transparent_70%)]"
-      />
-      <div className="mx-auto flex max-w-3xl flex-col items-center px-4 py-20 text-center sm:py-28">
-        <WolfMark className="size-16" />
-        <p className="mt-6 font-semibold text-primary">{t('common.tagline')}</p>
-        <h1 className="mt-3 text-4xl font-extrabold tracking-tight sm:text-6xl">
-          {t('landing.heroTitle')}
-        </h1>
-        <p className="mt-5 max-w-xl text-lg text-muted-foreground">{t('landing.heroBody')}</p>
-        <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-          <Button asChild size="lg">
-            <Link to="/register">{t('landing.cta')}</Link>
-          </Button>
-          <Button asChild size="lg" variant="outline">
-            <Link to="/login">{t('landing.secondaryCta')}</Link>
-          </Button>
-        </div>
-      </div>
-    </section>
+    <>
+      <Hero />
+      <Destinations />
+      <Steps />
+      <FundSpotlight />
+      <PriceWatchSpotlight />
+      <ExportSpotlight />
+      <Everything />
+      <SampleTrips />
+      <Faq />
+      <FinalCta />
+    </>
   );
 }

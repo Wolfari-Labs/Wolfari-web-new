@@ -1,3 +1,4 @@
+import { landingEn } from './landing.en';
 import type { Messages } from './vi';
 
 export const en: Messages = {
@@ -38,21 +39,33 @@ export const en: Messages = {
   },
   auth: {
     loginTitle: 'Welcome back',
-    loginSubtitle: 'Log in to keep planning with your group.',
-    registerTitle: 'Create your Wolfari account',
-    registerSubtitle: 'One account for every trip with friends and family.',
+    loginAccent: 'your trips are waiting.',
+    registerTitle: 'Create a free account',
+    registerAccent: 'to start planning.',
     email: 'Email',
     password: 'Password',
     fullName: 'Full name',
     passwordHint: 'At least 8 characters.',
+    showPassword: 'Show password',
+    hidePassword: 'Hide password',
     submitLogin: 'Log in',
     submitRegister: 'Create account',
+    google: 'Continue with Google',
+    soon: 'Soon',
+    or: 'or use email',
+    free: 'Free for the whole group, no card needed.',
     noAccount: 'No account yet?',
     haveAccount: 'Already have an account?',
+    planIt: 'Plan it in Wolfari',
+    country: 'Vietnam',
+    appTitle: 'Prefer your phone?',
+    appAccent: 'The Wolfari app is coming soon.',
     registeredTitle: 'Check your inbox',
     registeredBody:
       'If {{email}} is valid, a verification email is on its way. You can log in right away.',
-    goToLogin: 'Go to log in',
+    goToLogin: 'Log in now',
+    demoHint: 'Demo data: {{email}} / {{password}}',
+    demoFill: 'Fill in',
     sessionExpired: 'Your session has expired. Please log in again.',
     errors: {
       invalidCredentials: 'Wrong email or password.',
@@ -122,13 +135,7 @@ export const en: Messages = {
     },
     sectionLabel: 'Everything in this trip',
   },
-  landing: {
-    heroTitle: 'Group trips, all in one place',
-    heroBody:
-      'Day-by-day plans, maps, a shared fund and packing lists — the whole group sees and edits together.',
-    cta: 'Start planning',
-    secondaryCta: 'I already have an account',
-  },
+  landing: landingEn,
   footer: {
     rights: '© {{year}} Wolfari. A student project.',
   },

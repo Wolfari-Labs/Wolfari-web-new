@@ -1,11 +1,13 @@
-import { useState } from 'react';
-import { Link, NavLink, Outlet } from 'react-router';
+import { Suspense, lazy, useState } from 'react';
+import { Link, Outlet, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Menu } from 'lucide-react';
 import { Logo } from '@/components/brand/logo';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { LanguageSwitcher, ThemeToggle } from './preferences';
+import { PANEL, PANEL_CONTAINER } from './page-grid';
+import { authMode, useAuthLink } from '@/features/auth/auth-links';
 import { useSession } from '@/features/auth/session';
 import { cn } from '@/lib/utils';
 
@@ -21,18 +23,30 @@ export function SkipLink() {
   );
 }
 
-function navClass({ isActive }: { isActive: boolean }) {
-  return cn(
-    'inline-flex min-h-11 items-center rounded-full px-4 font-semibold text-muted-foreground hover:text-foreground',
-    isActive && 'text-foreground',
-  );
-}
+const SECTIONS = [
+  { href: '/#steps', key: 'landing.nav.steps' },
+  { href: '/#fund', key: 'landing.nav.fund' },
+  { href: '/#price-watch', key: 'landing.nav.prices' },
+  { href: '/#destinations', key: 'landing.nav.destinations' },
+  { href: '/#faq', key: 'landing.nav.faq' },
+] as const;
+
+const linkClass =
+  'inline-flex min-h-11 items-center rounded-full px-3.5 font-semibold text-muted-foreground transition-colors hover:text-foreground';
+
+/** The auth dialog is its own chunk and loads only when `?auth=` asks for it. */
+const AuthDialog = lazy(async () => ({
+  default: (await import('@/features/auth/auth-dialog')).AuthDialog,
+}));
 
 export function PublicLayout() {
   const { t } = useTranslation();
   const { status } = useSession();
+  const [params] = useSearchParams();
+  const authLink = useAuthLink();
   const [menuOpen, setMenuOpen] = useState(false);
   const signedIn = status === 'authenticated';
+  const closeMenu = () => setMenuOpen(false);
   // onNavigate closes the mobile menu after a link is followed.
   const actions = (onNavigate?: () => void) =>
     signedIn ? (
@@ -44,35 +58,37 @@ export function PublicLayout() {
     ) : (
       <>
         <Button asChild variant="ghost">
-          <Link to="/login" onClick={onNavigate}>
+          <Link to={authLink('login')} preventScrollReset onClick={onNavigate}>
             {t('nav.login')}
           </Link>
         </Button>
         <Button asChild>
-          <Link to="/register" onClick={onNavigate}>
+          <Link to={authLink('register')} preventScrollReset onClick={onNavigate}>
             {t('nav.register')}
           </Link>
         </Button>
       </>
     );
-  const closeMenu = () => setMenuOpen(false);
   return (
     <div className="flex min-h-dvh flex-col">
       <SkipLink />
-      <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:px-6">
+      <header className="sticky top-0 z-40 px-2 pt-3 sm:px-4">
+        {/* Same width as a panel's content box, so the logo sits on the page's content line. */}
+        <div className="mx-auto flex h-16 max-w-[71rem] items-center gap-1 rounded-full border border-border/60 bg-surface/85 pr-2 pl-4 shadow-card backdrop-blur-md sm:pl-6">
           <Link to="/" aria-label={t('nav.home')} className="rounded-lg">
             <Logo />
           </Link>
-          <nav aria-label={t('nav.mainMenu')} className="ml-6 hidden md:block">
-            <NavLink to="/discover" className={navClass}>
-              {t('nav.discover')}
-            </NavLink>
+          <nav aria-label={t('nav.mainMenu')} className="ml-3 hidden lg:block">
+            {SECTIONS.map((item) => (
+              <a key={item.href} href={item.href} className={linkClass}>
+                {t(item.key)}
+              </a>
+            ))}
           </nav>
-          <div className="ml-auto flex items-center gap-1">
+          <div className="ml-auto flex items-center gap-0.5">
             <LanguageSwitcher />
             <ThemeToggle />
-            <div className="ml-2 hidden items-center gap-2 md:flex">{actions()}</div>
+            <div className="ml-1 hidden items-center gap-1.5 md:flex">{actions()}</div>
             <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
               <DialogTrigger asChild>
                 <Button
@@ -85,11 +101,13 @@ export function PublicLayout() {
                 </Button>
               </DialogTrigger>
               <DialogContent title={t('nav.mainMenu')}>
-                <nav className="grid gap-2">
-                  <NavLink to="/discover" className={navClass} onClick={closeMenu}>
-                    {t('nav.discover')}
-                  </NavLink>
-                  <div className="mt-2 grid gap-2">{actions(closeMenu)}</div>
+                <nav className="grid gap-1">
+                  {SECTIONS.map((item) => (
+                    <a key={item.href} href={item.href} className={linkClass} onClick={closeMenu}>
+                      {t(item.key)}
+                    </a>
+                  ))}
+                  <div className="mt-3 grid gap-2">{actions(closeMenu)}</div>
                 </nav>
               </DialogContent>
             </Dialog>
@@ -99,13 +117,103 @@ export function PublicLayout() {
       <main id="main" className="flex-1">
         <Outlet />
       </main>
-      <footer className="border-t border-border">
-        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-8 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <Logo className="text-foreground" />
-          <p>{t('common.tagline')}</p>
-          <p>{t('footer.rights', { year: new Date().getFullYear() })}</p>
-        </div>
-      </footer>
+      <SiteFooter />
+      {authMode(params.get('auth')) && (
+        <Suspense fallback={null}>
+          <AuthDialog />
+        </Suspense>
+      )}
     </div>
+  );
+}
+
+function SiteFooter() {
+  const { t } = useTranslation();
+  const authLink = useAuthLink();
+  const columns: {
+    title: string;
+    links: { label: string; href?: string; to?: ReturnType<typeof authLink> }[];
+  }[] = [
+    {
+      title: t('landing.footer.product'),
+      links: [
+        { href: '/#step-plan', label: t('landing.everything.items.itinerary') },
+        { href: '/#fund', label: t('landing.everything.items.fund') },
+        { href: '/#price-watch', label: t('landing.everything.items.prices') },
+        { href: '/#export', label: t('landing.everything.items.export') },
+        { href: '/#step-go', label: t('landing.everything.items.packing') },
+      ],
+    },
+    {
+      title: t('landing.footer.places'),
+      links: (['halong', 'hoian', 'hagiang', 'dalat', 'phuquoc'] as const).map((id) => ({
+        href: '/#destinations',
+        label: t(`landing.destinations.items.${id}.name`),
+      })),
+    },
+    {
+      title: t('landing.footer.resources'),
+      links: [
+        { href: '/#faq', label: t('landing.nav.faq') },
+        { to: authLink('login'), label: t('nav.login') },
+        { to: authLink('register'), label: t('nav.register') },
+      ],
+    },
+  ];
+  return (
+    <footer className={cn(PANEL, 'mt-16 mb-2 bg-[#0f3a45] text-white sm:mb-4')}>
+      <div
+        className={cn(
+          PANEL_CONTAINER,
+          'grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]',
+        )}
+      >
+        <div>
+          <Logo />
+          <p className="mt-4 max-w-xs font-semibold text-white/90">{t('landing.footer.tagline')}</p>
+          <p className="mt-2 text-sm text-white/70">{t('common.tagline')}</p>
+        </div>
+        {columns.map((column) => (
+          <div key={column.title}>
+            <h2 className="text-xs font-bold tracking-[0.16em] text-[#9ff0d6] uppercase">
+              {column.title}
+            </h2>
+            <ul className="mt-4 grid gap-1">
+              {column.links.map((link) => {
+                const className =
+                  'inline-flex min-h-9 items-center text-white/80 transition-colors hover:text-white';
+                return (
+                  <li key={link.label}>
+                    {link.to ? (
+                      <Link to={link.to} preventScrollReset className={className}>
+                        {link.label}
+                      </Link>
+                    ) : (
+                      <a href={link.href} className={className}>
+                        {link.label}
+                      </a>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </div>
+      <div className={PANEL_CONTAINER}>
+        <div className="flex flex-col gap-2 border-t border-white/15 py-6 text-sm text-white/70 sm:flex-row sm:justify-between">
+          <p>{t('footer.rights', { year: new Date().getFullYear() })}</p>
+          <p>
+            {t('landing.footer.credits')}{' '}
+            <a
+              href="/media/CREDITS.md"
+              className="font-semibold text-white underline-offset-4 hover:underline"
+            >
+              {t('landing.footer.creditsLink')}
+            </a>
+          </p>
+        </div>
+      </div>
+    </footer>
   );
 }

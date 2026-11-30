@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -31,6 +32,9 @@ function TripGridSkeleton() {
 export function TripsPage() {
   const { t } = useTranslation();
   const list = useTripList();
+  const [params, setParams] = useSearchParams();
+  // A trip idea typed on the landing page arrives as ?draft=… and opens the create dialog.
+  const draft = params.get('draft')?.trim() ?? '';
   const trips = list.data?.pages.flatMap((page) => page.items) ?? [];
   const newTrip = (
     <CreateTripDialog
@@ -49,7 +53,18 @@ export function TripsPage() {
           <h1 className="text-3xl font-extrabold tracking-tight">{t('trips.title')}</h1>
           <p className="mt-1 text-muted-foreground">{t('trips.subtitle')}</p>
         </div>
-        {newTrip}
+        <CreateTripDialog
+          key={draft}
+          defaultOpen={draft.length > 0}
+          initialName={draft}
+          onClosed={() => draft && setParams({}, { replace: true })}
+          trigger={
+            <Button>
+              <Plus aria-hidden="true" />
+              {t('trips.newTrip')}
+            </Button>
+          }
+        />
       </div>
       {list.isPending ? (
         <TripGridSkeleton />

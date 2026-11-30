@@ -19,28 +19,70 @@ function renderAt(path: string, repositories: Partial<Repositories> = {}) {
 }
 
 describe('app shell', () => {
-  it('sends a signed-out visitor to log in, then back to the page they wanted', async () => {
+  it('sends a signed-out visitor to the log-in dialog, then back to the page they wanted', async () => {
     const { user } = renderAt('/app', { auth: createMockAuthRepository({ signedIn: false }) });
-    expect(await screen.findByRole('heading', { name: 'Chào mừng trở lại' })).toBeInTheDocument();
-    expect(window.location.pathname).toBe('/login');
+    const dialog = await screen.findByRole(
+      'dialog',
+      { name: /Chào mừng trở lại/ },
+      { timeout: 5000 },
+    );
+    const search = new URLSearchParams(window.location.search);
+    expect(window.location.pathname).toBe('/');
+    expect(search.get('auth')).toBe('login');
+    expect(search.get('next')).toBe('/app');
 
-    await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
-    expect(screen.getByText('Email chưa đúng định dạng.')).toBeInTheDocument();
-    expect(screen.getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true');
+    await user.click(within(dialog).getByRole('button', { name: 'Đăng nhập' }));
+    expect(within(dialog).getByText('Email chưa đúng định dạng.')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true');
 
-    await user.type(screen.getByLabelText('Email'), 'demo@wolfari.local');
-    await user.type(screen.getByLabelText('Mật khẩu'), 'wrong-password');
-    await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Email hoặc mật khẩu không đúng.');
+    await user.type(within(dialog).getByLabelText('Email'), 'demo@wolfari.local');
+    await user.type(within(dialog).getByLabelText('Mật khẩu'), 'wrong-password');
+    await user.click(within(dialog).getByRole('button', { name: 'Đăng nhập' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Email hoặc mật khẩu không đúng.',
+    );
 
-    await user.clear(screen.getByLabelText('Mật khẩu'));
-    await user.type(screen.getByLabelText('Mật khẩu'), 'wolfari123');
-    await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
-    expect(await screen.findByRole('heading', { name: 'Chuyến đi của tôi' })).toBeInTheDocument();
+    await user.clear(within(dialog).getByLabelText('Mật khẩu'));
+    await user.type(within(dialog).getByLabelText('Mật khẩu'), 'wolfari123');
+    await user.click(within(dialog).getByRole('button', { name: 'Đăng nhập' }));
+    // The trips page is a lazy chunk loaded after the redirect.
+    expect(
+      await screen.findByRole('heading', { name: 'Chuyến đi của tôi' }, { timeout: 5000 }),
+    ).toBeInTheDocument();
     expect(window.location.pathname).toBe('/app');
     expect(
       await screen.findByRole('link', { name: 'Đà Nẵng – Hội An cùng gia đình' }),
     ).toBeInTheDocument();
+  }, 15000);
+
+  it('signs up in a dialog over the landing page, with Google marked as coming soon', async () => {
+    const { user } = renderAt('/', { auth: createMockAuthRepository({ signedIn: false }) });
+    const [start] = await screen.findAllByRole(
+      'link',
+      { name: 'Bắt đầu miễn phí' },
+      { timeout: 5000 },
+    );
+    if (!start) throw new Error('Missing sign-up link');
+    await user.click(start);
+    const dialog = await screen.findByRole('dialog', { name: /Tạo tài khoản miễn phí/ });
+    expect(window.location.pathname).toBe('/');
+    expect(within(dialog).getByRole('button', { name: /Tiếp tục với Google/ })).toBeDisabled();
+
+    await user.type(within(dialog).getByLabelText('Họ và tên'), 'Minh Anh');
+    await user.type(within(dialog).getByLabelText('Email'), 'minhanh@example.com');
+    await user.type(within(dialog).getByLabelText('Mật khẩu'), 'short');
+    await user.click(within(dialog).getByRole('button', { name: 'Tạo tài khoản' }));
+    expect(within(dialog).getByText('Mật khẩu cần ít nhất 8 ký tự.')).toBeInTheDocument();
+
+    await user.type(within(dialog).getByLabelText('Mật khẩu'), '-and-longer');
+    await user.click(within(dialog).getByRole('button', { name: 'Tạo tài khoản' }));
+    expect(await within(dialog).findByRole('status')).toHaveTextContent('minhanh@example.com');
+
+    // Moving on to log in keeps the email that was just used.
+    await user.click(within(dialog).getByRole('button', { name: 'Đăng nhập ngay' }));
+    const login = await screen.findByRole('dialog', { name: /Chào mừng trở lại/ });
+    expect(within(login).getByLabelText('Email')).toHaveValue('minhanh@example.com');
+    expect(new URLSearchParams(window.location.search).get('auth')).toBe('login');
   });
 
   it('creates a trip with validation and opens its workspace', async () => {
@@ -61,7 +103,10 @@ describe('app shell', () => {
     await user.type(within(dialog).getByLabelText('Ngày về'), '2027-02-12');
     await user.click(within(dialog).getByRole('button', { name: 'Tạo chuyến đi' }));
 
-    expect(await screen.findByRole('heading', { name: 'Đà Lạt cuối tuần' })).toBeInTheDocument();
+    // Level 1 is the workspace title; the refreshed trips list also shows the name in an h2.
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Đà Lạt cuối tuần' }),
+    ).toBeInTheDocument();
     await waitFor(() =>
       expect(window.location.pathname).toMatch(/^\/app\/trips\/[0-9a-f-]+\/itinerary$/),
     );
@@ -101,11 +146,73 @@ describe('app shell', () => {
 
   it('switches the interface to English', async () => {
     const { user } = renderAt('/');
+    // The landing page is a lazy chunk; give it time to load on a busy machine.
+    expect(
+      await screen.findByRole(
+        'heading',
+        { level: 1, name: 'Lên kế hoạch gọn. Đi cùng nhau.' },
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Ngôn ngữ' }));
     await user.click(await screen.findByRole('menuitemradio', { name: 'English' }));
     expect(
-      await screen.findByRole('heading', { name: 'Group trips, all in one place' }),
+      await screen.findByRole('heading', { level: 1, name: 'Plan smarter. Travel together.' }),
     ).toBeInTheDocument();
     expect(document.documentElement.lang).toBe('en');
+  });
+
+  it('turns a trip idea typed on the landing page into a prefilled new trip', async () => {
+    const { user } = renderAt('/');
+    // The hero and the closing call to action both have the prompt; use the hero one.
+    const [input] = await screen.findAllByRole('textbox', { name: 'Hỏi Wolfari' });
+    if (!input) throw new Error('Missing hero prompt');
+    await user.type(input, 'Đà Lạt 3 ngày cùng nhóm bạn{Enter}');
+    const dialog = await screen.findByRole('dialog', { name: 'Chuyến đi mới' });
+    expect(within(dialog).getByLabelText('Tên chuyến đi')).toHaveValue(
+      'Đà Lạt 3 ngày cùng nhóm bạn',
+    );
+    expect(window.location.pathname).toBe('/app');
+  });
+
+  it('shows the five planning steps, sample filters and an accessible FAQ', async () => {
+    const { user } = renderAt('/');
+    for (const title of ['Khám phá.', 'Lên kế hoạch.', 'Rủ cả nhóm.', 'Đi cùng nhau.', 'Giữ lại.'])
+      expect(await screen.findByRole('heading', { level: 3, name: title })).toBeInTheDocument();
+    // Each filter shows how many samples it has.
+    const road = screen.getByRole('button', { name: /^Phượt\s*1$/ });
+    await user.click(road);
+    expect(road).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      screen.getByRole('heading', { name: 'Hà Giang 4 ngày bằng xe máy' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Phú Quốc 4 ngày cho cả nhà' }),
+    ).not.toBeInTheDocument();
+    const question = screen.getByRole('button', { name: 'Wolfari có giữ tiền của nhóm không?' });
+    expect(question).toHaveAttribute('aria-expanded', 'false');
+    await user.click(question);
+    expect(question).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/Tiền chuyển thẳng vào tài khoản người giữ quỹ/)).toBeVisible();
+  });
+
+  it('spotlights the shared fund, fare watch and plan export with jump links', async () => {
+    renderAt('/');
+    const spotlights = [
+      ['fund', /Tiền nhóm,/],
+      ['price-watch', /Đặt giá mong muốn\./],
+      ['export', /In ra như sổ tay,/],
+    ] as const;
+    for (const [id, name] of spotlights) {
+      const heading = await screen.findByRole('heading', { level: 2, name });
+      expect(heading.closest('section')).toHaveAttribute('id', id);
+    }
+    expect(screen.getByText('Wolfari không giữ tiền của nhóm.')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Ba trang PDF/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Canh giá vé' })).toHaveAttribute(
+      'href',
+      '#price-watch',
+    );
+    expect(screen.getByRole('link', { name: 'Lập quỹ chung' })).toHaveAttribute('href', '#fund');
   });
 });
