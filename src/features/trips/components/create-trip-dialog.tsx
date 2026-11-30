@@ -17,12 +17,23 @@ type Errors = {
   form?: string;
 };
 
-export function CreateTripDialog({ trigger }: { trigger: ReactNode }) {
+export function CreateTripDialog({
+  trigger,
+  defaultOpen = false,
+  initialName = '',
+  onClosed,
+}: {
+  trigger: ReactNode;
+  /** Open immediately, e.g. for a trip idea typed on the landing page. */
+  defaultOpen?: boolean;
+  initialName?: string;
+  onClosed?: () => void;
+}) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const create = useCreateTrip();
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState('');
+  const [open, setOpen] = useState(defaultOpen);
+  const [name, setName] = useState(initialName.slice(0, 200));
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [budget, setBudget] = useState('');
@@ -77,6 +88,7 @@ export function CreateTripDialog({ trigger }: { trigger: ReactNode }) {
       onOpenChange={(next) => {
         setOpen(next);
         if (!next && !create.isPending) reset();
+        if (!next) onClosed?.();
       }}
     >
       <DialogTrigger asChild>{trigger}</DialogTrigger>

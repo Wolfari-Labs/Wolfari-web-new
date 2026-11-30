@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { MailCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/input';
 import { errorMessageKey } from '@/components/ui/states';
 import { isApiError } from '@/lib/api/client';
-import { useSession } from '../session';
+import { safeNext, useSession } from '../session';
 import { AuthCard, EMAIL_PATTERN } from './auth-card';
 
 type Errors = { fullName?: string; email?: string; password?: string; form?: string };
@@ -14,6 +14,9 @@ type Errors = { fullName?: string; email?: string; password?: string; form?: str
 export function RegisterPage() {
   const { t } = useTranslation();
   const { register } = useSession();
+  const [params] = useSearchParams();
+  const next = params.get('next');
+  const loginPath = next ? `/login?next=${encodeURIComponent(safeNext(next))}` : '/login';
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -57,7 +60,7 @@ export function RegisterPage() {
             <p role="status">{t('auth.registeredBody', { email: email.trim() })}</p>
           </div>
           <Button asChild size="lg">
-            <Link to="/login">{t('auth.goToLogin')}</Link>
+            <Link to={loginPath}>{t('auth.goToLogin')}</Link>
           </Button>
         </div>
       </AuthCard>
