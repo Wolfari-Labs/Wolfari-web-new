@@ -11,19 +11,50 @@ export const MOCK_USER: Profile = {
   system_role: 'USER',
   version: 1,
 };
-const MOCK_PASSWORD = 'wolfari123';
+/** The offline demo account, shown as a hint in the log-in dialog in mock mode. */
+export const MOCK_LOGIN = { email: MOCK_USER.email, password: 'wolfari123' } as const;
 
-/** Offline account: demo@wolfari.local / wolfari123. Signed in by default for quick demos. */
-export function createMockAuthRepository(options: { signedIn?: boolean } = {}): AuthRepository {
-  let current: Profile | null = options.signedIn === false ? null : MOCK_USER;
+const REMEMBER_KEY = 'wolfari.mock.signedIn';
+
+/**
+ * Offline account (MOCK_LOGIN). Signed in unless `signedIn: false`; with `remember`, the last
+ * log in / log out survives reloads, like a real session cookie would.
+ */
+export function createMockAuthRepository(
+  options: { signedIn?: boolean; remember?: Pick<Storage, 'getItem' | 'setItem'> } = {},
+): AuthRepository {
+  const read = () => {
+    try {
+      return options.remember?.getItem(REMEMBER_KEY) ?? null;
+    } catch {
+      return null;
+    }
+  };
+  const save = (signedIn: boolean) => {
+    try {
+      options.remember?.setItem(REMEMBER_KEY, String(signedIn));
+    } catch {
+      // Storage can be unavailable (private mode); the session then lasts until reload.
+    }
+  };
+  const stored = read();
+  let current: Profile | null =
+    stored !== null
+      ? stored === 'true'
+        ? MOCK_USER
+        : null
+      : options.signedIn === false
+        ? null
+        : MOCK_USER;
   return {
     async restore() {
       return current;
     },
     async login(email, password) {
-      if (email.trim().toLowerCase() !== MOCK_USER.email || password !== MOCK_PASSWORD)
+      if (email.trim().toLowerCase() !== MOCK_USER.email || password !== MOCK_LOGIN.password)
         throw new ApiError({ status: 401, code: 'UNAUTHENTICATED' });
       current = MOCK_USER;
+      save(true);
       return current;
     },
     async register() {
@@ -31,6 +62,7 @@ export function createMockAuthRepository(options: { signedIn?: boolean } = {}): 
     },
     async logout() {
       current = null;
+      save(false);
     },
   };
 }

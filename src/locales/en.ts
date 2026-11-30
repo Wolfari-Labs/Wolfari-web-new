@@ -64,6 +64,8 @@ export const en: Messages = {
     registeredBody:
       'If {{email}} is valid, a verification email is on its way. You can log in right away.',
     goToLogin: 'Log in now',
+    demoHint: 'Demo data: {{email}} / {{password}}',
+    demoFill: 'Fill in',
     sessionExpired: 'Your session has expired. Please log in again.',
     errors: {
       invalidCredentials: 'Wrong email or password.',

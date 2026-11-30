@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { useLocation } from 'react-router';
 import { Hero } from './sections/hero';
 import { Destinations } from './sections/destinations';
 import { Steps } from './sections/steps';
@@ -14,6 +16,12 @@ import { Faq, FinalCta } from './sections/closing';
  * all of them sit on the same page grid (see components/layout/page-grid.ts).
  */
 export function LandingPage() {
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (!hash) return;
+    // This page is a lazy chunk, so the browser's own jump to /#section ran before it existed.
+    document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView();
+  }, [hash]);
   return (
     <>
       <Hero />

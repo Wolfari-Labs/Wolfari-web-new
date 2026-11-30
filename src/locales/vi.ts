@@ -64,6 +64,8 @@ export const vi = {
     registeredBody:
       'Nếu email {{email}} hợp lệ, bạn sẽ nhận được thư xác minh. Bạn có thể đăng nhập ngay bây giờ.',
     goToLogin: 'Đăng nhập ngay',
+    demoHint: 'Dữ liệu thử: {{email}} / {{password}}',
+    demoFill: 'Điền giúp',
     sessionExpired: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
     errors: {
       invalidCredentials: 'Email hoặc mật khẩu không đúng.',

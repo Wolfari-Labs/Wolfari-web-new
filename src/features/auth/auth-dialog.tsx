@@ -20,7 +20,9 @@ import { Button } from '@/components/ui/button';
 import { errorMessageKey } from '@/components/ui/states';
 import { Photo, type ImageName } from '@/features/landing/media';
 import { isApiError } from '@/lib/api/client';
+import { config } from '@/lib/config';
 import { cn } from '@/lib/utils';
+import { MOCK_LOGIN } from './auth-repository.mock';
 import { EMAIL_PATTERN, authMode, type AuthMode } from './auth-links';
 import { safeNext, useSession } from './session';
 
@@ -231,6 +233,22 @@ function AuthContent({
             </form>
             {!isLogin && (
               <p className="mt-3 text-center text-sm text-muted-foreground">{t('auth.free')}</p>
+            )}
+            {isLogin && config.dataMode === 'mock' && (
+              <p className="mt-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-2xl bg-sun-soft px-4 py-2.5 text-center text-sm text-sun-soft-foreground">
+                {t('auth.demoHint', MOCK_LOGIN)}
+                <button
+                  type="button"
+                  onClick={() => {
+                    onEmailChange(MOCK_LOGIN.email);
+                    setPassword(MOCK_LOGIN.password);
+                    setErrors({});
+                  }}
+                  className="inline-flex min-h-9 items-center font-bold underline underline-offset-4"
+                >
+                  {t('auth.demoFill')}
+                </button>
+              </p>
             )}
             <p className="mt-5 text-center text-muted-foreground">
               {t(isLogin ? 'auth.noAccount' : 'auth.haveAccount')}{' '}
