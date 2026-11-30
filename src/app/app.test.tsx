@@ -132,7 +132,8 @@ describe('app shell', () => {
     const { user } = renderAt('/');
     for (const title of ['Khám phá.', 'Lên kế hoạch.', 'Rủ cả nhóm.', 'Đi cùng nhau.', 'Giữ lại.'])
       expect(await screen.findByRole('heading', { level: 3, name: title })).toBeInTheDocument();
-    const road = screen.getByRole('button', { name: 'Phượt' });
+    // Each filter shows how many samples it has.
+    const road = screen.getByRole('button', { name: /^Phượt\s*1$/ });
     await user.click(road);
     expect(road).toHaveAttribute('aria-pressed', 'true');
     expect(

@@ -276,12 +276,12 @@ export const landingVi = {
   },
   trips: {
     eyebrow: 'Lịch trình mẫu',
-    titleLead: 'Có sẵn lịch trình',
-    titleAccent: 'cho chuyến bạn đang mơ.',
-    body: 'Chọn mẫu, đổi ngày, mời bạn bè là xong.',
+    titleLead: 'Chưa biết đi đâu?',
+    titleAccent: 'Mở một lịch trình mẫu.',
+    body: 'Mỗi mẫu có sẵn ngày, điểm dừng và tuyến đường. Đổi ngày, rủ bạn bè là đi.',
     by: 'Mẫu của Wolfari',
-    summary: '{{days}} ngày · {{stops}} điểm dừng',
-    unit: 'ngày · {{stops}} điểm dừng',
+    days: '{{count}} ngày',
+    stops: '{{count}} điểm dừng',
     use: 'Dùng mẫu này',
     previous: 'Lịch trình mẫu trước',
     next: 'Lịch trình mẫu tiếp theo',
@@ -321,11 +321,11 @@ export const landingVi = {
     },
   },
   why: {
-    title: 'Vì sao chọn Wolfari',
     items: {
-      free: { value: '0 đ', label: 'Miễn phí', hint: 'Không cần thẻ' },
-      one: { value: '1', label: 'Nơi cho cả chuyến', hint: 'Lịch trình, quỹ, hành lý' },
-      lang: { value: '2', label: 'Ngôn ngữ', hint: 'Tiếng Việt & English' },
+      free: { value: '0 đ', label: 'Phí sử dụng', hint: 'Cho cả nhóm, không cần thẻ' },
+      features: { label: 'Tính năng', hint: 'Lịch trình, quỹ, hành lý, giá vé' },
+      destinations: { label: 'Điểm đến gợi ý', hint: 'Kèm nơi nên đi cùng' },
+      samples: { label: 'Lịch trình mẫu', hint: 'Dùng ngay, đổi ngày tùy ý' },
     },
   },
   faq: {

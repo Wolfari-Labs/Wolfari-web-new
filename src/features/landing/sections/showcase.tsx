@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
+  ArrowRight,
   Backpack,
   Bell,
   CalendarDays,
@@ -12,6 +13,7 @@ import {
   MapPin,
   Plane,
   Receipt,
+  Route as RouteIcon,
   Shirt,
   ShieldCheck,
   UserPlus,
@@ -27,6 +29,7 @@ import { draftPath } from '../ask-bar';
 import { Photo, Reveal, ScrollButtons, ScrollTrack, useScroller, type ImageName } from '../media';
 import { SectionHeading } from '../section-heading';
 import { FRAME, STRAIGHTEN_IN_GROUP, tilt } from '../tilt';
+import { DESTINATION_COUNT } from './destinations';
 
 type ItemKey =
   | 'itinerary'
@@ -156,7 +159,36 @@ export function Everything() {
           </li>
         ))}
       </ul>
+      <Facts />
     </section>
+  );
+}
+
+/**
+ * Plain facts about the product, counted from the content on this page so they stay true (no
+ * invented usage numbers).
+ */
+function Facts() {
+  const { t } = useTranslation();
+  const features = GROUPS.reduce((total, group) => total + group.items.length, 0);
+  const facts = [
+    ['free', t('landing.why.items.free.value')],
+    ['features', String(features)],
+    ['destinations', String(DESTINATION_COUNT)],
+    ['samples', String(SAMPLES.length)],
+  ] as const;
+  return (
+    <ul className="mt-16 grid grid-cols-2 gap-x-6 gap-y-10 lg:grid-cols-4">
+      {facts.map(([key, value]) => (
+        <li key={key} className="border-t border-border pt-6">
+          <p className="font-serif text-5xl leading-none text-ink sm:text-6xl">{value}</p>
+          <p className="mt-3 font-bold text-ink">{t(`landing.why.items.${key}.label`)}</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            {t(`landing.why.items.${key}.hint`)}
+          </p>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -249,18 +281,24 @@ const SAMPLES: {
   },
 ];
 
+const FILTERS = ['all', 'beach', 'city', 'road', 'nature'] as const;
+/** Keeps the decorative route in the upper part of the photo, clear of the title. */
+const lift = ([x, y]: Point): Point => [x, 18 + y * 0.5];
+
 export function SampleTrips() {
   const { t } = useTranslation();
   const { status } = useSession();
   const [filter, setFilter] = useState<Filter>('all');
   const scroller = useScroller();
-  const shown = SAMPLES.filter((sample) => filter === 'all' || sample.kinds.includes(filter));
+  const matches = (key: Filter) =>
+    SAMPLES.filter((sample) => key === 'all' || sample.kinds.includes(key));
+  const shown = matches(filter);
   const choose = (key: Filter) => {
     setFilter(key);
     scroller.reset();
   };
   return (
-    <section className={cn(PANEL, 'bg-cream pt-16 pb-14 sm:pt-24 sm:pb-20')}>
+    <section className={cn(PANEL, 'bg-cream pt-16 pb-12 sm:pt-24 sm:pb-16')}>
       <div className={PANEL_CONTAINER}>
         <Reveal>
           <SectionHeading
@@ -282,20 +320,28 @@ export function SampleTrips() {
           aria-label={t('landing.trips.filterLabel')}
           className="mt-8 flex flex-wrap gap-2"
         >
-          {(['all', 'beach', 'city', 'road', 'nature'] as const).map((key) => (
+          {FILTERS.map((key) => (
             <button
               key={key}
               type="button"
               aria-pressed={filter === key}
               onClick={() => choose(key)}
               className={cn(
-                'min-h-11 rounded-full border px-4 text-sm font-semibold transition-colors',
+                'inline-flex min-h-11 items-center gap-2 rounded-full border pr-2 pl-4 text-sm font-semibold transition-colors',
                 filter === key
                   ? 'border-ink bg-ink text-background'
                   : 'border-border bg-surface text-foreground hover:bg-surface-muted',
               )}
             >
               {t(`landing.trips.filters.${key}`)}
+              <span
+                className={cn(
+                  'inline-flex min-w-7 justify-center rounded-full px-1.5 py-0.5 text-xs font-bold',
+                  filter === key ? 'bg-background/20' : 'bg-surface-muted text-muted-foreground',
+                )}
+              >
+                {matches(key).length}
+              </span>
             </button>
           ))}
         </div>
@@ -303,6 +349,7 @@ export function SampleTrips() {
       <ScrollTrack scroller={scroller} inPanel className="mt-4">
         {shown.map((sample, index) => {
           const title = t(`landing.trips.items.${sample.id}.title`);
+          const [from, via, to] = sample.route.map(lift) as [Point, Point, Point];
           return (
             <article
               key={sample.id}
@@ -317,77 +364,61 @@ export function SampleTrips() {
                 )}
               >
                 <Photo name={sample.image} sizes="304px" className="absolute inset-0 size-full" />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-black/30" />
-                <span className="absolute top-3 left-3 inline-flex items-center gap-2 rounded-full bg-white/90 py-1 pr-3 pl-1 text-xs font-bold text-[#1b1f24]">
-                  <WolfMark className="size-6 rounded-full" />
-                  {t('landing.trips.by')}
-                </span>
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/5 to-black/30" />
                 <svg
                   viewBox="0 0 200 200"
                   className="absolute inset-0 size-full"
                   aria-hidden="true"
                 >
                   <path
-                    d={routePath(...sample.route)}
+                    d={routePath(from, via, to)}
                     fill="none"
                     stroke="#fff"
                     strokeWidth="2.5"
                     strokeLinecap="round"
-                    opacity="0.9"
+                    strokeDasharray="1 6"
                   />
-                  {[sample.route[0], sample.route[2]].map(([x, y]) => (
-                    <circle
-                      key={`${x}-${y}`}
-                      cx={x}
-                      cy={y}
-                      r="5"
-                      fill="none"
-                      stroke="#fff"
-                      strokeWidth="2.5"
-                    />
+                  {[from, to].map(([x, y]) => (
+                    <circle key={`${x}-${y}`} cx={x} cy={y} r="4.5" fill="#fff" />
                   ))}
                 </svg>
-                <p className="absolute bottom-4 left-4 text-white">
-                  <span className="sr-only">
-                    {t('landing.trips.summary', { days: sample.days, stops: sample.stops })}
-                  </span>
-                  <span aria-hidden="true" className="block text-4xl leading-none font-black">
-                    {sample.days}
-                  </span>
-                  <span aria-hidden="true" className="text-sm font-semibold">
-                    {t('landing.trips.unit', { stops: sample.stops })}
-                  </span>
-                </p>
+                <span className="absolute top-3 left-3 inline-flex items-center gap-2 rounded-full bg-white/90 py-1 pr-3 pl-1 text-xs font-bold text-[#1b1f24]">
+                  <WolfMark className="size-6 rounded-full" />
+                  {t('landing.trips.by')}
+                </span>
+                <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1 text-xs font-bold text-[#1b1f24]">
+                  <CalendarDays className="size-3.5" aria-hidden="true" />
+                  {t('landing.trips.days', { count: sample.days })}
+                </span>
+                <div className="absolute inset-x-0 bottom-0 p-4 text-white">
+                  <p className="text-xs font-bold tracking-[0.12em] text-white/80 uppercase">
+                    {t(`landing.trips.filters.${sample.kinds[0] ?? 'all'}`)}
+                  </p>
+                  <h3 className="mt-1 text-xl leading-tight font-extrabold tracking-tight text-balance">
+                    {title}
+                  </h3>
+                </div>
               </div>
-              <h3 className="mt-4 line-clamp-2 min-h-[2lh] text-lg leading-snug font-bold text-ink">
-                {title}
-              </h3>
-              <p className="mt-1 line-clamp-2 min-h-[2lh] text-sm text-muted-foreground">
-                {t(`landing.trips.items.${sample.id}.route`)}
+              <p className="mt-4 flex gap-2 text-sm text-muted-foreground">
+                <RouteIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+                <span className="line-clamp-2 min-h-[2lh]">
+                  <span className="font-semibold text-ink">
+                    {t('landing.trips.stops', { count: sample.stops })}:
+                  </span>{' '}
+                  {t(`landing.trips.items.${sample.id}.route`)}
+                </span>
               </p>
               <Link
                 to={draftPath(title, status === 'authenticated')}
-                className="mt-4 inline-flex min-h-11 w-fit items-center rounded-full border border-ink px-4 text-sm font-bold text-ink transition-colors hover:bg-ink hover:text-background"
+                className="mt-4 inline-flex min-h-11 w-fit items-center gap-2 rounded-full border border-ink px-4 text-sm font-bold text-ink transition-colors hover:bg-ink hover:text-background"
               >
                 {t('landing.trips.use')}
+                <ArrowRight className="size-4" aria-hidden="true" />
               </Link>
             </article>
           );
         })}
       </ScrollTrack>
-      <dl className={cn(PANEL_CONTAINER, 'grid gap-8 sm:grid-cols-3')}>
-        {(['free', 'one', 'lang'] as const).map((key) => (
-          <Reveal key={key} className="flex flex-col border-t border-ink/15 pt-6">
-            <dt className="mt-3 font-bold text-ink">{t(`landing.why.items.${key}.label`)}</dt>
-            <dd className="-order-1 font-serif text-6xl leading-none text-ink">
-              {t(`landing.why.items.${key}.value`)}
-            </dd>
-            <dd className="mt-1 text-sm text-muted-foreground">
-              {t(`landing.why.items.${key}.hint`)}
-            </dd>
-          </Reveal>
-        ))}
-      </dl>
     </section>
   );
 }

@@ -285,12 +285,12 @@ export const landingEn: Widen<typeof landingVi> = {
   },
   trips: {
     eyebrow: 'Sample itineraries',
-    titleLead: 'A plan for',
-    titleAccent: 'the trip you dream of.',
-    body: 'Pick a sample, change the dates, invite friends. Done.',
+    titleLead: 'Not sure where to go?',
+    titleAccent: 'Start from a sample trip.',
+    body: 'Each sample comes with days, stops and a route. Change the dates and bring your friends.',
     by: 'A Wolfari sample',
-    summary: '{{days}} days · {{stops}} stops',
-    unit: 'days · {{stops}} stops',
+    days: '{{count}} days',
+    stops: '{{count}} stops',
     use: 'Use this sample',
     previous: 'Previous samples',
     next: 'Next samples',
@@ -330,11 +330,11 @@ export const landingEn: Widen<typeof landingVi> = {
     },
   },
   why: {
-    title: 'Why Wolfari',
     items: {
-      free: { value: '0 ₫', label: 'Free', hint: 'No card needed' },
-      one: { value: '1', label: 'Place for the whole trip', hint: 'Plan, fund, packing' },
-      lang: { value: '2', label: 'Languages', hint: 'Vietnamese & English' },
+      free: { value: '0 ₫', label: 'To use', hint: 'For the whole group, no card' },
+      features: { label: 'Features', hint: 'Plan, fund, packing, fares' },
+      destinations: { label: 'Destinations', hint: 'Each with a pairing tip' },
+      samples: { label: 'Sample trips', hint: 'Ready to use, any dates' },
     },
   },
   faq: {

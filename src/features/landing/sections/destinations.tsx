@@ -19,6 +19,8 @@ const DESTINATIONS = [
   'hanoi',
 ] as const satisfies readonly ImageName[];
 
+export const DESTINATION_COUNT = DESTINATIONS.length;
+
 /** Proper names shown as plain chips; the same in both languages. */
 const ALSO_POPULAR = ['Sa Pa', 'Côn Đảo', 'Quy Nhơn', 'Mũi Né', 'Nha Trang', 'Mộc Châu'];
 
