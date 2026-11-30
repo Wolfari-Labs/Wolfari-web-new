@@ -18,13 +18,22 @@ import { Avatar } from '@/components/ui/avatar';
 import { Photo } from './media';
 import { cn } from '@/lib/utils';
 
+/** Made-up members used by every mockup (no real people). */
+export const SAMPLE_MEMBERS = [
+  'Phạm Minh Anh',
+  'Võ Gia Bảo',
+  'Lý Đức Long',
+  'Đặng Thu Hà',
+  'Bùi Ngọc Lan',
+] as const;
+
 /** Illustrative app screens built from real UI pieces (sample data, not screenshots). */
 export function PhoneFrame({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div
       aria-hidden="true"
       className={cn(
-        'relative aspect-[9/18.5] w-[13.5rem] overflow-hidden rounded-[2.2rem] border-[7px] border-[#121a1d] bg-background shadow-pop sm:w-[14.5rem]',
+        'relative aspect-[9/18.5] w-[12rem] overflow-hidden rounded-[2.2rem] border-[7px] border-[#121a1d] bg-background shadow-pop sm:w-[13.25rem]',
         className,
       )}
     >
@@ -163,7 +172,7 @@ export function PlanScreen() {
 
 export function CrewScreen() {
   const { t } = useTranslation();
-  const people = ['Quyên Huỳnh', 'Tân Mai', 'Trang Nguyễn', 'Hà Lê', 'Khôi Trần'];
+  const people = SAMPLE_MEMBERS;
   return (
     <PhoneFrame>
       <p className="text-sm font-extrabold">{t('landing.mock.tripName')}</p>
@@ -197,15 +206,45 @@ export function CrewScreen() {
           </span>
         </div>
       </div>
-      <div className="mx-auto mt-auto grid size-20 grid-cols-7 gap-[2px] rounded-lg bg-white p-1.5">
-        {Array.from({ length: 49 }, (_, index) => (
-          <span
-            key={index}
-            className={(index * 7 + (index % 5)) % 3 === 0 ? 'bg-[#121a1d]' : 'bg-white'}
-          />
-        ))}
-      </div>
+      <FakeQr className="mx-auto mt-auto size-20 rounded-lg p-1.5" />
     </PhoneFrame>
+  );
+}
+
+const QR_SIZE = 21;
+/** Pseudo-random modules around the three finder squares; deterministic so renders are stable. */
+const QR_MODULES = Array.from({ length: QR_SIZE * QR_SIZE }, (_, index) => {
+  const x = index % QR_SIZE;
+  const y = Math.floor(index / QR_SIZE);
+  const inFinder = (x < 8 && y < 8) || (x >= QR_SIZE - 8 && y < 8) || (x < 8 && y >= QR_SIZE - 8);
+  const hash = (Math.imul(x + 1, 2654435761) ^ Math.imul(y + 1, 40503)) >>> 7;
+  return !inFinder && hash % 100 < 46 ? ([x, y] as const) : null;
+}).filter((cell) => cell !== null);
+
+/** Illustrative QR code (not scannable). */
+export function FakeQr({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox={`0 0 ${QR_SIZE} ${QR_SIZE}`}
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+      className={cn('bg-white', className)}
+    >
+      {[
+        [0, 0],
+        [QR_SIZE - 7, 0],
+        [0, QR_SIZE - 7],
+      ].map(([x = 0, y = 0]) => (
+        <g key={`${x}-${y}`}>
+          <rect x={x} y={y} width="7" height="7" fill="#121a1d" />
+          <rect x={x + 1} y={y + 1} width="5" height="5" fill="#fff" />
+          <rect x={x + 2} y={y + 2} width="3" height="3" fill="#121a1d" />
+        </g>
+      ))}
+      {QR_MODULES.map(([x, y]) => (
+        <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="#121a1d" />
+      ))}
+    </svg>
   );
 }
 

@@ -35,6 +35,8 @@ export default tseslint.config(
             'useTheme',
             'draftPath',
             'IMAGES',
+            'useScroller',
+            'SAMPLE_MEMBERS',
           ],
         },
       ],

@@ -1,6 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import { Sparkles } from 'lucide-react';
-import { Photo, Reveal, ScrollRow, type ImageName } from '../media';
+import { PANEL, PANEL_CONTAINER } from '@/components/layout/page-grid';
+import { Photo, Reveal, ScrollButtons, ScrollTrack, useScroller, type ImageName } from '../media';
+import { SectionHeading } from '../section-heading';
+import { FRAME, STRAIGHTEN, tilt } from '../tilt';
 import { cn } from '@/lib/utils';
 
 const DESTINATIONS = [
@@ -31,65 +34,38 @@ const GUIDES: {
   { id: 'danang', image: 'danang' },
 ];
 
-export function SectionHeading({
-  eyebrow,
-  lead,
-  accent,
-  body,
-  align = 'left',
-}: {
-  eyebrow?: string;
-  lead: string;
-  accent?: string;
-  body?: string;
-  align?: 'left' | 'center';
-}) {
-  return (
-    <div className={cn('max-w-3xl', align === 'center' && 'mx-auto text-center')}>
-      {eyebrow && (
-        <p className="text-sm font-bold tracking-[0.14em] text-primary uppercase">{eyebrow}</p>
-      )}
-      <h2 className="mt-3 text-[clamp(2.1rem,5vw,3.6rem)] leading-[1.02] font-extrabold tracking-[-0.035em] text-ink">
-        {lead}
-        {accent && (
-          <span className="block font-serif font-normal tracking-[-0.01em] text-primary italic">
-            {accent}
-          </span>
-        )}
-      </h2>
-      {body && <p className="mt-4 text-lg text-muted-foreground">{body}</p>}
-    </div>
-  );
-}
-
 export function Destinations() {
   const { t } = useTranslation();
+  const places = useScroller();
+  const guides = useScroller();
   return (
-    <section
-      id="destinations"
-      className="mx-2 scroll-mt-24 overflow-hidden rounded-[2.5rem] bg-cream pt-16 pb-6 sm:mx-4 sm:pt-20"
-    >
-      <div className="mx-auto max-w-6xl px-4 sm:px-6">
+    <section id="destinations" className={cn(PANEL, 'scroll-mt-24 bg-cream pt-16 pb-12 sm:pt-24')}>
+      <div className={PANEL_CONTAINER}>
         <Reveal>
           <SectionHeading
             eyebrow={t('landing.destinations.eyebrow')}
             lead={t('landing.destinations.titleLead')}
             accent={t('landing.destinations.titleAccent')}
             body={t('landing.destinations.body')}
+            actions={
+              <ScrollButtons
+                scroller={places}
+                previousLabel={t('landing.destinations.previous')}
+                nextLabel={t('landing.destinations.next')}
+              />
+            }
           />
         </Reveal>
       </div>
-      <ScrollRow
-        previousLabel={t('landing.destinations.previous')}
-        nextLabel={t('landing.destinations.next')}
-        className="mt-8"
-      >
+      <ScrollTrack scroller={places} inPanel className="mt-8">
         {DESTINATIONS.map((id, index) => (
           <article
             key={id}
             className={cn(
-              'group relative aspect-[3/4] w-[15.5rem] shrink-0 snap-start overflow-hidden rounded-[1.75rem] border-[6px] border-surface bg-surface shadow-pop transition-transform duration-300 hover:-translate-y-1 hover:rotate-0 sm:w-[17rem]',
-              index % 2 ? 'rotate-[1.4deg]' : '-rotate-[1.4deg]',
+              'group relative aspect-[3/4] w-[15.5rem] shrink-0 snap-start overflow-hidden rounded-[1.75rem] border-[6px] bg-surface sm:w-[17rem]',
+              FRAME,
+              STRAIGHTEN,
+              tilt(index),
             )}
           >
             <Photo
@@ -105,8 +81,10 @@ export function Destinations() {
               <h3 className="text-2xl font-extrabold tracking-tight">
                 {t(`landing.destinations.items.${id}.name`)}
               </h3>
-              <p className="text-sm text-white/85">{t(`landing.destinations.items.${id}.blurb`)}</p>
-              <p className="mt-1 inline-flex items-center gap-1.5 text-sm font-semibold text-[#9ff0d6]">
+              <p className="min-h-[2lh] text-sm text-white/85">
+                {t(`landing.destinations.items.${id}.blurb`)}
+              </p>
+              <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#9ff0d6]">
                 <Sparkles className="size-4" aria-hidden="true" />
                 {t('landing.destinations.pairedWith', {
                   place: t(`landing.destinations.items.${id}.pair`),
@@ -115,8 +93,8 @@ export function Destinations() {
             </div>
           </article>
         ))}
-      </ScrollRow>
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 sm:px-6">
+      </ScrollTrack>
+      <div className={cn(PANEL_CONTAINER, 'flex flex-wrap items-center gap-2')}>
         <span className="mr-1 text-sm font-semibold text-muted-foreground">
           {t('landing.destinations.alsoPopular')}
         </span>
@@ -130,34 +108,42 @@ export function Destinations() {
         ))}
       </div>
 
-      <div className="mx-auto mt-16 max-w-6xl px-4 sm:px-6">
-        <Reveal>
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h3 className="text-2xl font-extrabold tracking-tight text-ink">
+      <div className={cn(PANEL_CONTAINER, 'mt-20')}>
+        <Reveal className="border-t border-ink/10 pt-12">
+          <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+            <div className="max-w-2xl">
+              <p className="text-sm font-bold tracking-[0.14em] text-primary uppercase">
+                {t('landing.guides.eyebrow')}
+              </p>
+              <h3 className="mt-2 text-[clamp(1.6rem,3vw,2.25rem)] leading-tight font-extrabold tracking-[-0.03em] text-ink">
                 {t('landing.guides.title')}
               </h3>
-              <p className="mt-1 text-muted-foreground">{t('landing.guides.body')}</p>
+              <p className="mt-2 text-muted-foreground">{t('landing.guides.body')}</p>
             </div>
-            <span className="rounded-full bg-sun-soft px-3 py-1 text-sm font-semibold text-sun-soft-foreground">
-              {t('landing.guides.soon')}
-            </span>
+            <div className="ml-auto flex items-center gap-4">
+              <span className="rounded-full bg-sun-soft px-3 py-1 text-sm font-semibold text-sun-soft-foreground">
+                {t('landing.guides.soon')}
+              </span>
+              <ScrollButtons
+                scroller={guides}
+                previousLabel={t('landing.guides.previous')}
+                nextLabel={t('landing.guides.next')}
+              />
+            </div>
           </div>
         </Reveal>
       </div>
-      <ScrollRow
-        previousLabel={t('landing.destinations.previous')}
-        nextLabel={t('landing.destinations.next')}
-        className="mt-4"
-      >
+      <ScrollTrack scroller={guides} inPanel className="mt-4 pb-4">
         {GUIDES.map(({ id, image }, index) => {
           const city = t(`landing.guides.items.${id}`);
           return (
             <article
               key={id}
               className={cn(
-                'relative aspect-[3/4] w-[12.5rem] shrink-0 snap-start overflow-hidden rounded-[1.25rem] shadow-pop sm:w-[14rem]',
-                index % 2 ? 'rotate-[1.8deg]' : '-rotate-[1.8deg]',
+                'relative aspect-[3/4] w-[12.5rem] shrink-0 snap-start overflow-hidden rounded-[1.25rem] border-[5px] sm:w-[14rem]',
+                FRAME,
+                STRAIGHTEN,
+                tilt(index + 1),
               )}
             >
               <Photo name={image} sizes="224px" className="absolute inset-0 size-full" />
@@ -176,7 +162,7 @@ export function Destinations() {
             </article>
           );
         })}
-      </ScrollRow>
+      </ScrollTrack>
     </section>
   );
 }

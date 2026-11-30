@@ -1,12 +1,17 @@
 import { Hero } from './sections/hero';
 import { Destinations } from './sections/destinations';
 import { Steps } from './sections/steps';
+import { FundSpotlight } from './sections/fund';
+import { PriceWatchSpotlight } from './sections/price-watch';
+import { ExportSpotlight } from './sections/export';
 import { Everything, SampleTrips } from './sections/showcase';
 import { Faq, FinalCta } from './sections/closing';
 
 /**
  * Story-led landing page: hero, destinations and city guides, the five steps of a group trip,
- * everything in the app, sample itineraries, FAQ and a closing call to action.
+ * close-ups of the shared fund, fare watch and PDF/Excel export, everything in the app, sample
+ * itineraries, FAQ and a closing call to action. Open sections and rounded panels alternate, and
+ * all of them sit on the same page grid (see components/layout/page-grid.ts).
  */
 export function LandingPage() {
   return (
@@ -14,6 +19,9 @@ export function LandingPage() {
       <Hero />
       <Destinations />
       <Steps />
+      <FundSpotlight />
+      <PriceWatchSpotlight />
+      <ExportSpotlight />
       <Everything />
       <SampleTrips />
       <Faq />

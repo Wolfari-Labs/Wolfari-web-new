@@ -36,3 +36,7 @@ All photos and videos in `public/media` come from [Pexels](https://www.pexels.co
 | `step-crew`     | Friends at sunset by the beach    | https://www.pexels.com/video/group-of-friends-enjoying-sunset-by-the-beach-7147268/           |
 | `step-go`       | Beach view, Phu Quoc              | https://www.pexels.com/video/phu-quoc-island-vietnam-16022327/                                |
 | `step-relive`   | Friends together at the beach     | https://www.pexels.com/video/friends-together-at-the-beach-8760544/                           |
+
+## Wolfari export pages
+
+`export-cover`, `export-timeline` and `export-fund` are pages 1, 2 and 4 of a PDF made by Wolfari's own plan export (`GET /api/v1/trips/{id}/plan.pdf`) from a sample trip with made-up members. They were rasterised and saved as WebP at 640/1280 px. The cover photo inside them is `halong` above.

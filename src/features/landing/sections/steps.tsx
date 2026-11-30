@@ -18,9 +18,10 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
+import { CONTAINER } from '@/components/layout/page-grid';
 import { LoopVideo, Reveal, type VideoName } from '../media';
 import { CrewScreen, DiscoverScreen, GoScreen, KeepScreen, PlanScreen } from '../mockups';
-import { SectionHeading } from './destinations';
+import { SectionHeading } from '../section-heading';
 import { cn } from '@/lib/utils';
 
 type StepId = 'discover' | 'plan' | 'crew' | 'go' | 'keep';
@@ -86,23 +87,23 @@ const BLOBS = [
 export function Steps() {
   const { t } = useTranslation();
   return (
-    <section id="steps" className="mx-auto max-w-6xl scroll-mt-24 px-4 py-24 sm:px-6 sm:py-32">
+    <section id="steps" className={cn(CONTAINER, 'scroll-mt-24 py-24 sm:py-32')}>
       <Reveal>
         <SectionHeading
-          align="center"
+          eyebrow={t('landing.steps.eyebrow')}
           lead={t('landing.steps.titleLead')}
           accent={t('landing.steps.titleAccent')}
           body={t('landing.steps.body')}
         />
       </Reveal>
-      <ol className="mt-16 grid gap-20 sm:mt-24 sm:gap-28">
+      <ol className="mt-14 grid gap-20 sm:mt-20 sm:gap-28">
         {STEPS.map((step, index) => {
           const flip = index % 2 === 1;
           return (
             <li
               key={step.id}
               id={`step-${step.id}`}
-              className="grid scroll-mt-24 items-center gap-10 lg:grid-cols-2 lg:gap-16"
+              className="grid scroll-mt-28 grid-cols-1 items-center gap-10 lg:grid-cols-2 lg:gap-20"
             >
               <Reveal className={cn(flip && 'lg:order-2')}>
                 <p className={cn('font-serif text-6xl leading-none sm:text-7xl', step.number)}>
@@ -130,19 +131,20 @@ export function Steps() {
                 </ul>
               </Reveal>
               <Reveal delay={120} className={cn(flip && 'lg:order-1')}>
+                {/* Same composition for every step: video blob on the left, screen on the right. */}
                 <div
                   className={cn(
-                    'relative mx-auto flex h-[26rem] max-w-[34rem] items-center justify-center overflow-hidden rounded-[3rem] sm:h-[30rem]',
+                    'relative h-[28rem] w-full overflow-hidden rounded-[2.5rem] sm:h-[32rem]',
                     step.panel,
                   )}
                 >
                   <div
-                    className="absolute top-1/2 left-[6%] h-[72%] w-[52%] -translate-y-1/2 overflow-hidden shadow-pop sm:left-[8%]"
+                    className="absolute top-1/2 left-[6%] h-[68%] w-[54%] -translate-y-1/2 overflow-hidden shadow-pop"
                     style={{ borderRadius: BLOBS[index] }}
                   >
                     <LoopVideo name={step.video} className="size-full" />
                   </div>
-                  <div className="relative ml-[38%] sm:ml-[40%]">{step.screen}</div>
+                  <div className="absolute top-1/2 right-[7%] -translate-y-1/2">{step.screen}</div>
                 </div>
               </Reveal>
             </li>

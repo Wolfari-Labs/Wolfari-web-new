@@ -145,6 +145,26 @@ describe('app shell', () => {
     expect(question).toHaveAttribute('aria-expanded', 'false');
     await user.click(question);
     expect(question).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText(/Quỹ chung là sổ ghi nhận/)).toBeVisible();
+    expect(screen.getByText(/Tiền chuyển thẳng vào tài khoản người giữ quỹ/)).toBeVisible();
+  });
+
+  it('spotlights the shared fund, fare watch and plan export with jump links', async () => {
+    renderAt('/');
+    const spotlights = [
+      ['fund', /Tiền nhóm,/],
+      ['price-watch', /Đặt giá mong muốn\./],
+      ['export', /In ra như sổ tay,/],
+    ] as const;
+    for (const [id, name] of spotlights) {
+      const heading = await screen.findByRole('heading', { level: 2, name });
+      expect(heading.closest('section')).toHaveAttribute('id', id);
+    }
+    expect(screen.getByText('Wolfari không giữ tiền của nhóm.')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Ba trang PDF mẫu/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Canh giá vé' })).toHaveAttribute(
+      'href',
+      '#price-watch',
+    );
+    expect(screen.getByRole('link', { name: 'Lập quỹ chung' })).toHaveAttribute('href', '#fund');
   });
 });

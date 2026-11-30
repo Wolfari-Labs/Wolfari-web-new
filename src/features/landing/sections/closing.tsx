@@ -2,10 +2,12 @@ import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Accordion } from 'radix-ui';
 import { Plus } from 'lucide-react';
+import { CONTAINER, PANEL } from '@/components/layout/page-grid';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { AskBar } from '../ask-bar';
 import { LoopVideo, Reveal } from '../media';
-import { SectionHeading } from './destinations';
+import { SectionHeading } from '../section-heading';
 
 const QUESTIONS = ['free', 'money', 'privacy', 'mobile', 'export', 'data'] as const;
 
@@ -14,15 +16,22 @@ export function Faq() {
   return (
     <section
       id="faq"
-      className="mx-auto grid max-w-6xl scroll-mt-24 gap-10 px-4 py-24 sm:px-6 lg:grid-cols-[1fr_1.4fr]"
+      className={cn(
+        CONTAINER,
+        'grid scroll-mt-24 grid-cols-1 gap-10 py-24 sm:py-32 lg:grid-cols-12',
+      )}
     >
-      <Reveal>
-        <SectionHeading lead={t('landing.faq.titleLead')} accent={t('landing.faq.titleAccent')} />
+      <Reveal className="lg:sticky lg:top-28 lg:col-span-5 lg:self-start">
+        <SectionHeading
+          eyebrow={t('landing.faq.eyebrow')}
+          lead={t('landing.faq.titleLead')}
+          accent={t('landing.faq.titleAccent')}
+        />
       </Reveal>
       <Accordion.Root
         type="single"
         collapsible
-        className="divide-y divide-border border-y border-border"
+        className="divide-y divide-border border-y border-border lg:col-span-7"
       >
         {QUESTIONS.map((key) => (
           <Accordion.Item key={key} value={key}>
@@ -47,7 +56,7 @@ export function Faq() {
 export function FinalCta() {
   const { t } = useTranslation();
   return (
-    <section className="relative isolate mx-2 overflow-hidden rounded-[2.5rem] px-4 py-24 text-center sm:mx-4 sm:py-32">
+    <section className={cn(PANEL, 'relative isolate px-6 py-24 text-center sm:py-32')}>
       <LoopVideo name="cta" className="absolute inset-0 -z-20 size-full" />
       <div className="absolute inset-0 -z-10 bg-gradient-to-b from-[#0f3a45]/55 via-[#0f3a45]/65 to-[#0f3a45]/90" />
       <Reveal className="mx-auto max-w-3xl text-white">

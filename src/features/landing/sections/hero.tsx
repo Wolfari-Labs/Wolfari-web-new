@@ -1,9 +1,11 @@
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Backpack, Check, FileDown, Users, Wallet, type LucideIcon } from 'lucide-react';
+import { Backpack, Check, FileDown, Plane, Users, Wallet, type LucideIcon } from 'lucide-react';
+import { CONTAINER } from '@/components/layout/page-grid';
+import { useSession } from '@/features/auth/session';
+import { cn } from '@/lib/utils';
 import { AskBar, draftPath } from '../ask-bar';
 import { LoopVideo } from '../media';
-import { useSession } from '@/features/auth/session';
 
 /** Hand-drawn underline under the accent words. */
 export function Swoosh({ className }: { className?: string }) {
@@ -20,11 +22,16 @@ export function Swoosh({ className }: { className?: string }) {
   );
 }
 
-const CHIPS: { key: 'newTrip' | 'invite' | 'fund' | 'export'; icon: LucideIcon; href: string }[] = [
+const CHIPS: {
+  key: 'newTrip' | 'invite' | 'fund' | 'prices' | 'export';
+  icon: LucideIcon;
+  href: string;
+}[] = [
   { key: 'newTrip', icon: Backpack, href: '' },
   { key: 'invite', icon: Users, href: '#step-crew' },
-  { key: 'fund', icon: Wallet, href: '#step-crew' },
-  { key: 'export', icon: FileDown, href: '#step-keep' },
+  { key: 'fund', icon: Wallet, href: '#fund' },
+  { key: 'prices', icon: Plane, href: '#price-watch' },
+  { key: 'export', icon: FileDown, href: '#export' },
 ];
 
 export function Hero() {
@@ -36,7 +43,7 @@ export function Hero() {
       <LoopVideo name="hero" eager className="absolute inset-0 -z-20 size-full" />
       {/* Soft wash keeps the headline readable over the moving bay. */}
       <div className="absolute inset-0 -z-10 bg-gradient-to-b from-background/80 via-background/55 to-background" />
-      <div className="mx-auto flex w-full max-w-6xl flex-col items-center px-4 text-center sm:px-6">
+      <div className={cn(CONTAINER, 'flex flex-col items-center text-center')}>
         <p className="rounded-full bg-surface/80 px-4 py-1.5 text-sm font-semibold text-primary-soft-foreground shadow-sm backdrop-blur">
           {t('landing.hero.eyebrow')}
         </p>

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
+  Backpack,
   Bell,
   CalendarDays,
   CloudSun,
@@ -13,72 +14,143 @@ import {
   Receipt,
   Shirt,
   ShieldCheck,
-  Backpack,
   UserPlus,
+  Users,
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
 import { WolfMark } from '@/components/brand/logo';
+import { CONTAINER, PANEL, PANEL_CONTAINER } from '@/components/layout/page-grid';
 import { useSession } from '@/features/auth/session';
-import { draftPath } from '../ask-bar';
-import { Photo, Reveal, ScrollRow, type ImageName } from '../media';
-import { SectionHeading } from './destinations';
 import { cn } from '@/lib/utils';
+import { draftPath } from '../ask-bar';
+import { Photo, Reveal, ScrollButtons, ScrollTrack, useScroller, type ImageName } from '../media';
+import { SectionHeading } from '../section-heading';
+import { FRAME, STRAIGHTEN_IN_GROUP, tilt } from '../tilt';
 
-const EVERYTHING: [
-  (
-    | 'itinerary'
-    | 'map'
-    | 'weather'
-    | 'places'
-    | 'crew'
-    | 'roles'
-    | 'fund'
-    | 'expenses'
-    | 'packing'
-    | 'dress'
-    | 'reminders'
-    | 'prices'
-    | 'export'
-    | 'bilingual'
-  ),
-  LucideIcon,
-][] = [
-  ['itinerary', CalendarDays],
-  ['map', MapIcon],
-  ['weather', CloudSun],
-  ['places', MapPin],
-  ['crew', UserPlus],
-  ['roles', ShieldCheck],
-  ['fund', Wallet],
-  ['expenses', Receipt],
-  ['packing', Backpack],
-  ['dress', Shirt],
-  ['reminders', Bell],
-  ['prices', Plane],
-  ['export', FileDown],
-  ['bilingual', Languages],
+type ItemKey =
+  | 'itinerary'
+  | 'map'
+  | 'weather'
+  | 'places'
+  | 'crew'
+  | 'roles'
+  | 'fund'
+  | 'expenses'
+  | 'packing'
+  | 'dress'
+  | 'reminders'
+  | 'prices'
+  | 'export'
+  | 'bilingual';
+
+/** Every feature, grouped by the job it helps with; `href` points at its spotlight on this page. */
+const GROUPS: {
+  id: 'plan' | 'crew' | 'money' | 'trip';
+  icon: LucideIcon;
+  tone: string;
+  items: [ItemKey, LucideIcon, string?][];
+}[] = [
+  {
+    id: 'plan',
+    icon: CalendarDays,
+    tone: 'bg-primary-soft text-primary-soft-foreground',
+    items: [
+      ['itinerary', CalendarDays, '#step-plan'],
+      ['map', MapIcon],
+      ['weather', CloudSun],
+      ['places', MapPin, '#step-discover'],
+    ],
+  },
+  {
+    id: 'crew',
+    icon: Users,
+    tone: 'bg-info-soft text-info',
+    items: [
+      ['crew', UserPlus, '#step-crew'],
+      ['roles', ShieldCheck],
+      ['reminders', Bell],
+      ['bilingual', Languages],
+    ],
+  },
+  {
+    id: 'money',
+    icon: Wallet,
+    tone: 'bg-accent-soft text-accent-soft-foreground',
+    items: [
+      ['fund', Wallet, '#fund'],
+      ['expenses', Receipt, '#fund'],
+      ['prices', Plane, '#price-watch'],
+    ],
+  },
+  {
+    id: 'trip',
+    icon: Backpack,
+    tone: 'bg-sun-soft text-sun-soft-foreground',
+    items: [
+      ['packing', Backpack, '#step-go'],
+      ['dress', Shirt],
+      ['export', FileDown, '#export'],
+    ],
+  },
 ];
 
 export function Everything() {
   const { t } = useTranslation();
   return (
-    <section className="mx-auto max-w-6xl px-4 pb-24 sm:px-6">
+    <section className={cn(CONTAINER, 'py-24 sm:py-32')}>
       <Reveal>
         <SectionHeading
           eyebrow={t('landing.everything.eyebrow')}
           lead={t('landing.everything.title')}
+          body={t('landing.everything.body')}
         />
       </Reveal>
-      <ul className="mt-10 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {EVERYTHING.map(([key, Icon], index) => (
-          <li key={key}>
-            <Reveal delay={(index % 4) * 60}>
-              <div className="flex min-h-16 items-center gap-3 rounded-2xl border border-border bg-surface p-4 shadow-card">
-                <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary-soft-foreground">
-                  <Icon className="size-5" aria-hidden="true" />
+      <ul className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {GROUPS.map(({ id, icon: GroupIcon, tone, items }, index) => (
+          <li key={id}>
+            <Reveal delay={index * 70} className="h-full">
+              <div className="flex h-full flex-col rounded-[1.75rem] border border-border bg-surface p-6 shadow-card">
+                <span
+                  className={cn(
+                    'inline-flex size-12 items-center justify-center rounded-2xl',
+                    tone,
+                  )}
+                >
+                  <GroupIcon className="size-6" aria-hidden="true" />
                 </span>
-                <span className="font-semibold">{t(`landing.everything.items.${key}`)}</span>
+                <h3 className="mt-5 text-xl font-extrabold tracking-tight text-ink">
+                  {t(`landing.everything.groups.${id}`)}
+                </h3>
+                <ul className="mt-4 grid gap-1">
+                  {items.map(([key, Icon, href]) => {
+                    const label = (
+                      <>
+                        <Icon
+                          className="size-4 shrink-0 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        {t(`landing.everything.items.${key}`)}
+                      </>
+                    );
+                    return (
+                      <li key={key}>
+                        {href ? (
+                          <a
+                            href={href}
+                            className="-mx-2 flex min-h-10 items-center gap-2.5 rounded-xl px-2 font-medium transition-colors hover:bg-surface-muted"
+                          >
+                            {label}
+                          </a>
+                        ) : (
+                          <span className="flex min-h-10 items-center gap-2.5 font-medium">
+                            {label}
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
             </Reveal>
           </li>
@@ -181,16 +253,28 @@ export function SampleTrips() {
   const { t } = useTranslation();
   const { status } = useSession();
   const [filter, setFilter] = useState<Filter>('all');
+  const scroller = useScroller();
   const shown = SAMPLES.filter((sample) => filter === 'all' || sample.kinds.includes(filter));
+  const choose = (key: Filter) => {
+    setFilter(key);
+    scroller.reset();
+  };
   return (
-    <section className="mx-2 overflow-hidden rounded-[2.5rem] bg-cream py-16 sm:mx-4 sm:py-20">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6">
+    <section className={cn(PANEL, 'bg-cream pt-16 pb-14 sm:pt-24 sm:pb-20')}>
+      <div className={PANEL_CONTAINER}>
         <Reveal>
           <SectionHeading
             eyebrow={t('landing.trips.eyebrow')}
             lead={t('landing.trips.titleLead')}
             accent={t('landing.trips.titleAccent')}
             body={t('landing.trips.body')}
+            actions={
+              <ScrollButtons
+                scroller={scroller}
+                previousLabel={t('landing.trips.previous')}
+                nextLabel={t('landing.trips.next')}
+              />
+            }
           />
         </Reveal>
         <div
@@ -203,7 +287,7 @@ export function SampleTrips() {
               key={key}
               type="button"
               aria-pressed={filter === key}
-              onClick={() => setFilter(key)}
+              onClick={() => choose(key)}
               className={cn(
                 'min-h-11 rounded-full border px-4 text-sm font-semibold transition-colors',
                 filter === key
@@ -216,16 +300,22 @@ export function SampleTrips() {
           ))}
         </div>
       </div>
-      <ScrollRow
-        previousLabel={t('landing.destinations.previous')}
-        nextLabel={t('landing.destinations.next')}
-        className="mt-4"
-      >
-        {shown.map((sample) => {
+      <ScrollTrack scroller={scroller} inPanel className="mt-4">
+        {shown.map((sample, index) => {
           const title = t(`landing.trips.items.${sample.id}.title`);
           return (
-            <article key={sample.id} className="w-[17rem] shrink-0 snap-start sm:w-[19rem]">
-              <div className="relative aspect-[4/5] overflow-hidden rounded-[1.75rem] shadow-pop">
+            <article
+              key={sample.id}
+              className="group flex w-[17rem] shrink-0 snap-start flex-col sm:w-[19rem]"
+            >
+              <div
+                className={cn(
+                  'relative aspect-[4/5] overflow-hidden rounded-[1.75rem] border-[6px]',
+                  FRAME,
+                  STRAIGHTEN_IN_GROUP,
+                  tilt(index),
+                )}
+              >
                 <Photo name={sample.image} sizes="304px" className="absolute inset-0 size-full" />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-black/30" />
                 <span className="absolute top-3 left-3 inline-flex items-center gap-2 rounded-full bg-white/90 py-1 pr-3 pl-1 text-xs font-bold text-[#1b1f24]">
@@ -269,29 +359,35 @@ export function SampleTrips() {
                   </span>
                 </p>
               </div>
-              <h3 className="mt-4 text-lg leading-snug font-bold text-ink">{title}</h3>
-              <p className="mt-1 text-sm text-muted-foreground">
+              <h3 className="mt-4 line-clamp-2 min-h-[2lh] text-lg leading-snug font-bold text-ink">
+                {title}
+              </h3>
+              <p className="mt-1 line-clamp-2 min-h-[2lh] text-sm text-muted-foreground">
                 {t(`landing.trips.items.${sample.id}.route`)}
               </p>
               <Link
                 to={draftPath(title, status === 'authenticated')}
-                className="mt-3 inline-flex min-h-11 items-center rounded-full border border-ink px-4 text-sm font-bold text-ink transition-colors hover:bg-ink hover:text-background"
+                className="mt-4 inline-flex min-h-11 w-fit items-center rounded-full border border-ink px-4 text-sm font-bold text-ink transition-colors hover:bg-ink hover:text-background"
               >
                 {t('landing.trips.use')}
               </Link>
             </article>
           );
         })}
-      </ScrollRow>
-      <div className="mx-auto grid max-w-5xl gap-8 px-4 pt-6 text-center sm:grid-cols-3 sm:px-6">
+      </ScrollTrack>
+      <dl className={cn(PANEL_CONTAINER, 'grid gap-8 sm:grid-cols-3')}>
         {(['free', 'one', 'lang'] as const).map((key) => (
-          <Reveal key={key}>
-            <p className="font-serif text-6xl text-ink">{t(`landing.why.items.${key}.value`)}</p>
-            <p className="mt-2 font-bold text-ink">{t(`landing.why.items.${key}.label`)}</p>
-            <p className="text-sm text-muted-foreground">{t(`landing.why.items.${key}.hint`)}</p>
+          <Reveal key={key} className="flex flex-col border-t border-ink/15 pt-6">
+            <dt className="mt-3 font-bold text-ink">{t(`landing.why.items.${key}.label`)}</dt>
+            <dd className="-order-1 font-serif text-6xl leading-none text-ink">
+              {t(`landing.why.items.${key}.value`)}
+            </dd>
+            <dd className="mt-1 text-sm text-muted-foreground">
+              {t(`landing.why.items.${key}.hint`)}
+            </dd>
           </Reveal>
         ))}
-      </div>
+      </dl>
     </section>
   );
 }

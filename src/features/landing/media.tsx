@@ -1,4 +1,13 @@
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { BLEED, PANEL_BLEED } from '@/components/layout/page-grid';
 import { cn } from '@/lib/utils';
 
 /** Pexels photos shipped in public/media (see public/media/CREDITS.md); intrinsic sizes avoid layout shift. */
@@ -7,6 +16,10 @@ export const IMAGES = {
   'dalat-street': [1920, 1280],
   dalat: [1920, 1080],
   danang: [1920, 2560],
+  // Pages of a real Wolfari PDF export with sample data (rendered for this page).
+  'export-cover': [1280, 1810],
+  'export-fund': [1280, 1810],
+  'export-timeline': [1280, 1810],
   friends: [1920, 2880],
   hagiang: [1920, 1278],
   'halong-drone': [1824, 2736],
@@ -160,45 +173,107 @@ export function Reveal({
   );
 }
 
-/** Horizontal snap scroller with previous/next buttons for pointer users. */
-export function ScrollRow({
-  children,
+export type Scroller = ReturnType<typeof useScroller>;
+
+/** Jumps a track back to its first card (plain assignment also works where scrollTo is missing). */
+function scrollToStart(track: HTMLElement) {
+  track.scrollLeft = 0;
+}
+
+/**
+ * State for a horizontal card row: a callback ref for the track, whether it is at either end, and
+ * scroll(±1) / reset() helpers. Ends are re-measured on scroll, resize and when the cards change
+ * (for example after filtering).
+ */
+export function useScroller() {
+  const [track, setTrack] = useState<HTMLDivElement | null>(null);
+  const [edges, setEdges] = useState({ start: true, end: false });
+  const update = useCallback(() => {
+    if (!track) return;
+    const start = track.scrollLeft <= 4;
+    const end = track.scrollLeft + track.clientWidth >= track.scrollWidth - 4;
+    setEdges((previous) =>
+      previous.start === start && previous.end === end ? previous : { start, end },
+    );
+  }, [track]);
+  useEffect(() => {
+    if (!track || typeof ResizeObserver === 'undefined') return;
+    const resize = new ResizeObserver(update);
+    resize.observe(track);
+    const mutation = new MutationObserver(update);
+    mutation.observe(track, { childList: true });
+    return () => {
+      resize.disconnect();
+      mutation.disconnect();
+    };
+  }, [track, update]);
+  const scroll = (direction: 1 | -1) =>
+    track?.scrollBy({ left: direction * track.clientWidth * 0.8, behavior: 'smooth' });
+  const reset = () => {
+    if (track) scrollToStart(track);
+  };
+  return { setTrack, edges, update, scroll, reset };
+}
+
+/** Previous/next buttons for a card row, placed in the section header (hidden on touch-size screens). */
+export function ScrollButtons({
+  scroller,
   previousLabel,
   nextLabel,
   className,
 }: {
-  children: ReactNode;
+  scroller: Scroller;
   previousLabel: string;
   nextLabel: string;
   className?: string;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const scroll = (direction: 1 | -1) =>
-    ref.current?.scrollBy({ left: direction * ref.current.clientWidth * 0.8, behavior: 'smooth' });
   return (
-    <div className="relative">
-      <div
-        ref={ref}
-        className={cn(
-          'flex snap-x snap-mandatory [scrollbar-width:none] gap-5 overflow-x-auto scroll-smooth px-4 pt-4 pb-10 sm:px-6 lg:px-[max(1.5rem,calc((100vw-72rem)/2))] [&::-webkit-scrollbar]:hidden',
-          className,
-        )}
-      >
-        {children}
-      </div>
-      <div className="pointer-events-none absolute inset-x-0 top-1/2 hidden -translate-y-1/2 justify-between px-3 md:flex">
-        {([-1, 1] as const).map((direction) => (
+    <div className={cn('hidden shrink-0 gap-2 md:flex', className)}>
+      {([-1, 1] as const).map((direction) => {
+        const Icon = direction < 0 ? ArrowLeft : ArrowRight;
+        return (
           <button
             key={direction}
             type="button"
-            onClick={() => scroll(direction)}
+            onClick={() => scroller.scroll(direction)}
             aria-label={direction < 0 ? previousLabel : nextLabel}
-            className="pointer-events-auto inline-flex size-12 items-center justify-center rounded-full bg-surface/95 text-xl font-bold text-ink shadow-pop transition-transform hover:scale-105"
+            disabled={direction < 0 ? scroller.edges.start : scroller.edges.end}
+            className="inline-flex size-12 items-center justify-center rounded-full border border-ink/15 bg-surface text-ink shadow-card transition-colors hover:bg-ink hover:text-background disabled:pointer-events-none disabled:opacity-35"
           >
-            <span aria-hidden="true">{direction < 0 ? '‹' : '›'}</span>
+            <Icon className="size-5" aria-hidden="true" />
           </button>
-        ))}
-      </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * Full-width snap track. The first card starts on the content line of the page grid and the cards
+ * scroll out to the edge; `inPanel` uses the padding for a track inside a rounded panel.
+ */
+export function ScrollTrack({
+  scroller: { setTrack, update },
+  children,
+  inPanel = false,
+  className,
+}: {
+  scroller: Scroller;
+  children: ReactNode;
+  inPanel?: boolean;
+  className?: string;
+}) {
+  return (
+    <div
+      ref={setTrack}
+      onScroll={update}
+      className={cn(
+        'flex snap-x snap-mandatory [scrollbar-width:none] gap-5 overflow-x-auto overscroll-x-contain scroll-smooth pt-4 pb-10 [&::-webkit-scrollbar]:hidden',
+        inPanel ? PANEL_BLEED : BLEED,
+        className,
+      )}
+    >
+      {children}
     </div>
   );
 }

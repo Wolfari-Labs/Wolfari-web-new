@@ -6,7 +6,9 @@ import { Logo } from '@/components/brand/logo';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { LanguageSwitcher, ThemeToggle } from './preferences';
+import { PANEL, PANEL_CONTAINER } from './page-grid';
 import { useSession } from '@/features/auth/session';
+import { cn } from '@/lib/utils';
 
 export function SkipLink() {
   const { t } = useTranslation();
@@ -22,6 +24,8 @@ export function SkipLink() {
 
 const SECTIONS = [
   { href: '/#steps', key: 'landing.nav.steps' },
+  { href: '/#fund', key: 'landing.nav.fund' },
+  { href: '/#price-watch', key: 'landing.nav.prices' },
   { href: '/#destinations', key: 'landing.nav.destinations' },
   { href: '/#faq', key: 'landing.nav.faq' },
 ] as const;
@@ -61,11 +65,12 @@ export function PublicLayout() {
     <div className="flex min-h-dvh flex-col">
       <SkipLink />
       <header className="sticky top-0 z-40 px-2 pt-3 sm:px-4">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-1 rounded-full border border-border/60 bg-surface/85 pr-2 pl-4 shadow-card backdrop-blur-md">
+        {/* Same width as a panel's content box, so the logo sits on the page's content line. */}
+        <div className="mx-auto flex h-16 max-w-[71rem] items-center gap-1 rounded-full border border-border/60 bg-surface/85 pr-2 pl-4 shadow-card backdrop-blur-md sm:pl-6">
           <Link to="/" aria-label={t('nav.home')} className="rounded-lg">
             <Logo />
           </Link>
-          <nav aria-label={t('nav.mainMenu')} className="ml-4 hidden lg:block">
+          <nav aria-label={t('nav.mainMenu')} className="ml-3 hidden lg:block">
             {SECTIONS.map((item) => (
               <a key={item.href} href={item.href} className={linkClass}>
                 {t(item.key)}
@@ -116,9 +121,10 @@ function SiteFooter() {
       title: t('landing.footer.product'),
       links: [
         { href: '/#step-plan', label: t('landing.everything.items.itinerary') },
-        { href: '/#step-crew', label: t('landing.everything.items.fund') },
+        { href: '/#fund', label: t('landing.everything.items.fund') },
+        { href: '/#price-watch', label: t('landing.everything.items.prices') },
+        { href: '/#export', label: t('landing.everything.items.export') },
         { href: '/#step-go', label: t('landing.everything.items.packing') },
-        { href: '/#step-keep', label: t('landing.everything.items.export') },
       ],
     },
     {
@@ -138,8 +144,13 @@ function SiteFooter() {
     },
   ];
   return (
-    <footer className="mx-2 mt-16 mb-2 rounded-[2.5rem] bg-[#0f3a45] text-white sm:mx-4 sm:mb-4">
-      <div className="mx-auto grid max-w-6xl gap-10 px-6 py-14 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
+    <footer className={cn(PANEL, 'mt-16 mb-2 bg-[#0f3a45] text-white sm:mb-4')}>
+      <div
+        className={cn(
+          PANEL_CONTAINER,
+          'grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]',
+        )}
+      >
         <div>
           <Logo />
           <p className="mt-4 max-w-xs font-semibold text-white/90">{t('landing.footer.tagline')}</p>
@@ -165,17 +176,19 @@ function SiteFooter() {
           </div>
         ))}
       </div>
-      <div className="mx-auto flex max-w-6xl flex-col gap-2 border-t border-white/15 px-6 py-6 text-sm text-white/70 sm:flex-row sm:justify-between">
-        <p>{t('footer.rights', { year: new Date().getFullYear() })}</p>
-        <p>
-          {t('landing.footer.credits')}{' '}
-          <a
-            href="/media/CREDITS.md"
-            className="font-semibold text-white underline-offset-4 hover:underline"
-          >
-            {t('landing.footer.creditsLink')}
-          </a>
-        </p>
+      <div className={PANEL_CONTAINER}>
+        <div className="flex flex-col gap-2 border-t border-white/15 py-6 text-sm text-white/70 sm:flex-row sm:justify-between">
+          <p>{t('footer.rights', { year: new Date().getFullYear() })}</p>
+          <p>
+            {t('landing.footer.credits')}{' '}
+            <a
+              href="/media/CREDITS.md"
+              className="font-semibold text-white underline-offset-4 hover:underline"
+            >
+              {t('landing.footer.creditsLink')}
+            </a>
+          </p>
+        </div>
       </div>
     </footer>
   );
