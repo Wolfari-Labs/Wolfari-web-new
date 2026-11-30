@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, Outlet } from 'react-router';
+import { Suspense, lazy, useState } from 'react';
+import { Link, Outlet, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Menu } from 'lucide-react';
 import { Logo } from '@/components/brand/logo';
@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { LanguageSwitcher, ThemeToggle } from './preferences';
 import { PANEL, PANEL_CONTAINER } from './page-grid';
+import { authMode, useAuthLink } from '@/features/auth/auth-links';
 import { useSession } from '@/features/auth/session';
 import { cn } from '@/lib/utils';
 
@@ -33,9 +34,16 @@ const SECTIONS = [
 const linkClass =
   'inline-flex min-h-11 items-center rounded-full px-3.5 font-semibold text-muted-foreground transition-colors hover:text-foreground';
 
+/** The auth dialog is its own chunk and loads only when `?auth=` asks for it. */
+const AuthDialog = lazy(async () => ({
+  default: (await import('@/features/auth/auth-dialog')).AuthDialog,
+}));
+
 export function PublicLayout() {
   const { t } = useTranslation();
   const { status } = useSession();
+  const [params] = useSearchParams();
+  const authLink = useAuthLink();
   const [menuOpen, setMenuOpen] = useState(false);
   const signedIn = status === 'authenticated';
   const closeMenu = () => setMenuOpen(false);
@@ -50,12 +58,12 @@ export function PublicLayout() {
     ) : (
       <>
         <Button asChild variant="ghost">
-          <Link to="/login" onClick={onNavigate}>
+          <Link to={authLink('login')} preventScrollReset onClick={onNavigate}>
             {t('nav.login')}
           </Link>
         </Button>
         <Button asChild>
-          <Link to="/register" onClick={onNavigate}>
+          <Link to={authLink('register')} preventScrollReset onClick={onNavigate}>
             {t('nav.register')}
           </Link>
         </Button>
@@ -110,13 +118,22 @@ export function PublicLayout() {
         <Outlet />
       </main>
       <SiteFooter />
+      {authMode(params.get('auth')) && (
+        <Suspense fallback={null}>
+          <AuthDialog />
+        </Suspense>
+      )}
     </div>
   );
 }
 
 function SiteFooter() {
   const { t } = useTranslation();
-  const columns = [
+  const authLink = useAuthLink();
+  const columns: {
+    title: string;
+    links: { label: string; href?: string; to?: ReturnType<typeof authLink> }[];
+  }[] = [
     {
       title: t('landing.footer.product'),
       links: [
@@ -138,8 +155,8 @@ function SiteFooter() {
       title: t('landing.footer.resources'),
       links: [
         { href: '/#faq', label: t('landing.nav.faq') },
-        { href: '/login', label: t('nav.login') },
-        { href: '/register', label: t('nav.register') },
+        { to: authLink('login'), label: t('nav.login') },
+        { to: authLink('register'), label: t('nav.register') },
       ],
     },
   ];
@@ -162,16 +179,23 @@ function SiteFooter() {
               {column.title}
             </h2>
             <ul className="mt-4 grid gap-1">
-              {column.links.map((link) => (
-                <li key={link.label}>
-                  <a
-                    href={link.href}
-                    className="inline-flex min-h-9 items-center text-white/80 transition-colors hover:text-white"
-                  >
-                    {link.label}
-                  </a>
-                </li>
-              ))}
+              {column.links.map((link) => {
+                const className =
+                  'inline-flex min-h-9 items-center text-white/80 transition-colors hover:text-white';
+                return (
+                  <li key={link.label}>
+                    {link.to ? (
+                      <Link to={link.to} preventScrollReset className={className}>
+                        {link.label}
+                      </Link>
+                    ) : (
+                      <a href={link.href} className={className}>
+                        {link.label}
+                      </a>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </div>
         ))}

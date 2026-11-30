@@ -4,6 +4,7 @@ import { Accordion } from 'radix-ui';
 import { Plus } from 'lucide-react';
 import { CONTAINER, PANEL } from '@/components/layout/page-grid';
 import { Button } from '@/components/ui/button';
+import { useAuthLink } from '@/features/auth/auth-links';
 import { cn } from '@/lib/utils';
 import { AskBar } from '../ask-bar';
 import { LoopVideo, Reveal } from '../media';
@@ -55,6 +56,7 @@ export function Faq() {
 
 export function FinalCta() {
   const { t } = useTranslation();
+  const authLink = useAuthLink();
   return (
     <section className={cn(PANEL, 'relative isolate px-6 py-24 text-center sm:py-32')}>
       <LoopVideo name="cta" className="absolute inset-0 -z-20 size-full" />
@@ -68,7 +70,9 @@ export function FinalCta() {
         <AskBar size="md" className="mx-auto mt-10 max-w-xl text-left" />
         <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
           <Button asChild size="lg">
-            <Link to="/register">{t('landing.cta.primary')}</Link>
+            <Link to={authLink('register')} preventScrollReset>
+              {t('landing.cta.primary')}
+            </Link>
           </Button>
           <Button
             asChild
@@ -76,7 +80,9 @@ export function FinalCta() {
             variant="outline"
             className="border-white/60 bg-white/10 text-white backdrop-blur hover:bg-white/20"
           >
-            <Link to="/login">{t('landing.cta.secondary')}</Link>
+            <Link to={authLink('login')} preventScrollReset>
+              {t('landing.cta.secondary')}
+            </Link>
           </Button>
         </div>
       </Reveal>

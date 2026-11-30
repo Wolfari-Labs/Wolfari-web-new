@@ -19,28 +19,70 @@ function renderAt(path: string, repositories: Partial<Repositories> = {}) {
 }
 
 describe('app shell', () => {
-  it('sends a signed-out visitor to log in, then back to the page they wanted', async () => {
+  it('sends a signed-out visitor to the log-in dialog, then back to the page they wanted', async () => {
     const { user } = renderAt('/app', { auth: createMockAuthRepository({ signedIn: false }) });
-    expect(await screen.findByRole('heading', { name: 'Chào mừng trở lại' })).toBeInTheDocument();
-    expect(window.location.pathname).toBe('/login');
+    const dialog = await screen.findByRole(
+      'dialog',
+      { name: /Chào mừng trở lại/ },
+      { timeout: 5000 },
+    );
+    const search = new URLSearchParams(window.location.search);
+    expect(window.location.pathname).toBe('/');
+    expect(search.get('auth')).toBe('login');
+    expect(search.get('next')).toBe('/app');
 
-    await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
-    expect(screen.getByText('Email chưa đúng định dạng.')).toBeInTheDocument();
-    expect(screen.getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true');
+    await user.click(within(dialog).getByRole('button', { name: 'Đăng nhập' }));
+    expect(within(dialog).getByText('Email chưa đúng định dạng.')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true');
 
-    await user.type(screen.getByLabelText('Email'), 'demo@wolfari.local');
-    await user.type(screen.getByLabelText('Mật khẩu'), 'wrong-password');
-    await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Email hoặc mật khẩu không đúng.');
+    await user.type(within(dialog).getByLabelText('Email'), 'demo@wolfari.local');
+    await user.type(within(dialog).getByLabelText('Mật khẩu'), 'wrong-password');
+    await user.click(within(dialog).getByRole('button', { name: 'Đăng nhập' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Email hoặc mật khẩu không đúng.',
+    );
 
-    await user.clear(screen.getByLabelText('Mật khẩu'));
-    await user.type(screen.getByLabelText('Mật khẩu'), 'wolfari123');
-    await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
-    expect(await screen.findByRole('heading', { name: 'Chuyến đi của tôi' })).toBeInTheDocument();
+    await user.clear(within(dialog).getByLabelText('Mật khẩu'));
+    await user.type(within(dialog).getByLabelText('Mật khẩu'), 'wolfari123');
+    await user.click(within(dialog).getByRole('button', { name: 'Đăng nhập' }));
+    // The trips page is a lazy chunk loaded after the redirect.
+    expect(
+      await screen.findByRole('heading', { name: 'Chuyến đi của tôi' }, { timeout: 5000 }),
+    ).toBeInTheDocument();
     expect(window.location.pathname).toBe('/app');
     expect(
       await screen.findByRole('link', { name: 'Đà Nẵng – Hội An cùng gia đình' }),
     ).toBeInTheDocument();
+  }, 15000);
+
+  it('signs up in a dialog over the landing page, with Google marked as coming soon', async () => {
+    const { user } = renderAt('/', { auth: createMockAuthRepository({ signedIn: false }) });
+    const [start] = await screen.findAllByRole(
+      'link',
+      { name: 'Bắt đầu miễn phí' },
+      { timeout: 5000 },
+    );
+    if (!start) throw new Error('Missing sign-up link');
+    await user.click(start);
+    const dialog = await screen.findByRole('dialog', { name: /Tạo tài khoản miễn phí/ });
+    expect(window.location.pathname).toBe('/');
+    expect(within(dialog).getByRole('button', { name: /Tiếp tục với Google/ })).toBeDisabled();
+
+    await user.type(within(dialog).getByLabelText('Họ và tên'), 'Minh Anh');
+    await user.type(within(dialog).getByLabelText('Email'), 'minhanh@example.com');
+    await user.type(within(dialog).getByLabelText('Mật khẩu'), 'short');
+    await user.click(within(dialog).getByRole('button', { name: 'Tạo tài khoản' }));
+    expect(within(dialog).getByText('Mật khẩu cần ít nhất 8 ký tự.')).toBeInTheDocument();
+
+    await user.type(within(dialog).getByLabelText('Mật khẩu'), '-and-longer');
+    await user.click(within(dialog).getByRole('button', { name: 'Tạo tài khoản' }));
+    expect(await within(dialog).findByRole('status')).toHaveTextContent('minhanh@example.com');
+
+    // Moving on to log in keeps the email that was just used.
+    await user.click(within(dialog).getByRole('button', { name: 'Đăng nhập ngay' }));
+    const login = await screen.findByRole('dialog', { name: /Chào mừng trở lại/ });
+    expect(within(login).getByLabelText('Email')).toHaveValue('minhanh@example.com');
+    expect(new URLSearchParams(window.location.search).get('auth')).toBe('login');
   });
 
   it('creates a trip with validation and opens its workspace', async () => {

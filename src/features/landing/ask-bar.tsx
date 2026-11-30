@@ -3,13 +3,14 @@ import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ArrowUp } from 'lucide-react';
 import { WolfMark } from '@/components/brand/logo';
+import { authPath } from '@/features/auth/auth-links';
 import { useSession } from '@/features/auth/session';
 import { cn } from '@/lib/utils';
 
 /** Where a trip idea typed on the landing page continues: straight into a new-trip draft. */
 export function draftPath(draft: string, signedIn: boolean) {
   const target = `/app?draft=${encodeURIComponent(draft)}`;
-  return signedIn ? target : `/register?next=${encodeURIComponent(target)}`;
+  return signedIn ? target : authPath('register', target);
 }
 
 export function AskBar({ size = 'lg', className }: { size?: 'lg' | 'md'; className?: string }) {

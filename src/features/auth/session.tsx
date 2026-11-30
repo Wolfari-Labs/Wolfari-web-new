@@ -13,6 +13,7 @@ import { useRepositories } from '@/app/repositories';
 import { session as tokens } from '@/lib/api/client';
 import { LoadingState } from '@/components/ui/states';
 import type { Profile, RegisterInput } from './auth-repository';
+import { authPath } from './auth-links';
 
 type Status = 'loading' | 'anonymous' | 'authenticated';
 interface SessionValue {
@@ -98,7 +99,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   if (status === 'loading') return <LoadingState className="min-h-[50dvh]" />;
   if (status === 'anonymous') {
     const next = location.pathname + location.search;
-    return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />;
+    return <Navigate to={authPath('login', next)} replace />;
   }
   return children;
 }
