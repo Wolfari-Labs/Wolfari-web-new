@@ -61,7 +61,10 @@ describe('app shell', () => {
     await user.type(within(dialog).getByLabelText('Ngày về'), '2027-02-12');
     await user.click(within(dialog).getByRole('button', { name: 'Tạo chuyến đi' }));
 
-    expect(await screen.findByRole('heading', { name: 'Đà Lạt cuối tuần' })).toBeInTheDocument();
+    // Level 1 is the workspace title; the refreshed trips list also shows the name in an h2.
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Đà Lạt cuối tuần' }),
+    ).toBeInTheDocument();
     await waitFor(() =>
       expect(window.location.pathname).toMatch(/^\/app\/trips\/[0-9a-f-]+\/itinerary$/),
     );
@@ -101,11 +104,47 @@ describe('app shell', () => {
 
   it('switches the interface to English', async () => {
     const { user } = renderAt('/');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Lên kế hoạch gọn. Đi cùng nhau.' }),
+    ).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Ngôn ngữ' }));
     await user.click(await screen.findByRole('menuitemradio', { name: 'English' }));
     expect(
-      await screen.findByRole('heading', { name: 'Group trips, all in one place' }),
+      await screen.findByRole('heading', { level: 1, name: 'Plan smarter. Travel together.' }),
     ).toBeInTheDocument();
     expect(document.documentElement.lang).toBe('en');
+  });
+
+  it('turns a trip idea typed on the landing page into a prefilled new trip', async () => {
+    const { user } = renderAt('/');
+    // The hero and the closing call to action both have the prompt; use the hero one.
+    const [input] = await screen.findAllByRole('textbox', { name: 'Hỏi Wolfari' });
+    if (!input) throw new Error('Missing hero prompt');
+    await user.type(input, 'Đà Lạt 3 ngày cùng nhóm bạn{Enter}');
+    const dialog = await screen.findByRole('dialog', { name: 'Chuyến đi mới' });
+    expect(within(dialog).getByLabelText('Tên chuyến đi')).toHaveValue(
+      'Đà Lạt 3 ngày cùng nhóm bạn',
+    );
+    expect(window.location.pathname).toBe('/app');
+  });
+
+  it('shows the five planning steps, sample filters and an accessible FAQ', async () => {
+    const { user } = renderAt('/');
+    for (const title of ['Khám phá.', 'Lên kế hoạch.', 'Rủ cả nhóm.', 'Đi cùng nhau.', 'Giữ lại.'])
+      expect(await screen.findByRole('heading', { level: 3, name: title })).toBeInTheDocument();
+    const road = screen.getByRole('button', { name: 'Phượt' });
+    await user.click(road);
+    expect(road).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      screen.getByRole('heading', { name: 'Hà Giang 4 ngày bằng xe máy' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Phú Quốc 4 ngày cho cả nhà' }),
+    ).not.toBeInTheDocument();
+    const question = screen.getByRole('button', { name: 'Wolfari có giữ tiền của nhóm không?' });
+    expect(question).toHaveAttribute('aria-expanded', 'false');
+    await user.click(question);
+    expect(question).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/Quỹ chung là sổ ghi nhận/)).toBeVisible();
   });
 });

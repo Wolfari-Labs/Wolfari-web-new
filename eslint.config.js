@@ -33,6 +33,8 @@ export default tseslint.config(
             'createQueryClient',
             'setTheme',
             'useTheme',
+            'draftPath',
+            'IMAGES',
           ],
         },
       ],

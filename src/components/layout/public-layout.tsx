@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, NavLink, Outlet } from 'react-router';
+import { Link, Outlet } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Menu } from 'lucide-react';
 import { Logo } from '@/components/brand/logo';
@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { LanguageSwitcher, ThemeToggle } from './preferences';
 import { useSession } from '@/features/auth/session';
-import { cn } from '@/lib/utils';
 
 export function SkipLink() {
   const { t } = useTranslation();
@@ -21,18 +20,21 @@ export function SkipLink() {
   );
 }
 
-function navClass({ isActive }: { isActive: boolean }) {
-  return cn(
-    'inline-flex min-h-11 items-center rounded-full px-4 font-semibold text-muted-foreground hover:text-foreground',
-    isActive && 'text-foreground',
-  );
-}
+const SECTIONS = [
+  { href: '/#steps', key: 'landing.nav.steps' },
+  { href: '/#destinations', key: 'landing.nav.destinations' },
+  { href: '/#faq', key: 'landing.nav.faq' },
+] as const;
+
+const linkClass =
+  'inline-flex min-h-11 items-center rounded-full px-3.5 font-semibold text-muted-foreground transition-colors hover:text-foreground';
 
 export function PublicLayout() {
   const { t } = useTranslation();
   const { status } = useSession();
   const [menuOpen, setMenuOpen] = useState(false);
   const signedIn = status === 'authenticated';
+  const closeMenu = () => setMenuOpen(false);
   // onNavigate closes the mobile menu after a link is followed.
   const actions = (onNavigate?: () => void) =>
     signedIn ? (
@@ -55,24 +57,25 @@ export function PublicLayout() {
         </Button>
       </>
     );
-  const closeMenu = () => setMenuOpen(false);
   return (
     <div className="flex min-h-dvh flex-col">
       <SkipLink />
-      <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:px-6">
+      <header className="sticky top-0 z-40 px-2 pt-3 sm:px-4">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-1 rounded-full border border-border/60 bg-surface/85 pr-2 pl-4 shadow-card backdrop-blur-md">
           <Link to="/" aria-label={t('nav.home')} className="rounded-lg">
             <Logo />
           </Link>
-          <nav aria-label={t('nav.mainMenu')} className="ml-6 hidden md:block">
-            <NavLink to="/discover" className={navClass}>
-              {t('nav.discover')}
-            </NavLink>
+          <nav aria-label={t('nav.mainMenu')} className="ml-4 hidden lg:block">
+            {SECTIONS.map((item) => (
+              <a key={item.href} href={item.href} className={linkClass}>
+                {t(item.key)}
+              </a>
+            ))}
           </nav>
-          <div className="ml-auto flex items-center gap-1">
+          <div className="ml-auto flex items-center gap-0.5">
             <LanguageSwitcher />
             <ThemeToggle />
-            <div className="ml-2 hidden items-center gap-2 md:flex">{actions()}</div>
+            <div className="ml-1 hidden items-center gap-1.5 md:flex">{actions()}</div>
             <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
               <DialogTrigger asChild>
                 <Button
@@ -85,11 +88,13 @@ export function PublicLayout() {
                 </Button>
               </DialogTrigger>
               <DialogContent title={t('nav.mainMenu')}>
-                <nav className="grid gap-2">
-                  <NavLink to="/discover" className={navClass} onClick={closeMenu}>
-                    {t('nav.discover')}
-                  </NavLink>
-                  <div className="mt-2 grid gap-2">{actions(closeMenu)}</div>
+                <nav className="grid gap-1">
+                  {SECTIONS.map((item) => (
+                    <a key={item.href} href={item.href} className={linkClass} onClick={closeMenu}>
+                      {t(item.key)}
+                    </a>
+                  ))}
+                  <div className="mt-3 grid gap-2">{actions(closeMenu)}</div>
                 </nav>
               </DialogContent>
             </Dialog>
@@ -99,13 +104,79 @@ export function PublicLayout() {
       <main id="main" className="flex-1">
         <Outlet />
       </main>
-      <footer className="border-t border-border">
-        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-8 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <Logo className="text-foreground" />
-          <p>{t('common.tagline')}</p>
-          <p>{t('footer.rights', { year: new Date().getFullYear() })}</p>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
+  );
+}
+
+function SiteFooter() {
+  const { t } = useTranslation();
+  const columns = [
+    {
+      title: t('landing.footer.product'),
+      links: [
+        { href: '/#step-plan', label: t('landing.everything.items.itinerary') },
+        { href: '/#step-crew', label: t('landing.everything.items.fund') },
+        { href: '/#step-go', label: t('landing.everything.items.packing') },
+        { href: '/#step-keep', label: t('landing.everything.items.export') },
+      ],
+    },
+    {
+      title: t('landing.footer.places'),
+      links: (['halong', 'hoian', 'hagiang', 'dalat', 'phuquoc'] as const).map((id) => ({
+        href: '/#destinations',
+        label: t(`landing.destinations.items.${id}.name`),
+      })),
+    },
+    {
+      title: t('landing.footer.resources'),
+      links: [
+        { href: '/#faq', label: t('landing.nav.faq') },
+        { href: '/login', label: t('nav.login') },
+        { href: '/register', label: t('nav.register') },
+      ],
+    },
+  ];
+  return (
+    <footer className="mx-2 mt-16 mb-2 rounded-[2.5rem] bg-[#0f3a45] text-white sm:mx-4 sm:mb-4">
+      <div className="mx-auto grid max-w-6xl gap-10 px-6 py-14 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
+        <div>
+          <Logo />
+          <p className="mt-4 max-w-xs font-semibold text-white/90">{t('landing.footer.tagline')}</p>
+          <p className="mt-2 text-sm text-white/70">{t('common.tagline')}</p>
+        </div>
+        {columns.map((column) => (
+          <div key={column.title}>
+            <h2 className="text-xs font-bold tracking-[0.16em] text-[#9ff0d6] uppercase">
+              {column.title}
+            </h2>
+            <ul className="mt-4 grid gap-1">
+              {column.links.map((link) => (
+                <li key={link.label}>
+                  <a
+                    href={link.href}
+                    className="inline-flex min-h-9 items-center text-white/80 transition-colors hover:text-white"
+                  >
+                    {link.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+      <div className="mx-auto flex max-w-6xl flex-col gap-2 border-t border-white/15 px-6 py-6 text-sm text-white/70 sm:flex-row sm:justify-between">
+        <p>{t('footer.rights', { year: new Date().getFullYear() })}</p>
+        <p>
+          {t('landing.footer.credits')}{' '}
+          <a
+            href="/media/CREDITS.md"
+            className="font-semibold text-white underline-offset-4 hover:underline"
+          >
+            {t('landing.footer.creditsLink')}
+          </a>
+        </p>
+      </div>
+    </footer>
   );
 }

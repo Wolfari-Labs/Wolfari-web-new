@@ -1,3 +1,4 @@
+import { landingEn } from './landing.en';
 import type { Messages } from './vi';
 
 export const en: Messages = {
@@ -122,13 +123,7 @@ export const en: Messages = {
     },
     sectionLabel: 'Everything in this trip',
   },
-  landing: {
-    heroTitle: 'Group trips, all in one place',
-    heroBody:
-      'Day-by-day plans, maps, a shared fund and packing lists — the whole group sees and edits together.',
-    cta: 'Start planning',
-    secondaryCta: 'I already have an account',
-  },
+  landing: landingEn,
   footer: {
     rights: '© {{year}} Wolfari. A student project.',
   },

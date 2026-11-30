@@ -1,3 +1,5 @@
+import { landingVi } from './landing.vi';
+
 /** Vietnamese is the default language and the source of truth for translation keys. */
 export const vi = {
   common: {
@@ -121,13 +123,7 @@ export const vi = {
     },
     sectionLabel: 'Mọi thứ trong chuyến đi',
   },
-  landing: {
-    heroTitle: 'Chuyến đi nhóm, gọn trong một nơi',
-    heroBody:
-      'Lịch trình từng ngày, bản đồ, quỹ chung và danh sách hành lý — cả nhóm cùng xem, cùng sửa.',
-    cta: 'Bắt đầu lên kế hoạch',
-    secondaryCta: 'Tôi đã có tài khoản',
-  },
+  landing: landingVi,
   footer: {
     rights: '© {{year}} Wolfari. Dự án học tập.',
   },
