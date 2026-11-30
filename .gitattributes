@@ -1,0 +1,6 @@
+# Keep LF everywhere (Prettier expects it), even with core.autocrlf on Windows.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.webp binary
+*.woff2 binary

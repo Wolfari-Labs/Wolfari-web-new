@@ -1,0 +1,111 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { App } from './app';
+import type { Repositories } from './repositories';
+import { ApiError } from '@/lib/api/client';
+import { createMockAuthRepository } from '@/features/auth/auth-repository.mock';
+import { createMockTripsRepository } from '@/features/trips/trips-repository.mock';
+
+function renderAt(path: string, repositories: Partial<Repositories> = {}) {
+  window.history.pushState({}, '', path);
+  const sources: Repositories = {
+    auth: createMockAuthRepository(),
+    trips: createMockTripsRepository(),
+    ...repositories,
+  };
+  render(<App repositories={sources} />);
+  return { user: userEvent.setup(), sources };
+}
+
+describe('app shell', () => {
+  it('sends a signed-out visitor to log in, then back to the page they wanted', async () => {
+    const { user } = renderAt('/app', { auth: createMockAuthRepository({ signedIn: false }) });
+    expect(await screen.findByRole('heading', { name: 'Chào mừng trở lại' })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/login');
+
+    await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
+    expect(screen.getByText('Email chưa đúng định dạng.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true');
+
+    await user.type(screen.getByLabelText('Email'), 'demo@wolfari.local');
+    await user.type(screen.getByLabelText('Mật khẩu'), 'wrong-password');
+    await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Email hoặc mật khẩu không đúng.');
+
+    await user.clear(screen.getByLabelText('Mật khẩu'));
+    await user.type(screen.getByLabelText('Mật khẩu'), 'wolfari123');
+    await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
+    expect(await screen.findByRole('heading', { name: 'Chuyến đi của tôi' })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/app');
+    expect(
+      await screen.findByRole('link', { name: 'Đà Nẵng – Hội An cùng gia đình' }),
+    ).toBeInTheDocument();
+  });
+
+  it('creates a trip with validation and opens its workspace', async () => {
+    const { user } = renderAt('/app');
+    await user.click(await screen.findByRole('button', { name: 'Tạo chuyến đi' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Chuyến đi mới' });
+
+    await user.click(within(dialog).getByRole('button', { name: 'Tạo chuyến đi' }));
+    expect(within(dialog).getByText('Vui lòng nhập Tên chuyến đi.')).toBeInTheDocument();
+
+    await user.type(within(dialog).getByLabelText('Tên chuyến đi'), 'Đà Lạt cuối tuần');
+    await user.type(within(dialog).getByLabelText('Ngày đi'), '2027-02-10');
+    await user.type(within(dialog).getByLabelText('Ngày về'), '2027-02-08');
+    await user.click(within(dialog).getByRole('button', { name: 'Tạo chuyến đi' }));
+    expect(within(dialog).getByText('Ngày về phải sau ngày đi.')).toBeInTheDocument();
+
+    await user.clear(within(dialog).getByLabelText('Ngày về'));
+    await user.type(within(dialog).getByLabelText('Ngày về'), '2027-02-12');
+    await user.click(within(dialog).getByRole('button', { name: 'Tạo chuyến đi' }));
+
+    expect(await screen.findByRole('heading', { name: 'Đà Lạt cuối tuần' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(window.location.pathname).toMatch(/^\/app\/trips\/[0-9a-f-]+\/itinerary$/),
+    );
+    expect(screen.getByRole('navigation', { name: 'Mọi thứ trong chuyến đi' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Quỹ chung/ })).toBeInTheDocument();
+  });
+
+  it('shows the empty state, and an error state that can retry', async () => {
+    const empty = createMockTripsRepository([]);
+    renderAt('/app', { trips: empty });
+    expect(
+      await screen.findByRole('heading', { name: 'Chưa có chuyến đi nào' }),
+    ).toBeInTheDocument();
+  });
+
+  it('recovers from a failed load with retry and shows the reference id', async () => {
+    const trips = createMockTripsRepository();
+    const list = vi
+      .spyOn(trips, 'list')
+      .mockRejectedValueOnce(
+        new ApiError({ status: 503, code: 'SERVICE_UNAVAILABLE', correlationId: 'ref-42' }),
+      )
+      .mockRejectedValueOnce(
+        new ApiError({ status: 503, code: 'SERVICE_UNAVAILABLE', correlationId: 'ref-42' }),
+      )
+      .mockRejectedValueOnce(
+        new ApiError({ status: 503, code: 'SERVICE_UNAVAILABLE', correlationId: 'ref-42' }),
+      );
+    const { user } = renderAt('/app', { trips });
+    const alert = await screen.findByRole('alert', {}, { timeout: 8000 });
+    expect(alert).toHaveTextContent('Dịch vụ đang bận');
+    expect(alert).toHaveTextContent('Mã tham chiếu: ref-42');
+    await user.click(within(alert).getByRole('button', { name: 'Thử lại' }));
+    expect(await screen.findByRole('link', { name: 'Phú Quốc nghỉ dưỡng' })).toBeInTheDocument();
+    expect(list.mock.calls.length).toBeGreaterThanOrEqual(4);
+  }, 15000);
+
+  it('switches the interface to English', async () => {
+    const { user } = renderAt('/');
+    await user.click(await screen.findByRole('button', { name: 'Ngôn ngữ' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'English' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Group trips, all in one place' }),
+    ).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe('en');
+  });
+});

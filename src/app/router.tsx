@@ -1,0 +1,86 @@
+import type { ComponentType } from 'react';
+import { Navigate, createBrowserRouter, type RouteObject } from 'react-router';
+import { config } from '@/lib/config';
+import { PublicLayout } from '@/components/layout/public-layout';
+import { AppLayout } from '@/components/layout/app-layout';
+import { RequireAuth } from '@/features/auth/session';
+import { NotFoundPage } from './not-found-page';
+import { RouteError } from './route-error';
+
+/** Each page is its own chunk; layouts stay in the main bundle. */
+const lazyPage = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) => ({
+  lazy: async () => ({ Component: (await load())[name] }),
+});
+
+const workspaceTab = (
+  tab: 'itinerary' | 'crew' | 'budget' | 'packing' | 'explore' | 'polls' | 'tasks',
+) => ({
+  path: tab,
+  lazy: async () => {
+    const { WorkspaceTabPlaceholder } = await import('@/features/trips/pages/trip-workspace-page');
+    return { Component: () => <WorkspaceTabPlaceholder tab={tab} /> };
+  },
+});
+
+export const routes: RouteObject[] = [
+  {
+    errorElement: <RouteError />,
+    children: [
+      {
+        element: <PublicLayout />,
+        children: [
+          {
+            index: true,
+            ...lazyPage(() => import('@/features/landing/landing-page'), 'LandingPage'),
+          },
+          {
+            path: 'login',
+            ...lazyPage(() => import('@/features/auth/pages/login-page'), 'LoginPage'),
+          },
+          {
+            path: 'register',
+            ...lazyPage(() => import('@/features/auth/pages/register-page'), 'RegisterPage'),
+          },
+          { path: '*', element: <NotFoundPage /> },
+        ],
+      },
+      {
+        path: 'app',
+        element: (
+          <RequireAuth>
+            <AppLayout />
+          </RequireAuth>
+        ),
+        children: [
+          {
+            index: true,
+            ...lazyPage(() => import('@/features/trips/pages/trips-page'), 'TripsPage'),
+          },
+          {
+            path: 'trips/:tripId',
+            ...lazyPage(
+              () => import('@/features/trips/pages/trip-workspace-page'),
+              'TripWorkspacePage',
+            ),
+            children: [
+              { index: true, element: <Navigate to="itinerary" replace /> },
+              workspaceTab('itinerary'),
+              workspaceTab('crew'),
+              workspaceTab('budget'),
+              workspaceTab('packing'),
+              workspaceTab('explore'),
+              // Mock-only modules exist as routes only when their feature flag is on.
+              ...(config.features.polls ? [workspaceTab('polls')] : []),
+              ...(config.features.tasks ? [workspaceTab('tasks')] : []),
+            ],
+          },
+          { path: '*', element: <NotFoundPage /> },
+        ],
+      },
+    ],
+  },
+];
+
+export function createAppRouter() {
+  return createBrowserRouter(routes);
+}
