@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { FileSpreadsheet, FileText, Info, LockKeyhole } from 'lucide-react';
+import { FileSpreadsheet, FileText, LockKeyhole } from 'lucide-react';
 import { PANEL, PANEL_CONTAINER } from '@/components/layout/page-grid';
 import { cn } from '@/lib/utils';
 import { Photo, Reveal } from '../media';
@@ -63,10 +63,6 @@ export function ExportSpotlight() {
                 />
               ))}
             </ul>
-            <p className="mt-9 flex gap-2.5 rounded-2xl border border-border bg-surface p-4 text-sm text-muted-foreground">
-              <Info className="mt-0.5 size-4 shrink-0 text-info" aria-hidden="true" />
-              {t('landing.exports.note')}
-            </p>
           </div>
           <Reveal delay={120} className="lg:col-span-7">
             <div className="relative sm:pb-10">

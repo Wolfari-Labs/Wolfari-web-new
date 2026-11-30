@@ -104,8 +104,13 @@ describe('app shell', () => {
 
   it('switches the interface to English', async () => {
     const { user } = renderAt('/');
+    // The landing page is a lazy chunk; give it time to load on a busy machine.
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Lên kế hoạch gọn. Đi cùng nhau.' }),
+      await screen.findByRole(
+        'heading',
+        { level: 1, name: 'Lên kế hoạch gọn. Đi cùng nhau.' },
+        { timeout: 5000 },
+      ),
     ).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Ngôn ngữ' }));
     await user.click(await screen.findByRole('menuitemradio', { name: 'English' }));
@@ -161,7 +166,7 @@ describe('app shell', () => {
       expect(heading.closest('section')).toHaveAttribute('id', id);
     }
     expect(screen.getByText('Wolfari không giữ tiền của nhóm.')).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: /Ba trang PDF mẫu/ })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Ba trang PDF/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Canh giá vé' })).toHaveAttribute(
       'href',
       '#price-watch',

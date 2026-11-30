@@ -21,15 +21,14 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
-import { WolfMark } from '@/components/brand/logo';
 import { CONTAINER, PANEL, PANEL_CONTAINER } from '@/components/layout/page-grid';
+import { Avatar } from '@/components/ui/avatar';
 import { useSession } from '@/features/auth/session';
 import { cn } from '@/lib/utils';
 import { draftPath } from '../ask-bar';
 import { Photo, Reveal, ScrollButtons, ScrollTrack, useScroller, type ImageName } from '../media';
 import { SectionHeading } from '../section-heading';
 import { FRAME, STRAIGHTEN_IN_GROUP, tilt } from '../tilt';
-import { DESTINATION_COUNT } from './destinations';
 
 type ItemKey =
   | 'itinerary'
@@ -164,28 +163,20 @@ export function Everything() {
   );
 }
 
-/**
- * Plain facts about the product, counted from the content on this page so they stay true (no
- * invented usage numbers).
- */
+/** Headline figures. These are demo numbers for the internal showcase, not live metrics. */
+const FACTS = ['travellers', 'trips', 'free'] as const;
+
 function Facts() {
   const { t } = useTranslation();
-  const features = GROUPS.reduce((total, group) => total + group.items.length, 0);
-  const facts = [
-    ['free', t('landing.why.items.free.value')],
-    ['features', String(features)],
-    ['destinations', String(DESTINATION_COUNT)],
-    ['samples', String(SAMPLES.length)],
-  ] as const;
   return (
-    <ul className="mt-16 grid grid-cols-2 gap-x-6 gap-y-10 lg:grid-cols-4">
-      {facts.map(([key, value]) => (
+    <ul className="mt-16 grid grid-cols-1 gap-x-10 gap-y-8 sm:grid-cols-3">
+      {FACTS.map((key) => (
         <li key={key} className="border-t border-border pt-6">
-          <p className="font-serif text-5xl leading-none text-ink sm:text-6xl">{value}</p>
-          <p className="mt-3 font-bold text-ink">{t(`landing.why.items.${key}.label`)}</p>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            {t(`landing.why.items.${key}.hint`)}
+          <p className="font-serif text-5xl leading-none text-ink sm:text-6xl">
+            {t(`landing.why.items.${key}.value`)}
           </p>
+          <p className="mt-3 text-lg font-bold text-ink">{t(`landing.why.items.${key}.label`)}</p>
+          <p className="text-muted-foreground">{t(`landing.why.items.${key}.hint`)}</p>
         </li>
       ))}
     </ul>
@@ -195,99 +186,176 @@ function Facts() {
 type Filter = 'all' | 'beach' | 'city' | 'road' | 'nature';
 type SampleId = 'hagiang' | 'northern' | 'central' | 'halong' | 'dalat' | 'phuquoc';
 type Point = readonly [number, number];
-/** Decorative route line over each photo (viewBox 200×200) from `from` to `to`. */
-function routePath(from: Point, via: Point, to: Point) {
-  return `M${from[0]} ${from[1]} Q ${via[0]} ${via[1]} ${to[0]} ${to[1]}`;
+
+/**
+ * Smooth route through every stop (Catmull-Rom turned into cubic Béziers), in a 200×200 viewBox.
+ * Stops stay between y 40 and 125 so the line clears the chips at the top and the title below.
+ */
+function routePath(points: readonly Point[]) {
+  const at = (index: number) => points[Math.max(0, Math.min(points.length - 1, index))] ?? [0, 0];
+  const [startX, startY] = at(0);
+  let d = `M${startX} ${startY}`;
+  for (let index = 0; index < points.length - 1; index++) {
+    const [x0, y0] = at(index - 1);
+    const [x1, y1] = at(index);
+    const [x2, y2] = at(index + 1);
+    const [x3, y3] = at(index + 2);
+    const c1 = [x1 + (x2 - x0) / 6, y1 + (y2 - y0) / 6].map((n) => n.toFixed(1));
+    const c2 = [x2 - (x3 - x1) / 6, y2 - (y3 - y1) / 6].map((n) => n.toFixed(1));
+    d += ` C${c1.join(' ')} ${c2.join(' ')} ${x2} ${y2}`;
+  }
+  return d;
 }
+
+/** Demo itineraries with made-up authors and use counts; one route point per stop. */
 const SAMPLES: {
   id: SampleId;
   image: ImageName;
+  author: string;
+  uses: number;
   days: number;
-  stops: number;
   kinds: Filter[];
-  route: readonly [Point, Point, Point];
+  stops: readonly Point[];
 }[] = [
   {
     id: 'hagiang',
     image: 'hagiang',
+    author: 'Quốc Huy',
+    uses: 2140,
     days: 4,
-    stops: 5,
     kinds: ['road', 'nature'],
-    route: [
-      [30, 150],
-      [70, 40],
-      [185, 25],
+    stops: [
+      [38, 122],
+      [58, 80],
+      [96, 96],
+      [124, 56],
+      [166, 70],
     ],
   },
   {
     id: 'northern',
     image: 'ninhbinh-canoe',
+    author: 'Thảo Vy',
+    uses: 1870,
     days: 3,
-    stops: 4,
     kinds: ['city', 'nature'],
-    route: [
-      [40, 40],
-      [160, 60],
-      [180, 160],
+    stops: [
+      [156, 48],
+      [112, 66],
+      [136, 100],
+      [72, 118],
     ],
   },
   {
     id: 'central',
     image: 'danang',
+    author: 'Ngọc Trâm',
+    uses: 3260,
     days: 5,
-    stops: 4,
     kinds: ['beach', 'city'],
-    route: [
-      [150, 30],
-      [190, 140],
-      [40, 170],
+    stops: [
+      [58, 46],
+      [100, 70],
+      [80, 102],
+      [142, 120],
     ],
   },
   {
     id: 'halong',
     image: 'halong-drone',
+    author: 'Hoàng Nam',
+    uses: 1520,
     days: 2,
-    stops: 4,
     kinds: ['beach', 'nature'],
-    route: [
-      [30, 60],
-      [140, 40],
-      [175, 160],
+    stops: [
+      [42, 72],
+      [88, 50],
+      [128, 86],
+      [162, 118],
     ],
   },
   {
     id: 'dalat',
     image: 'dalat',
+    author: 'Mai Chi',
+    uses: 980,
     days: 3,
-    stops: 3,
     kinds: ['nature'],
-    route: [
-      [40, 160],
-      [80, 50],
-      [180, 30],
+    stops: [
+      [52, 112],
+      [104, 66],
+      [160, 90],
     ],
   },
   {
     id: 'phuquoc',
     image: 'phuquoc',
+    author: 'Đức Anh',
+    uses: 2410,
     days: 4,
-    stops: 4,
     kinds: ['beach'],
-    route: [
-      [100, 20],
-      [30, 110],
-      [130, 175],
+    stops: [
+      [124, 44],
+      [70, 64],
+      [98, 100],
+      [154, 116],
     ],
   },
 ];
 
 const FILTERS = ['all', 'beach', 'city', 'road', 'nature'] as const;
-/** Keeps the decorative route in the upper part of the photo, clear of the title. */
-const lift = ([x, y]: Point): Point => [x, 18 + y * 0.5];
+
+/** The route drawn over a trip photo: start ring, a dot per stop, and a highlighted end. */
+function RouteLine({ stops }: { stops: readonly Point[] }) {
+  const d = routePath(stops);
+  const first = stops[0];
+  const last = stops[stops.length - 1];
+  return (
+    <svg viewBox="0 0 200 200" className="absolute inset-0 size-full" aria-hidden="true">
+      <path d={d} fill="none" stroke="rgb(0 0 0 / 0.28)" strokeWidth="5" strokeLinecap="round" />
+      <path
+        d={d}
+        fill="none"
+        stroke="#fff"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {stops.slice(1, -1).map(([x, y]) => (
+        <circle
+          key={`${x}-${y}`}
+          cx={x}
+          cy={y}
+          r="3.6"
+          fill="#fff"
+          stroke="rgb(0 0 0 / 0.25)"
+          strokeWidth="1"
+        />
+      ))}
+      {first && (
+        <circle
+          cx={first[0]}
+          cy={first[1]}
+          r="5.5"
+          fill="rgb(0 0 0 / 0.2)"
+          stroke="#fff"
+          strokeWidth="2.5"
+        />
+      )}
+      {last && (
+        <g>
+          <circle cx={last[0]} cy={last[1]} r="7" fill="#fff" />
+          <circle cx={last[0]} cy={last[1]} r="3" fill="var(--primary)" />
+        </g>
+      )}
+    </svg>
+  );
+}
 
 export function SampleTrips() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { status } = useSession();
+  const count = new Intl.NumberFormat(i18n.language === 'en' ? 'en-US' : 'vi-VN');
   const [filter, setFilter] = useState<Filter>('all');
   const scroller = useScroller();
   const matches = (key: Filter) =>
@@ -349,7 +417,6 @@ export function SampleTrips() {
       <ScrollTrack scroller={scroller} inPanel className="mt-4">
         {shown.map((sample, index) => {
           const title = t(`landing.trips.items.${sample.id}.title`);
-          const [from, via, to] = sample.route.map(lift) as [Point, Point, Point];
           return (
             <article
               key={sample.id}
@@ -365,34 +432,23 @@ export function SampleTrips() {
               >
                 <Photo name={sample.image} sizes="304px" className="absolute inset-0 size-full" />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/5 to-black/30" />
-                <svg
-                  viewBox="0 0 200 200"
-                  className="absolute inset-0 size-full"
-                  aria-hidden="true"
-                >
-                  <path
-                    d={routePath(from, via, to)}
-                    fill="none"
-                    stroke="#fff"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeDasharray="1 6"
-                  />
-                  {[from, to].map(([x, y]) => (
-                    <circle key={`${x}-${y}`} cx={x} cy={y} r="4.5" fill="#fff" />
-                  ))}
-                </svg>
+                <RouteLine stops={sample.stops} />
                 <span className="absolute top-3 left-3 inline-flex items-center gap-2 rounded-full bg-white/90 py-1 pr-3 pl-1 text-xs font-bold text-[#1b1f24]">
-                  <WolfMark className="size-6 rounded-full" />
-                  {t('landing.trips.by')}
+                  <Avatar name={sample.author} size="sm" className="size-6 text-[0.6rem] ring-0" />
+                  {sample.author}
                 </span>
                 <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1 text-xs font-bold text-[#1b1f24]">
                   <CalendarDays className="size-3.5" aria-hidden="true" />
                   {t('landing.trips.days', { count: sample.days })}
                 </span>
                 <div className="absolute inset-x-0 bottom-0 p-4 text-white">
-                  <p className="text-xs font-bold tracking-[0.12em] text-white/80 uppercase">
+                  <p className="flex flex-wrap items-center gap-x-2 text-xs font-bold tracking-[0.12em] text-white/80 uppercase">
                     {t(`landing.trips.filters.${sample.kinds[0] ?? 'all'}`)}
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-1 tracking-normal normal-case">
+                      <Users className="size-3.5" aria-hidden="true" />
+                      {t('landing.trips.uses', { n: count.format(sample.uses) })}
+                    </span>
                   </p>
                   <h3 className="mt-1 text-xl leading-tight font-extrabold tracking-tight text-balance">
                     {title}
@@ -403,7 +459,7 @@ export function SampleTrips() {
                 <RouteIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
                 <span className="line-clamp-2 min-h-[2lh]">
                   <span className="font-semibold text-ink">
-                    {t('landing.trips.stops', { count: sample.stops })}:
+                    {t('landing.trips.stops', { count: sample.stops.length })}:
                   </span>{' '}
                   {t(`landing.trips.items.${sample.id}.route`)}
                 </span>

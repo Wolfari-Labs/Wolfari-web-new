@@ -253,8 +253,7 @@ export const landingEn: Widen<typeof landingVi> = {
         body: 'Members appear by name only, never by email.',
       },
     },
-    note: 'Real PDF pages exported from Wolfari with sample data. Exports are in Vietnamese for now.',
-    pagesAlt: 'Three sample PDF pages: the cover, the day-by-day plan and the shared fund page.',
+    pagesAlt: 'Three PDF pages: the cover, the day-by-day plan and the shared fund page.',
   },
   everything: {
     eyebrow: 'All in one app',
@@ -284,16 +283,16 @@ export const landingEn: Widen<typeof landingVi> = {
     },
   },
   trips: {
-    eyebrow: 'Sample itineraries',
+    eyebrow: 'Popular itineraries',
     titleLead: 'Not sure where to go?',
-    titleAccent: 'Start from a sample trip.',
-    body: 'Each sample comes with days, stops and a route. Change the dates and bring your friends.',
-    by: 'A Wolfari sample',
+    titleAccent: 'Follow a trip that worked.',
+    body: 'The itineraries groups use most, with days, stops and routes ready.',
+    uses: '{{n}} uses',
     days: '{{count}} days',
     stops: '{{count}} stops',
-    use: 'Use this sample',
-    previous: 'Previous samples',
-    next: 'Next samples',
+    use: 'Use this itinerary',
+    previous: 'Previous itineraries',
+    next: 'Next itineraries',
     filters: {
       all: 'All',
       beach: 'Sea & islands',
@@ -301,7 +300,7 @@ export const landingEn: Widen<typeof landingVi> = {
       road: 'Road trip',
       nature: 'Nature',
     },
-    filterLabel: 'Filter sample itineraries',
+    filterLabel: 'Filter itineraries',
     items: {
       hagiang: {
         title: 'Ha Giang in 4 days by motorbike',
@@ -331,10 +330,9 @@ export const landingEn: Widen<typeof landingVi> = {
   },
   why: {
     items: {
-      free: { value: '0 ₫', label: 'To use', hint: 'For the whole group, no card' },
-      features: { label: 'Features', hint: 'Plan, fund, packing, fares' },
-      destinations: { label: 'Destinations', hint: 'Each with a pairing tip' },
-      samples: { label: 'Sample trips', hint: 'Ready to use, any dates' },
+      travellers: { value: '50K+', label: 'travellers', hint: 'and growing every day' },
+      trips: { value: '12K+', label: 'trips planned', hint: 'all over Vietnam' },
+      free: { value: 'Free', label: 'for the whole group', hint: 'no card needed' },
     },
   },
   faq: {

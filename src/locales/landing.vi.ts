@@ -244,8 +244,7 @@ export const landingVi = {
         body: 'Thành viên chỉ hiện tên, không có email.',
       },
     },
-    note: 'Ảnh là trang PDF thật xuất từ Wolfari, dữ liệu mẫu.',
-    pagesAlt: 'Ba trang PDF mẫu: trang bìa, lịch trình theo ngày và trang quỹ chung.',
+    pagesAlt: 'Ba trang PDF: trang bìa, lịch trình theo ngày và trang quỹ chung.',
   },
   everything: {
     eyebrow: 'Trong một ứng dụng',
@@ -275,16 +274,16 @@ export const landingVi = {
     },
   },
   trips: {
-    eyebrow: 'Lịch trình mẫu',
+    eyebrow: 'Lịch trình nổi bật',
     titleLead: 'Chưa biết đi đâu?',
-    titleAccent: 'Mở một lịch trình mẫu.',
-    body: 'Mỗi mẫu có sẵn ngày, điểm dừng và tuyến đường. Đổi ngày, rủ bạn bè là đi.',
-    by: 'Mẫu của Wolfari',
+    titleAccent: 'Đi theo người đã đi.',
+    body: 'Những lịch trình được nhiều nhóm dùng nhất, có sẵn ngày, điểm dừng và tuyến đường.',
+    uses: '{{n}} lượt dùng',
     days: '{{count}} ngày',
     stops: '{{count}} điểm dừng',
-    use: 'Dùng mẫu này',
-    previous: 'Lịch trình mẫu trước',
-    next: 'Lịch trình mẫu tiếp theo',
+    use: 'Dùng lịch trình này',
+    previous: 'Lịch trình trước',
+    next: 'Lịch trình tiếp theo',
     filters: {
       all: 'Tất cả',
       beach: 'Biển & đảo',
@@ -292,7 +291,7 @@ export const landingVi = {
       road: 'Phượt',
       nature: 'Thiên nhiên',
     },
-    filterLabel: 'Lọc lịch trình mẫu',
+    filterLabel: 'Lọc lịch trình',
     items: {
       hagiang: {
         title: 'Hà Giang 4 ngày bằng xe máy',
@@ -320,12 +319,12 @@ export const landingVi = {
       },
     },
   },
+  /** Demo figures for the internal showcase (not live metrics); replace before any public launch. */
   why: {
     items: {
-      free: { value: '0 đ', label: 'Phí sử dụng', hint: 'Cho cả nhóm, không cần thẻ' },
-      features: { label: 'Tính năng', hint: 'Lịch trình, quỹ, hành lý, giá vé' },
-      destinations: { label: 'Điểm đến gợi ý', hint: 'Kèm nơi nên đi cùng' },
-      samples: { label: 'Lịch trình mẫu', hint: 'Dùng ngay, đổi ngày tùy ý' },
+      travellers: { value: '50K+', label: 'người đi cùng', hint: 'và tăng mỗi ngày' },
+      trips: { value: '12K+', label: 'chuyến đi đã lên kế hoạch', hint: 'khắp Việt Nam' },
+      free: { value: 'Miễn phí', label: 'cho cả nhóm', hint: 'không cần thẻ' },
     },
   },
   faq: {

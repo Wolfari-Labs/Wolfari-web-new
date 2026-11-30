@@ -37,7 +37,6 @@ export default tseslint.config(
             'IMAGES',
             'useScroller',
             'SAMPLE_MEMBERS',
-            'DESTINATION_COUNT',
           ],
         },
       ],
