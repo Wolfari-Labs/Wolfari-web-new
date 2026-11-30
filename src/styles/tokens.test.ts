@@ -41,6 +41,10 @@ const PAIRS: [string, string][] = [
   ['danger', 'danger-soft'],
   ['danger', 'surface'],
   ['info', 'info-soft'],
+  ['ink', 'cream'],
+  ['ink', 'background'],
+  ['muted-foreground', 'cream'],
+  ['primary', 'cream'],
 ];
 
 describe('design tokens', () => {
