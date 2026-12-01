@@ -65,7 +65,10 @@ export const routes: RouteObject[] = [
               },
               workspaceTab('crew'),
               workspaceTab('budget'),
-              workspaceTab('packing'),
+              {
+                path: 'packing',
+                ...lazyPage(() => import('@/features/plan/pages/packing-page'), 'PackingPage'),
+              },
               workspaceTab('explore'),
               // Mock-only modules exist as routes only when their feature flag is on.
               ...(config.features.polls ? [workspaceTab('polls')] : []),
