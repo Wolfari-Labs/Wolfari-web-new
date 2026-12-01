@@ -1,0 +1,86 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import { App } from '@/app/app';
+import { createMockAuthRepository } from '@/features/auth/auth-repository.mock';
+import { createMockAccountRepository } from '@/features/account/account-repository.mock';
+import { createMockCrewRepository } from '@/features/crew/crew-repository.mock';
+import { createMockFundRepository } from '@/features/fund/fund-repository.mock';
+import { createMockPlanRepository } from '@/features/plan/plan-repository.mock';
+import { createMockTripsRepository, MOCK_TRIPS } from './trips-repository.mock';
+
+function renderAt(url: string) {
+  window.history.pushState({}, '', url);
+  const trips = createMockTripsRepository();
+  render(
+    <App
+      repositories={{
+        auth: createMockAuthRepository(),
+        trips,
+        plan: createMockPlanRepository(),
+        fund: createMockFundRepository(),
+        crew: createMockCrewRepository(trips),
+        account: createMockAccountRepository(),
+      }}
+    />,
+  );
+  return userEvent.setup();
+}
+
+const [first, second] = MOCK_TRIPS;
+
+describe('trip workspace shell', () => {
+  it('shows one header, grouped sections with to-do counts, and collapses the sidebar', async () => {
+    localStorage.setItem('wolfari.workspace.collapsed', '0');
+    const user = renderAt(`/app/trips/${first?.id}/itinerary`);
+    expect(await screen.findByRole('heading', { level: 1, name: first?.name })).toBeInTheDocument();
+    // The app header (with its main menu) steps aside inside a trip.
+    expect(screen.queryByRole('navigation', { name: 'Menu chính' })).not.toBeInTheDocument();
+
+    const nav = screen.getByRole('navigation', { name: 'Mọi thứ trong chuyến đi' });
+    expect(within(nav).getByText('Lên kế hoạch')).toBeInTheDocument();
+    expect(within(nav).getByText('Cùng nhau')).toBeInTheDocument();
+    // Holder of trip 1: a transfer to confirm and an expense to approve.
+    expect(
+      await within(nav).findByRole('link', { name: /Quỹ chung.*2 việc cần bạn xử lý/ }),
+    ).toBeInTheDocument();
+    // Owner: two invitations still pending.
+    expect(
+      await within(nav).findByRole('link', { name: /Thành viên.*2 việc cần bạn xử lý/ }),
+    ).toBeInTheDocument();
+
+    await user.click(within(nav).getByRole('button', { name: 'Thu gọn' }));
+    expect(within(nav).getByRole('button', { name: 'Mở rộng' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    expect(localStorage.getItem('wolfari.workspace.collapsed')).toBe('1');
+    // Labels stay available to screen readers when collapsed.
+    expect(within(nav).getByRole('link', { name: /Hành lý/ })).toBeInTheDocument();
+  });
+
+  it('switches to another trip on the same section', async () => {
+    const user = renderAt(`/app/trips/${first?.id}/packing`);
+    await user.click(await screen.findByRole('button', { name: 'Chuyển sang chuyến khác' }));
+    await user.click(await screen.findByRole('menuitem', { name: second?.name }));
+    await waitFor(() => expect(window.location.pathname).toBe(`/app/trips/${second?.id}/packing`));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: second?.name }),
+    ).toBeInTheDocument();
+  });
+
+  it('renames the trip from trip settings', async () => {
+    const user = renderAt(`/app/trips/${first?.id}/itinerary`);
+    await user.click(await screen.findByRole('button', { name: 'Thêm tuỳ chọn cho chuyến đi' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Cài đặt chuyến đi' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Cài đặt chuyến đi' });
+    const name = within(dialog).getByLabelText('Tên chuyến đi');
+    await user.clear(name);
+    await user.type(name, 'Đà Nẵng mùa đông');
+    await user.click(within(dialog).getByRole('button', { name: 'Lưu' }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Đà Nẵng mùa đông' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Cài đặt chuyến đi' })).not.toBeInTheDocument();
+  });
+});

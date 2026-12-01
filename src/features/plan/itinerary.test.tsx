@@ -48,6 +48,7 @@ describe('itinerary page', () => {
     expect(stops[0]).toHaveTextContent('1 hoạt động');
     // Driving legs between consecutive stops.
     expect(await within(stops[1]!).findByText(/km$/)).toBeInTheDocument();
+    expect(screen.getByText('4/4 ngày đã lên kế hoạch')).toBeInTheDocument();
 
     await user.type(screen.getByRole('textbox', { name: 'Tìm điểm đến' }), 'hang mua');
     await user.click(screen.getByRole('button', { name: 'Tìm' }));
