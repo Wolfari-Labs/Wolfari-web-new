@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -7,10 +7,18 @@ import {
   BadgeCheck,
   Bell,
   Camera,
+  Check,
   KeyRound,
+  Languages,
   Laptop,
   Lock,
+  LogOut,
+  Mail,
   MailWarning,
+  Moon,
+  Palette,
+  Smartphone,
+  Sun,
   Trash2,
   UserRound,
   type LucideIcon,
@@ -21,20 +29,34 @@ import { Skeleton } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/input';
 import { ErrorState, errorMessageKey } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
+import { setTheme, useTheme } from '@/components/layout/preferences';
 import { authPath } from '@/features/auth/auth-links';
 import { useSession } from '@/features/auth/session';
+import { LANGUAGES, setLanguage, type Language } from '@/i18n';
 import { isApiError, session as tokens } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import type { NotificationGroup, NotificationPreference } from '../account-repository';
 import { MyAvatar } from '../components/profile-avatar';
 import { accountKeys, usePreferences, useSavePreferences, useSessions } from '../queries';
 
-type Tab = 'profile' | 'notifications' | 'security';
-const TABS: { id: Tab; icon: LucideIcon }[] = [
-  { id: 'profile', icon: UserRound },
-  { id: 'notifications', icon: Bell },
-  { id: 'security', icon: Lock },
+type Tab = 'profile' | 'security' | 'notifications' | 'appearance';
+const SECTIONS: { id: 'account' | 'app'; tabs: { id: Tab; icon: LucideIcon }[] }[] = [
+  {
+    id: 'account',
+    tabs: [
+      { id: 'profile', icon: UserRound },
+      { id: 'security', icon: Lock },
+    ],
+  },
+  {
+    id: 'app',
+    tabs: [
+      { id: 'notifications', icon: Bell },
+      { id: 'appearance', icon: Palette },
+    ],
+  },
 ];
+const TABS = SECTIONS.flatMap((section) => section.tabs);
 const GROUPS: NotificationGroup[] = [
   'INVITATION',
   'PLAN',
@@ -45,8 +67,110 @@ const GROUPS: NotificationGroup[] = [
 ];
 const MAX_AVATAR = 10 * 1024 * 1024;
 
-const card = 'rounded-[24px] border border-border bg-surface p-6';
-const heading = 'text-lg font-extrabold text-ink';
+/** A settings card with an icon header, in the style of a grouped preferences panel. */
+function Panel({
+  id,
+  icon: Icon,
+  title,
+  hint,
+  children,
+  footer,
+}: {
+  id: string;
+  icon: LucideIcon;
+  title: string;
+  hint?: string;
+  children: ReactNode;
+  footer?: ReactNode;
+}) {
+  return (
+    <section
+      aria-labelledby={id}
+      className="overflow-hidden rounded-[24px] border border-border bg-surface"
+    >
+      <header className="flex items-start gap-3 border-b border-border bg-surface-muted/60 px-5 py-4 sm:px-6">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-border bg-surface text-ink">
+          <Icon className="size-[18px]" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <h2 id={id} className="text-base font-bold text-ink">
+            {title}
+          </h2>
+          {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+        </div>
+      </header>
+      {children}
+      {footer && (
+        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-4 sm:px-6">
+          {footer}
+        </footer>
+      )}
+    </section>
+  );
+}
+
+/** One line of a panel: what it is on the left, the control on the right. */
+function Row({
+  icon: Icon,
+  label,
+  hint,
+  children,
+}: {
+  icon?: LucideIcon;
+  label: ReactNode;
+  hint?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4 sm:px-6">
+      {Icon && <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />}
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold text-ink">{label}</p>
+        {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** Pill options for a short choice, applied as soon as one is picked. */
+function Choice<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: { value: T; label: string; icon?: LucideIcon }[];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
+      {options.map((option) => {
+        const checked = option.value === value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={checked}
+            onClick={() => onChange(option.value)}
+            className={cn(
+              'inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors',
+              checked
+                ? 'border-primary bg-primary text-primary-foreground'
+                : 'border-border bg-surface text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {option.icon && <option.icon className="size-4" aria-hidden="true" />}
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 function useProfileWrite() {
   const { account } = useRepositories();
@@ -70,8 +194,23 @@ function ProfileTab() {
   const { t } = useTranslation();
   const { profile } = useSession();
   const write = useProfileWrite();
+  const input = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(profile?.full_name ?? '');
   const [error, setError] = useState<string | null>(null);
+
+  function pick(file: File | undefined) {
+    if (!file) return;
+    if (!['image/jpeg', 'image/png'].includes(file.type))
+      return toast({ title: t('settings.avatar.type'), tone: 'error' });
+    if (file.size > MAX_AVATAR) return toast({ title: t('settings.avatar.size'), tone: 'error' });
+    write.mutate(
+      { avatar: file },
+      {
+        onSuccess: () => toast({ title: t('settings.avatar.saved'), tone: 'success' }),
+        onError: (failure) => toast({ title: t(errorMessageKey(failure)), tone: 'error' }),
+      },
+    );
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -95,34 +234,126 @@ function ProfileTab() {
   }
 
   return (
-    <section className={card} aria-labelledby="settings-profile">
-      <h2 id="settings-profile" className={heading}>
-        {t('settings.profile.title')}
-      </h2>
-      <form onSubmit={submit} className="mt-5 grid max-w-lg gap-4" noValidate>
-        <Field label={t('settings.profile.name')} error={error ?? undefined}>
-          {(control) => (
-            <Input
-              {...control}
-              value={name}
-              maxLength={150}
-              onChange={(event) => setName(event.target.value)}
-            />
-          )}
-        </Field>
-        <Field label={t('settings.profile.email')} hint={t('settings.profile.emailHint')}>
-          {(control) => <Input {...control} value={profile?.email ?? ''} readOnly disabled />}
-        </Field>
-        <Button
-          type="submit"
-          className="justify-self-start"
-          loading={write.isPending}
-          disabled={name.trim() === profile?.full_name}
-        >
-          {t('common.save')}
-        </Button>
-      </form>
-    </section>
+    <form onSubmit={submit} noValidate>
+      <Panel
+        id="settings-profile"
+        icon={UserRound}
+        title={t('settings.profile.title')}
+        hint={t('settings.profile.hint')}
+        footer={
+          <>
+            <p className="text-sm text-muted-foreground">{t('settings.avatar.instant')}</p>
+            <Button
+              type="submit"
+              loading={write.isPending}
+              disabled={name.trim() === profile?.full_name}
+            >
+              {t('common.save')}
+            </Button>
+          </>
+        }
+      >
+        <div className="grid gap-6 p-5 sm:p-6">
+          <div className="flex flex-wrap items-center gap-5">
+            <div className="relative">
+              <MyAvatar size="lg" className="size-24 text-3xl ring-4 ring-primary-soft" />
+              <button
+                type="button"
+                onClick={() => input.current?.click()}
+                disabled={write.isPending}
+                aria-label={t('settings.avatar.change')}
+                title={t('settings.avatar.change')}
+                className="absolute -right-1 -bottom-1 grid size-9 place-items-center rounded-full bg-primary text-primary-foreground ring-4 ring-surface hover:bg-primary-hover"
+              >
+                <Camera className="size-4" aria-hidden="true" />
+              </button>
+              <input
+                ref={input}
+                type="file"
+                accept="image/jpeg,image/png"
+                className="sr-only"
+                tabIndex={-1}
+                aria-label={t('settings.avatar.change')}
+                onChange={(event) => {
+                  pick(event.target.files?.[0]);
+                  event.target.value = '';
+                }}
+              />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xl font-extrabold tracking-[-0.02em] text-ink">
+                {profile?.full_name}
+              </p>
+              <p className="truncate text-sm text-muted-foreground">{profile?.email}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{t('settings.avatar.hint')}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {profile?.email_verified_at ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 text-xs font-bold text-success">
+                    <BadgeCheck className="size-3.5" aria-hidden="true" />
+                    {t('profile.verified')}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-0.5 text-xs font-bold text-warning">
+                    <MailWarning className="size-3.5" aria-hidden="true" />
+                    {t('profile.unverified')}
+                  </span>
+                )}
+                {profile?.avatar && (
+                  <button
+                    type="button"
+                    disabled={write.isPending}
+                    onClick={() =>
+                      write.mutate(
+                        { avatar: null },
+                        { onSuccess: () => toast({ title: t('settings.avatar.removed') }) },
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold text-muted-foreground hover:bg-danger-soft hover:text-danger"
+                  >
+                    <Trash2 className="size-3.5" aria-hidden="true" />
+                    {t('settings.avatar.remove')}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={t('settings.profile.name')} error={error ?? undefined}>
+              {(control) => (
+                <Input
+                  {...control}
+                  value={name}
+                  maxLength={150}
+                  onChange={(event) => setName(event.target.value)}
+                />
+              )}
+            </Field>
+            <Field
+              label={
+                <span className="inline-flex items-center gap-2">
+                  {t('settings.profile.email')}
+                  <span className="rounded-full border border-border px-2 py-px text-[11px] font-medium text-muted-foreground">
+                    {t('settings.profile.readOnly')}
+                  </span>
+                </span>
+              }
+              hint={t('settings.profile.emailHint')}
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  value={profile?.email ?? ''}
+                  readOnly
+                  disabled
+                  className="bg-surface-muted"
+                />
+              )}
+            </Field>
+          </div>
+        </div>
+      </Panel>
+    </form>
   );
 }
 
@@ -146,14 +377,14 @@ function Toggle({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
-        'relative h-6 w-10 shrink-0 rounded-full transition-colors disabled:opacity-40',
-        checked ? 'bg-primary' : 'bg-surface-sunken',
+        'relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-40',
+        checked ? 'bg-ink' : 'bg-surface-sunken',
       )}
     >
       <span
         className={cn(
-          'absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform',
-          checked && 'translate-x-4',
+          'absolute top-0.5 left-0.5 size-6 rounded-full bg-white shadow transition-transform',
+          checked && 'translate-x-5',
         )}
       />
     </button>
@@ -165,7 +396,7 @@ function NotificationsTab() {
   const saved = usePreferences();
   const save = useSavePreferences();
   const [draft, setDraft] = useState<NotificationPreference | null>(null);
-  if (saved.isPending) return <Skeleton className="h-80 rounded-[24px]" />;
+  if (saved.isPending) return <Skeleton className="h-96 rounded-[24px]" />;
   if (saved.isError) return <ErrorState error={saved.error} onRetry={() => void saved.refetch()} />;
   const current = draft ?? saved.data;
   const changed = JSON.stringify(current) !== JSON.stringify(saved.data);
@@ -179,99 +410,150 @@ function NotificationsTab() {
         [group]: { ...current.group_overrides[group], [key]: value },
       },
     });
+  const channels = [
+    { key: 'email', icon: Mail },
+    { key: 'push', icon: Smartphone },
+  ] as const;
 
   return (
-    <section className={card} aria-labelledby="settings-notifications">
-      <h2 id="settings-notifications" className={heading}>
-        {t('settings.notifications.title')}
-      </h2>
-      <p className="mt-1 text-sm text-muted-foreground">{t('settings.notifications.hint')}</p>
-      <div className="mt-5 grid gap-3 sm:grid-cols-2">
-        {(['email', 'push'] as const).map((key) => (
-          <div key={key} className="flex items-center gap-3 rounded-2xl bg-surface-muted p-4">
-            <span className="flex-1">
-              <span className="block text-sm font-bold text-ink">
-                {t(`settings.notifications.${key}`)}
-              </span>
-              <span className="block text-xs text-muted-foreground">
-                {t(`settings.notifications.${key}Hint`)}
-              </span>
-            </span>
-            <Toggle
-              checked={current[`${key}_enabled`]}
+    <div className="grid gap-5">
+      <Panel
+        id="settings-notifications"
+        icon={Bell}
+        title={t('settings.notifications.title')}
+        hint={t('settings.notifications.hint')}
+      >
+        <div className="divide-y divide-border">
+          {channels.map(({ key, icon }) => (
+            <Row
+              key={key}
+              icon={icon}
               label={t(`settings.notifications.${key}`)}
-              onChange={(value) => setDraft({ ...current, [`${key}_enabled`]: value })}
-            />
-          </div>
-        ))}
-      </div>
-      <table className="mt-6 w-full text-sm">
-        <caption className="sr-only">{t('settings.notifications.byTopic')}</caption>
-        <thead>
-          <tr className="text-left text-xs text-muted-foreground">
-            <th scope="col" className="pb-2 font-semibold">
-              {t('settings.notifications.byTopic')}
-            </th>
-            <th scope="col" className="w-20 pb-2 text-center font-semibold">
-              {t('settings.notifications.email')}
-            </th>
-            <th scope="col" className="w-20 pb-2 text-center font-semibold">
-              {t('settings.notifications.push')}
-            </th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border border-t border-border">
-          {GROUPS.map((group) => (
-            <tr key={group}>
-              <th scope="row" className="py-3 text-left font-medium text-ink">
-                {t(`settings.notifications.groups.${group}`)}
-              </th>
-              {(['email', 'push'] as const).map((key) => (
-                <td key={key} className="py-3 text-center">
-                  <span className="inline-flex">
-                    <Toggle
-                      checked={current[`${key}_enabled`] && channel(group, key)}
-                      disabled={!current[`${key}_enabled`]}
-                      label={`${t(`settings.notifications.groups.${group}`)} · ${t(`settings.notifications.${key}`)}`}
-                      onChange={(value) => setChannel(group, key, value)}
-                    />
-                  </span>
-                </td>
-              ))}
-            </tr>
+              hint={t(`settings.notifications.${key}Hint`)}
+            >
+              <Toggle
+                checked={current[`${key}_enabled`]}
+                label={t(`settings.notifications.${key}`)}
+                onChange={(value) => setDraft({ ...current, [`${key}_enabled`]: value })}
+              />
+            </Row>
           ))}
-        </tbody>
-      </table>
-      {changed && (
-        <div className="mt-5 flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => setDraft(null)}>
-            {t('common.cancel')}
-          </Button>
-          <Button
-            loading={save.isPending}
-            onClick={() =>
-              save.mutate(current, {
-                onSuccess: () => {
-                  setDraft(null);
-                  toast({ title: t('settings.notifications.saved'), tone: 'success' });
-                },
-                onError: (failure) =>
-                  toast({
-                    title: t(
-                      isApiError(failure, 'VERSION_CONFLICT')
-                        ? 'settings.conflict'
-                        : errorMessageKey(failure),
-                    ),
-                    tone: 'error',
-                  }),
-              })
-            }
-          >
-            {t('common.save')}
-          </Button>
         </div>
-      )}
-    </section>
+      </Panel>
+
+      <Panel
+        id="settings-topics"
+        icon={Check}
+        title={t('settings.notifications.byTopic')}
+        hint={t('settings.notifications.byTopicHint')}
+        footer={
+          changed ? (
+            <>
+              <p className="text-sm font-semibold text-warning">
+                {t('settings.notifications.unsaved')}
+              </p>
+              <div className="flex gap-2">
+                <Button variant="ghost" onClick={() => setDraft(null)}>
+                  {t('common.cancel')}
+                </Button>
+                <Button
+                  loading={save.isPending}
+                  onClick={() =>
+                    save.mutate(current, {
+                      onSuccess: () => {
+                        setDraft(null);
+                        toast({ title: t('settings.notifications.saved'), tone: 'success' });
+                      },
+                      onError: (failure) =>
+                        toast({
+                          title: t(
+                            isApiError(failure, 'VERSION_CONFLICT')
+                              ? 'settings.conflict'
+                              : errorMessageKey(failure),
+                          ),
+                          tone: 'error',
+                        }),
+                    })
+                  }
+                >
+                  {t('common.save')}
+                </Button>
+              </div>
+            </>
+          ) : undefined
+        }
+      >
+        <div
+          className="hidden justify-end gap-3 border-b border-border px-5 py-2 text-xs font-semibold text-muted-foreground sm:flex sm:px-6"
+          aria-hidden="true"
+        >
+          {channels.map(({ key }) => (
+            <span key={key} className="w-12 text-center">
+              {t(`settings.notifications.${key}`)}
+            </span>
+          ))}
+        </div>
+        <div className="divide-y divide-border">
+          {GROUPS.map((group) => (
+            <Row
+              key={group}
+              label={t(`settings.notifications.groups.${group}`)}
+              hint={t(`settings.notifications.groupHints.${group}`)}
+            >
+              <div className="flex gap-3">
+                {channels.map(({ key }) => (
+                  <Toggle
+                    key={key}
+                    checked={current[`${key}_enabled`] && channel(group, key)}
+                    disabled={!current[`${key}_enabled`]}
+                    label={`${t(`settings.notifications.groups.${group}`)} · ${t(`settings.notifications.${key}`)}`}
+                    onChange={(value) => setChannel(group, key, value)}
+                  />
+                ))}
+              </div>
+            </Row>
+          ))}
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
+function AppearanceTab() {
+  const { t, i18n } = useTranslation();
+  const theme = useTheme();
+  return (
+    <Panel
+      id="settings-appearance"
+      icon={Palette}
+      title={t('settings.appearance.title')}
+      hint={t('settings.appearance.hint')}
+    >
+      <div className="divide-y divide-border">
+        <Row icon={theme === 'dark' ? Moon : Sun} label={t('settings.appearance.theme')}>
+          <Choice
+            label={t('settings.appearance.theme')}
+            value={theme}
+            onChange={setTheme}
+            options={[
+              { value: 'light', label: t('settings.appearance.light'), icon: Sun },
+              { value: 'dark', label: t('settings.appearance.dark'), icon: Moon },
+            ]}
+          />
+        </Row>
+        <Row icon={Languages} label={t('language.label')}>
+          <Choice
+            label={t('language.label')}
+            value={(i18n.language === 'en' ? 'en' : 'vi') as Language}
+            onChange={setLanguage}
+            options={LANGUAGES.map((language) => ({
+              value: language,
+              label: t(`language.${language}`),
+            }))}
+          />
+        </Row>
+      </div>
+    </Panel>
   );
 }
 
@@ -336,247 +618,210 @@ function SecurityTab() {
 
   return (
     <div className="grid gap-5">
-      <section className={card} aria-labelledby="settings-password">
-        <h2 id="settings-password" className={cn(heading, 'flex items-center gap-2')}>
-          <KeyRound className="size-5 text-primary" aria-hidden="true" />
-          {t('settings.security.password')}
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">{t('settings.security.passwordHint')}</p>
-        <form onSubmit={submit} className="mt-5 grid max-w-lg gap-4" noValidate>
-          <Field label={t('settings.security.current')}>
-            {(control) => (
-              <Input
-                {...control}
-                type="password"
-                autoComplete="current-password"
-                value={current}
-                onChange={(event) => setCurrent(event.target.value)}
-              />
+      <form onSubmit={submit} noValidate>
+        <Panel
+          id="settings-password"
+          icon={KeyRound}
+          title={t('settings.security.password')}
+          hint={t('settings.security.passwordHint')}
+          footer={
+            <Button type="submit" className="ml-auto" loading={change.isPending}>
+              {t('settings.security.change')}
+            </Button>
+          }
+        >
+          <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
+            <Field label={t('settings.security.current')} className="sm:col-span-2 sm:max-w-sm">
+              {(control) => (
+                <Input
+                  {...control}
+                  type="password"
+                  autoComplete="current-password"
+                  value={current}
+                  onChange={(event) => setCurrent(event.target.value)}
+                />
+              )}
+            </Field>
+            <Field label={t('settings.security.new')} hint={t('settings.security.newHint')}>
+              {(control) => (
+                <Input
+                  {...control}
+                  type="password"
+                  autoComplete="new-password"
+                  maxLength={128}
+                  value={next}
+                  onChange={(event) => setNext(event.target.value)}
+                />
+              )}
+            </Field>
+            <Field label={t('settings.security.confirm')}>
+              {(control) => (
+                <Input
+                  {...control}
+                  type="password"
+                  autoComplete="new-password"
+                  maxLength={128}
+                  value={confirm}
+                  onChange={(event) => setConfirm(event.target.value)}
+                />
+              )}
+            </Field>
+            {error && (
+              <p
+                role="alert"
+                className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger sm:col-span-2"
+              >
+                {error}
+              </p>
             )}
-          </Field>
-          <Field label={t('settings.security.new')} hint={t('settings.security.newHint')}>
-            {(control) => (
-              <Input
-                {...control}
-                type="password"
-                autoComplete="new-password"
-                maxLength={128}
-                value={next}
-                onChange={(event) => setNext(event.target.value)}
-              />
-            )}
-          </Field>
-          <Field label={t('settings.security.confirm')}>
-            {(control) => (
-              <Input
-                {...control}
-                type="password"
-                autoComplete="new-password"
-                maxLength={128}
-                value={confirm}
-                onChange={(event) => setConfirm(event.target.value)}
-              />
-            )}
-          </Field>
-          {error && (
-            <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
-              {error}
-            </p>
-          )}
-          <Button type="submit" className="justify-self-start" loading={change.isPending}>
-            {t('settings.security.change')}
-          </Button>
-        </form>
-      </section>
+          </div>
+        </Panel>
+      </form>
 
-      <section className={card} aria-labelledby="settings-sessions">
-        <h2 id="settings-sessions" className={cn(heading, 'flex items-center gap-2')}>
-          <Laptop className="size-5 text-primary" aria-hidden="true" />
-          {t('settings.security.sessions')}
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">{t('settings.security.sessionsHint')}</p>
+      <Panel
+        id="settings-sessions"
+        icon={Laptop}
+        title={t('settings.security.sessions')}
+        hint={t('settings.security.sessionsHint')}
+      >
         {sessions.isPending ? (
-          <Skeleton className="mt-4 h-28 rounded-2xl" />
+          <Skeleton className="m-5 h-28 rounded-2xl" />
         ) : sessions.isError ? (
           <ErrorState
-            className="mt-4"
+            className="m-5"
             error={sessions.error}
             onRetry={() => void sessions.refetch()}
           />
         ) : (
-          <ul className="mt-4 divide-y divide-border rounded-2xl border border-border">
+          <ul className="divide-y divide-border">
             {sessions.data.map((item, index) => (
-              <li key={item.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                <Laptop className="size-5 text-muted-foreground" aria-hidden="true" />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold text-ink">
-                    {t('settings.security.sessionName', { number: index + 1 })}
-                    {item.id === thisSession && (
-                      <span className="ml-2 rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-bold text-success">
-                        {t('settings.security.thisDevice')}
-                      </span>
-                    )}
-                  </span>
-                  <span className="block text-xs text-muted-foreground">
-                    {t('settings.security.sessionDates', {
-                      since: when.format(new Date(item.created_at)),
-                      last: when.format(new Date(item.last_used_at ?? item.created_at)),
-                    })}
-                  </span>
-                </span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={revoke.isPending}
-                  onClick={() => revoke.mutate(item.id)}
+              <li key={item.id}>
+                <Row
+                  icon={Laptop}
+                  label={
+                    <>
+                      {t('settings.security.sessionName', { number: index + 1 })}
+                      {item.id === thisSession && (
+                        <span className="ml-2 rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-bold text-success">
+                          {t('settings.security.thisDevice')}
+                        </span>
+                      )}
+                    </>
+                  }
+                  hint={t('settings.security.sessionDates', {
+                    since: when.format(new Date(item.created_at)),
+                    last: when.format(new Date(item.last_used_at ?? item.created_at)),
+                  })}
                 >
-                  {t('settings.security.revoke')}
-                </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={revoke.isPending}
+                    onClick={() => revoke.mutate(item.id)}
+                  >
+                    {t('settings.security.revoke')}
+                  </Button>
+                </Row>
               </li>
             ))}
           </ul>
         )}
-      </section>
+      </Panel>
     </div>
   );
 }
 
 export function SettingsPage() {
   const { t } = useTranslation();
-  const { profile } = useSession();
-  const write = useProfileWrite();
-  const input = useRef<HTMLInputElement>(null);
-  const [params, setParams] = useSearchParams();
+  const { profile, logout } = useSession();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
   const tab: Tab = TABS.some((item) => item.id === params.get('tab'))
     ? (params.get('tab') as Tab)
     : 'profile';
-
-  function pick(file: File | undefined) {
-    if (!file) return;
-    if (!['image/jpeg', 'image/png'].includes(file.type))
-      return toast({ title: t('settings.avatar.type'), tone: 'error' });
-    if (file.size > MAX_AVATAR) return toast({ title: t('settings.avatar.size'), tone: 'error' });
-    write.mutate(
-      { avatar: file },
-      {
-        onSuccess: () => toast({ title: t('settings.avatar.saved'), tone: 'success' }),
-        onError: (failure) => toast({ title: t(errorMessageKey(failure)), tone: 'error' }),
-      },
+  const href = (id: Tab) => (id === 'profile' ? '/app/settings' : `/app/settings?tab=${id}`);
+  const linkClass = (active: boolean) =>
+    cn(
+      'inline-flex h-11 shrink-0 items-center gap-3 rounded-xl px-3 text-sm font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground',
+      active && 'bg-surface text-ink shadow-sm ring-1 ring-border hover:bg-surface lg:bg-surface',
     );
-  }
 
   return (
-    <div className="mx-auto grid w-full max-w-4xl gap-6 px-4 py-8 sm:px-6">
-      <header className="flex items-center gap-3">
+    <div className="mx-auto grid w-full max-w-6xl gap-6 px-4 py-8 sm:px-6">
+      <header className="flex items-center gap-4 rounded-[24px] bg-surface-muted px-5 py-4">
         <Link
           to="/app/profile"
           aria-label={t('settings.back')}
-          className="grid size-11 place-items-center rounded-full border border-border bg-surface hover:bg-surface-muted"
+          className="grid size-11 shrink-0 place-items-center rounded-xl border border-border bg-surface hover:bg-surface-muted"
         >
           <ArrowLeft className="size-5" aria-hidden="true" />
         </Link>
-        <h1 className="text-[28px] font-extrabold tracking-[-0.03em] text-ink">
-          {t('settings.title')}
-        </h1>
+        <div className="min-w-0">
+          <h1 className="text-2xl font-extrabold tracking-[-0.03em] text-ink">
+            {t('settings.title')}
+          </h1>
+          <p className="text-sm text-muted-foreground">{t('settings.subtitle')}</p>
+        </div>
       </header>
 
-      <section className="flex flex-wrap items-center gap-6 rounded-[28px] bg-linear-to-br from-primary-soft to-surface p-7">
-        <div className="relative">
-          <MyAvatar size="lg" className="size-24 text-3xl" />
-          <button
-            type="button"
-            onClick={() => input.current?.click()}
-            disabled={write.isPending}
-            aria-label={t('settings.avatar.change')}
-            title={t('settings.avatar.change')}
-            className="absolute -right-1 -bottom-1 grid size-9 place-items-center rounded-full bg-primary text-primary-foreground ring-4 ring-surface hover:bg-primary-hover"
-          >
-            <Camera className="size-4" aria-hidden="true" />
-          </button>
-          <input
-            ref={input}
-            type="file"
-            accept="image/jpeg,image/png"
-            className="sr-only"
-            tabIndex={-1}
-            aria-label={t('settings.avatar.change')}
-            onChange={(event) => {
-              pick(event.target.files?.[0]);
-              event.target.value = '';
-            }}
-          />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-3xl font-extrabold tracking-[-0.03em] text-ink">
-            {profile?.full_name}
-          </p>
-          <p className="truncate text-muted-foreground">{profile?.email}</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {profile?.email_verified_at ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-sm font-semibold text-success">
-                <BadgeCheck className="size-4" aria-hidden="true" />
-                {t('profile.verified')}
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-sm font-semibold text-warning">
-                <MailWarning className="size-4" aria-hidden="true" />
-                {t('profile.unverified')}
-              </span>
-            )}
-            {profile?.avatar && (
-              <button
-                type="button"
-                disabled={write.isPending}
-                onClick={() =>
-                  write.mutate(
-                    { avatar: null },
-                    { onSuccess: () => toast({ title: t('settings.avatar.removed') }) },
-                  )
-                }
-                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-sm font-semibold text-muted-foreground hover:text-danger"
-              >
-                <Trash2 className="size-4" aria-hidden="true" />
-                {t('settings.avatar.remove')}
-              </button>
-            )}
+      <div className="grid items-start gap-6 lg:grid-cols-[15rem_minmax(0,1fr)]">
+        <aside className="lg:sticky lg:top-24 lg:rounded-[24px] lg:border lg:border-border lg:bg-surface-muted/60 lg:p-3">
+          <nav aria-label={t('settings.title')}>
+            <ul className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 lg:mx-0 lg:grid lg:gap-0.5 lg:overflow-visible lg:px-0 lg:pb-0">
+              {SECTIONS.map((section) => (
+                <li key={section.id} className="contents lg:block">
+                  <p className="hidden px-3 pt-3 pb-1.5 text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase lg:block">
+                    {t(`settings.groups.${section.id}`)}
+                  </p>
+                  <ul className="contents lg:grid lg:gap-0.5">
+                    {section.tabs.map((item) => (
+                      <li key={item.id} className="shrink-0">
+                        <Link
+                          to={href(item.id)}
+                          replace
+                          aria-current={tab === item.id ? 'page' : undefined}
+                          className={cn(linkClass(tab === item.id), 'w-full')}
+                        >
+                          <item.icon className="size-[18px]" aria-hidden="true" />
+                          {t(`settings.tabs.${item.id}`)}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <div className="mt-3 hidden border-t border-border pt-3 lg:block">
+            <div className="flex items-center gap-3 px-2">
+              <MyAvatar size="md" />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-ink">{profile?.full_name}</p>
+                <p className="truncate text-xs text-muted-foreground">{profile?.email}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void logout().then(() => navigate('/', { replace: true }))}
+              className="mt-2 inline-flex h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-danger hover:bg-danger-soft"
+            >
+              <LogOut className="size-[18px]" aria-hidden="true" />
+              {t('nav.logout')}
+            </button>
           </div>
+        </aside>
+
+        <div className="min-w-0">
+          {tab === 'profile' ? (
+            <ProfileTab />
+          ) : tab === 'notifications' ? (
+            <NotificationsTab />
+          ) : tab === 'appearance' ? (
+            <AppearanceTab />
+          ) : (
+            <SecurityTab />
+          )}
         </div>
-      </section>
-
-      <div
-        role="tablist"
-        aria-label={t('settings.title')}
-        className="flex gap-1 self-start rounded-full border border-border bg-surface p-1"
-      >
-        {TABS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === item.id}
-            onClick={() =>
-              setParams(item.id === 'profile' ? {} : { tab: item.id }, { replace: true })
-            }
-            className={cn(
-              'inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold text-muted-foreground hover:text-foreground',
-              tab === item.id &&
-                'bg-primary-soft text-primary-soft-foreground hover:text-primary-soft-foreground',
-            )}
-          >
-            <item.icon className="size-4" aria-hidden="true" />
-            {t(`settings.tabs.${item.id}`)}
-          </button>
-        ))}
-      </div>
-
-      <div role="tabpanel" aria-label={t(`settings.tabs.${tab}`)}>
-        {tab === 'profile' ? (
-          <ProfileTab />
-        ) : tab === 'notifications' ? (
-          <NotificationsTab />
-        ) : (
-          <SecurityTab />
-        )}
       </div>
     </div>
   );

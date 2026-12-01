@@ -83,14 +83,21 @@ describe('profile and settings', () => {
     await user.clear(name);
     await user.type(name, 'Minh Thư');
     await user.click(screen.getByRole('button', { name: 'Lưu' }));
-    expect(await screen.findByText('Minh Thư', { selector: 'p' })).toBeInTheDocument();
+    expect((await screen.findAllByText('Minh Thư', { selector: 'p' }))[0]).toBeInTheDocument();
 
-    await user.click(screen.getByRole('tab', { name: 'Thông báo' }));
+    const nav = screen.getByRole('navigation', { name: 'Cài đặt' });
+    await user.click(within(nav).getByRole('link', { name: 'Thông báo' }));
     await user.click(await screen.findByRole('switch', { name: 'Email' }));
     // Turning email off disables every per-topic email switch.
     expect(screen.getByRole('switch', { name: 'Giá vé · Email' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Lưu' }));
     expect(await screen.findByText('Đã lưu cài đặt thông báo.')).toBeInTheDocument();
+
+    await user.click(within(nav).getByRole('link', { name: 'Giao diện' }));
+    await user.click(await screen.findByRole('radio', { name: 'Tối' }));
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(screen.getByRole('radio', { name: 'Tối' })).toHaveAttribute('aria-checked', 'true');
+    await user.click(screen.getByRole('radio', { name: 'Sáng' }));
   });
 
   it('changes the password, then asks to log in again', async () => {
