@@ -13,12 +13,12 @@ npm install
 npm run dev:mock   # offline, with sample data: no backend needed
 ```
 
-Open http://localhost:5173. In mock mode you are already signed in. To test the login form, sign out and use `demo@wolfari.local` / `wolfari123`. Mock data lives only in the browser tab.
+Open http://127.0.0.1:5173. To test the login form in mock mode, use `demo@wolfari.local` / `wolfari123`. Mock data lives only in the browser tab.
 
 ### Against the real backend
 
 1. Start the Wolfari backend: the API Gateway listens on `http://127.0.0.1:3000` by default.
-2. In the Gateway environment, set `WEB_ORIGIN=http://localhost:5173`. The web session refresh cookie and CSRF check only accept that origin.
+2. In the Gateway environment, set `WEB_ORIGIN=http://127.0.0.1:5173`. Open the web app at that exact origin, not `localhost`.
 3. Copy `.env.example` to `.env.local` and adjust it if needed, then run:
 
 ```bash
