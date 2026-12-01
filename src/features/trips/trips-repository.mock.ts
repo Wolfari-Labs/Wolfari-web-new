@@ -1,8 +1,15 @@
 import { ApiError } from '@/lib/api/client';
 import { MOCK_USER } from '@/features/auth/auth-repository.mock';
-import { TRIP_TIMEZONE, tripRange, type Trip, type TripsRepository } from './trips-repository';
+import {
+  TRIP_TIMEZONE,
+  tripRange,
+  type Membership,
+  type Place,
+  type Trip,
+  type TripsRepository,
+} from './trips-repository';
 
-function mockTrip(
+export function mockTrip(
   index: number,
   name: string,
   startDate: string,
@@ -41,6 +48,16 @@ function mockTrip(
   };
 }
 
+/** A calendar date in the trip time zone, `offset` days from today, so mock trips stay current. */
+function fromToday(offset: number) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: TRIP_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(Date.now() + offset * 86_400_000));
+}
+
 export const MOCK_TRIPS: Trip[] = [
   mockTrip(
     1,
@@ -61,14 +78,104 @@ export const MOCK_TRIPS: Trip[] = [
     null,
   ),
   mockTrip(3, 'Phú Quốc nghỉ dưỡng', '2026-10-02', '2026-10-05', 'COMPLETED', null, '20000000'),
+  mockTrip(
+    4,
+    'Ninh Bình – Tràng An cuối tuần',
+    fromToday(-1),
+    fromToday(1),
+    'ONGOING',
+    'Chèo thuyền Tràng An, leo Hang Múa ngắm Tam Cốc.',
+    '6000000',
+  ),
+  {
+    ...mockTrip(5, 'Sài Gòn ăn sập phố', '2025-04-28', '2025-05-01', 'ARCHIVED', null, null),
+    archived_at: '2025-06-01T00:00:00.000Z',
+  },
 ];
 
+const CREW: Record<number, string[]> = {
+  1: ['Thu Hà', 'Minh Quân', 'Bảo An'],
+  2: ['Đức Huy', 'Lan Chi', 'Tuấn Kiệt', 'Mai Phương', 'Hoàng Long'],
+  4: ['Khánh Linh', 'Gia Bảo'],
+};
+const PLACES: Record<number, string[]> = {
+  1: ['Biển Mỹ Khê', 'Bà Nà Hills', 'Cầu Rồng', 'Phố cổ Hội An', 'Rừng dừa Bảy Mẫu', 'Chợ Hàn'],
+  2: ['Cột cờ Lũng Cú', 'Đèo Mã Pí Lèng', 'Sông Nho Quế', 'Chợ phiên Đồng Văn'],
+  3: ['Grand World', 'Bãi Sao', 'Hòn Thơm'],
+  4: ['Tràng An', 'Hang Múa', 'Tam Cốc', 'Chùa Bái Đính'],
+};
+const mockId = (prefix: string, trip: number, index: number) =>
+  `${prefix}-0000-4000-8000-${String(trip * 100 + index).padStart(12, '0')}`;
+const tripIndex = (tripId: string) => Number(tripId.slice(-12));
+
+function mockMembers(trip: Trip): Membership[] {
+  const index = tripIndex(trip.id);
+  const owner: Membership = {
+    ...trip.current_membership,
+    display_name: MOCK_USER.full_name,
+  };
+  return [
+    owner,
+    ...(CREW[index] ?? []).map((name, member) => ({
+      id: mockId('30000000', index, member),
+      user_id: mockId('40000000', index, member),
+      trip_id: trip.id,
+      display_name: name,
+      role: 'MEMBER' as const,
+      joined_at: '2026-11-02T00:00:00.000Z',
+      left_at: null,
+    })),
+  ];
+}
+
+function mockPlaces(tripId: string): Place[] {
+  const index = tripIndex(tripId);
+  return (PLACES[index] ?? []).map((name, place) => ({
+    id: mockId('50000000', index, place),
+    name,
+    address: null,
+  }));
+}
+
+/** Mock-only extras so other mock repositories can change who is on a trip, like the server. */
+export interface MockTripsRepository extends TripsRepository {
+  /** Replaces a trip's current members and bumps its membership revision. */
+  changeMembers(tripId: string, change: (members: Membership[]) => Membership[]): Trip;
+  /** Adds a trip the user just joined (accepting an invitation). */
+  join(trip: Trip, members: Membership[]): void;
+}
+
 /** In-memory trips: data lives only in this browser tab. */
-export function createMockTripsRepository(seed: Trip[] = MOCK_TRIPS): TripsRepository {
+export function createMockTripsRepository(seed: Trip[] = MOCK_TRIPS): MockTripsRepository {
   let trips = [...seed];
+  const crews = new Map<string, Membership[]>();
+  const covers = new Map<string, Blob>();
+  const crewOf = (trip: Trip) => crews.get(trip.id) ?? mockMembers(trip);
   return {
-    async list() {
-      return { items: [...trips], nextCursor: null };
+    async list({ overlaps } = {}) {
+      if (!overlaps) return { items: [...trips], nextCursor: null };
+      // Like the API without a lifecycle filter: archived trips are left out.
+      const from = Date.parse(overlaps.from),
+        to = Date.parse(overlaps.to);
+      return {
+        items: trips.filter(
+          (trip) =>
+            trip.lifecycle !== 'ARCHIVED' &&
+            Date.parse(trip.start_at) < to &&
+            Date.parse(trip.end_at) > from,
+        ),
+        nextCursor: null,
+      };
+    },
+    async cover(tripId) {
+      return covers.get(tripId) ?? null;
+    },
+    async members(tripId) {
+      const trip = trips.find((item) => item.id === tripId);
+      return trip ? crewOf(trip) : [];
+    },
+    async places(tripId) {
+      return mockPlaces(tripId);
     },
     async get(tripId) {
       const trip = trips.find((item) => item.id === tripId);
@@ -87,6 +194,59 @@ export function createMockTripsRepository(seed: Trip[] = MOCK_TRIPS): TripsRepos
       );
       trips = [trip, ...trips];
       return trip;
+    },
+    async update(trip, change) {
+      const current = trips.find((item) => item.id === trip.id);
+      if (!current) throw new ApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' });
+      if (
+        current.plan_version !== trip.plan_version ||
+        current.export_revision !== trip.export_revision
+      )
+        throw new ApiError({ status: 409, code: 'VERSION_CONFLICT' });
+      const range =
+        change.startDate && change.endDate ? tripRange(change.startDate, change.endDate) : {};
+      const next: Trip = {
+        ...current,
+        ...(change.name !== undefined ? { name: change.name.trim() } : {}),
+        ...(change.description !== undefined
+          ? { description: change.description?.trim() || null }
+          : {}),
+        ...(change.budgetAmount !== undefined ? { budget_amount: change.budgetAmount } : {}),
+        ...range,
+        export_revision: current.export_revision + 1,
+      };
+      trips = trips.map((item) => (item.id === trip.id ? next : item));
+      return next;
+    },
+    async uploadCover(tripId, file) {
+      const current = await this.get(tripId);
+      covers.set(tripId, file);
+      const next = { ...current, cover_image_available: true };
+      trips = trips.map((item) => (item.id === tripId ? next : item));
+      return next;
+    },
+    async removeCover(tripId) {
+      const current = await this.get(tripId);
+      covers.delete(tripId);
+      const next = { ...current, cover_image_available: false };
+      trips = trips.map((item) => (item.id === tripId ? next : item));
+      return next;
+    },
+    changeMembers(tripId, change) {
+      const trip = trips.find((item) => item.id === tripId);
+      if (!trip) throw new ApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' });
+      const next = change(crewOf(trip));
+      const updated = { ...trip, membership_revision: trip.membership_revision + 1 };
+      crews.set(tripId, next);
+      // Someone who left no longer sees the trip at all.
+      trips = next.some((member) => member.user_id === MOCK_USER.id)
+        ? trips.map((item) => (item.id === tripId ? updated : item))
+        : trips.filter((item) => item.id !== tripId);
+      return updated;
+    },
+    join(trip, members) {
+      crews.set(trip.id, members);
+      trips = [trip, ...trips.filter((item) => item.id !== trip.id)];
     },
   };
 }
