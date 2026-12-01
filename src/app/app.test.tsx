@@ -10,6 +10,7 @@ import { createMockPlanRepository } from '@/features/plan/plan-repository.mock';
 import { createMockFundRepository } from '@/features/fund/fund-repository.mock';
 import { createMockAccountRepository } from '@/features/account/account-repository.mock';
 import { createMockCrewRepository } from '@/features/crew/crew-repository.mock';
+import { typeDate } from '@/test/dates';
 
 function renderAt(path: string, repositories: Partial<Repositories> = {}) {
   window.history.pushState({}, '', path);
@@ -103,13 +104,12 @@ describe('app shell', () => {
     expect(within(dialog).getByText('Vui lòng nhập Tên chuyến đi.')).toBeInTheDocument();
 
     await user.type(within(dialog).getByLabelText('Tên chuyến đi'), 'Đà Lạt cuối tuần');
-    await user.type(within(dialog).getByLabelText('Ngày đi'), '2027-02-10');
-    await user.type(within(dialog).getByLabelText('Ngày về'), '2027-02-08');
+    await typeDate(user, dialog, 'Ngày đi', '2027-02-10');
+    await typeDate(user, dialog, 'Ngày về', '2027-02-08');
     await user.click(within(dialog).getByRole('button', { name: 'Tạo chuyến đi' }));
     expect(within(dialog).getByText('Ngày về phải sau ngày đi.')).toBeInTheDocument();
 
-    await user.clear(within(dialog).getByLabelText('Ngày về'));
-    await user.type(within(dialog).getByLabelText('Ngày về'), '2027-02-12');
+    await typeDate(user, dialog, 'Ngày về', '2027-02-12');
     await user.click(within(dialog).getByRole('button', { name: 'Tạo chuyến đi' }));
 
     // Level 1 is the workspace title; the refreshed trips list also shows the name in an h2.
