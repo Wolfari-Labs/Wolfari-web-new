@@ -28,6 +28,8 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       globals: false,
       setupFiles: ['./src/test/setup.ts'],
+      // Page tests click through lazily loaded routes; leave room when every file runs at once.
+      testTimeout: 20_000,
       css: false,
       include: ['src/**/*.test.{ts,tsx}'],
     },

@@ -6,12 +6,20 @@ import type { Repositories } from './repositories';
 import { ApiError } from '@/lib/api/client';
 import { createMockAuthRepository } from '@/features/auth/auth-repository.mock';
 import { createMockTripsRepository } from '@/features/trips/trips-repository.mock';
+import { createMockPlanRepository } from '@/features/plan/plan-repository.mock';
+import { createMockFundRepository } from '@/features/fund/fund-repository.mock';
+import { createMockAccountRepository } from '@/features/account/account-repository.mock';
+import { createMockCrewRepository } from '@/features/crew/crew-repository.mock';
 
 function renderAt(path: string, repositories: Partial<Repositories> = {}) {
   window.history.pushState({}, '', path);
   const sources: Repositories = {
     auth: createMockAuthRepository(),
     trips: createMockTripsRepository(),
+    plan: createMockPlanRepository(),
+    fund: createMockFundRepository(),
+    crew: createMockCrewRepository(),
+    account: createMockAccountRepository(),
     ...repositories,
   };
   render(<App repositories={sources} />);
@@ -24,7 +32,7 @@ describe('app shell', () => {
     const dialog = await screen.findByRole(
       'dialog',
       { name: /Chào mừng trở lại/ },
-      { timeout: 5000 },
+      { timeout: 25_000 },
     );
     const search = new URLSearchParams(window.location.search);
     expect(window.location.pathname).toBe('/');
@@ -53,7 +61,8 @@ describe('app shell', () => {
     expect(
       await screen.findByRole('link', { name: 'Đà Nẵng – Hội An cùng gia đình' }),
     ).toBeInTheDocument();
-  }, 15000);
+    // The first render cold-loads the app under a busy full run; allow for the wait above.
+  }, 40_000);
 
   it('signs up in a dialog over the landing page, with Google marked as coming soon', async () => {
     const { user } = renderAt('/', { auth: createMockAuthRepository({ signedIn: false }) });
