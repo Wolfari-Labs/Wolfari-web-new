@@ -1,0 +1,48 @@
+# Serves the built web app and forwards /api/v1 to the Wolfari API Gateway on the same origin
+# (the Gateway has no CORS and binds the refresh cookie to WEB_ORIGIN).
+# Copy to /etc/caddy/Caddyfile, set the hostname and DEPLOY_PATH below, then `caddy reload`.
+{
+	# No access/debug logs: auth and invitation links carry tokens in the query string.
+	admin localhost:2019
+}
+
+wolfari.example.com {
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+		-Server
+	}
+	route {
+		@private path /internal /internal/* /health /health/* /.env /.git/*
+		respond @private 404
+
+		@api path /api/v1 /api/v1/*
+		handle @api {
+			request_body {
+				max_size 12MB
+			}
+			header Cache-Control "no-store"
+			reverse_proxy 127.0.0.1:3000 {
+				header_up X-Real-IP {http.request.remote.host}
+			}
+		}
+		@unknownApi path /api /api/*
+		handle @unknownApi {
+			respond 404
+		}
+
+		# DEPLOY_PATH/current is the symlink the Deploy workflow swaps on every release.
+		handle {
+			root * /srv/wolfari-web/current
+			# Built assets have content hashes in their names; everything else must revalidate.
+			@assets path /assets/*
+			header @assets Cache-Control "public, max-age=31536000, immutable"
+			@pages not path /assets/*
+			header @pages Cache-Control "no-cache"
+			try_files {path} /index.html
+			file_server
+		}
+	}
+}
