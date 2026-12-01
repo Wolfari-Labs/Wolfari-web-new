@@ -11,7 +11,7 @@ import type { CreatedInvitation } from '../crew-repository';
 import { crewError } from '../crew-model';
 import { useCrewWrite } from '../queries';
 
-function CopyField({ label, value }: { label: string; value: string }) {
+export function CopyField({ label, value }: { label: string; value: string }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   return (

@@ -83,4 +83,25 @@ describe('trip workspace shell', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Cài đặt chuyến đi' })).not.toBeInTheDocument();
   });
+
+  it('lists the crew and invites by email from trip settings', async () => {
+    const user = renderAt(`/app/trips/${first?.id}/itinerary`);
+    await user.click(await screen.findByRole('button', { name: 'Thêm tuỳ chọn cho chuyến đi' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Cài đặt chuyến đi' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Cài đặt chuyến đi' });
+    await user.click(within(dialog).getByRole('tab', { name: 'Thành viên' }));
+    expect(await within(dialog).findByText('Chủ chuyến')).toBeInTheDocument();
+
+    const email = within(dialog).getByLabelText('Mời qua email');
+    await user.type(email, 'sai-email');
+    await user.click(within(dialog).getByRole('button', { name: 'Gửi lời mời' }));
+    expect(within(dialog).getByRole('alert')).toBeInTheDocument();
+    await user.clear(email);
+    await user.type(email, 'minh@example.com');
+    await user.click(within(dialog).getByRole('button', { name: 'Gửi lời mời' }));
+    expect(
+      (await screen.findAllByText('Đã gửi lời mời tới minh@example.com.'))[0],
+    ).toBeInTheDocument();
+    expect(email).toHaveValue('');
+  });
 });
