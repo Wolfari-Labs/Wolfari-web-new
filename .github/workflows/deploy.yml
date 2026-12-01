@@ -42,7 +42,7 @@ jobs:
       DEPLOY_URL: ${{ vars.DEPLOY_URL }}
       DEPLOY_REF: ${{ github.event.workflow_run.head_sha || inputs.ref }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.DEPLOY_REF }}
           persist-credentials: false
