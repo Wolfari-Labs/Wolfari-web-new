@@ -1,0 +1,183 @@
+import { useState, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { useTranslation } from 'react-i18next';
+import { CalendarDays, MailOpen, UserRound } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Field, Input } from '@/components/ui/input';
+import { LoadingState } from '@/components/ui/states';
+import { toast } from '@/components/ui/toaster';
+import { authSearch } from '@/features/auth/auth-links';
+import { useSession } from '@/features/auth/session';
+import { formatTripRange } from '@/lib/format';
+import { crewError } from '../crew-model';
+import type { InvitationKey } from '../crew-repository';
+import { useAnswerInvitation, useInvitationPreview } from '../queries';
+
+const stashKey = 'wolfari.invitation';
+
+/**
+ * The link token arrives in the URL fragment so it never reaches server logs. Keep it for this tab
+ * only (signing in may reload the page), and take it out of the address bar straight away.
+ */
+function readToken(): string | null {
+  const fromHash = new URLSearchParams(window.location.hash.slice(1)).get('token');
+  try {
+    if (fromHash) {
+      sessionStorage.setItem(stashKey, fromHash);
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      return fromHash;
+    }
+    return sessionStorage.getItem(stashKey);
+  } catch {
+    return fromHash;
+  }
+}
+
+function forget() {
+  try {
+    sessionStorage.removeItem(stashKey);
+  } catch {
+    // Nothing kept.
+  }
+}
+
+export function InvitationPage() {
+  const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const { status } = useSession();
+  const [token] = useState(readToken);
+  const [code, setCode] = useState('');
+  const [key, setKey] = useState<InvitationKey | null>(token ? { token } : null);
+  const preview = useInvitationPreview(status === 'authenticated' ? key : null);
+  const answer = useAnswerInvitation();
+
+  function submitCode(event: FormEvent) {
+    event.preventDefault();
+    if (code.trim()) setKey({ code: code.trim() });
+  }
+
+  function respond(accept: boolean) {
+    if (!key) return;
+    answer.mutate(
+      { key, accept },
+      {
+        onSuccess: (tripId) => {
+          forget();
+          if (accept && tripId) {
+            toast({
+              title: t('invitation.joined', { trip: preview.data?.trip_name }),
+              tone: 'success',
+            });
+            navigate(`/app/trips/${tripId}`, { replace: true });
+          } else {
+            toast({ title: t('invitation.declined') });
+            navigate('/app', { replace: true });
+          }
+        },
+        onError: (failure) => toast({ title: t(crewError(failure)), tone: 'error' }),
+      },
+    );
+  }
+
+  let body;
+  if (status === 'loading') body = <LoadingState />;
+  else if (status !== 'authenticated')
+    body = (
+      <div className="grid justify-items-center gap-4 text-center">
+        <p className="text-muted-foreground">{t('invitation.signIn')}</p>
+        <Button asChild>
+          <Link
+            to={{
+              pathname: '/invitations/local',
+              search: authSearch('login', '/invitations/local'),
+            }}
+          >
+            <UserRound aria-hidden="true" />
+            {t('invitation.signInButton')}
+          </Link>
+        </Button>
+      </div>
+    );
+  else if (!key || preview.isError)
+    body = (
+      <form onSubmit={submitCode} className="grid gap-4">
+        {preview.isError && (
+          <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
+            {t('invitation.invalid')}
+          </p>
+        )}
+        <Field label={t('invitation.code')} hint={t('invitation.codeHint')}>
+          {(control) => (
+            <Input
+              {...control}
+              value={code}
+              autoComplete="off"
+              autoCapitalize="characters"
+              placeholder="ABCD-EFGH"
+              onChange={(event) => setCode(event.target.value.toUpperCase())}
+              className="text-center font-mono text-lg tracking-[0.2em]"
+            />
+          )}
+        </Field>
+        <Button type="submit" disabled={!code.trim()}>
+          {t('invitation.open')}
+        </Button>
+      </form>
+    );
+  else if (preview.isPending) body = <LoadingState />;
+  else {
+    const data = preview.data;
+    const open = data.status === 'PENDING';
+    body = (
+      <div className="grid gap-5">
+        <div className="rounded-2xl bg-surface-muted p-5 text-center">
+          <p className="text-sm text-muted-foreground">
+            {t('invitation.from', { name: data.inviter_display_name })}
+          </p>
+          <p className="mt-1 text-2xl font-extrabold tracking-[-0.02em] text-ink">
+            {data.trip_name}
+          </p>
+          {data.trip_start_at && data.trip_end_at && (
+            <p className="mt-2 inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+              <CalendarDays className="size-4" aria-hidden="true" />
+              {formatTripRange(
+                data.trip_start_at,
+                data.trip_end_at,
+                'Asia/Ho_Chi_Minh',
+                i18n.language,
+              )}
+            </p>
+          )}
+        </div>
+        {open ? (
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Button variant="outline" disabled={answer.isPending} onClick={() => respond(false)}>
+              {t('invitation.decline')}
+            </Button>
+            <Button loading={answer.isPending} onClick={() => respond(true)}>
+              {t('invitation.accept')}
+            </Button>
+          </div>
+        ) : (
+          <p role="status" className="text-center text-sm text-muted-foreground">
+            {t(`invitation.closed.${data.status}`)}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto grid min-h-[70dvh] max-w-md place-content-center px-4 py-16">
+      <section className="w-full rounded-[28px] border border-border bg-surface p-7 shadow-card">
+        <span className="mx-auto grid size-14 place-items-center rounded-full bg-primary-soft text-primary">
+          <MailOpen className="size-6" aria-hidden="true" />
+        </span>
+        <h1 className="mt-4 text-center text-xl font-extrabold text-ink">
+          {t('invitation.title')}
+        </h1>
+        <div className="mt-6">{body}</div>
+      </section>
+    </div>
+  );
+}

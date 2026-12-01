@@ -1,7 +1,11 @@
 import type { components } from '@/lib/api/generated/trip-core';
-import { apiRequest, newIdempotencyKey } from '@/lib/api/client';
+import type { components as MemberComponents } from '@/lib/api/generated/trip-member-lifecycle';
+import type { components as PlanComponents } from '@/lib/api/generated/plan';
+import { apiBlob, apiRequest, newIdempotencyKey } from '@/lib/api/client';
 
 export type Trip = components['schemas']['Trip'];
+export type Membership = MemberComponents['schemas']['Membership'];
+export type Place = Pick<PlanComponents['schemas']['Location'], 'id' | 'name' | 'address'>;
 export interface TripPage {
   items: Trip[];
   nextCursor: string | null;
@@ -20,9 +24,35 @@ export interface CreateTripInput {
 }
 
 export interface TripsRepository {
-  list(options?: { cursor?: string; limit?: number; signal?: AbortSignal }): Promise<TripPage>;
+  list(options?: {
+    cursor?: string;
+    limit?: number;
+    /** Only trips whose [start_at, end_at) overlaps this window (ISO instants). */
+    overlaps?: { from: string; to: string };
+    signal?: AbortSignal;
+  }): Promise<TripPage>;
   get(tripId: string, signal?: AbortSignal): Promise<Trip>;
+  cover(tripId: string, signal?: AbortSignal): Promise<Blob | null>;
+  /** Current members (first page), owner first. */
+  members(tripId: string, signal?: AbortSignal): Promise<Membership[]>;
+  /** Places picked for the trip's shared plan. */
+  places(tripId: string, signal?: AbortSignal): Promise<Place[]>;
   create(input: CreateTripInput): Promise<Trip>;
+  /** Owner only. Rejected with 409 TRIP_RANGE_CONFLICT when planned days fall outside new dates. */
+  update(trip: Trip, change: TripChange): Promise<Trip>;
+  /** JPEG or PNG up to 5 MB; Owner or plan editor. */
+  uploadCover(tripId: string, file: File): Promise<Trip>;
+  removeCover(tripId: string): Promise<Trip>;
+}
+
+export interface TripChange {
+  name?: string;
+  description?: string | null;
+  /** Calendar dates (YYYY-MM-DD); both are sent together. */
+  startDate?: string;
+  endDate?: string;
+  /** Whole VND digits, or null to clear the budget. */
+  budgetAmount?: string | null;
 }
 
 export const TRIP_TIMEZONE = 'Asia/Ho_Chi_Minh';
@@ -39,15 +69,70 @@ export function tripRange(startDate: string, endDate: string) {
 
 export function createApiTripsRepository(): TripsRepository {
   return {
-    async list({ cursor, limit = 20, signal } = {}) {
+    async list({ cursor, limit = 20, overlaps, signal } = {}) {
       const { data } = await apiRequest<{ items: Trip[]; next_cursor: string | null }>('/trips', {
-        query: { limit, cursor },
+        query: {
+          limit,
+          cursor,
+          ...(overlaps ? { overlaps_from: overlaps.from, overlaps_to: overlaps.to } : {}),
+        },
         signal,
       });
       return { items: data.items, nextCursor: data.next_cursor };
     },
     async get(tripId, signal) {
       return (await apiRequest<Trip>(`/trips/${encodeURIComponent(tripId)}`, { signal })).data;
+    },
+    cover(tripId, signal) {
+      return apiBlob(`/trips/${encodeURIComponent(tripId)}/cover`, { signal });
+    },
+    async members(tripId, signal) {
+      const { data } = await apiRequest<{ items: Membership[] }>(
+        `/trips/${encodeURIComponent(tripId)}/members`,
+        { query: { limit: 50 }, signal },
+      );
+      return data.items;
+    },
+    async places(tripId, signal) {
+      const { data } = await apiRequest<{ selected_locations: Place[] }>(
+        `/trips/${encodeURIComponent(tripId)}/plan`,
+        { signal },
+      );
+      return data.selected_locations;
+    },
+    async update(trip, change) {
+      const range =
+        change.startDate && change.endDate ? tripRange(change.startDate, change.endDate) : {};
+      const { data } = await apiRequest<Trip>(`/trips/${encodeURIComponent(trip.id)}`, {
+        method: 'PATCH',
+        idempotencyKey: newIdempotencyKey(),
+        body: {
+          expected_plan_version: trip.plan_version,
+          expected_export_revision: trip.export_revision,
+          ...(change.name !== undefined ? { name: change.name.trim() } : {}),
+          ...(change.description !== undefined
+            ? { description: change.description?.trim() || null }
+            : {}),
+          ...(change.budgetAmount !== undefined ? { budget_amount: change.budgetAmount } : {}),
+          ...range,
+        },
+      });
+      return data;
+    },
+    async uploadCover(tripId, file) {
+      const form = new FormData();
+      form.append('file', file);
+      const { data } = await apiRequest<Trip>(`/trips/${encodeURIComponent(tripId)}/cover`, {
+        method: 'POST',
+        body: form,
+      });
+      return data;
+    },
+    async removeCover(tripId) {
+      const { data } = await apiRequest<Trip>(`/trips/${encodeURIComponent(tripId)}/cover`, {
+        method: 'DELETE',
+      });
+      return data;
     },
     async create(input) {
       const requestId = input.requestId ?? newIdempotencyKey();

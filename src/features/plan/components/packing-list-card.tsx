@@ -1,0 +1,424 @@
+import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  Check,
+  ChevronDown,
+  Minus,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Trash2,
+  UserRound,
+  UserRoundCheck,
+} from 'lucide-react';
+import { Avatar } from '@/components/ui/avatar';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { useRepositories } from '@/app/repositories';
+import { cn } from '@/lib/utils';
+import type { Membership } from '@/features/trips/trips-repository';
+import { isPacked, listIcon, parseItem, quantityLabel, type PackingList } from '../packing-model';
+import type { PackingItem } from '../plan-repository';
+import { usePlanSteps } from '../queries';
+
+export interface PackingAccess {
+  canEdit: boolean;
+  canComplete: boolean;
+  /** The viewer's trip membership id: they may tick items given to them or to nobody. */
+  myMemberId: string;
+}
+
+function ItemRow({
+  tripId,
+  item,
+  members,
+  access,
+  onFailed,
+}: {
+  tripId: string;
+  item: PackingItem;
+  members: Membership[];
+  access: PackingAccess;
+  onFailed: (error: unknown) => void;
+}) {
+  const { t } = useTranslation();
+  const { plan } = useRepositories();
+  const steps = usePlanSteps(tripId);
+  const packed = isPacked(item);
+  const owner = members.find((member) => member.id === item.assigned_member_id);
+  const ownerName = owner?.display_name ?? null;
+  const mayTick =
+    access.canComplete &&
+    (access.canEdit || !item.assigned_member_id || item.assigned_member_id === access.myMemberId);
+  const quantity = Number(item.quantity);
+  const run = (step: (version: number) => Promise<number>) =>
+    steps.mutate([step], { onError: onFailed });
+
+  return (
+    <li className="group flex min-h-[52px] items-center gap-3 border-b border-border/70 px-1 last:border-b-0">
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={packed}
+        aria-label={t('packing.item.toggle', { name: item.name })}
+        disabled={!mayTick || steps.isPending}
+        onClick={() => run((version) => plan.setPacked(tripId, version, item.id, !packed))}
+        className={cn(
+          'grid size-[22px] shrink-0 place-items-center rounded-md border-2 transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+          packed ? 'border-ink bg-ink text-surface' : 'border-border hover:border-ink',
+        )}
+      >
+        {packed && <Check className="size-3.5" strokeWidth={3} aria-hidden="true" />}
+      </button>
+      <span className="flex min-w-0 flex-1 items-center gap-2">
+        <span
+          className={cn(
+            'truncate text-[15px] text-ink',
+            packed && 'text-muted-foreground line-through decoration-1',
+          )}
+        >
+          {item.name}
+          {item.unit && <span className="text-muted-foreground"> · {item.unit}</span>}
+        </span>
+        {quantity !== 1 && (
+          <span className="shrink-0 rounded-full bg-surface-muted px-2 py-0.5 text-[11px] font-bold text-muted-foreground tabular-nums">
+            {quantityLabel(item.quantity)}x
+          </span>
+        )}
+      </span>
+      {access.canEdit && !item.assigned_member_id && !packed && (
+        <button
+          type="button"
+          disabled={steps.isPending}
+          aria-label={t('packing.item.bringLabel', { name: item.name })}
+          onClick={() =>
+            run((version) =>
+              plan.updatePacking(tripId, version, item.id, {
+                assignedMemberId: access.myMemberId,
+              }),
+            )
+          }
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-xs font-bold text-ink transition-colors hover:border-primary hover:bg-primary-soft/50 hover:text-primary-soft-foreground disabled:opacity-50"
+        >
+          <UserRoundCheck className="size-3.5" aria-hidden="true" />
+          {t('packing.item.bring')}
+        </button>
+      )}
+      {access.canEdit ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            aria-label={t('packing.item.options', { name: item.name })}
+            className="grid size-8 shrink-0 place-items-center rounded-full hover:bg-surface-muted"
+          >
+            {ownerName ? (
+              <span aria-hidden="true">
+                <Avatar name={ownerName} size="sm" className="size-6 text-[9px] ring-0" />
+              </span>
+            ) : (
+              <MoreHorizontal
+                className="size-4 text-muted-foreground opacity-60 group-hover:opacity-100"
+                aria-hidden="true"
+              />
+            )}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuLabel>{t('packing.item.bringer')}</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={item.assigned_member_id ?? ''}
+              onValueChange={(value) =>
+                run((version) =>
+                  plan.updatePacking(tripId, version, item.id, {
+                    assignedMemberId: value || null,
+                  }),
+                )
+              }
+            >
+              <DropdownMenuRadioItem value="">{t('packing.item.nobody')}</DropdownMenuRadioItem>
+              {members.map((member) => (
+                <DropdownMenuRadioItem key={member.id} value={member.id}>
+                  {member.display_name ?? member.user_id.slice(0, 8)}
+                  {member.id === access.myMemberId && ` (${t('fund.you')})`}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={(event) => {
+                event.preventDefault();
+                run((version) =>
+                  plan.updatePacking(tripId, version, item.id, { quantity: String(quantity + 1) }),
+                );
+              }}
+            >
+              <Plus aria-hidden="true" />
+              {t('packing.item.more')}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={quantity <= 1}
+              onSelect={(event) => {
+                event.preventDefault();
+                run((version) =>
+                  plan.updatePacking(tripId, version, item.id, {
+                    quantity: String(Math.max(1, quantity - 1)),
+                  }),
+                );
+              }}
+            >
+              <Minus aria-hidden="true" />
+              {t('packing.item.less')}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              className="text-danger [&_svg]:text-danger"
+              onSelect={() => run((version) => plan.deletePacking(tripId, version, item.id))}
+            >
+              <Trash2 aria-hidden="true" />
+              {t('packing.item.delete')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        ownerName && (
+          <span title={ownerName}>
+            <Avatar name={ownerName} size="sm" className="size-6 text-[9px] ring-0" />
+          </span>
+        )
+      )}
+    </li>
+  );
+}
+
+export function PackingListCard({
+  tripId,
+  list,
+  members,
+  access,
+  onFailed,
+  onRemoveEmpty,
+}: {
+  tripId: string;
+  list: PackingList;
+  members: Membership[];
+  access: PackingAccess;
+  onFailed: (error: unknown) => void;
+  /** Forgets a list that only exists on this screen (it has no items yet). */
+  onRemoveEmpty: () => void;
+}) {
+  const { t } = useTranslation();
+  const { plan } = useRepositories();
+  const steps = usePlanSteps(tripId);
+  const [open, setOpen] = useState(true);
+  const [draft, setDraft] = useState('');
+  const [renaming, setRenaming] = useState(false);
+  const label = list.name ?? t('packing.uncategorized');
+  const [name, setName] = useState(label);
+  const icon = listIcon(label);
+  const done = list.items.length > 0 && list.packed === list.items.length;
+  const headingId = `packing-${label.replace(/\s+/g, '-')}`;
+
+  function add(event: FormEvent) {
+    event.preventDefault();
+    const parsed = parseItem(draft);
+    if (!parsed.name) return;
+    steps.mutate(
+      [
+        (version) =>
+          plan.createPacking(tripId, version, {
+            name: parsed.name,
+            quantity: parsed.quantity,
+            category: list.name,
+            assignedMemberId: null,
+          }),
+      ],
+      { onSuccess: () => setDraft(''), onError: onFailed },
+    );
+  }
+
+  function rename(event: FormEvent) {
+    event.preventDefault();
+    const next = name.trim();
+    setRenaming(false);
+    if (!next || next === list.name) return;
+    steps.mutate(
+      list.items.map(
+        (item) => (version: number) =>
+          plan.updatePacking(tripId, version, item.id, { category: next }),
+      ),
+      { onError: onFailed },
+    );
+  }
+
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="overflow-hidden rounded-[22px] border border-border bg-surface shadow-[0_1px_2px_rgb(var(--shadow-color)/0.04)]"
+    >
+      <div className="flex items-center gap-3 bg-surface-muted/70 px-5 py-3.5">
+        <span
+          aria-hidden="true"
+          className="grid size-9 shrink-0 place-items-center rounded-xl border border-border bg-surface text-lg"
+        >
+          {icon}
+        </span>
+        {renaming ? (
+          <form onSubmit={rename} className="min-w-0 flex-1">
+            <input
+              // eslint-disable-next-line jsx-a11y/no-autofocus -- opened by the rename command
+              autoFocus
+              value={name}
+              maxLength={80}
+              aria-label={t('packing.list.rename')}
+              onChange={(event) => setName(event.target.value)}
+              onBlur={rename}
+              className="w-full rounded-lg border border-primary bg-surface px-2 py-1 text-[17px] font-bold text-ink outline-none"
+            />
+          </form>
+        ) : (
+          <h2 id={headingId} className="min-w-0 flex-1 truncate text-[17px] font-bold text-ink">
+            {label}
+          </h2>
+        )}
+        <span
+          className={cn(
+            'text-xs font-semibold whitespace-nowrap tabular-nums',
+            done ? 'text-success' : 'text-muted-foreground',
+          )}
+        >
+          {t('packing.list.packed', { packed: list.packed, total: list.items.length })}
+        </span>
+        {access.canEdit && (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label={t('packing.list.options', { name: label })}
+              className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-surface hover:text-foreground"
+            >
+              <MoreHorizontal className="size-4" aria-hidden="true" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              {list.name !== null && (
+                <DropdownMenuItem
+                  onSelect={() => {
+                    setName(label);
+                    setRenaming(true);
+                  }}
+                >
+                  <Pencil aria-hidden="true" />
+                  {t('packing.list.rename')}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem
+                disabled={list.items.every(isPacked)}
+                onSelect={() =>
+                  steps.mutate(
+                    list.items
+                      .filter((item) => !isPacked(item))
+                      .map(
+                        (item) => (version: number) =>
+                          plan.setPacked(tripId, version, item.id, true),
+                      ),
+                    { onError: onFailed },
+                  )
+                }
+              >
+                <Check aria-hidden="true" />
+                {t('packing.list.packAll')}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                className="text-danger [&_svg]:text-danger"
+                onSelect={() => {
+                  if (list.items.length === 0) return onRemoveEmpty();
+                  if (
+                    !window.confirm(
+                      t('packing.list.deleteConfirm', { name: label, count: list.items.length }),
+                    )
+                  )
+                    return;
+                  steps.mutate(
+                    list.items.map(
+                      (item) => (version: number) => plan.deletePacking(tripId, version, item.id),
+                    ),
+                    { onError: onFailed },
+                  );
+                }}
+              >
+                <Trash2 aria-hidden="true" />
+                {t('packing.list.delete')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={t(open ? 'packing.list.collapse' : 'packing.list.expand', { name: label })}
+          onClick={() => setOpen((value) => !value)}
+          className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-surface hover:text-foreground"
+        >
+          <ChevronDown
+            className={cn('size-4 transition-transform', !open && '-rotate-90')}
+            aria-hidden="true"
+          />
+        </button>
+      </div>
+      {open && (
+        <div className="px-4 pt-1 pb-3">
+          {list.items.length > 0 ? (
+            <ul aria-labelledby={headingId}>
+              {list.items.map((item) => (
+                <ItemRow
+                  key={item.id}
+                  tripId={tripId}
+                  item={item}
+                  members={members}
+                  access={access}
+                  onFailed={onFailed}
+                />
+              ))}
+            </ul>
+          ) : (
+            <p className="flex items-center gap-2 px-1 py-4 text-sm text-muted-foreground">
+              <UserRound className="size-4" aria-hidden="true" />
+              {t('packing.list.empty')}
+            </p>
+          )}
+          {access.canEdit && (
+            <form
+              onSubmit={add}
+              className="mt-2 flex items-center gap-3 rounded-2xl bg-surface-muted/70 px-3 py-2"
+            >
+              <span className="grid size-[22px] shrink-0 place-items-center rounded-md border border-dashed border-muted-foreground/50 text-muted-foreground">
+                <Plus className="size-3.5" aria-hidden="true" />
+              </span>
+              <input
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                aria-label={t('packing.item.addTo', { name: label })}
+                placeholder={t('packing.item.add')}
+                maxLength={200}
+                className="min-w-0 flex-1 bg-transparent py-1 text-[15px] placeholder:text-muted-foreground focus:outline-none"
+              />
+              {draft.trim() && (
+                <button
+                  type="submit"
+                  disabled={steps.isPending}
+                  className="h-8 rounded-full bg-ink px-3.5 text-xs font-bold text-surface disabled:opacity-50"
+                >
+                  {t('packing.item.addShort')}
+                </button>
+              )}
+            </form>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

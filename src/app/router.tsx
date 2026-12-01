@@ -13,9 +13,7 @@ const lazyPage = <K extends string>(load: () => Promise<Record<K, ComponentType>
   lazy: async () => ({ Component: (await load())[name] }),
 });
 
-const workspaceTab = (
-  tab: 'itinerary' | 'crew' | 'budget' | 'packing' | 'explore' | 'polls' | 'tasks',
-) => ({
+const workspaceTab = (tab: 'explore' | 'polls' | 'tasks') => ({
   path: tab,
   lazy: async () => {
     const { WorkspaceTabPlaceholder } = await import('@/features/trips/pages/trip-workspace-page');
@@ -33,6 +31,10 @@ export const routes: RouteObject[] = [
           {
             index: true,
             ...lazyPage(() => import('@/features/landing/landing-page'), 'LandingPage'),
+          },
+          {
+            path: 'invitations/local',
+            ...lazyPage(() => import('@/features/crew/pages/invitation-page'), 'InvitationPage'),
           },
           { path: 'login', element: <AuthRedirect mode="login" /> },
           { path: 'register', element: <AuthRedirect mode="register" /> },
@@ -52,6 +54,25 @@ export const routes: RouteObject[] = [
             ...lazyPage(() => import('@/features/trips/pages/trips-page'), 'TripsPage'),
           },
           {
+            path: 'calendar',
+            ...lazyPage(() => import('@/features/trips/pages/calendar-page'), 'CalendarPage'),
+          },
+          {
+            path: 'profile',
+            ...lazyPage(() => import('@/features/account/pages/profile-page'), 'ProfilePage'),
+          },
+          {
+            path: 'settings',
+            ...lazyPage(() => import('@/features/account/pages/settings-page'), 'SettingsPage'),
+          },
+          {
+            path: 'notifications',
+            ...lazyPage(
+              () => import('@/features/account/pages/notifications-page'),
+              'NotificationsPage',
+            ),
+          },
+          {
             path: 'trips/:tripId',
             ...lazyPage(
               () => import('@/features/trips/pages/trip-workspace-page'),
@@ -59,10 +80,22 @@ export const routes: RouteObject[] = [
             ),
             children: [
               { index: true, element: <Navigate to="itinerary" replace /> },
-              workspaceTab('itinerary'),
-              workspaceTab('crew'),
-              workspaceTab('budget'),
-              workspaceTab('packing'),
+              {
+                path: 'itinerary',
+                ...lazyPage(() => import('@/features/plan/pages/itinerary-page'), 'ItineraryPage'),
+              },
+              {
+                path: 'crew',
+                ...lazyPage(() => import('@/features/crew/pages/crew-page'), 'CrewPage'),
+              },
+              {
+                path: 'budget',
+                ...lazyPage(() => import('@/features/fund/pages/fund-page'), 'FundPage'),
+              },
+              {
+                path: 'packing',
+                ...lazyPage(() => import('@/features/plan/pages/packing-page'), 'PackingPage'),
+              },
               workspaceTab('explore'),
               // Mock-only modules exist as routes only when their feature flag is on.
               ...(config.features.polls ? [workspaceTab('polls')] : []),

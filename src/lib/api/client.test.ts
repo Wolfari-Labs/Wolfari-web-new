@@ -30,7 +30,12 @@ describe('apiRequest', () => {
       idempotencyKey: 'key-1',
       query: { limit: 20, cursor: undefined },
     });
-    expect(result).toEqual({ data: { id: 'trip' }, status: 201, correlationId: 'c-1' });
+    expect(result).toEqual({
+      data: { id: 'trip' },
+      status: 201,
+      correlationId: 'c-1',
+      meta: { correlation_id: 'c-1' },
+    });
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe('/api/v1/trips?limit=20');
     const headers = new Headers(init?.headers);

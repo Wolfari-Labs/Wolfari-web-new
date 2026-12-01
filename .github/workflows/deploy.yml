@@ -1,0 +1,120 @@
+name: Deploy
+
+# Ships main to the web host after CI passes on it, or any ref on demand (also the way to roll
+# back). Off until the repository variable DEPLOY_ENABLED is 'true'; see README "CI/CD".
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to deploy (an older commit rolls back)
+        required: true
+        default: main
+
+permissions:
+  contents: read
+
+# Never cancel a deploy half-way; queue the next one instead.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and deploy
+    if: >-
+      vars.DEPLOY_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: ${{ vars.DEPLOY_URL }}
+    env:
+      DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+      DEPLOY_URL: ${{ vars.DEPLOY_URL }}
+      DEPLOY_REF: ${{ github.event.workflow_run.head_sha || inputs.ref }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.DEPLOY_REF }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+
+      - name: Enable the pinned pnpm
+        run: corepack enable
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # A manual deploy can name any ref, so it is checked again before it ships.
+      - name: Test
+        if: github.event_name == 'workflow_dispatch'
+        run: pnpm test --maxWorkers=2
+
+      - name: Build
+        run: pnpm build
+
+      - name: Name the release
+        id: release
+        run: echo "name=$(date -u +%Y%m%d%H%M%S)-$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          test -n "$SSH_KEY" && test -n "$KNOWN_HOSTS" && test -n "$DEPLOY_HOST" \
+            && test -n "$DEPLOY_USER" && test -n "$DEPLOY_PATH" \
+            || { echo "::error::Deploy secrets or variables are missing"; exit 1; }
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # Pinned host keys: no trust-on-first-use ssh-keyscan.
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf 'Host deploy-target\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/deploy_key\n  IdentitiesOnly yes\n' \
+            "$DEPLOY_HOST" "$DEPLOY_USER" > ~/.ssh/config
+
+      - name: Upload the release
+        env:
+          RELEASE: ${{ steps.release.outputs.name }}
+        run: |
+          ssh deploy-target "mkdir -p '$DEPLOY_PATH/releases/$RELEASE'"
+          rsync -az --delete dist/ "deploy-target:$DEPLOY_PATH/releases/$RELEASE/"
+
+      # The symlink swap is atomic, so visitors never see a half-copied release.
+      - name: Switch to the release
+        env:
+          RELEASE: ${{ steps.release.outputs.name }}
+        run: |
+          ssh deploy-target "set -e
+            cd '$DEPLOY_PATH'
+            ln -sfn 'releases/$RELEASE' current.next
+            mv -Tf current.next current
+            ls -1dt releases/*/ | tail -n +6 | xargs -r rm -rf"
+
+      - name: Smoke test
+        if: env.DEPLOY_URL != ''
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if curl -fsS --max-time 10 "$DEPLOY_URL" | grep -q 'id="root"' \
+              && curl -fsS -o /dev/null --max-time 10 "$DEPLOY_URL/app"; then
+              echo "Live at $DEPLOY_URL"; exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::$DEPLOY_URL did not serve the app after the switch"; exit 1
+
+      - name: Remove the SSH key
+        if: always()
+        run: rm -rf ~/.ssh

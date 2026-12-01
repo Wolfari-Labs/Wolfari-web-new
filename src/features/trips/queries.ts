@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRepositories } from '@/app/repositories';
-import type { CreateTripInput } from './trips-repository';
+import { tripRange, type CreateTripInput, type Trip, type TripChange } from './trips-repository';
 
 export const tripKeys = {
   all: ['trips'] as const,
@@ -19,11 +19,66 @@ export function useTripList() {
   });
 }
 
+/**
+ * Your trips that share days with the given dates (YYYY-MM-DD, last day included), for a clash
+ * warning; `excludeId` leaves out the trip being edited.
+ */
+export function useTripOverlaps(startDate: string, endDate: string, excludeId?: string) {
+  const { trips } = useRepositories();
+  const valid = /^\d{4}-\d{2}-\d{2}$/.test(startDate) && /^\d{4}-\d{2}-\d{2}$/.test(endDate);
+  const ready = valid && endDate >= startDate;
+  const query = useQuery({
+    queryKey: [...tripKeys.all, 'overlaps', startDate, endDate] as const,
+    queryFn: ({ signal }) => {
+      const window = tripRange(startDate, endDate);
+      return trips.list({
+        limit: 20,
+        overlaps: { from: window.start_at, to: window.end_at },
+        signal,
+      });
+    },
+    enabled: ready,
+    staleTime: 30_000,
+  });
+  return ready ? (query.data?.items ?? []).filter((trip) => trip.id !== excludeId) : [];
+}
+
 export function useTrip(tripId: string) {
   const { trips } = useRepositories();
   return useQuery({
     queryKey: tripKeys.detail(tripId),
     queryFn: ({ signal }) => trips.get(tripId, signal),
+  });
+}
+
+export function useTripCover(id: string, available: boolean) {
+  const { trips } = useRepositories();
+  return useQuery({
+    queryKey: [...tripKeys.detail(id), 'cover'],
+    queryFn: ({ signal }) => trips.cover(id, signal),
+    enabled: available,
+    retry: false,
+    staleTime: 300_000,
+  });
+}
+
+export function useTripMembers(id: string) {
+  const { trips } = useRepositories();
+  return useQuery({
+    queryKey: [...tripKeys.detail(id), 'members'],
+    queryFn: ({ signal }) => trips.members(id, signal),
+    retry: false,
+    staleTime: 60_000,
+  });
+}
+
+export function useTripPlaces(id: string) {
+  const { trips } = useRepositories();
+  return useQuery({
+    queryKey: [...tripKeys.detail(id), 'places'],
+    queryFn: ({ signal }) => trips.places(id, signal),
+    retry: false,
+    staleTime: 60_000,
   });
 }
 
@@ -37,4 +92,28 @@ export function useCreateTrip() {
       void queryClient.invalidateQueries({ queryKey: tripKeys.list() });
     },
   });
+}
+
+/** Saves trip details or its cover, then refreshes the trip everywhere it is shown. */
+export function useTripSettings(tripId: string) {
+  const { trips } = useRepositories();
+  const queryClient = useQueryClient();
+  const refresh = (trip: Trip) => {
+    queryClient.setQueryData(tripKeys.detail(trip.id), trip);
+    void queryClient.invalidateQueries({ queryKey: tripKeys.all });
+    // New dates can move days in the plan.
+    void queryClient.invalidateQueries({ queryKey: ['plan', trip.id] });
+  };
+  const update = useMutation({
+    mutationFn: ({ trip, change }: { trip: Trip; change: TripChange }) =>
+      trips.update(trip, change),
+    onSuccess: refresh,
+    onError: () => queryClient.invalidateQueries({ queryKey: tripKeys.detail(tripId) }),
+  });
+  const cover = useMutation({
+    mutationFn: (file: File | null) =>
+      file ? trips.uploadCover(tripId, file) : trips.removeCover(tripId),
+    onSuccess: refresh,
+  });
+  return { update, cover };
 }

@@ -1,0 +1,143 @@
+import type { Profile } from '@/features/auth/auth-repository';
+import { apiBlob, apiRequest } from '@/lib/api/client';
+
+export interface AccountSession {
+  id: string;
+  created_at: string;
+  last_used_at: string | null;
+  expires_at: string;
+}
+
+export type NotificationGroup =
+  'INVITATION' | 'PLAN' | 'PACKING' | 'CONTRIBUTION' | 'CLOSURE' | 'PRICE';
+export interface NotificationPreference {
+  /** Global switches; a group override can never turn a channel back on. */
+  push_enabled: boolean;
+  email_enabled: boolean;
+  group_overrides: Partial<Record<NotificationGroup, { push?: boolean; email?: boolean }>>;
+  version: number;
+}
+
+export interface AppNotification {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  trip_id: string | null;
+  source_id: string | null;
+  created_at: string;
+  read_at: string | null;
+}
+export interface NotificationPage {
+  items: AppNotification[];
+  nextCursor: string | null;
+}
+
+/** The signed-in person's own account: profile, password, sessions and notifications. */
+export interface AccountRepository {
+  updateProfile(profile: Profile, change: { fullName?: string }): Promise<Profile>;
+  /** Uploads a JPEG/PNG (up to 10 MB), then attaches it; null removes the avatar. */
+  setAvatar(profile: Profile, file: File | null): Promise<Profile>;
+  avatar(signal?: AbortSignal): Promise<Blob | null>;
+  /** Revokes every session, this one included: the person signs in again afterwards. */
+  changePassword(current: string, next: string): Promise<void>;
+  sessions(signal?: AbortSignal): Promise<AccountSession[]>;
+  revokeSession(sessionId: string): Promise<void>;
+  preferences(signal?: AbortSignal): Promise<NotificationPreference>;
+  savePreferences(next: NotificationPreference): Promise<NotificationPreference>;
+  notifications(
+    options: { unread?: boolean; cursor?: string | null; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<NotificationPage>;
+  markRead(id: string): Promise<AppNotification>;
+}
+
+export function createApiAccountRepository(): AccountRepository {
+  return {
+    async updateProfile(profile, change) {
+      const { data } = await apiRequest<Profile>('/me', {
+        method: 'PATCH',
+        body: {
+          expected_version: profile.version,
+          ...(change.fullName !== undefined ? { full_name: change.fullName.trim() } : {}),
+        },
+      });
+      return data;
+    },
+    async setAvatar(profile, file) {
+      let key: string | null = null;
+      if (file) {
+        const form = new FormData();
+        form.append('file', file);
+        const upload = await apiRequest<{ object_key: string }>('/me/avatar', {
+          method: 'POST',
+          body: form,
+        });
+        key = upload.data.object_key;
+      }
+      const { data } = await apiRequest<Profile>('/me', {
+        method: 'PATCH',
+        body: { expected_version: profile.version, avatar_object_key: key },
+      });
+      return data;
+    },
+    async avatar(signal) {
+      try {
+        return await apiBlob('/me/avatar', { signal });
+      } catch {
+        return null;
+      }
+    },
+    async changePassword(current, next) {
+      await apiRequest('/me/password-change', {
+        method: 'POST',
+        body: { current_password: current, new_password: next },
+      });
+    },
+    async sessions(signal) {
+      const items: AccountSession[] = [];
+      let cursor: string | null = null;
+      do {
+        const { data }: { data: { items: AccountSession[]; next_cursor: string | null } } =
+          await apiRequest('/me/sessions', { query: { limit: 50, cursor }, signal });
+        items.push(...data.items);
+        cursor = data.next_cursor;
+      } while (cursor && items.length < 200);
+      return items;
+    },
+    async revokeSession(sessionId) {
+      await apiRequest(`/me/sessions/${encodeURIComponent(sessionId)}`, { method: 'DELETE' });
+    },
+    async preferences(signal) {
+      return (await apiRequest<NotificationPreference>('/me/notification-preferences', { signal }))
+        .data;
+    },
+    async savePreferences(next) {
+      const { data } = await apiRequest<NotificationPreference>('/me/notification-preferences', {
+        method: 'PUT',
+        body: {
+          push_enabled: next.push_enabled,
+          email_enabled: next.email_enabled,
+          group_overrides: next.group_overrides,
+          expected_version: next.version,
+        },
+      });
+      return data;
+    },
+    async notifications({ unread, cursor, limit = 20 }, signal) {
+      const result = await apiRequest<AppNotification[]>('/me/notifications', {
+        query: { limit, cursor, unread },
+        signal,
+      });
+      const next = result.meta.next_cursor;
+      return { items: result.data, nextCursor: typeof next === 'string' ? next : null };
+    },
+    async markRead(id) {
+      return (
+        await apiRequest<AppNotification>(`/me/notifications/${encodeURIComponent(id)}/read`, {
+          method: 'PATCH',
+        })
+      ).data;
+    },
+  };
+}

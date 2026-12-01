@@ -1,0 +1,94 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import { App } from '@/app/app';
+import { createMockAuthRepository } from '@/features/auth/auth-repository.mock';
+import { createMockAccountRepository } from '@/features/account/account-repository.mock';
+import { createMockCrewRepository } from '@/features/crew/crew-repository.mock';
+import { createMockFundRepository } from '@/features/fund/fund-repository.mock';
+import { createMockPlanRepository } from '@/features/plan/plan-repository.mock';
+import { createMockTripsRepository } from './trips-repository.mock';
+
+function renderAt(url: string) {
+  window.history.pushState({}, '', url);
+  const trips = createMockTripsRepository();
+  render(
+    <App
+      repositories={{
+        auth: createMockAuthRepository(),
+        trips,
+        plan: createMockPlanRepository(),
+        fund: createMockFundRepository(),
+        crew: createMockCrewRepository(trips),
+        account: createMockAccountRepository(),
+      }}
+    />,
+  );
+  return userEvent.setup();
+}
+
+describe('create trip dialog', () => {
+  it('creates a trip with destinations, a cover and invitations in one go', async () => {
+    const user = renderAt('/app');
+    await user.click(await screen.findByRole('button', { name: 'Tạo chuyến đi' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Chuyến đi mới' });
+
+    await user.type(within(dialog).getByLabelText('Tên chuyến đi'), 'Hội An mùa lồng đèn');
+    const destination = within(dialog).getByLabelText('Điểm đến (không bắt buộc)');
+    await user.type(destination, 'Phố cổ Hội An{Enter}');
+    await user.type(destination, 'Atlantis{Enter}');
+    expect(within(dialog).getByRole('button', { name: 'Bỏ Atlantis' })).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Ngày đi' }));
+    let calendar = await screen.findByRole('dialog', { name: 'Ngày đi' });
+    for (
+      let step = 0;
+      step < 36 && !within(calendar).queryByRole('grid', { name: 'tháng 9 năm 2027' });
+      step += 1
+    )
+      await user.click(within(calendar).getByRole('button', { name: 'Tháng sau' }));
+    // 2 September is National Day, and the calendar says so.
+    expect(
+      within(calendar).getByRole('button', { name: /, 2 tháng 9, 2027 · Quốc khánh/ }),
+    ).toBeInTheDocument();
+    await user.click(within(calendar).getByRole('button', { name: /, 1 tháng 9, 2027/ }));
+    expect(within(dialog).getByRole('button', { name: 'Ngày đi' })).toHaveTextContent(
+      '1 thg 9, 2027',
+    );
+
+    // The end calendar opens on the start month and will not go before it.
+    await user.click(within(dialog).getByRole('button', { name: 'Ngày về' }));
+    calendar = await screen.findByRole('dialog', { name: 'Ngày về' });
+    expect(within(calendar).getByRole('grid', { name: 'tháng 9 năm 2027' })).toBeInTheDocument();
+    await user.click(within(calendar).getByRole('button', { name: 'Tháng trước' }));
+    expect(within(calendar).getByRole('button', { name: /, 31 tháng 8, 2027/ })).toBeDisabled();
+    await user.click(within(calendar).getByRole('button', { name: 'Tháng sau' }));
+    await user.click(within(calendar).getByRole('button', { name: /, 4 tháng 9, 2027/ }));
+    expect(within(dialog).getByText('4 ngày')).toBeInTheDocument();
+
+    const photo = new File(['x'], 'cover.png', { type: 'image/png' });
+    await user.upload(within(dialog).getByLabelText('Ảnh bìa'), photo);
+    expect(within(dialog).getByRole('button', { name: 'Đổi ảnh' })).toBeInTheDocument();
+
+    const email = within(dialog).getByLabelText('Email người được mời');
+    await user.type(email, 'không-phải-email{Enter}');
+    expect(within(dialog).getByText('Email chưa đúng định dạng.')).toBeInTheDocument();
+    await user.clear(email);
+    await user.type(email, 'lan@example.com{Enter}');
+    expect(within(dialog).getByText('lan@example.com')).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Tạo chuyến đi' }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Hội An mùa lồng đèn' }),
+    ).toBeInTheDocument();
+    // The trip exists either way; what could not be done is said, not hidden.
+    expect(await screen.findByText('Chuyến đi đã tạo, còn vài việc chưa xong')).toBeInTheDocument();
+    expect(screen.getAllByText(/chưa tìm thấy Atlantis/)[0]).toBeInTheDocument();
+    const route = await screen.findByRole('list', { name: 'Các điểm đến theo thứ tự' });
+    expect(await within(route).findByText('Phố cổ Hội An')).toBeInTheDocument();
+
+    const nav = screen.getByRole('navigation', { name: 'Mọi thứ trong chuyến đi' });
+    await user.click(within(nav).getByRole('link', { name: /Thành viên/ }));
+    expect(await screen.findByText('lan@example.com')).toBeInTheDocument();
+  });
+});

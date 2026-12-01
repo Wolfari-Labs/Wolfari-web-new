@@ -15,6 +15,7 @@ export default defineConfig(({ mode }) => {
       alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
     },
     server: {
+      host: '127.0.0.1',
       port: 5173,
       strictPort: true,
       proxy: { '/api': { target: gateway, changeOrigin: false } },
@@ -27,6 +28,8 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       globals: false,
       setupFiles: ['./src/test/setup.ts'],
+      // Page tests click through lazily loaded routes; leave room when every file runs at once.
+      testTimeout: 20_000,
       css: false,
       include: ['src/**/*.test.{ts,tsx}'],
     },

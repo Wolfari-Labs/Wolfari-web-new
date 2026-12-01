@@ -13,11 +13,15 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    /** @description Opaque cursor bound to the caller and the lifecycle filter. */
+                    /** @description Opaque cursor bound to the caller, the lifecycle filter and the overlap window. */
                     cursor?: string;
                     /** @description Omit to exclude archived and deleted Trips. Deleted Trips are never returned. */
                     lifecycle?: "UPCOMING" | "ONGOING" | "COMPLETED" | "ARCHIVED";
                     limit?: number;
+                    /** @description With overlaps_to (both or neither): only Trips whose [start_at, end_at) overlaps [overlaps_from, overlaps_to), e.g. to warn about a date clash before creating a Trip. RFC 3339 with offset; the window must be positive and at most 400 days. */
+                    overlaps_from?: string;
+                    /** @description End of the overlap window (exclusive). Required with overlaps_from. */
+                    overlaps_to?: string;
                 };
                 header?: never;
                 path?: never;

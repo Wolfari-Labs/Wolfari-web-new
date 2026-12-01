@@ -101,6 +101,8 @@ export interface ApiResult<T> {
   data: T;
   status: number;
   correlationId: string | null;
+  /** The envelope's meta, e.g. `next_cursor` on list endpoints that page outside `data`. */
+  meta: Record<string, unknown>;
 }
 
 export function newIdempotencyKey(): string {
@@ -117,7 +119,9 @@ function buildUrl(path: string, query?: Record<string, QueryValue>) {
 
 async function send(path: string, options: RequestOptions, accept: string): Promise<Response> {
   const headers = new Headers({ Accept: accept, 'X-Client-Type': 'web' });
-  if (options.body !== undefined) headers.set('Content-Type', 'application/json');
+  // FormData (file uploads) sets its own multipart boundary.
+  const multipart = options.body instanceof FormData;
+  if (options.body !== undefined && !multipart) headers.set('Content-Type', 'application/json');
   if (options.idempotencyKey) headers.set('Idempotency-Key', options.idempotencyKey);
   if (options.csrfToken) headers.set('X-CSRF-Token', options.csrfToken);
   const token = options.auth === false ? null : session.get()?.accessToken;
@@ -126,7 +130,12 @@ async function send(path: string, options: RequestOptions, accept: string): Prom
     return await fetch(buildUrl(path, options.query), {
       method: options.method ?? 'GET',
       headers,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body:
+        options.body === undefined
+          ? undefined
+          : multipart
+            ? (options.body as FormData)
+            : JSON.stringify(options.body),
       credentials: 'same-origin',
       signal: options.signal,
     });
@@ -171,12 +180,17 @@ export async function apiRequest<T>(
 ): Promise<ApiResult<T>> {
   const response = await withRefresh(path, options, 'application/json');
   const correlationId = response.headers.get('X-Correlation-Id');
-  if (response.status === 204) return { data: undefined as T, status: 204, correlationId };
-  const body = (await response.json()) as { data?: T; meta?: { correlation_id?: string } };
+  if (response.status === 204)
+    return { data: undefined as T, status: 204, correlationId, meta: {} };
+  const body = (await response.json()) as {
+    data?: T;
+    meta?: { correlation_id?: string } & Record<string, unknown>;
+  };
   return {
     data: body.data as T,
     status: response.status,
     correlationId: body.meta?.correlation_id ?? correlationId,
+    meta: body.meta ?? {},
   };
 }
 

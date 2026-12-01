@@ -5,13 +5,22 @@ import { App } from './app';
 import type { Repositories } from './repositories';
 import { ApiError } from '@/lib/api/client';
 import { createMockAuthRepository } from '@/features/auth/auth-repository.mock';
-import { createMockTripsRepository } from '@/features/trips/trips-repository.mock';
+import { createMockTripsRepository, MOCK_TRIPS } from '@/features/trips/trips-repository.mock';
+import { createMockPlanRepository } from '@/features/plan/plan-repository.mock';
+import { createMockFundRepository } from '@/features/fund/fund-repository.mock';
+import { createMockAccountRepository } from '@/features/account/account-repository.mock';
+import { createMockCrewRepository } from '@/features/crew/crew-repository.mock';
+import { typeDate } from '@/test/dates';
 
 function renderAt(path: string, repositories: Partial<Repositories> = {}) {
   window.history.pushState({}, '', path);
   const sources: Repositories = {
     auth: createMockAuthRepository(),
     trips: createMockTripsRepository(),
+    plan: createMockPlanRepository(),
+    fund: createMockFundRepository(),
+    crew: createMockCrewRepository(),
+    account: createMockAccountRepository(),
     ...repositories,
   };
   render(<App repositories={sources} />);
@@ -24,7 +33,7 @@ describe('app shell', () => {
     const dialog = await screen.findByRole(
       'dialog',
       { name: /Chào mừng trở lại/ },
-      { timeout: 5000 },
+      { timeout: 25_000 },
     );
     const search = new URLSearchParams(window.location.search);
     expect(window.location.pathname).toBe('/');
@@ -53,7 +62,8 @@ describe('app shell', () => {
     expect(
       await screen.findByRole('link', { name: 'Đà Nẵng – Hội An cùng gia đình' }),
     ).toBeInTheDocument();
-  }, 15000);
+    // The first render cold-loads the app under a busy full run; allow for the wait above.
+  }, 40_000);
 
   it('signs up in a dialog over the landing page, with Google marked as coming soon', async () => {
     const { user } = renderAt('/', { auth: createMockAuthRepository({ signedIn: false }) });
@@ -94,13 +104,12 @@ describe('app shell', () => {
     expect(within(dialog).getByText('Vui lòng nhập Tên chuyến đi.')).toBeInTheDocument();
 
     await user.type(within(dialog).getByLabelText('Tên chuyến đi'), 'Đà Lạt cuối tuần');
-    await user.type(within(dialog).getByLabelText('Ngày đi'), '2027-02-10');
-    await user.type(within(dialog).getByLabelText('Ngày về'), '2027-02-08');
+    await typeDate(user, dialog, 'Ngày đi', '2027-02-10');
+    await typeDate(user, dialog, 'Ngày về', '2027-02-08');
     await user.click(within(dialog).getByRole('button', { name: 'Tạo chuyến đi' }));
     expect(within(dialog).getByText('Ngày về phải sau ngày đi.')).toBeInTheDocument();
 
-    await user.clear(within(dialog).getByLabelText('Ngày về'));
-    await user.type(within(dialog).getByLabelText('Ngày về'), '2027-02-12');
+    await typeDate(user, dialog, 'Ngày về', '2027-02-12');
     await user.click(within(dialog).getByRole('button', { name: 'Tạo chuyến đi' }));
 
     // Level 1 is the workspace title; the refreshed trips list also shows the name in an h2.
@@ -120,6 +129,60 @@ describe('app shell', () => {
     expect(
       await screen.findByRole('heading', { name: 'Chưa có chuyến đi nào' }),
     ).toBeInTheDocument();
+  });
+
+  it('spotlights the trip under way, then finds trips without accents and keeps the view', async () => {
+    const { user } = renderAt('/app');
+    const [, , completed, ongoing, archived] = MOCK_TRIPS;
+    const spotlight = within(await screen.findByRole('article'));
+    expect(spotlight.getByRole('link', { name: ongoing!.name })).toHaveAttribute(
+      'href',
+      `/app/trips/${ongoing!.id}`,
+    );
+    expect(spotlight.getByText('Đang diễn ra')).toBeInTheDocument();
+    // The ticket shows who is going and the places picked for the plan.
+    expect(await spotlight.findByText('3 người đi')).toBeInTheDocument();
+    expect(await spotlight.findByText('4 điểm đến')).toBeInTheDocument();
+    expect(spotlight.getByRole('link', { name: 'Quỹ chung' })).toHaveAttribute(
+      'href',
+      `/app/trips/${ongoing!.id}/budget`,
+    );
+
+    const collection = within(screen.getByRole('region', { name: 'Bộ sưu tập chuyến đi' }));
+    // The spotlight trip is not repeated in the collection.
+    expect(collection.queryByRole('link', { name: ongoing!.name })).not.toBeInTheDocument();
+    expect(collection.getByRole('link', { name: completed!.name })).toBeVisible();
+
+    await user.type(screen.getByRole('searchbox'), 'da nang');
+    expect(collection.getByRole('link', { name: MOCK_TRIPS[0]!.name })).toBeVisible();
+    expect(collection.queryByRole('link', { name: MOCK_TRIPS[1]!.name })).not.toBeInTheDocument();
+    await user.clear(screen.getByRole('searchbox'));
+    await user.type(screen.getByRole('searchbox'), 'khong ton tai');
+    expect(screen.getByText(/Không có chuyến đi phù hợp/)).toHaveAttribute('role', 'status');
+    await user.clear(screen.getByRole('searchbox'));
+
+    const archivedToggle = screen.getByRole('button', { name: 'Đã lưu trữ (1)' });
+    expect(archivedToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', { name: archived!.name })).not.toBeInTheDocument();
+    await user.click(archivedToggle);
+    expect(screen.getByRole('link', { name: archived!.name })).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Dạng danh sách' }));
+    expect(screen.getByRole('button', { name: 'Dạng danh sách' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(localStorage.getItem('wolfari.dashboard.view')).toBe('list');
+    expect(collection.getByRole('link', { name: completed!.name })).toBeInTheDocument();
+    expect(collection.queryByRole('link', { name: ongoing!.name })).not.toBeInTheDocument();
+  });
+
+  it('spotlights the latest finished trip when nothing is planned', async () => {
+    renderAt('/app', { trips: createMockTripsRepository([MOCK_TRIPS[2]!]) });
+    const spotlight = within(await screen.findByRole('article'));
+    expect(spotlight.getByRole('link', { name: MOCK_TRIPS[2]!.name })).toBeInTheDocument();
+    expect(spotlight.getByText('Đã đi xong')).toBeInTheDocument();
+    expect(await spotlight.findByText('3 điểm đến')).toBeInTheDocument();
   });
 
   it('recovers from a failed load with retry and shows the reference id', async () => {

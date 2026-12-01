@@ -4,21 +4,50 @@ import { createApiAuthRepository, type AuthRepository } from '@/features/auth/au
 import { createMockAuthRepository } from '@/features/auth/auth-repository.mock';
 import { createApiTripsRepository, type TripsRepository } from '@/features/trips/trips-repository';
 import { createMockTripsRepository } from '@/features/trips/trips-repository.mock';
+import { createApiPlanRepository, type PlanRepository } from '@/features/plan/plan-repository';
+import { createMockPlanRepository } from '@/features/plan/plan-repository.mock';
+import { createApiFundRepository, type FundRepository } from '@/features/fund/fund-repository';
+import { createMockFundRepository } from '@/features/fund/fund-repository.mock';
+import { createApiCrewRepository, type CrewRepository } from '@/features/crew/crew-repository';
+import { createMockCrewRepository } from '@/features/crew/crew-repository.mock';
+import {
+  createApiAccountRepository,
+  type AccountRepository,
+} from '@/features/account/account-repository';
+import { createMockAccountRepository } from '@/features/account/account-repository.mock';
 
 /** Every data source the UI uses. Each has a real (Gateway) and a mock implementation. */
 export interface Repositories {
   auth: AuthRepository;
   trips: TripsRepository;
+  plan: PlanRepository;
+  fund: FundRepository;
+  crew: CrewRepository;
+  account: AccountRepository;
 }
 
 export function createRepositories(mode: DataMode): Repositories {
-  return mode === 'mock'
-    ? {
-        // Starts signed out so the public site and its log-in dialog show; remembers the session.
-        auth: createMockAuthRepository({ signedIn: false, remember: browserStorage() }),
-        trips: createMockTripsRepository(),
-      }
-    : { auth: createApiAuthRepository(), trips: createApiTripsRepository() };
+  if (mode === 'mock') {
+    // Crew changes go through the same mock trips, so every page sees the same members.
+    const trips = createMockTripsRepository();
+    return {
+      // Starts signed out so the public site and its log-in dialog show; remembers the session.
+      auth: createMockAuthRepository({ signedIn: false, remember: browserStorage() }),
+      trips,
+      plan: createMockPlanRepository(),
+      fund: createMockFundRepository(),
+      crew: createMockCrewRepository(trips),
+      account: createMockAccountRepository(),
+    };
+  }
+  return {
+    auth: createApiAuthRepository(),
+    trips: createApiTripsRepository(),
+    plan: createApiPlanRepository(),
+    fund: createApiFundRepository(),
+    crew: createApiCrewRepository(),
+    account: createApiAccountRepository(),
+  };
 }
 
 function browserStorage() {

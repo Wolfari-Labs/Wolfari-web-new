@@ -13,12 +13,12 @@ npm install
 npm run dev:mock   # offline, with sample data: no backend needed
 ```
 
-Open http://localhost:5173. In mock mode you are already signed in. To test the login form, sign out and use `demo@wolfari.local` / `wolfari123`. Mock data lives only in the browser tab.
+Open http://127.0.0.1:5173. To test the login form in mock mode, use `demo@wolfari.local` / `wolfari123`. Mock data lives only in the browser tab.
 
 ### Against the real backend
 
 1. Start the Wolfari backend: the API Gateway listens on `http://127.0.0.1:3000` by default.
-2. In the Gateway environment, set `WEB_ORIGIN=http://localhost:5173`. The web session refresh cookie and CSRF check only accept that origin.
+2. In the Gateway environment, set `WEB_ORIGIN=http://127.0.0.1:5173`. Open the web app at that exact origin, not `localhost`.
 3. Copy `.env.example` to `.env.local` and adjust it if needed, then run:
 
 ```bash
@@ -89,8 +89,30 @@ Web sessions follow the backend contract. The access token is kept in memory onl
 - Layouts are mobile-first and work from 360 px up to 1440 px. Interactive controls are at least 44 px tall. Every page has a visible focus ring and a skip link, icon buttons have `aria-label`, and reduced-motion settings are respected.
 - No UI string is hard-coded. Vietnamese is the default language and the source of truth for translation keys, and English must match it key for key; both the compiler and a test check this.
 
+## CI/CD
+
+GitHub Actions runs everything with Node from `.node-version` and the pnpm pinned in `package.json` (`corepack enable`).
+
+- **CI** (`.github/workflows/ci.yml`) runs on every pull request to `main` and on pushes to `main`, `feat/**`, `fix/**` and `chore/**`. It checks formatting, lint and types, runs the tests, builds both the sample-data and the API version, and keeps the API build as an artifact for 14 days. Make the `Lint, test and build` check required on `main` in the branch protection settings.
+- **Deploy** (`.github/workflows/deploy.yml`) builds `main` once CI has passed on it, uploads it over SSH to `releases/<time>-<commit>` on the web host, then points the `current` symlink at it. Switching the symlink is atomic, and the five newest releases are kept. It then checks that the site answers. To roll back, run **Deploy** by hand (Actions → Deploy → Run workflow) with an older commit or tag.
+- **Dependabot** opens weekly pull requests for npm packages and GitHub Actions.
+
+Deploy stays off until it is set up. In **Settings → Environments**, create `production` and add required reviewers if releases need approval. Then add:
+
+| Kind     | Name                 | Value                                                                    |
+| -------- | -------------------- | ------------------------------------------------------------------------ |
+| Variable | `DEPLOY_ENABLED`     | `true`                                                                   |
+| Variable | `DEPLOY_HOST`        | Host name or IP of the web server                                        |
+| Variable | `DEPLOY_USER`        | SSH user that owns `DEPLOY_PATH` (not root)                              |
+| Variable | `DEPLOY_PATH`        | e.g. `/srv/wolfari-web`                                                  |
+| Variable | `DEPLOY_URL`         | Public URL checked after the switch, e.g. `https://wolfari.example.com`  |
+| Secret   | `DEPLOY_SSH_KEY`     | Private key of a deploy-only key pair (public half in `authorized_keys`) |
+| Secret   | `DEPLOY_KNOWN_HOSTS` | Output of `ssh-keyscan <host>`, checked by hand against the server       |
+
+The server needs `rsync` and a web server that serves `DEPLOY_PATH/current`, sends unknown paths to `index.html` and forwards `/api/v1` to the Gateway on the same origin. [`deploy/Caddyfile.example`](deploy/Caddyfile.example) does all of that. The build talks to `/api/v1` on its own origin, so no build-time variables are needed.
+
 ## Contributing
 
-Work on a feature branch, keep commits small and follow [Conventional Commits](https://www.conventionalcommits.org/), then open a pull request. Do not push to `main`. Before pushing, run `npm run lint && npm run typecheck && npm test && npm run build`.
+Work on a feature branch, keep commits small and follow [Conventional Commits](https://www.conventionalcommits.org/), then open a pull request. Do not push to `main`. Before pushing, run `npm run lint && npm run typecheck && npm test && npm run build`. CI runs the same checks.
 
 **Windows note:** run the tools from a path with an upper-case drive letter (`D:\…`). A lower-case drive (`d:\…`, which some terminals use) makes Vitest load itself twice and fail with "failed to find the current suite".

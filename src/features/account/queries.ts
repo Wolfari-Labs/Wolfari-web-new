@@ -1,0 +1,104 @@
+import { useEffect, useMemo } from 'react';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRepositories } from '@/app/repositories';
+import { useSession } from '@/features/auth/session';
+import type {
+  AppNotification,
+  NotificationPage,
+  NotificationPreference,
+} from './account-repository';
+
+export const accountKeys = {
+  all: ['account'] as const,
+  avatar: (version: number) => ['account', 'avatar', version] as const,
+  sessions: ['account', 'sessions'] as const,
+  preferences: ['account', 'notification-preferences'] as const,
+  notifications: (filter: 'all' | 'unread') => ['account', 'notifications', filter] as const,
+  unread: ['account', 'notifications', 'unread-count'] as const,
+};
+
+/** The private avatar as an object URL (revoked when it changes); null without one. */
+export function useMyAvatarUrl() {
+  const { account } = useRepositories();
+  const { profile } = useSession();
+  const query = useQuery({
+    queryKey: accountKeys.avatar(profile?.version ?? 0),
+    queryFn: ({ signal }) => account.avatar(signal),
+    enabled: Boolean(profile?.avatar),
+    staleTime: Infinity,
+  });
+  const blob = profile?.avatar ? (query.data ?? null) : null;
+  const url = useMemo(() => (blob ? URL.createObjectURL(blob) : null), [blob]);
+  useEffect(
+    () => () => {
+      if (url) URL.revokeObjectURL(url);
+    },
+    [url],
+  );
+  return url;
+}
+
+export function useSessions() {
+  const { account } = useRepositories();
+  return useQuery({
+    queryKey: accountKeys.sessions,
+    queryFn: ({ signal }) => account.sessions(signal),
+  });
+}
+
+export function usePreferences() {
+  const { account } = useRepositories();
+  return useQuery({
+    queryKey: accountKeys.preferences,
+    queryFn: ({ signal }) => account.preferences(signal),
+  });
+}
+
+export function useSavePreferences() {
+  const { account } = useRepositories();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (next: NotificationPreference) => account.savePreferences(next),
+    onSuccess: (saved) => queryClient.setQueryData(accountKeys.preferences, saved),
+    onError: () => queryClient.invalidateQueries({ queryKey: accountKeys.preferences }),
+  });
+}
+
+/** Unread count for the bell, refreshed every minute while the app is open. */
+export function useUnreadCount() {
+  const { account } = useRepositories();
+  return useQuery({
+    queryKey: accountKeys.unread,
+    queryFn: async ({ signal }) => {
+      const page = await account.notifications({ unread: true, limit: 100 }, signal);
+      return { count: page.items.length, more: page.nextCursor !== null };
+    },
+    refetchInterval: 60_000,
+  });
+}
+
+export function useNotifications(filter: 'all' | 'unread', limit = 20) {
+  const { account } = useRepositories();
+  return useInfiniteQuery({
+    queryKey: [...accountKeys.notifications(filter), limit],
+    queryFn: ({ pageParam, signal }) =>
+      account.notifications(
+        { unread: filter === 'unread' ? true : undefined, cursor: pageParam, limit },
+        signal,
+      ),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page: NotificationPage) => page.nextCursor,
+  });
+}
+
+/** Marks notifications read one by one (the API has no bulk call), then refreshes lists. */
+export function useMarkRead() {
+  const { account } = useRepositories();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (items: AppNotification[]) => {
+      for (const item of items.filter((entry) => !entry.read_at)) await account.markRead(item.id);
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['account', 'notifications'] }),
+  });
+}
