@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Check, ChevronDown, Landmark } from 'lucide-react';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { DatePicker } from '@/components/ui/date-picker';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { Field, Input, Textarea } from '@/components/ui/input';
 import { toast } from '@/components/ui/toaster';
@@ -175,11 +176,11 @@ export function ExpenseDialog({
           </fieldset>
           <Field label={t('fund.expenseForm.date')}>
             {(control) => (
-              <Input
+              <DatePicker
                 {...control}
-                type="date"
+                label={t('fund.expenseForm.date')}
                 value={date}
-                onChange={(event) => setDate(event.target.value)}
+                onChange={setDate}
               />
             )}
           </Field>
@@ -341,11 +342,12 @@ export function RequestDialog({
           </fieldset>
           <Field label={t('fund.requestForm.due')}>
             {(control) => (
-              <Input
+              <DatePicker
                 {...control}
-                type="date"
+                label={t('fund.requestForm.due')}
                 value={due}
-                onChange={(event) => setDue(event.target.value)}
+                min={today(timeZone)}
+                onChange={setDue}
               />
             )}
           </Field>
