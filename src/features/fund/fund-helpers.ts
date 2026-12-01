@@ -1,0 +1,47 @@
+import { useTranslation } from 'react-i18next';
+import { errorMessageKey } from '@/components/ui/states';
+import { toast } from '@/components/ui/toaster';
+import { isApiError } from '@/lib/api/client';
+import type { Membership } from '@/features/trips/trips-repository';
+
+/** Who is who on this page: names come from the trip's members, never guessed. */
+export interface People {
+  me: string | null;
+  name: (userId: string | null) => string;
+}
+
+export function makePeople(members: Membership[], me: string | null, unknown: string): People {
+  const names = new Map(members.map((member) => [member.user_id, member.display_name]));
+  return {
+    me,
+    name: (userId) =>
+      (userId && names.get(userId)) || (userId ? `${unknown} ${userId.slice(0, 4)}` : unknown),
+  };
+}
+
+/** A readable message for any Finance failure; conflicts and balance limits get their own. */
+export function fundError(error: unknown) {
+  if (isApiError(error, 'VERSION_CONFLICT')) return 'fund.errors.conflict' as const;
+  if (isApiError(error) && error.details && typeof error.details === 'object') {
+    const reason = (error.details as { reason?: string }).reason;
+    if (reason === 'INSUFFICIENT_AVAILABLE_BALANCE') return 'fund.errors.balance' as const;
+    if (reason === 'HANDOVER_IN_PROGRESS' || reason === 'CLOSURE_PENDING')
+      return 'fund.errors.locked' as const;
+  }
+  if (isApiError(error, 'STATE_CONFLICT')) return 'fund.errors.state' as const;
+  if (isApiError(error, 'OPERATION_PENDING')) return 'fund.errors.pending' as const;
+  return errorMessageKey(error);
+}
+
+export function useFailureToast() {
+  const { t } = useTranslation();
+  return (error: unknown) => toast({ title: t(fundError(error)), tone: 'error' });
+}
+
+export const TONES = {
+  neutral: 'bg-surface-muted text-muted-foreground',
+  info: 'bg-info-soft text-info',
+  warning: 'bg-warning-soft text-warning',
+  success: 'bg-success-soft text-success',
+  danger: 'bg-danger-soft text-danger',
+} as const;

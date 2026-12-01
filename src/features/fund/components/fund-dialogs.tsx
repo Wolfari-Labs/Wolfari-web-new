@@ -1,0 +1,560 @@
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Check, ChevronDown, Landmark } from 'lucide-react';
+import { Avatar } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
+import { Field, Input, Textarea } from '@/components/ui/input';
+import { toast } from '@/components/ui/toaster';
+import { cn } from '@/lib/utils';
+import type { Membership } from '@/features/trips/trips-repository';
+import { zonedInstant } from '@/features/plan/itinerary-model';
+import { CATEGORIES, type CategoryId } from '../fund-model';
+import { useBanks, useEnableFund, useFundWrite } from '../queries';
+import { Money } from './fund-shared';
+import { fundError } from '../fund-helpers';
+
+/** Whole VND typed with separators ("1.250.000") to digits ("1250000"); empty when not a number. */
+const digits = (value: string) => value.replace(/[^\d]/g, '').replace(/^0+(?=\d)/, '');
+
+function MoneyInput({
+  value,
+  onChange,
+  ...control
+}: {
+  value: string;
+  onChange: (digits: string) => void;
+  id: string;
+  'aria-describedby'?: string;
+  'aria-invalid'?: boolean;
+}) {
+  const { i18n } = useTranslation();
+  return (
+    <div className="relative">
+      <Input
+        {...control}
+        inputMode="numeric"
+        value={
+          value ? BigInt(value).toLocaleString(i18n.language === 'en' ? 'en-GB' : 'vi-VN') : ''
+        }
+        onChange={(event) => onChange(digits(event.target.value).slice(0, 15))}
+        className="pr-10 text-lg font-bold tabular-nums"
+      />
+      <span className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 font-bold text-muted-foreground">
+        ₫
+      </span>
+    </div>
+  );
+}
+
+const today = (timeZone: string) =>
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+
+export function ExpenseDialog({
+  tripId,
+  timeZone,
+  trigger,
+}: {
+  tripId: string;
+  timeZone: string;
+  trigger: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState('');
+  const [amount, setAmount] = useState('');
+  const [category, setCategory] = useState<CategoryId>('FOOD');
+  const [date, setDate] = useState(() => today(timeZone));
+  const [note, setNote] = useState('');
+  const [submitNow, setSubmitNow] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const create = useFundWrite(tripId, (repo, fund, submit: boolean) =>
+    repo.createExpense(
+      fund,
+      {
+        title,
+        amount,
+        category,
+        paidAt: date ? zonedInstant(date, '12:00', timeZone) : null,
+        description: note || null,
+      },
+      submit,
+    ),
+  );
+
+  function reset() {
+    setTitle('');
+    setAmount('');
+    setNote('');
+    setCategory('FOOD');
+    setDate(today(timeZone));
+    setError(null);
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!title.trim() || !amount || amount === '0') {
+      setError(t('fund.expenseForm.invalid'));
+      return;
+    }
+    create.mutate(submitNow, {
+      onSuccess: () => {
+        toast({
+          title: t(submitNow ? 'fund.expenseForm.submitted' : 'fund.expenseForm.saved'),
+          tone: 'success',
+        });
+        reset();
+        setOpen(false);
+      },
+      onError: (failure) => setError(t(fundError(failure))),
+    });
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) reset();
+      }}
+    >
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent
+        title={t('fund.expenseForm.title')}
+        description={t('fund.expenseForm.description')}
+      >
+        <form onSubmit={submit} className="grid gap-4" noValidate>
+          <Field label={t('fund.expenseForm.name')}>
+            {(control) => (
+              <Input
+                {...control}
+                value={title}
+                maxLength={200}
+                placeholder={t('fund.expenseForm.namePlaceholder')}
+                onChange={(event) => setTitle(event.target.value)}
+              />
+            )}
+          </Field>
+          <Field label={t('fund.expenseForm.amount')}>
+            {(control) => <MoneyInput {...control} value={amount} onChange={setAmount} />}
+          </Field>
+          <fieldset>
+            <legend className="mb-1.5 text-sm font-semibold">
+              {t('fund.expenseForm.category')}
+            </legend>
+            <div className="grid grid-cols-3 gap-2">
+              {CATEGORIES.map((item) => (
+                <label
+                  key={item.id}
+                  className={cn(
+                    'flex cursor-pointer items-center gap-2 rounded-xl border border-border px-2.5 py-2 text-xs font-semibold has-checked:border-primary has-checked:bg-primary-soft/50 has-focus-visible:ring-2 has-focus-visible:ring-ring',
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="category"
+                    value={item.id}
+                    checked={category === item.id}
+                    onChange={() => setCategory(item.id)}
+                    className="sr-only"
+                  />
+                  <span
+                    className={cn('grid size-6 shrink-0 place-items-center rounded-lg', item.tone)}
+                  >
+                    <item.icon className="size-3.5" aria-hidden="true" />
+                  </span>
+                  {t(`fund.categories.${item.id}`)}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <Field label={t('fund.expenseForm.date')}>
+            {(control) => (
+              <Input
+                {...control}
+                type="date"
+                value={date}
+                onChange={(event) => setDate(event.target.value)}
+              />
+            )}
+          </Field>
+          <Field label={t('fund.expenseForm.note')}>
+            {(control) => (
+              <Textarea
+                {...control}
+                rows={2}
+                maxLength={1000}
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+              />
+            )}
+          </Field>
+          <div className="flex items-start gap-3 text-sm">
+            <input
+              id="expense-submit-now"
+              type="checkbox"
+              checked={submitNow}
+              aria-describedby="expense-submit-now-hint"
+              onChange={(event) => setSubmitNow(event.target.checked)}
+              className="mt-0.5 size-4 accent-primary"
+            />
+            <div>
+              <label htmlFor="expense-submit-now" className="font-semibold">
+                {t('fund.expenseForm.submitNow')}
+              </label>
+              <p id="expense-submit-now-hint" className="text-xs text-muted-foreground">
+                {t('fund.expenseForm.submitNowHint')}
+              </p>
+            </div>
+          </div>
+          {error && (
+            <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
+              {error}
+            </p>
+          )}
+          <Button type="submit" loading={create.isPending}>
+            {t('fund.expenseForm.save')}
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function RequestDialog({
+  tripId,
+  timeZone,
+  members,
+  destinationId,
+  trigger,
+}: {
+  tripId: string;
+  timeZone: string;
+  members: Membership[];
+  destinationId: string;
+  trigger: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState('');
+  const [amount, setAmount] = useState('');
+  const [due, setDue] = useState('');
+  const [note, setNote] = useState('');
+  const [picked, setPicked] = useState<Set<string>>(
+    () => new Set(members.map((member) => member.user_id)),
+  );
+  const [error, setError] = useState<string | null>(null);
+  const create = useFundWrite(tripId, (repo, fund) =>
+    repo.createRequest(fund, {
+      title,
+      note: note || null,
+      dueAt: due ? zonedInstant(due, '23:59', timeZone) : null,
+      destinationId,
+      allocations: [...picked].map((memberUserId) => ({ memberUserId, amount })),
+    }),
+  );
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!title.trim() || !amount || amount === '0' || picked.size === 0) {
+      setError(t('fund.requestForm.invalid'));
+      return;
+    }
+    create.mutate(undefined, {
+      onSuccess: () => {
+        toast({ title: t('fund.requestForm.created'), tone: 'success' });
+        setOpen(false);
+        setTitle('');
+        setAmount('');
+        setNote('');
+        setDue('');
+        setError(null);
+      },
+      onError: (failure) => setError(t(fundError(failure))),
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent
+        title={t('fund.requestForm.title')}
+        description={t('fund.requestForm.description')}
+      >
+        <form onSubmit={submit} className="grid gap-4" noValidate>
+          <Field label={t('fund.requestForm.name')}>
+            {(control) => (
+              <Input
+                {...control}
+                value={title}
+                maxLength={200}
+                placeholder={t('fund.requestForm.namePlaceholder')}
+                onChange={(event) => setTitle(event.target.value)}
+              />
+            )}
+          </Field>
+          <Field label={t('fund.requestForm.amount')}>
+            {(control) => <MoneyInput {...control} value={amount} onChange={setAmount} />}
+          </Field>
+          <fieldset>
+            <legend className="mb-1.5 text-sm font-semibold">
+              {t('fund.requestForm.members')}
+            </legend>
+            <ul className="grid gap-1 rounded-xl border border-border p-1.5">
+              {members.map((member) => (
+                <li key={member.user_id}>
+                  <label className="flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-sm hover:bg-surface-muted">
+                    <input
+                      type="checkbox"
+                      checked={picked.has(member.user_id)}
+                      onChange={(event) =>
+                        setPicked((current) => {
+                          const next = new Set(current);
+                          if (event.target.checked) next.add(member.user_id);
+                          else next.delete(member.user_id);
+                          return next;
+                        })
+                      }
+                      className="size-4 accent-primary"
+                    />
+                    <span className="flex-1 font-medium">
+                      {member.display_name ?? member.user_id.slice(0, 8)}
+                    </span>
+                    {amount && picked.has(member.user_id) && (
+                      <Money value={amount} className="text-xs font-bold text-muted-foreground" />
+                    )}
+                  </label>
+                </li>
+              ))}
+            </ul>
+            {amount && picked.size > 0 && (
+              <p className="mt-2 text-right text-sm">
+                {t('fund.requestForm.total')}{' '}
+                <Money value={BigInt(amount) * BigInt(picked.size)} className="font-extrabold" />
+              </p>
+            )}
+          </fieldset>
+          <Field label={t('fund.requestForm.due')}>
+            {(control) => (
+              <Input
+                {...control}
+                type="date"
+                value={due}
+                onChange={(event) => setDue(event.target.value)}
+              />
+            )}
+          </Field>
+          <Field label={t('fund.requestForm.note')}>
+            {(control) => (
+              <Textarea
+                {...control}
+                rows={2}
+                maxLength={500}
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+              />
+            )}
+          </Field>
+          {error && (
+            <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
+              {error}
+            </p>
+          )}
+          <Button type="submit" loading={create.isPending}>
+            {t('fund.requestForm.save')}
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function EnableFundDialog({
+  tripId,
+  members,
+  trigger,
+}: {
+  tripId: string;
+  members: Membership[];
+  trigger: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const owner = members.find((member) => member.role === 'OWNER');
+  const [holder, setHolder] = useState(owner?.user_id ?? members[0]?.user_id ?? '');
+  const [budget, setBudget] = useState('');
+  const [bank, setBank] = useState('');
+  const [account, setAccount] = useState('');
+  const [accountName, setAccountName] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const banks = useBanks(open);
+  const enable = useEnableFund(tripId);
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!holder || !bank || !account.trim() || !accountName.trim()) {
+      setError(t('fund.enableForm.invalid'));
+      return;
+    }
+    enable.mutate(
+      {
+        holderUserId: holder,
+        budgetAmount: budget,
+        bankCode: bank,
+        accountNumber: account,
+        accountName,
+      },
+      {
+        onSuccess: () => {
+          toast({ title: t('fund.enableForm.created'), tone: 'success' });
+          setOpen(false);
+        },
+        onError: (failure) => setError(t(fundError(failure))),
+      },
+    );
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent
+        title={t('fund.enableForm.title')}
+        description={t('fund.enableForm.description')}
+      >
+        <form onSubmit={submit} className="grid min-w-0 gap-5" noValidate>
+          <fieldset className="grid min-w-0 gap-2">
+            <legend className="mb-1.5 text-sm font-semibold">{t('fund.enableForm.holder')}</legend>
+            <div
+              role="radiogroup"
+              aria-label={t('fund.enableForm.holder')}
+              className="grid max-h-52 gap-1.5 overflow-y-auto sm:grid-cols-2"
+            >
+              {members.map((member) => {
+                const name = member.display_name ?? member.user_id.slice(0, 8);
+                const checked = holder === member.user_id;
+                return (
+                  <label
+                    key={member.user_id}
+                    className={cn(
+                      'flex min-w-0 cursor-pointer items-center gap-2.5 rounded-xl border border-border px-3 py-2.5 transition-colors hover:bg-surface-muted has-focus-visible:ring-3 has-focus-visible:ring-ring/25',
+                      checked && 'border-primary bg-primary-soft hover:bg-primary-soft',
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name="fund-holder"
+                      value={member.user_id}
+                      checked={checked}
+                      onChange={() => setHolder(member.user_id)}
+                      className="sr-only"
+                    />
+                    <span aria-hidden="true">
+                      <Avatar name={name} size="sm" />
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">
+                      {name}
+                    </span>
+                    {member.role === 'OWNER' && (
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        {t('crew.badges.owner')}
+                      </span>
+                    )}
+                    <Check
+                      className={cn('size-4 shrink-0 text-primary', !checked && 'invisible')}
+                      aria-hidden="true"
+                    />
+                  </label>
+                );
+              })}
+            </div>
+            <p className="text-sm text-muted-foreground">{t('fund.enableForm.holderHint')}</p>
+          </fieldset>
+
+          <Field label={t('fund.enableForm.budget')} hint={t('fund.enableForm.budgetHint')}>
+            {(control) => <MoneyInput {...control} value={budget} onChange={setBudget} />}
+          </Field>
+
+          <fieldset className="grid min-w-0 gap-3 rounded-2xl bg-surface-muted p-4">
+            <legend className="sr-only">{t('fund.enableForm.account')}</legend>
+            <div className="flex items-start gap-3" aria-hidden="true">
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface text-primary">
+                <Landmark className="size-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-ink">{t('fund.enableForm.account')}</p>
+                <p className="text-xs text-muted-foreground">{t('fund.enableForm.accountHint')}</p>
+              </div>
+            </div>
+            <Field label={t('fund.enableForm.bank')}>
+              {(control) => (
+                <div className="relative min-w-0">
+                  <select
+                    {...control}
+                    value={bank}
+                    onChange={(event) => setBank(event.target.value)}
+                    className="h-11 w-full min-w-0 appearance-none truncate rounded-md border border-input bg-surface pr-10 pl-3.5 text-base text-foreground focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-ring/25 focus-visible:outline-none"
+                  >
+                    <option value="">
+                      {banks.isPending ? t('common.loading') : t('fund.enableForm.pickBank')}
+                    </option>
+                    {banks.data?.map((item) => (
+                      <option key={item.code} value={item.code}>
+                        {item.short_name} — {item.name}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                </div>
+              )}
+            </Field>
+            <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+              <Field label={t('fund.enableForm.accountNumber')}>
+                {(control) => (
+                  <Input
+                    {...control}
+                    inputMode="numeric"
+                    maxLength={80}
+                    value={account}
+                    onChange={(event) => setAccount(event.target.value)}
+                  />
+                )}
+              </Field>
+              <Field label={t('fund.enableForm.accountName')}>
+                {(control) => (
+                  <Input
+                    {...control}
+                    maxLength={150}
+                    value={accountName}
+                    onChange={(event) => setAccountName(event.target.value.toLocaleUpperCase('vi'))}
+                  />
+                )}
+              </Field>
+            </div>
+          </fieldset>
+
+          {error && (
+            <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
+              {error}
+            </p>
+          )}
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" loading={enable.isPending}>
+              {t('fund.enableForm.save')}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

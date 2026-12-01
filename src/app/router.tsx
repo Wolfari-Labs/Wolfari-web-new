@@ -64,7 +64,10 @@ export const routes: RouteObject[] = [
                 ...lazyPage(() => import('@/features/plan/pages/itinerary-page'), 'ItineraryPage'),
               },
               workspaceTab('crew'),
-              workspaceTab('budget'),
+              {
+                path: 'budget',
+                ...lazyPage(() => import('@/features/fund/pages/fund-page'), 'FundPage'),
+              },
               {
                 path: 'packing',
                 ...lazyPage(() => import('@/features/plan/pages/packing-page'), 'PackingPage'),
