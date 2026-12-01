@@ -1,20 +1,12 @@
-import { Link, Outlet, useNavigate } from 'react-router';
+import { Link, NavLink, Outlet } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { FlaskConical, LogOut, Map } from 'lucide-react';
+import { CalendarDays, FlaskConical, Map } from 'lucide-react';
 import { Logo } from '@/components/brand/logo';
-import { Avatar } from '@/components/ui/avatar';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { LanguageSwitcher, ThemeToggle } from './preferences';
-import { SkipLink } from './public-layout';
-import { useSession } from '@/features/auth/session';
 import { config } from '@/lib/config';
+import { cn } from '@/lib/utils';
+import { NotificationBell } from '@/features/account/components/notification-bell';
+import { AccountMenu } from './account-menu';
+import { SkipLink } from './public-layout';
 
 export function MockModeBanner() {
   const { t } = useTranslation();
@@ -29,50 +21,40 @@ export function MockModeBanner() {
 
 export function AppLayout() {
   const { t } = useTranslation();
-  const { profile, logout } = useSession();
-  const navigate = useNavigate();
-  const name = profile?.full_name ?? '';
   return (
     <div className="flex min-h-dvh flex-col">
       <SkipLink />
       <MockModeBanner />
       <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:px-6">
-          <Link to="/app" aria-label={t('nav.myTrips')} className="rounded-lg">
+        <div className="mx-auto flex h-16 max-w-[1680px] items-center gap-2 px-4 sm:px-6 lg:px-10">
+          <Link to="/app" aria-label={t('nav.myTrips')} className="mr-4 rounded-lg">
             <Logo />
           </Link>
-          <div className="ml-auto flex items-center gap-1">
-            <LanguageSwitcher />
-            <ThemeToggle />
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                className="ml-1 inline-flex size-11 items-center justify-center rounded-full"
-                aria-label={t('nav.account')}
+          <nav aria-label={t('nav.mainMenu')} className="hidden sm:flex sm:items-center sm:gap-1">
+            {[
+              { to: '/app', label: t('nav.myTrips'), icon: Map },
+              { to: '/app/calendar', label: t('nav.calendar'), icon: CalendarDays },
+            ].map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end
+                className={({ isActive }) =>
+                  cn(
+                    'inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-sm font-semibold text-muted-foreground hover:text-foreground',
+                    isActive &&
+                      'bg-primary-soft text-primary-soft-foreground hover:text-primary-soft-foreground',
+                  )
+                }
               >
-                <Avatar name={name || '?'} size="sm" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent>
-                <DropdownMenuLabel>
-                  <span className="block truncate text-sm font-semibold text-foreground">
-                    {name}
-                  </span>
-                  <span className="block truncate font-normal">{profile?.email}</span>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => navigate('/app')}>
-                  <Map aria-hidden="true" />
-                  {t('nav.myTrips')}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onSelect={() => {
-                    void logout().then(() => navigate('/', { replace: true }));
-                  }}
-                >
-                  <LogOut aria-hidden="true" />
-                  {t('nav.logout')}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+                <item.icon className="size-4" aria-hidden="true" />
+                {item.label}
+              </NavLink>
+            ))}
+          </nav>
+          <div className="ml-auto flex items-center gap-1.5">
+            <NotificationBell />
+            <AccountMenu />
           </div>
         </div>
       </header>

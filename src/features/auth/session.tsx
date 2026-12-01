@@ -22,6 +22,8 @@ interface SessionValue {
   login(email: string, password: string): Promise<void>;
   register(input: RegisterInput): Promise<void>;
   logout(): Promise<void>;
+  /** Shows a profile the server just returned (after editing it) everywhere at once. */
+  setProfile(profile: Profile): void;
 }
 
 const SessionContext = createContext<SessionValue | null>(null);
@@ -80,7 +82,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [auth, queryClient]);
 
   const value = useMemo(
-    () => ({ status, profile, login, register, logout }),
+    () => ({ status, profile, login, register, logout, setProfile }),
     [status, profile, login, register, logout],
   );
   return <SessionContext value={value}>{children}</SessionContext>;

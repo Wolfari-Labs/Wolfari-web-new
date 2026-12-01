@@ -1,0 +1,180 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { useTranslation } from 'react-i18next';
+import { Popover } from 'radix-ui';
+import { ArrowRight, Bell, CheckCheck } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import type { AppNotification } from '../account-repository';
+import { notificationKind, notificationLink, relativeTime } from '../notification-model';
+import { useMarkRead, useNotifications, useUnreadCount } from '../queries';
+
+/** One notification: icon by kind, title, body, time, unread dot and a link to its trip page. */
+export function NotificationItem({
+  notification,
+  onOpen,
+  compact = false,
+}: {
+  notification: AppNotification;
+  onOpen: (notification: AppNotification) => void;
+  compact?: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  const kind = notificationKind(notification.type);
+  const link = notificationLink(notification);
+  const unread = !notification.read_at;
+  return (
+    <li
+      className={cn(
+        'relative flex gap-3.5 border-b border-border px-5 py-4 last:border-b-0',
+        unread && 'bg-primary-soft/25',
+      )}
+    >
+      <span className={cn('grid size-11 shrink-0 place-items-center rounded-2xl', kind.tone)}>
+        <kind.icon className="size-5" aria-hidden="true" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start gap-2">
+          <p className="min-w-0 flex-1 text-[15px] font-bold text-ink">{notification.title}</p>
+          <time
+            dateTime={notification.created_at}
+            className="shrink-0 pt-0.5 text-xs text-muted-foreground"
+          >
+            {relativeTime(notification.created_at, i18n.language)}
+          </time>
+          {unread && (
+            <span
+              className="mt-1.5 size-2 shrink-0 rounded-full bg-ink"
+              aria-label={t('notifications.unread')}
+            />
+          )}
+        </div>
+        <p className={cn('mt-0.5 text-sm text-muted-foreground', compact && 'line-clamp-2')}>
+          {notification.body}
+        </p>
+        {link ? (
+          <Link
+            to={link}
+            onClick={() => onOpen(notification)}
+            className="mt-2.5 inline-flex h-8 items-center gap-1.5 rounded-xl border border-border bg-surface px-3 text-xs font-bold text-ink hover:bg-surface-muted"
+          >
+            {t('notifications.open')}
+            <ArrowRight className="size-3.5" aria-hidden="true" />
+          </Link>
+        ) : (
+          unread && (
+            <button
+              type="button"
+              onClick={() => onOpen(notification)}
+              className="mt-2 text-xs font-semibold text-primary hover:underline"
+            >
+              {t('notifications.markOne')}
+            </button>
+          )
+        )}
+      </div>
+    </li>
+  );
+}
+
+/** Header bell: unread count, and the latest notifications in a panel. */
+export function NotificationBell() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const unread = useUnreadCount();
+  const latest = useNotifications('all', 10);
+  const markRead = useMarkRead();
+  const items = latest.data?.pages.flatMap((page) => page.items) ?? [];
+  const count = unread.data?.count ?? 0;
+  const label = count > 99 || unread.data?.more ? '99+' : String(count);
+
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger
+        aria-label={count ? t('notifications.bellUnread', { count }) : t('notifications.title')}
+        className="relative grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-surface-muted hover:text-foreground"
+      >
+        <Bell className="size-5" aria-hidden="true" />
+        {count > 0 && (
+          <span
+            aria-hidden="true"
+            className="absolute -top-0.5 -right-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-danger px-1 text-[10px] font-extrabold text-white ring-2 ring-surface"
+          >
+            {label}
+          </span>
+        )}
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          align="end"
+          sideOffset={10}
+          aria-label={t('notifications.title')}
+          className="z-50 flex max-h-[min(80dvh,40rem)] w-[min(94vw,26rem)] flex-col overflow-hidden rounded-[24px] border border-border bg-surface shadow-pop"
+        >
+          <div className="flex items-center gap-3 border-b border-border px-5 py-4">
+            <span className="grid size-10 place-items-center rounded-2xl bg-surface-muted">
+              <Bell className="size-5 text-ink" aria-hidden="true" />
+            </span>
+            <h2 className="flex-1 text-lg font-extrabold text-ink">
+              {t('notifications.title')}
+              {count > 0 && (
+                <span className="ml-2 rounded-full bg-ink px-2 py-0.5 align-middle text-xs text-surface">
+                  {label}
+                </span>
+              )}
+            </h2>
+            <button
+              type="button"
+              disabled={count === 0 || markRead.isPending}
+              onClick={() => markRead.mutate(items)}
+              aria-label={t('notifications.markAll')}
+              title={t('notifications.markAll')}
+              className="grid size-9 place-items-center rounded-xl border border-border text-muted-foreground hover:bg-surface-muted hover:text-foreground disabled:opacity-40"
+            >
+              <CheckCheck className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {latest.isPending ? (
+              <p className="px-5 py-10 text-center text-sm text-muted-foreground">
+                {t('common.loading')}
+              </p>
+            ) : items.length === 0 ? (
+              <div className="px-5 py-12 text-center">
+                <Bell className="mx-auto size-8 text-muted-foreground" aria-hidden="true" />
+                <p className="mt-3 font-bold text-ink">{t('notifications.emptyTitle')}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{t('notifications.emptyBody')}</p>
+              </div>
+            ) : (
+              <ul aria-label={t('notifications.latest')}>
+                {items.map((item) => (
+                  <NotificationItem
+                    key={item.id}
+                    notification={item}
+                    compact
+                    onOpen={(target) => {
+                      markRead.mutate([target]);
+                      setOpen(false);
+                    }}
+                  />
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="border-t border-border p-3">
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                navigate('/app/notifications');
+              }}
+              className="h-11 w-full rounded-2xl bg-surface-muted text-sm font-bold text-ink hover:bg-surface-sunken"
+            >
+              {t('notifications.showAll')}
+            </button>
+          </div>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
