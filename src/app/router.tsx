@@ -54,6 +54,10 @@ export const routes: RouteObject[] = [
             ...lazyPage(() => import('@/features/trips/pages/trips-page'), 'TripsPage'),
           },
           {
+            path: 'calendar',
+            ...lazyPage(() => import('@/features/trips/pages/calendar-page'), 'CalendarPage'),
+          },
+          {
             path: 'trips/:tripId',
             ...lazyPage(
               () => import('@/features/trips/pages/trip-workspace-page'),

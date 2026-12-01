@@ -5,7 +5,7 @@ import { App } from './app';
 import type { Repositories } from './repositories';
 import { ApiError } from '@/lib/api/client';
 import { createMockAuthRepository } from '@/features/auth/auth-repository.mock';
-import { createMockTripsRepository } from '@/features/trips/trips-repository.mock';
+import { createMockTripsRepository, MOCK_TRIPS } from '@/features/trips/trips-repository.mock';
 import { createMockPlanRepository } from '@/features/plan/plan-repository.mock';
 import { createMockFundRepository } from '@/features/fund/fund-repository.mock';
 import { createMockAccountRepository } from '@/features/account/account-repository.mock';
@@ -129,6 +129,60 @@ describe('app shell', () => {
     expect(
       await screen.findByRole('heading', { name: 'Chưa có chuyến đi nào' }),
     ).toBeInTheDocument();
+  });
+
+  it('spotlights the trip under way, then finds trips without accents and keeps the view', async () => {
+    const { user } = renderAt('/app');
+    const [, , completed, ongoing, archived] = MOCK_TRIPS;
+    const spotlight = within(await screen.findByRole('article'));
+    expect(spotlight.getByRole('link', { name: ongoing!.name })).toHaveAttribute(
+      'href',
+      `/app/trips/${ongoing!.id}`,
+    );
+    expect(spotlight.getByText('Đang diễn ra')).toBeInTheDocument();
+    // The ticket shows who is going and the places picked for the plan.
+    expect(await spotlight.findByText('3 người đi')).toBeInTheDocument();
+    expect(await spotlight.findByText('4 điểm đến')).toBeInTheDocument();
+    expect(spotlight.getByRole('link', { name: 'Quỹ chung' })).toHaveAttribute(
+      'href',
+      `/app/trips/${ongoing!.id}/budget`,
+    );
+
+    const collection = within(screen.getByRole('region', { name: 'Bộ sưu tập chuyến đi' }));
+    // The spotlight trip is not repeated in the collection.
+    expect(collection.queryByRole('link', { name: ongoing!.name })).not.toBeInTheDocument();
+    expect(collection.getByRole('link', { name: completed!.name })).toBeVisible();
+
+    await user.type(screen.getByRole('searchbox'), 'da nang');
+    expect(collection.getByRole('link', { name: MOCK_TRIPS[0]!.name })).toBeVisible();
+    expect(collection.queryByRole('link', { name: MOCK_TRIPS[1]!.name })).not.toBeInTheDocument();
+    await user.clear(screen.getByRole('searchbox'));
+    await user.type(screen.getByRole('searchbox'), 'khong ton tai');
+    expect(screen.getByText(/Không có chuyến đi phù hợp/)).toHaveAttribute('role', 'status');
+    await user.clear(screen.getByRole('searchbox'));
+
+    const archivedToggle = screen.getByRole('button', { name: 'Đã lưu trữ (1)' });
+    expect(archivedToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', { name: archived!.name })).not.toBeInTheDocument();
+    await user.click(archivedToggle);
+    expect(screen.getByRole('link', { name: archived!.name })).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Dạng danh sách' }));
+    expect(screen.getByRole('button', { name: 'Dạng danh sách' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(localStorage.getItem('wolfari.dashboard.view')).toBe('list');
+    expect(collection.getByRole('link', { name: completed!.name })).toBeInTheDocument();
+    expect(collection.queryByRole('link', { name: ongoing!.name })).not.toBeInTheDocument();
+  });
+
+  it('spotlights the latest finished trip when nothing is planned', async () => {
+    renderAt('/app', { trips: createMockTripsRepository([MOCK_TRIPS[2]!]) });
+    const spotlight = within(await screen.findByRole('article'));
+    expect(spotlight.getByRole('link', { name: MOCK_TRIPS[2]!.name })).toBeInTheDocument();
+    expect(spotlight.getByText('Đã đi xong')).toBeInTheDocument();
+    expect(await spotlight.findByText('3 điểm đến')).toBeInTheDocument();
   });
 
   it('recovers from a failed load with retry and shows the reference id', async () => {
