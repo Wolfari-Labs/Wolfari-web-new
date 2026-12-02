@@ -49,9 +49,13 @@ describe('notifications', () => {
     await waitFor(() =>
       expect(window.location.pathname).toBe(`/app/trips/${MOCK_TRIPS[0]?.id}/budget`),
     );
-    expect(
-      await screen.findByRole('button', { name: 'Thông báo, 2 chưa đọc' }),
-    ).toBeInTheDocument();
+    // The trip page mounts after the click and can re-render the header, replacing the bell found
+    // a moment earlier: assert inside waitFor so a detached element is looked up again.
+    await waitFor(
+      () =>
+        expect(screen.getByRole('button', { name: 'Thông báo, 2 chưa đọc' })).toBeInTheDocument(),
+      { timeout: 5_000 },
+    );
   });
 
   it('lists everything on the notifications page and marks all as read', async () => {
