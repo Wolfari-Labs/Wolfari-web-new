@@ -54,6 +54,8 @@ export const landingVi = {
     alsoPopular: 'Cũng được yêu thích',
     previous: 'Điểm đến trước',
     next: 'Điểm đến tiếp theo',
+    pause: 'Dừng tự động cuộn điểm đến',
+    resume: 'Tiếp tục tự động cuộn điểm đến',
     items: {
       halong: {
         name: 'Vịnh Hạ Long',

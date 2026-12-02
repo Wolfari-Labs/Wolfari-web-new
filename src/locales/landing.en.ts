@@ -58,6 +58,8 @@ export const landingEn: Widen<typeof landingVi> = {
     alsoPopular: 'Also loved',
     previous: 'Previous destinations',
     next: 'Next destinations',
+    pause: 'Pause destination scrolling',
+    resume: 'Resume destination scrolling',
     items: {
       halong: {
         name: 'Ha Long Bay',

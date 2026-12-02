@@ -212,7 +212,7 @@ export function useScroller() {
   const reset = () => {
     if (track) scrollToStart(track);
   };
-  return { setTrack, edges, update, scroll, reset };
+  return { track, setTrack, edges, update, scroll, reset };
 }
 
 /** Previous/next buttons for a card row, placed in the section header (hidden on touch-size screens). */
