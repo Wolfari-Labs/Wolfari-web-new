@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { App } from '@/app/app';
@@ -58,6 +58,47 @@ afterAll(() => {
 });
 
 describe('public header', () => {
+  it('keeps an Escape-dismissed menu closed past the pending hover, then allows a fresh entry', async () => {
+    renderHome();
+    const header = await screen.findByRole('banner', {}, { timeout: 15_000 });
+    const features = within(header).getByRole('button', { name: 'Tính năng' });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const pointer = (type: 'pointerover' | 'pointermove' | 'pointerout') => {
+      const event = new MouseEvent(type, { bubbles: true, relatedTarget: document.body });
+      Object.defineProperty(event, 'pointerType', { value: 'mouse' });
+      fireEvent(features, event);
+    };
+
+    try {
+      act(() => {
+        pointer('pointerover');
+        pointer('pointermove');
+        fireEvent.click(features);
+        features.focus();
+      });
+      expect(features).toHaveAttribute('aria-expanded', 'true');
+      fireEvent.keyDown(features, { key: 'Escape' });
+      expect(features).toHaveAttribute('aria-expanded', 'false');
+
+      // Clicking opens immediately while the initial pointer move still has a delayed open queued.
+      act(() => vi.advanceTimersByTime(121));
+      expect(features).toHaveAttribute('aria-expanded', 'false');
+
+      act(() => {
+        pointer('pointerout');
+        pointer('pointerover');
+        pointer('pointermove');
+      });
+      act(() => vi.advanceTimersByTime(121));
+      expect(features).toHaveAttribute('aria-expanded', 'true');
+
+      fireEvent.click(features);
+      expect(features).toHaveAttribute('aria-expanded', 'false');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('opens the feature menu with existing destinations and closes with Escape or selection', async () => {
     const user = renderHome();
     // The first render waits for the landing route's lazy module during app hydration.

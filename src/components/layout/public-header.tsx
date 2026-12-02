@@ -1,4 +1,4 @@
-import { useState, type ComponentType } from 'react';
+import { useRef, useState, type ComponentType } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { NavigationMenu } from 'radix-ui';
@@ -279,8 +279,10 @@ export function PublicHeader() {
   const authLink = useAuthLink();
   const [menuOpen, setMenuOpen] = useState(false);
   const [featureMenu, setFeatureMenu] = useState('');
+  const featureMenuDismissed = useRef(false);
   const [preview, setPreview] = useState<FeatureKey>('itinerary');
   const closeMenu = () => {
+    featureMenuDismissed.current = true;
     setMenuOpen(false);
     setFeatureMenu('');
   };
@@ -293,25 +295,28 @@ export function PublicHeader() {
   const current = (section: NavSection) => (active === section ? 'location' : undefined);
   // Each time the menu opens, the spotlight starts on the first feature again.
   const changeFeatureMenu = (value: string) => {
+    // Radix can deliver a queued hover-open after the menu has already been dismissed.
+    if (value && featureMenuDismissed.current) return;
+    if (!value) featureMenuDismissed.current = true;
     if (value && !featureMenu) setPreview('itinerary');
     setFeatureMenu(value);
   };
-  const actions = (onNavigate?: () => void) =>
+  const actions = () =>
     status === 'authenticated' ? (
       <Button asChild className="text-sm">
-        <Link to="/app" onClick={onNavigate}>
+        <Link to="/app" onClick={closeMenu}>
           {t('nav.myTrips')}
         </Link>
       </Button>
     ) : (
       <>
         <Button asChild variant="ghost" className="px-4 text-sm">
-          <Link to={authLink('login')} preventScrollReset onClick={onNavigate}>
+          <Link to={authLink('login')} preventScrollReset onClick={closeMenu}>
             {t('nav.login')}
           </Link>
         </Button>
         <Button asChild className="text-sm">
-          <Link to={authLink('register')} preventScrollReset onClick={onNavigate}>
+          <Link to={authLink('register')} preventScrollReset onClick={closeMenu}>
             {t('nav.register')}
           </Link>
         </Button>
@@ -374,6 +379,12 @@ export function PublicHeader() {
             </NavigationMenu.Item>
             <NavigationMenu.Item value="features">
               <NavigationMenu.Trigger
+                onPointerEnter={() => {
+                  featureMenuDismissed.current = false;
+                }}
+                onClick={() => {
+                  featureMenuDismissed.current = false;
+                }}
                 data-active={active === 'features' || undefined}
                 className={cn(
                   linkClass,
@@ -407,7 +418,7 @@ export function PublicHeader() {
             </NavigationMenu.Item>
           </NavigationMenu.List>
           <div className="ml-auto flex shrink-0 items-center gap-0.5">
-            <div className="mr-2 hidden items-center gap-1 md:flex">{actions(closeMenu)}</div>
+            <div className="mr-2 hidden items-center gap-1 md:flex">{actions()}</div>
             <ThemeToggle />
             <LanguageSwitcher showLabel />
             <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
@@ -440,7 +451,7 @@ export function PublicHeader() {
                   </div>
                   <FeatureLinks onNavigate={go} />
                   <div className="mt-6 grid gap-2 border-t border-border pt-5 sm:grid-cols-2">
-                    {actions(closeMenu)}
+                    {actions()}
                   </div>
                 </nav>
               </DialogContent>
