@@ -29,9 +29,8 @@ export const landingEn: Widen<typeof landingVi> = {
     },
   },
   hero: {
-    eyebrow: 'Trip planning for the whole group',
-    titleLead: 'Plan smarter.',
-    titleAccent: 'Travel together.',
+    titleLead: 'Time for a trip.',
+    titleAccent: 'Memories to share.',
     body: 'Itinerary, map, shared fund and packing in one place. The whole group sees and edits it.',
     askLabel: 'Ask Wolfari',
     askPlaceholder: 'Family trip to Da Nang & Hoi An, 4 days…',

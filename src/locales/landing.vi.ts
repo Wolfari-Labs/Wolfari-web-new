@@ -25,9 +25,8 @@ export const landingVi = {
     },
   },
   hero: {
-    eyebrow: 'Lập kế hoạch du lịch cho cả nhóm',
-    titleLead: 'Lên kế hoạch gọn.',
-    titleAccent: 'Đi cùng nhau.',
+    titleLead: 'Hẹn nhau một chuyến.',
+    titleAccent: 'Cùng tạo kỷ niệm.',
     body: 'Lịch trình, bản đồ, quỹ chung và hành lý ở một nơi. Cả nhóm cùng xem, cùng sửa.',
     askLabel: 'Hỏi Wolfari',
     askPlaceholder: 'Gia đình đi Đà Nẵng – Hội An 4 ngày…',
