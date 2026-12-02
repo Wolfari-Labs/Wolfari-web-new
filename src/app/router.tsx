@@ -4,7 +4,7 @@ import { config } from '@/lib/config';
 import { PublicLayout } from '@/components/layout/public-layout';
 import { AppLayout } from '@/components/layout/app-layout';
 import { RequireAuth } from '@/features/auth/session';
-import { AuthRedirect } from '@/features/auth/pages/auth-redirect';
+import { AuthRedirect, ResetPasswordRedirect } from '@/features/auth/pages/auth-redirect';
 import { NotFoundPage } from './not-found-page';
 import { RouteError } from './route-error';
 
@@ -38,6 +38,9 @@ export const routes: RouteObject[] = [
           },
           { path: 'login', element: <AuthRedirect mode="login" /> },
           { path: 'register', element: <AuthRedirect mode="register" /> },
+          { path: 'forgot-password', element: <AuthRedirect mode="forgot" /> },
+          // Target of the reset email's link (backend IDENTITY_RESET_LINK_PATH).
+          { path: 'reset-password', element: <ResetPasswordRedirect /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },

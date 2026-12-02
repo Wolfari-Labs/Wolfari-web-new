@@ -81,6 +81,43 @@ export const en: Messages = {
     demoHint: 'Demo data: {{email}} / {{password}}',
     demoFill: 'Fill in',
     sessionExpired: 'Your session has expired. Please log in again.',
+    forgotLink: 'Forgot password?',
+    reset: {
+      requestTitle: 'Forgot your password?',
+      requestAccent: 'get back in within a minute.',
+      requestBody:
+        'Enter the email you signed up with. Wolfari will send a 6-digit code and a link to set a new password.',
+      send: 'Send code',
+      remembered: 'Remembered it?',
+      codeTitle: 'Enter your code',
+      codeAccent: 'then choose a new password.',
+      sent: 'If {{email}} has a Wolfari account, a 6-digit code and a reset link are on their way. Check your spam folder too.',
+      resent: 'Another code is on its way to {{email}}. Use the code from the newest email.',
+      code: '6-digit code',
+      newPassword: 'New password',
+      confirmPassword: 'Confirm new password',
+      passwordHint: '8 to 128 characters.',
+      submit: 'Reset password',
+      resend: 'Resend code',
+      resendIn: 'Resend code in {{seconds}}s',
+      changeEmail: 'Use another email',
+      linkTitle: 'Set a new password',
+      linkAccent: 'for your Wolfari account.',
+      invalidTitle: 'This link no longer works',
+      invalidBody:
+        'The password reset link is invalid, expired or already used. Ask for a new code.',
+      requestNew: 'Send a new code',
+      doneTitle: 'Password changed',
+      doneBody:
+        'Your new password is active. To keep you safe, the account has been signed out on every device.',
+      demoCode: 'Demo code: {{code}}',
+      errors: {
+        code: 'The code has 6 digits.',
+        mismatch: 'The passwords do not match.',
+        badCode:
+          'Wrong or expired code. After 5 wrong tries the code is cancelled, so send a new one.',
+      },
+    },
     errors: {
       invalidCredentials: 'Wrong email or password.',
       tooMany: 'Too many attempts. Please wait a moment and try again.',

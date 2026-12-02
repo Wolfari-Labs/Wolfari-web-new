@@ -10,6 +10,10 @@ export interface RegisterInput {
   password: string;
 }
 
+/** The emailed link carries a token; the same email also carries a 6-digit code. */
+export type PasswordResetInput =
+  { token: string; newPassword: string } | { email: string; code: string; newPassword: string };
+
 /** Account and session operations; the UI never talks to fetch directly. */
 export interface AuthRepository {
   /** Restores the session from the refresh cookie; null when signed out. */
@@ -17,6 +21,10 @@ export interface AuthRepository {
   login(email: string, password: string): Promise<Profile>;
   register(input: RegisterInput): Promise<void>;
   logout(): Promise<void>;
+  /** Always accepted, whether or not the email has an account. */
+  requestPasswordReset(email: string): Promise<void>;
+  /** 400 for any wrong, expired or used token or code; revokes every session on success. */
+  resetPassword(input: PasswordResetInput): Promise<void>;
 }
 
 export function createApiAuthRepository(): AuthRepository {
@@ -40,6 +48,20 @@ export function createApiAuthRepository(): AuthRepository {
         body: { email, full_name: fullName, password },
         auth: false,
       });
+    },
+    async requestPasswordReset(email) {
+      await apiRequest('/auth/password-reset-requests', {
+        method: 'POST',
+        body: { email },
+        auth: false,
+      });
+    },
+    async resetPassword(input) {
+      const body =
+        'token' in input
+          ? { token: input.token, new_password: input.newPassword }
+          : { email: input.email, code: input.code, new_password: input.newPassword };
+      await apiRequest('/auth/password-resets', { method: 'POST', body, auth: false });
     },
     async logout() {
       const current = session.get();
