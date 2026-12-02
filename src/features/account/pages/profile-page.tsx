@@ -72,7 +72,7 @@ export function ProfilePage() {
   ];
 
   return (
-    <div className="mx-auto grid w-full max-w-6xl items-start gap-5 px-4 py-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <div className="mx-auto grid w-full max-w-[1680px] items-start gap-5 px-4 py-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_24rem] lg:px-10 xl:gap-8">
       <div className="grid min-w-0 gap-4">
         <section className="rounded-[26px] border border-border bg-surface p-6">
           <div className="flex flex-wrap items-center gap-x-8 gap-y-5">
