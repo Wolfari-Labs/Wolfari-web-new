@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Languages, Moon, Sun } from 'lucide-react';
+import { ChevronDown, Languages, Moon, Sun } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -58,13 +58,26 @@ export function ThemeToggle() {
   );
 }
 
-export function LanguageSwitcher() {
+export function LanguageSwitcher({ showLabel = false }: { showLabel?: boolean }) {
   const { t, i18n } = useTranslation();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label={t('language.label')}>
-          <Languages aria-hidden="true" />
+        <Button
+          variant="ghost"
+          size="icon"
+          className={showLabel ? 'sm:w-auto sm:gap-1.5 sm:px-3 sm:text-xs' : undefined}
+          aria-label={t('language.label')}
+        >
+          {showLabel ? (
+            <>
+              <Languages className="sm:hidden" aria-hidden="true" />
+              <span className="hidden sm:inline">{i18n.language.toUpperCase()}</span>
+              <ChevronDown className="hidden sm:block" aria-hidden="true" />
+            </>
+          ) : (
+            <Languages aria-hidden="true" />
+          )}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent>

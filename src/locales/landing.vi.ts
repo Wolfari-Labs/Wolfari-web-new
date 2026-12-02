@@ -6,6 +6,23 @@ export const landingVi = {
     prices: 'Giá vé',
     destinations: 'Điểm đến',
     faq: 'Hỏi đáp',
+    features: 'Tính năng',
+    exploreDestinations: 'Khám phá điểm đến',
+    previewTitle: 'Cả chuyến đi, cùng một nơi.',
+    menu: {
+      groups: { plan: 'Lên kế hoạch', crew: 'Cả nhóm', more: 'Tiện ích thêm' },
+      seeHow: 'Xem cách hoạt động',
+      items: {
+        itinerary: { label: 'Lịch trình', tagline: 'Cả chuyến đi, cùng một nơi.' },
+        places: { label: 'Tìm địa điểm', tagline: 'Gặp chỗ hay, ghim ngay lên bản đồ.' },
+        weather: { label: 'Thời tiết', tagline: 'Biết trước nắng mưa từng ngày.' },
+        crew: { label: 'Mời bạn đồng hành', tagline: 'Rủ cả nhóm chỉ bằng một đường link.' },
+        fund: { label: 'Quỹ chung', tagline: 'Góp quỹ rõ ràng, không ai phải nhắc.' },
+        packing: { label: 'Hành lý chung', tagline: 'Ai mang gì, nhìn là biết.' },
+        prices: { label: 'Theo dõi giá vé', tagline: 'Vé xuống giá là báo ngay.' },
+        export: { label: 'Xuất PDF & Excel', tagline: 'In ra, gửi đi, giữ lại.' },
+      },
+    },
   },
   hero: {
     eyebrow: 'Lập kế hoạch du lịch cho cả nhóm',

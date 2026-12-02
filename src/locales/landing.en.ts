@@ -10,6 +10,23 @@ export const landingEn: Widen<typeof landingVi> = {
     prices: 'Fare watch',
     destinations: 'Destinations',
     faq: 'FAQ',
+    features: 'Features',
+    exploreDestinations: 'Explore destinations',
+    previewTitle: 'Your whole trip, in one place.',
+    menu: {
+      groups: { plan: 'Plan', crew: 'Together', more: 'Extras' },
+      seeHow: 'See how it works',
+      items: {
+        itinerary: { label: 'Itinerary', tagline: 'The whole trip, in one place.' },
+        places: { label: 'Find places', tagline: 'Spot somewhere good, pin it on the map.' },
+        weather: { label: 'Weather', tagline: 'Know the sun and rain, day by day.' },
+        crew: { label: 'Invite your crew', tagline: 'Bring everyone in with one link.' },
+        fund: { label: 'Shared fund', tagline: 'Clear contributions, no chasing.' },
+        packing: { label: 'Shared packing', tagline: 'Who brings what, at a glance.' },
+        prices: { label: 'Fare watch', tagline: 'Hear the moment fares drop.' },
+        export: { label: 'PDF & Excel export', tagline: 'Print it, share it, keep it.' },
+      },
+    },
   },
   hero: {
     eyebrow: 'Trip planning for the whole group',
