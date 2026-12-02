@@ -14,6 +14,8 @@ import {
 } from '../queries';
 import { formatDuration, formatPlanDay } from '../format';
 import { conflictsByActivity, overlapsWith, type PlanConflict } from '../conflict-model';
+import { useForecasts } from '@/features/weather/queries';
+import { WeatherChip, WeatherCredit } from '@/features/weather/weather-view';
 
 function useFailure() {
   const { t } = useTranslation();
@@ -315,6 +317,22 @@ export function DayPlan({
       return t('itinerary.conflicts.overlap', { title: other?.title ?? '', time: span(other) });
     });
   }
+  // Weather for each day at its first located place, else the trip's first located place.
+  const fallbackStop = stops.find((stop) => stop.coordinate);
+  const weatherStops = [...days].map(([, list]) => {
+    const here = list
+      .map((activity) => stopById.get(activity.selected_location_id ?? ''))
+      .find((stop) => stop?.coordinate);
+    return here ?? fallbackStop;
+  });
+  const forecasts = useForecasts(
+    [...days.keys()].map((date, index) => ({
+      date,
+      point: weatherStops[index]?.coordinate ?? null,
+    })),
+    timeZone,
+  );
+  const weatherCredits = forecasts.find((query) => query.data?.forecast)?.data?.credits ?? [];
   const rows = (list: Activity[]) =>
     list.map((activity) => (
       <ActivityRow
@@ -373,6 +391,12 @@ export function DayPlan({
                     : t('itinerary.days.activityCount', { count: list.length })}
                 </span>
               </span>
+              {forecasts[index]?.data?.forecast && (
+                <WeatherChip
+                  forecast={forecasts[index].data.forecast}
+                  place={weatherStops[index]?.location.name}
+                />
+              )}
               {dayConflicts.length > 0 && (
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-warning-soft px-2.5 py-1 text-xs font-bold text-warning">
                   <AlertTriangle className="size-3.5" aria-hidden="true" />
@@ -413,6 +437,14 @@ export function DayPlan({
             {t('itinerary.days.unscheduled')}
           </h3>
           <ul className="grid">{rows(unscheduled)}</ul>
+        </li>
+      )}
+      {weatherCredits.length > 0 && (
+        <li className="list-none px-2">
+          <WeatherCredit
+            credits={weatherCredits}
+            stale={forecasts.some((query) => query.data?.stale)}
+          />
         </li>
       )}
     </ol>

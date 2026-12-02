@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { App } from '@/app/app';
 import { createMockAuthRepository } from '@/features/auth/auth-repository.mock';
 import { createMockAccountRepository } from '@/features/account/account-repository.mock';
+import { createMockWeatherRepository } from '@/features/weather/weather-repository.mock';
 import { createMockCrewRepository } from '@/features/crew/crew-repository.mock';
 import { createMockFundRepository } from '@/features/fund/fund-repository.mock';
 import { createMockPlanRepository } from '@/features/plan/plan-repository.mock';
@@ -21,6 +22,7 @@ function renderAt(url: string) {
         fund: createMockFundRepository(),
         crew: createMockCrewRepository(trips),
         account: createMockAccountRepository(),
+        weather: createMockWeatherRepository(),
       }}
     />,
   );

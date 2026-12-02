@@ -5,6 +5,7 @@ import { App } from '@/app/app';
 import { createMockAuthRepository } from '@/features/auth/auth-repository.mock';
 import { createMockFundRepository } from '@/features/fund/fund-repository.mock';
 import { createMockAccountRepository } from '@/features/account/account-repository.mock';
+import { createMockWeatherRepository } from '@/features/weather/weather-repository.mock';
 import { createMockCrewRepository } from '@/features/crew/crew-repository.mock';
 import { createMockTripsRepository, MOCK_TRIPS } from '@/features/trips/trips-repository.mock';
 import { createMockPlanRepository } from './plan-repository.mock';
@@ -21,6 +22,7 @@ function renderPacking(tripIndex = 0) {
         fund: createMockFundRepository(),
         crew: createMockCrewRepository(),
         account: createMockAccountRepository(),
+        weather: createMockWeatherRepository(),
       }}
     />,
   );

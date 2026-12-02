@@ -8,6 +8,7 @@ import { createMockFundRepository } from '@/features/fund/fund-repository.mock';
 import { createMockPlanRepository } from '@/features/plan/plan-repository.mock';
 import { createMockTripsRepository, MOCK_TRIPS } from '@/features/trips/trips-repository.mock';
 import { createMockAccountRepository } from './account-repository.mock';
+import { createMockWeatherRepository } from '@/features/weather/weather-repository.mock';
 import { relativeTime } from './notification-model';
 
 function renderAt(url: string) {
@@ -22,6 +23,7 @@ function renderAt(url: string) {
         fund: createMockFundRepository(),
         crew: createMockCrewRepository(trips),
         account: createMockAccountRepository(),
+        weather: createMockWeatherRepository(),
       }}
     />,
   );

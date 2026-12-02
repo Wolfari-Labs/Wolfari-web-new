@@ -11,7 +11,7 @@ import {
   ChevronsRight,
   Compass,
   ListChecks,
-  Map,
+  Route,
   MoreHorizontal,
   Settings,
   UserPlus,
@@ -51,7 +51,7 @@ export type WorkspaceTab =
 type Group = 'plan' | 'together' | 'discover';
 
 const TABS: { id: WorkspaceTab; icon: LucideIcon; group: Group; flag?: MockOnlyFeature }[] = [
-  { id: 'itinerary', icon: Map, group: 'plan' },
+  { id: 'itinerary', icon: Route, group: 'plan' },
   { id: 'packing', icon: Backpack, group: 'plan' },
   { id: 'tasks', icon: ListChecks, group: 'plan', flag: 'tasks' },
   { id: 'crew', icon: Users, group: 'together' },
