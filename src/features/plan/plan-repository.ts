@@ -10,6 +10,12 @@ export type Location = PlanComponents['schemas']['Location'];
 export type PackingItem = PlanComponents['schemas']['PackingItem'];
 export type PlaceResult = PlacesComponents['schemas']['Place'];
 export type RouteLeg = NonNullable<RouteComponents['schemas']['RouteResponse']['data']>;
+/** Map exploration groups offered in the UI (the API has more). */
+export type ExploreCategory = 'tourism' | 'restaurant' | 'cafe' | 'accommodation';
+/** Map frame [west, south, east, north]; the API refuses frames over 2 degrees a side. */
+export type BBox = [number, number, number, number];
+export const MAX_BBOX_SPAN = 2;
+
 export interface Coordinate {
   latitude: number;
   longitude: number;
@@ -59,6 +65,12 @@ export interface PlanRepository {
   searchPlaces(
     tripId: string,
     query: { q: string; near?: Coordinate },
+    signal?: AbortSignal,
+  ): Promise<PlaceResult[]>;
+  /** Catalogue places inside a map frame (up to 150, best first); never calls Geoapify. */
+  explorePlaces(
+    tripId: string,
+    query: { bbox: BBox; category: ExploreCategory },
     signal?: AbortSignal,
   ): Promise<PlaceResult[]>;
   /** Adds a search result to the trip's selected locations. */
@@ -122,6 +134,13 @@ export function createApiPlanRepository(): PlanRepository {
           body: { expected_plan_version: version, status },
         },
       );
+      return data;
+    },
+    async explorePlaces(tripId, { bbox, category }, signal) {
+      const { data } = await apiRequest<PlaceResult[]>(`${tripPath(tripId)}/places/search`, {
+        query: { bbox: bbox.map((value) => value.toFixed(5)).join(','), category, limit: 150 },
+        signal,
+      });
       return data;
     },
     async searchPlaces(tripId, { q, near }, signal) {

@@ -9,6 +9,7 @@ import { createMockTripsRepository, MOCK_TRIPS } from '@/features/trips/trips-re
 import { createMockPlanRepository } from '@/features/plan/plan-repository.mock';
 import { createMockFundRepository } from '@/features/fund/fund-repository.mock';
 import { createMockAccountRepository } from '@/features/account/account-repository.mock';
+import { createMockWeatherRepository } from '@/features/weather/weather-repository.mock';
 import { createMockCrewRepository } from '@/features/crew/crew-repository.mock';
 import { typeDate } from '@/test/dates';
 
@@ -21,6 +22,7 @@ function renderAt(path: string, repositories: Partial<Repositories> = {}) {
     fund: createMockFundRepository(),
     crew: createMockCrewRepository(),
     account: createMockAccountRepository(),
+    weather: createMockWeatherRepository(),
     ...repositories,
   };
   render(<App repositories={sources} />);
@@ -213,14 +215,17 @@ describe('app shell', () => {
     expect(
       await screen.findByRole(
         'heading',
-        { level: 1, name: 'Lên kế hoạch gọn. Đi cùng nhau.' },
+        { level: 1, name: 'Hẹn nhau một chuyến. Cùng tạo kỷ niệm.' },
         { timeout: 5000 },
       ),
     ).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Ngôn ngữ' }));
     await user.click(await screen.findByRole('menuitemradio', { name: 'English' }));
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Plan smarter. Travel together.' }),
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Time for a trip. Memories to share.',
+      }),
     ).toBeInTheDocument();
     expect(document.documentElement.lang).toBe('en');
   });

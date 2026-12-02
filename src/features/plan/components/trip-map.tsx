@@ -1,14 +1,36 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MapPinOff } from 'lucide-react';
+import { LoaderCircle, MapPinOff } from 'lucide-react';
 import type * as MapLibre from 'maplibre-gl';
-import type { GeoJSONSource, Map as MapLibreMap, Marker } from 'maplibre-gl';
+import type { GeoJSONSource, Map as MapLibreMap, Marker, StyleSpecification } from 'maplibre-gl';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { Stop } from '../itinerary-model';
-import type { Coordinate } from '../plan-repository';
+import type { BBox, Coordinate } from '../plan-repository';
+
+/** A suggestion shown as a small dot (explore mode); drawn as a layer so 150 stay smooth. */
+export interface MapPoint {
+  id: string;
+  name: string;
+  coordinate: Coordinate;
+}
 
 /** Free vector tiles from OpenFreeMap (OpenStreetMap data), no key needed. */
 const STYLE = 'https://tiles.openfreemap.org/styles/positron';
+const FALLBACK_STYLE: StyleSpecification = {
+  version: 8,
+  sources: {
+    openstreetmap: {
+      type: 'raster',
+      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    },
+  },
+  layers: [{ id: 'openstreetmap', type: 'raster', source: 'openstreetmap' }],
+};
+const LOAD_TIMEOUT = 12_000;
 const VIETNAM: [number, number] = [106.5, 16.2];
 
 type MapLib = typeof MapLibre;
@@ -36,6 +58,10 @@ export function TripMap({
   showRoute,
   activeId,
   onSelect,
+  points = [],
+  activePointId = null,
+  onSelectPoint,
+  onViewChange,
   className,
 }: {
   stops: Stop[];
@@ -44,6 +70,11 @@ export function TripMap({
   showRoute: boolean;
   activeId: string | null;
   onSelect: (locationId: string) => void;
+  points?: MapPoint[];
+  activePointId?: string | null;
+  onSelectPoint?: (id: string) => void;
+  /** The visible frame after the map settles (load, pan, zoom). */
+  onViewChange?: (bbox: BBox) => void;
   className?: string;
 }) {
   const { t } = useTranslation();
@@ -52,28 +83,46 @@ export function TripMap({
   const lib = useRef<MapLib | null>(null);
   const markers = useRef(new Map<string, Marker>());
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [basemap, setBasemap] = useState<'vector' | 'raster'>('vector');
   const select = useRef(onSelect);
+  const selectPoint = useRef(onSelectPoint);
+  const viewChange = useRef(onViewChange);
   useEffect(() => {
     select.current = onSelect;
+    selectPoint.current = onSelectPoint;
+    viewChange.current = onViewChange;
   });
 
   useEffect(() => {
     let cancelled = false;
+    let ready = false;
+    let failed = false;
+    const fail = () => {
+      if (cancelled || ready || failed) return;
+      failed = true;
+      window.clearTimeout(timeout);
+      if (basemap === 'vector') setBasemap('raster');
+      else setState('failed');
+    };
+    const timeout = window.setTimeout(fail, LOAD_TIMEOUT);
     void (async () => {
       try {
         const maplibre = await import('maplibre-gl');
         await import('maplibre-gl/dist/maplibre-gl.css');
-        if (cancelled || !container.current) return;
+        if (cancelled || failed || !container.current) return;
         lib.current = maplibre;
         const instance = new maplibre.Map({
           container: container.current,
-          style: STYLE,
+          style: basemap === 'vector' ? STYLE : FALLBACK_STYLE,
           center: VIETNAM,
           zoom: 4.6,
           attributionControl: { compact: true },
         });
         instance.addControl(new maplibre.NavigationControl({ showCompass: false }), 'top-right');
         instance.on('load', () => {
+          if (cancelled || failed) return;
+          ready = true;
+          window.clearTimeout(timeout);
           instance.addSource('route', {
             type: 'geojson',
             data: { type: 'FeatureCollection', features: [] },
@@ -92,26 +141,61 @@ export function TripMap({
             layout: { 'line-cap': 'round', 'line-join': 'round' },
             paint: { 'line-color': '#0c7560', 'line-width': 3.5 },
           });
-          if (!cancelled) setState('ready');
+          instance.addSource('points', {
+            type: 'geojson',
+            data: { type: 'FeatureCollection', features: [] },
+          });
+          instance.addLayer({
+            id: 'points',
+            type: 'circle',
+            source: 'points',
+            paint: {
+              'circle-radius': ['case', ['boolean', ['get', 'active'], false], 9, 6],
+              'circle-color': ['case', ['boolean', ['get', 'active'], false], '#e2603f', '#ffffff'],
+              'circle-stroke-color': '#e2603f',
+              'circle-stroke-width': 2.5,
+            },
+          });
+          instance.on('click', 'points', (event) => {
+            const id = event.features?.[0]?.properties?.id;
+            if (typeof id === 'string') selectPoint.current?.(id);
+          });
+          instance.on('mouseenter', 'points', () => {
+            instance.getCanvas().style.cursor = 'pointer';
+          });
+          instance.on('mouseleave', 'points', () => {
+            instance.getCanvas().style.cursor = '';
+          });
+          const report = () => {
+            const bounds = instance.getBounds();
+            viewChange.current?.([
+              bounds.getWest(),
+              bounds.getSouth(),
+              bounds.getEast(),
+              bounds.getNorth(),
+            ]);
+          };
+          instance.on('moveend', report);
+          if (!cancelled) {
+            setState('ready');
+            report();
+          }
         });
-        instance.on('error', (event) => {
-          // A missing tile is not fatal; only a style that never loads is.
-          if (!instance.isStyleLoaded() && !cancelled && event.error?.message?.includes('style'))
-            setState('failed');
-        });
+        instance.on('error', fail);
         map.current = instance;
       } catch {
-        if (!cancelled) setState('failed');
+        fail();
       }
     })();
     const placed = markers.current;
     return () => {
       cancelled = true;
+      window.clearTimeout(timeout);
       map.current?.remove();
       map.current = null;
       placed.clear();
     };
-  }, []);
+  }, [basemap]);
 
   // Markers follow the stops; the view fits them when the set of stops changes.
   const stopKey = stops.map((stop) => `${stop.location.id}:${stop.number}`).join('|');
@@ -191,17 +275,59 @@ export function TripMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- routeKey captures the inputs
   }, [state, routeKey]);
 
+  const pointKey = JSON.stringify([points.map((point) => point.id), activePointId]);
+  useEffect(() => {
+    const source = map.current?.getSource('points') as GeoJSONSource | undefined;
+    if (state !== 'ready' || !source) return;
+    source.setData({
+      type: 'FeatureCollection',
+      features: points.map((point) => ({
+        type: 'Feature' as const,
+        properties: { id: point.id, name: point.name, active: point.id === activePointId },
+        geometry: {
+          type: 'Point' as const,
+          coordinates: [point.coordinate.longitude, point.coordinate.latitude],
+        },
+      })),
+    });
+    const active = points.find((point) => point.id === activePointId);
+    if (active && map.current)
+      map.current.easeTo({
+        center: [active.coordinate.longitude, active.coordinate.latitude],
+        duration: 500,
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pointKey captures the inputs
+  }, [state, pointKey]);
+
   return (
     <div className={cn('relative overflow-hidden bg-surface-muted', className)}>
-      <div ref={container} className="absolute inset-0" />
+      <div ref={container} className="h-full w-full" />
       {state === 'loading' && (
-        <div className="absolute inset-0 animate-pulse bg-surface-muted" aria-hidden="true" />
+        <div
+          role="status"
+          className="absolute inset-0 grid place-items-center bg-surface-muted text-sm text-muted-foreground"
+        >
+          <span className="grid justify-items-center gap-2">
+            <LoaderCircle className="size-6 animate-spin" aria-hidden="true" />
+            {t('common.loading')}
+          </span>
+        </div>
       )}
       {state === 'failed' && (
         <div className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-muted-foreground">
           <span className="grid justify-items-center gap-2">
             <MapPinOff className="size-6" aria-hidden="true" />
             {t('itinerary.map.unavailable')}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setState('loading');
+                setBasemap('vector');
+              }}
+            >
+              {t('common.retry')}
+            </Button>
           </span>
         </div>
       )}

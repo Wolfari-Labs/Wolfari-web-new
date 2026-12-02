@@ -7,6 +7,7 @@ import { createMockFundRepository } from '@/features/fund/fund-repository.mock';
 import { createMockPlanRepository } from '@/features/plan/plan-repository.mock';
 import { createMockTripsRepository, MOCK_TRIPS } from '@/features/trips/trips-repository.mock';
 import { createMockAccountRepository } from '@/features/account/account-repository.mock';
+import { createMockWeatherRepository } from '@/features/weather/weather-repository.mock';
 import { createMockCrewRepository, MOCK_INVITE } from './crew-repository.mock';
 
 function renderAt(url: string) {
@@ -21,6 +22,7 @@ function renderAt(url: string) {
         fund: createMockFundRepository(),
         crew: createMockCrewRepository(trips),
         account: createMockAccountRepository(),
+        weather: createMockWeatherRepository(),
       }}
     />,
   );

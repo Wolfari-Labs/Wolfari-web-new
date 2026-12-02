@@ -1,15 +1,18 @@
 /**
  * Log in and sign up open as a dialog over the current public page, driven by the URL:
- * `?auth=login` or `?auth=register`, plus an optional same-app `next` path to continue to.
+ * `?auth=login`, `?auth=register`, `?auth=forgot` (request a reset code) or `?auth=reset` (set a
+ * new password from an emailed link), plus an optional same-app `next` path to continue to.
  */
 import { useLocation } from 'react-router';
 
-export type AuthMode = 'login' | 'register';
+export type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
+
+const MODES: readonly string[] = ['login', 'register', 'forgot', 'reset'] satisfies AuthMode[];
 
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function authMode(value: string | null): AuthMode | null {
-  return value === 'login' || value === 'register' ? value : null;
+  return value !== null && MODES.includes(value) ? (value as AuthMode) : null;
 }
 
 /** Query string that opens the dialog on the current page. */

@@ -44,17 +44,13 @@ export function Hero() {
       {/* Soft wash keeps the headline readable over the moving bay. */}
       <div className="absolute inset-0 -z-10 bg-gradient-to-b from-background/80 via-background/55 to-background" />
       <div className={cn(CONTAINER, 'flex flex-col items-center text-center')}>
-        <p className="rounded-full bg-surface/80 px-4 py-1.5 text-sm font-semibold text-primary-soft-foreground shadow-sm backdrop-blur">
-          {t('landing.hero.eyebrow')}
-        </p>
-        <h1 className="mt-6 text-[clamp(2.9rem,9vw,7.25rem)] leading-[0.95] font-black tracking-[-0.045em] text-ink">
+        <h1 className="max-w-full font-serif text-[clamp(1.625rem,8vw,5.75rem)] leading-[1.14] font-semibold tracking-[-0.035em] text-ink">
           <span className="block">{t('landing.hero.titleLead')}</span>{' '}
-          <span className="relative mt-1 inline-block text-primary">
+          <span className="mt-1 block font-normal text-primary italic sm:mt-2">
             {t('landing.hero.titleAccent')}
-            <Swoosh className="absolute -bottom-3 left-[2%] h-4 w-[96%] text-primary sm:-bottom-4 sm:h-6" />
           </span>
         </h1>
-        <p className="mt-8 max-w-2xl text-lg text-foreground/85 sm:text-xl">
+        <p className="mt-6 max-w-2xl text-base leading-relaxed text-balance text-foreground/85 sm:mt-7 sm:text-lg">
           {t('landing.hero.body')}
         </p>
         <AskBar className="mt-9 w-full max-w-3xl" />

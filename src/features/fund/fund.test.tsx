@@ -7,6 +7,7 @@ import { createMockPlanRepository } from '@/features/plan/plan-repository.mock';
 import { createMockTripsRepository, MOCK_TRIPS } from '@/features/trips/trips-repository.mock';
 import { createMockFundRepository } from './fund-repository.mock';
 import { createMockAccountRepository } from '@/features/account/account-repository.mock';
+import { createMockWeatherRepository } from '@/features/weather/weather-repository.mock';
 import { createMockCrewRepository } from '@/features/crew/crew-repository.mock';
 
 function renderFund(tripIndex: number, search = '') {
@@ -22,6 +23,7 @@ function renderFund(tripIndex: number, search = '') {
         fund: createMockFundRepository(),
         crew: createMockCrewRepository(),
         account: createMockAccountRepository(),
+        weather: createMockWeatherRepository(),
       }}
     />,
   );

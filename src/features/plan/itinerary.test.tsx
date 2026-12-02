@@ -7,6 +7,7 @@ import { createMockTripsRepository, MOCK_TRIPS } from '@/features/trips/trips-re
 import { createMockPlanRepository } from './plan-repository.mock';
 import { createMockFundRepository } from '@/features/fund/fund-repository.mock';
 import { createMockAccountRepository } from '@/features/account/account-repository.mock';
+import { createMockWeatherRepository } from '@/features/weather/weather-repository.mock';
 import { createMockCrewRepository } from '@/features/crew/crew-repository.mock';
 import { tripDates, zonedInstant } from './itinerary-model';
 
@@ -23,6 +24,7 @@ function renderItinerary(search = '') {
         fund: createMockFundRepository(),
         crew: createMockCrewRepository(),
         account: createMockAccountRepository(),
+        weather: createMockWeatherRepository(),
       }}
     />,
   );

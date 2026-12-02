@@ -2,7 +2,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import { useRepositories } from '@/app/repositories';
 import { isApiError } from '@/lib/api/client';
 import type { Stop } from './itinerary-model';
-import type { NewActivity, Plan } from './plan-repository';
+import type { BBox, ExploreCategory, NewActivity, Plan } from './plan-repository';
 
 export const planKeys = {
   plan: (tripId: string) => ['plan', tripId] as const,
@@ -93,6 +93,31 @@ export function usePlaceSearch(tripId: string, q: string, near?: Stop['coordinat
     queryFn: ({ signal }) => plan.searchPlaces(tripId, { q, near: near ?? undefined }, signal),
     enabled: q.trim().length >= 2,
     staleTime: 5 * 60_000,
+    retry: false,
+  });
+}
+
+/** Catalogue places in a map frame; frames are rounded so small drags reuse the cache. */
+export function useExplorePlaces(
+  tripId: string,
+  bbox: BBox | null,
+  category: ExploreCategory,
+  enabled: boolean,
+) {
+  const { plan } = useRepositories();
+  const rounded = bbox?.map((value) => Math.round(value * 100) / 100) as BBox | undefined;
+  return useQuery({
+    queryKey: ['plan', tripId, 'explore', category, rounded?.join(',') ?? '-'] as const,
+    queryFn: ({ signal }) => {
+      // Only runs when enabled, which requires a frame.
+      if (!rounded) throw new Error('No map frame');
+      return plan.explorePlaces(tripId, { bbox: rounded, category }, signal);
+    },
+    enabled: enabled && Boolean(rounded),
+    staleTime: 10 * 60_000,
+    // Keep the last frame's ideas on screen while a pan loads, but never another category's.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[3] === category ? previous : undefined,
     retry: false,
   });
 }

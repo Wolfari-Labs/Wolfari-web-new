@@ -15,6 +15,11 @@ import {
   type AccountRepository,
 } from '@/features/account/account-repository';
 import { createMockAccountRepository } from '@/features/account/account-repository.mock';
+import {
+  createApiWeatherRepository,
+  type WeatherRepository,
+} from '@/features/weather/weather-repository';
+import { createMockWeatherRepository } from '@/features/weather/weather-repository.mock';
 
 /** Every data source the UI uses. Each has a real (Gateway) and a mock implementation. */
 export interface Repositories {
@@ -24,6 +29,7 @@ export interface Repositories {
   fund: FundRepository;
   crew: CrewRepository;
   account: AccountRepository;
+  weather: WeatherRepository;
 }
 
 export function createRepositories(mode: DataMode): Repositories {
@@ -38,6 +44,7 @@ export function createRepositories(mode: DataMode): Repositories {
       fund: createMockFundRepository(),
       crew: createMockCrewRepository(trips),
       account: createMockAccountRepository(),
+      weather: createMockWeatherRepository(),
     };
   }
   return {
@@ -47,6 +54,7 @@ export function createRepositories(mode: DataMode): Repositories {
     fund: createApiFundRepository(),
     crew: createApiCrewRepository(),
     account: createApiAccountRepository(),
+    weather: createApiWeatherRepository(),
   };
 }
 

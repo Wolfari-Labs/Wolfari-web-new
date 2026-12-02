@@ -7,10 +7,12 @@ import { ErrorState } from '@/components/ui/states';
 import { useTrip } from '@/features/trips/queries';
 import { cn } from '@/lib/utils';
 import { DayPlan } from '../components/day-plan';
+import { StopDetail } from '../components/place-detail';
 import { PlaceSearch } from '../components/place-search';
 import { RouteList } from '../components/route-list';
 import { TripMap } from '../components/trip-map';
 import { buildStops, groupByDay, tripDates } from '../itinerary-model';
+import { pill, pillState, stopsOnDay } from '../map-model';
 import { usePlan, usePlanConflicts, useRouteLegs } from '../queries';
 
 type View = 'route' | 'days';
@@ -67,10 +69,17 @@ export function ItineraryPage() {
   const [showMap, setShowMap] = useState(storedMap);
   const [showRoute, setShowRoute] = useState(true);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [mapDay, setMapDay] = useState<string | null>(null);
 
   const timeZone = trip.data?.timezone ?? 'Asia/Ho_Chi_Minh';
   const stops = plan.data ? buildStops(plan.data, timeZone) : [];
   const legs = useRouteLegs(stops);
+  const dates = trip.data ? tripDates(trip.data) : [];
+  // The map can narrow to one day, drawn in that day's order.
+  const mapStops = mapDay ? stopsOnDay(stops, mapDay, timeZone) : stops;
+  const mapLegs = useRouteLegs(mapStops);
+  const detailStop = stops.find((stop) => stop.location.id === detailId);
   const conflicts = usePlanConflicts(tripId, Boolean(plan.data));
   const conflictItems = conflicts.data?.items ?? [];
 
@@ -87,9 +96,11 @@ export function ItineraryPage() {
       return !shown;
     });
   }
+  /** A marker was picked: open its details and bring it into view in the route list. */
   function focusStop(locationId: string) {
     setActiveId(locationId);
-    if (view !== 'route') changeView('route');
+    setDetailId(locationId);
+    if (view !== 'route') return;
     requestAnimationFrame(() =>
       document
         .getElementById(`stop-${locationId}`)
@@ -200,7 +211,6 @@ export function ItineraryPage() {
             </>
           ) : (
             (() => {
-              const dates = tripDates(trip.data);
               const { days, unscheduled } = groupByDay(plan.data, dates, timeZone);
               return (
                 <DayPlan
@@ -222,19 +232,50 @@ export function ItineraryPage() {
           <div className="relative h-72 shrink-0 p-3 lg:h-auto lg:min-w-0 lg:flex-1">
             <TripMap
               className="h-full rounded-2xl border border-border"
-              stops={stops}
-              route={legs.map((leg) => leg.data?.geometry)}
+              stops={mapStops}
+              route={mapLegs.map((leg) => leg.data?.geometry)}
               showRoute={showRoute}
               activeId={activeId}
               onSelect={focusStop}
             />
-            <div className="pointer-events-none absolute top-6 left-6 flex gap-2 [&>*]:pointer-events-auto">
+            <div className="pointer-events-none absolute inset-x-6 top-6 flex flex-wrap items-start gap-2 [&>*]:pointer-events-auto">
               <Switch
                 checked={showRoute}
                 onChange={setShowRoute}
                 label={t('itinerary.map.route')}
               />
+              {dates.length > 1 && (
+                <div
+                  role="group"
+                  aria-label={t('itinerary.map.days')}
+                  className="flex max-w-full gap-1 overflow-x-auto rounded-full border border-border bg-surface/95 p-1 shadow-sm backdrop-blur"
+                >
+                  {[null, ...dates].map((date, index) => (
+                    <button
+                      key={date ?? 'all'}
+                      type="button"
+                      aria-pressed={mapDay === date}
+                      onClick={() => setMapDay(date)}
+                      className={cn(
+                        pill,
+                        'h-7 border-transparent px-2.5 text-xs',
+                        pillState(mapDay === date),
+                      )}
+                    >
+                      {date ? t('tripMap.dayNumber', { number: index }) : t('tripMap.day.all')}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
+            {detailStop && trip.data && (
+              <StopDetail
+                stop={detailStop}
+                dates={dates}
+                timeZone={timeZone}
+                onClose={() => setDetailId(null)}
+              />
+            )}
             {stops.length > 0 && !stops.some((stop) => stop.coordinate) && (
               <p className="pointer-events-none absolute inset-x-6 bottom-6 flex items-center justify-center gap-2 rounded-xl bg-surface/90 px-4 py-2 text-xs text-muted-foreground backdrop-blur">
                 <MapPinned className="size-4" aria-hidden="true" />

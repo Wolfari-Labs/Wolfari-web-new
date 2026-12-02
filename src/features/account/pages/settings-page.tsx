@@ -630,7 +630,7 @@ function SecurityTab() {
             </Button>
           }
         >
-          <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
+          <div className="grid items-start gap-4 p-5 sm:grid-cols-2 sm:p-6">
             <Field label={t('settings.security.current')} className="sm:col-span-2 sm:max-w-sm">
               {(control) => (
                 <Input
@@ -747,7 +747,7 @@ export function SettingsPage() {
     );
 
   return (
-    <div className="mx-auto grid w-full max-w-6xl gap-6 px-4 py-8 sm:px-6">
+    <div className="mx-auto grid w-full max-w-[1680px] gap-6 px-4 py-8 sm:px-6 lg:px-10">
       <header className="flex items-center gap-4 rounded-[24px] bg-surface-muted px-5 py-4">
         <Link
           to="/app/profile"
@@ -764,7 +764,7 @@ export function SettingsPage() {
         </div>
       </header>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[15rem_minmax(0,1fr)]">
+      <div className="grid items-start gap-6 lg:grid-cols-[16rem_minmax(0,1fr)] xl:gap-8">
         <aside className="lg:sticky lg:top-24 lg:rounded-[24px] lg:border lg:border-border lg:bg-surface-muted/60 lg:p-3">
           <nav aria-label={t('settings.title')}>
             <ul className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 lg:mx-0 lg:grid lg:gap-0.5 lg:overflow-visible lg:px-0 lg:pb-0">

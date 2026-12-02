@@ -14,6 +14,9 @@ export const MOCK_USER: Profile = {
 /** The offline demo account, shown as a hint in the log-in dialog in mock mode. */
 export const MOCK_LOGIN = { email: MOCK_USER.email, password: 'wolfari123' } as const;
 
+/** What the offline "email" would carry: a 6-digit code, and the token in its reset link. */
+export const MOCK_RESET = { code: '123456', token: 'mock-reset-token' } as const;
+
 const REMEMBER_KEY = 'wolfari.mock.signedIn';
 
 /**
@@ -46,12 +49,13 @@ export function createMockAuthRepository(
       : options.signedIn === false
         ? null
         : MOCK_USER;
+  let accountPassword: string = MOCK_LOGIN.password;
   return {
     async restore() {
       return current;
     },
     async login(email, password) {
-      if (email.trim().toLowerCase() !== MOCK_USER.email || password !== MOCK_LOGIN.password)
+      if (email.trim().toLowerCase() !== MOCK_USER.email || password !== accountPassword)
         throw new ApiError({ status: 401, code: 'UNAUTHENTICATED' });
       current = MOCK_USER;
       save(true);
@@ -61,6 +65,20 @@ export function createMockAuthRepository(
       // Accepted like the real API, which never reveals whether an email exists.
     },
     async logout() {
+      current = null;
+      save(false);
+    },
+    async requestPasswordReset() {
+      // Accepted like the real API, which never reveals whether an email exists.
+    },
+    async resetPassword(input) {
+      const valid =
+        'token' in input
+          ? input.token === MOCK_RESET.token
+          : input.email.trim().toLowerCase() === MOCK_USER.email && input.code === MOCK_RESET.code;
+      if (!valid) throw new ApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      accountPassword = input.newPassword;
+      // A reset signs the account out everywhere.
       current = null;
       save(false);
     },

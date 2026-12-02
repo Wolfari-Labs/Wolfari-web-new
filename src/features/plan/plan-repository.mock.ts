@@ -26,6 +26,10 @@ const CATALOGUE: Seed[] = [
   ['Chợ Hàn', 16.0678, 108.2244, 'danang'],
   ['Phố cổ Hội An', 15.877, 108.326, 'hoian-street'],
   ['Rừng dừa Bảy Mẫu', 15.8722, 108.3803, 'hoian'],
+  // Not in any mock trip: what "Explore nearby" suggests around Đà Nẵng and Hội An.
+  ['Ngũ Hành Sơn', 16.0036, 108.2635, 'danang'],
+  ['Chùa Cầu', 15.8774, 108.3263, 'hoian-street'],
+  ['Chợ Cồn', 16.0681, 108.2135, 'danang'],
   ['Cột cờ Lũng Cú', 23.3635, 105.3163, 'hagiang'],
   ['Đèo Mã Pí Lèng', 23.2386, 105.4136, 'hagiang'],
   ['Sông Nho Quế', 23.2283, 105.42, 'terraces'],
@@ -134,6 +138,38 @@ function seedByName(name: string): Seed {
   if (!seed) throw new Error(`Unknown mock place ${name}`);
   return seed;
 }
+/** Markets count as food stops so the "eat" filter has something to show offline. */
+const seedCategory = (seed: Seed) => (seed[0].startsWith('Chợ') ? 'restaurant' : 'tourism');
+
+function placeResult(tripId: string, seed: Seed): PlaceResult {
+  const food = seedCategory(seed) === 'restaurant';
+  return {
+    id: placeId(seed),
+    name: seed[0],
+    activity_type: food ? 'FOOD' : 'SIGHTSEEING',
+    attribution: 'Wolfari',
+    category: food ? 'restaurant' : 'tourism',
+    category_group: food ? 'restaurant' : 'tourism',
+    category_label: food ? 'Ăn uống' : 'Tham quan',
+    coord_verified: true,
+    coordinates: { latitude: seed[1], longitude: seed[2] },
+    dress_code_hint: '',
+    provider: 'WOLFARI',
+    selection_token: `${tripId}|${seed[0]}`,
+    tier: 1,
+    typical_duration_min: food ? 60 : 120,
+    hero_image: {
+      attribution: 'Ảnh: Wolfari',
+      license: 'internal',
+      is_placeholder: false,
+      source_url: '',
+      url: `/media/img/${seed[3]}-1280.webp`,
+      small_url: `/media/img/${seed[3]}-640.webp`,
+      thumbnail_url: `/media/img/${seed[3]}-640.webp`,
+    },
+  };
+}
+
 const placeId = (seed: Seed) => `wolfari:${foldText(seed[0]).replaceAll(' ', '-')}`;
 
 function location(trip: Trip, seed: Seed, id: string, version: number): Location {
@@ -348,32 +384,17 @@ export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanReposi
       const terms = foldText(q).split(/\s+/).filter(Boolean);
       return CATALOGUE.filter(([name]) => terms.every((term) => foldText(name).includes(term)))
         .slice(0, 8)
-        .map(
-          (seed) =>
-            ({
-              id: placeId(seed),
-              name: seed[0],
-              activity_type: 'SIGHTSEEING',
-              attribution: 'Wolfari',
-              category: 'tourism',
-              category_label: 'Tham quan',
-              coord_verified: true,
-              coordinates: { latitude: seed[1], longitude: seed[2] },
-              dress_code_hint: '',
-              provider: 'WOLFARI',
-              selection_token: `${tripId}|${seed[0]}`,
-              tier: 1,
-              hero_image: {
-                attribution: 'Wolfari',
-                license: 'internal',
-                is_placeholder: false,
-                source_url: '',
-                url: `/media/img/${seed[3]}-1280.webp`,
-                small_url: `/media/img/${seed[3]}-640.webp`,
-                thumbnail_url: `/media/img/${seed[3]}-640.webp`,
-              },
-            }) satisfies PlaceResult,
-        );
+        .map((seed) => placeResult(tripId, seed));
+    },
+    async explorePlaces(tripId, { bbox: [west, south, east, north], category }) {
+      return CATALOGUE.filter(
+        (seed) =>
+          seedCategory(seed) === category &&
+          seed[2] >= west &&
+          seed[2] <= east &&
+          seed[1] >= south &&
+          seed[1] <= north,
+      ).map((seed) => placeResult(tripId, seed));
     },
     async selectPlace(tripId, version, selectionToken) {
       const seed = CATALOGUE.find(([name]) => selectionToken === `${tripId}|${name}`);
