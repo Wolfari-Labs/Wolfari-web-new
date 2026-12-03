@@ -52,7 +52,7 @@ export interface DressIdea {
 
 export const DRESS_WEATHERS: DressWeather[] = ['hot', 'rainy', 'cool', 'cold'];
 
-const HEX: Record<ColorId, string> = {
+export const COLOR_HEX: Record<ColorId, string> = {
   white: '#FFFFFF',
   beige: '#E8DCC4',
   sky: '#BFE3F5',
@@ -71,7 +71,7 @@ const HEX: Record<ColorId, string> = {
   pastel: '#F7C6D0',
   denim: '#4F6D8F',
 };
-const palette = (...ids: ColorId[]): DressColor[] => ids.map((id) => ({ id, hex: HEX[id] }));
+const palette = (...ids: ColorId[]): DressColor[] => ids.map((id) => ({ id, hex: COLOR_HEX[id] }));
 
 const WEATHER_IDEAS: Record<DressWeather, DressIdea> = {
   hot: { id: 'hot', colors: palette('white', 'beige', 'sky') },

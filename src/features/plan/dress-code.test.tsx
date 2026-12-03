@@ -54,7 +54,7 @@ afterEach(() => {
 });
 
 describe('dress codes', () => {
-  it('lists dress codes by trip, day and activity, with the reference photo', async () => {
+  it('shows each look as a photo card in trip order, with its colours as swatches', async () => {
     const user = renderAt('dress-code');
     expect(
       await screen.findByRole('heading', { name: 'Trang phục', level: 2 }),
@@ -64,16 +64,26 @@ describe('dress codes', () => {
       'aria-current',
       'page',
     );
+    const looks = screen.getByRole('list', { name: 'Trang phục' });
+    // Whole trip first, then by day and time.
     expect(
-      within(screen.getByRole('region', { name: 'Cả chuyến' })).getByText('Gọn nhẹ ngày mưa'),
+      within(looks)
+        .getAllByRole('heading', { level: 4 })
+        .map((heading) => heading.textContent),
+    ).toEqual(['Gọn nhẹ ngày mưa', 'Đồ bơi và áo khoác mỏng', 'Áo dài phố cổ']);
+
+    const aoDai = within(looks).getByText('Áo dài phố cổ').closest('li') as HTMLElement;
+    expect(within(aoDai).getByText('Ngày 3 · 18:30')).toHaveAttribute(
+      'title',
+      'Ngày 3 · 18:30 · Thả hoa đăng sông Hoài',
+    );
+    // "Tông màu: …" becomes swatches; the rest of the advice stays as text.
+    expect(within(aoDai).getByLabelText('Tông màu: vàng, trắng, be.')).toBeInTheDocument();
+    expect(
+      within(aoDai).getByText('Áo dài hoặc váy sáng màu cho ảnh đêm hoa đăng.'),
     ).toBeInTheDocument();
-    const day2 = screen.getByRole('region', { name: /Ngày 2/ });
-    expect(within(day2).getByText('Đồ bơi và áo khoác mỏng')).toBeInTheDocument();
-    const day3 = screen.getByRole('region', { name: /Ngày 3/ });
-    expect(within(day3).getByText('18:30 · Thả hoa đăng sông Hoài')).toBeInTheDocument();
-    expect(
-      await within(day3).findByRole('img', { name: 'Ảnh tham khảo cho Áo dài phố cổ' }),
-    ).toHaveAttribute('src', 'blob:reference');
+    // Without its own photo, a card shows an illustration of the look.
+    expect(aoDai.querySelector('img')).toHaveAttribute('src', '/media/dress/aodai-960.webp');
 
     await user.click(screen.getByRole('button', { name: 'Theo hoạt động' }));
     expect(screen.queryByText('Gọn nhẹ ngày mưa')).not.toBeInTheDocument();
@@ -82,7 +92,9 @@ describe('dress codes', () => {
 
   it('adds a day dress code from an outfit idea with a photo, edits and deletes it', async () => {
     const user = renderAt('dress-code');
-    await user.click(await screen.findByRole('button', { name: 'Thêm trang phục' }));
+    const [add] = await screen.findAllByRole('button', { name: 'Thêm trang phục' });
+    if (!add) throw new Error('Missing add button');
+    await user.click(add);
     let dialog = await screen.findByRole('dialog', { name: 'Thêm trang phục' });
     await user.click(within(dialog).getByRole('radio', { name: 'Một ngày' }));
     await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Ngày' }), '2026-12-22');
@@ -102,23 +114,32 @@ describe('dress codes', () => {
     expect(within(dialog).getByRole('img', { name: 'Ảnh vừa chọn' })).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Thêm trang phục' }));
 
-    const day3 = await screen.findByRole('region', { name: /Ngày 3/ });
-    expect(await within(day3).findByText('Áo mưa xanh navy')).toBeInTheDocument();
+    const looks = await screen.findByRole('list', { name: 'Trang phục' });
+    const card = async () =>
+      (await within(looks).findByText('Áo mưa xanh navy')).closest('li') as HTMLElement;
     expect(
-      await within(day3).findByRole('img', { name: 'Ảnh tham khảo cho Áo mưa xanh navy' }),
+      await within(await card()).findByRole('img', {
+        name: 'Ảnh tham khảo cho Áo mưa xanh navy',
+      }),
     ).toBeInTheDocument();
+    expect(within(await card()).getByText('Ngày 3 · 22/12')).toBeInTheDocument();
 
-    await user.click(within(day3).getByRole('button', { name: 'Sửa Áo mưa xanh navy' }));
+    const options = () => screen.getByRole('button', { name: 'Tuỳ chọn cho Áo mưa xanh navy' });
+    await user.click(options());
+    await user.click(await screen.findByRole('menuitem', { name: 'Sửa' }));
     dialog = await screen.findByRole('dialog', { name: 'Sửa trang phục' });
     await user.click(within(dialog).getByRole('button', { name: 'Bỏ ảnh' }));
     await user.click(within(dialog).getByRole('button', { name: 'Lưu thay đổi' }));
-    await waitFor(() =>
-      expect(
-        within(day3).queryByRole('img', { name: 'Ảnh tham khảo cho Áo mưa xanh navy' }),
-      ).toBeNull(),
+    // Without its photo the card falls back to the rainy-day illustration.
+    await waitFor(async () =>
+      expect((await card()).querySelector('img')).toHaveAttribute(
+        'src',
+        '/media/dress/rain-960.webp',
+      ),
     );
 
-    await user.click(within(day3).getByRole('button', { name: 'Xoá Áo mưa xanh navy' }));
+    await user.click(options());
+    await user.click(await screen.findByRole('menuitem', { name: 'Xoá' }));
     await waitFor(() => expect(screen.queryByText('Áo mưa xanh navy')).toBeNull());
   });
 
@@ -130,8 +151,9 @@ describe('dress codes', () => {
       ),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Thêm trang phục' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Sửa / })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Tuỳ chọn cho/ })).not.toBeInTheDocument();
   });
+
   it('suggests dress codes for activities and adds one as an activity dress code', async () => {
     const user = renderAt('dress-code');
     await user.click(await screen.findByRole('button', { name: 'Gợi ý trang phục' }));
@@ -146,9 +168,12 @@ describe('dress codes', () => {
     await user.click(await within(dialog).findByRole('button', { name: 'Bỏ qua gợi ý' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
-    const day2 = screen.getByRole('region', { name: /Ngày 2/ });
-    const card = within(day2).getByText('Trắng – xanh biển').closest('li') as HTMLElement;
+    const looks = screen.getByRole('list', { name: 'Trang phục' });
+    const card = within(looks).getByText('Trắng – xanh biển').closest('li') as HTMLElement;
     expect(within(card).getByText('Từ gợi ý')).toBeInTheDocument();
-    expect(within(card).getByText('06:00 · Tắm biển sớm')).toBeInTheDocument();
+    expect(within(card).getByText('Ngày 2 · 06:00')).toHaveAttribute(
+      'title',
+      'Ngày 2 · 06:00 · Tắm biển sớm',
+    );
   });
 });

@@ -167,7 +167,7 @@ const DRESS: Record<
       7,
       'Áo dài phố cổ',
       'Tông màu: vàng, trắng, be. Áo dài hoặc váy sáng màu cho ảnh đêm hoa đăng.',
-      ['#F2C230', '#FFFFFF', '#E8DCC4'],
+      null,
     ],
   ],
 };

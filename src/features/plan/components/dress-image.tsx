@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ImageOff, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { dressPhoto, type DressStyle } from '../dress-style';
 import type { DressCode } from '../plan-repository';
 import { useDressCodeImage } from '../queries';
 
@@ -29,6 +30,46 @@ export function FilePreview({
 }) {
   const url = useObjectUrl(file);
   return url ? <img src={url} alt={alt} className={className} /> : null;
+}
+
+/**
+ * The cover of a dress code card: the group's own reference photo when there is one, otherwise
+ * (and while it loads) an illustration of the look it describes.
+ */
+export function DressCover({
+  tripId,
+  dressCode,
+  style,
+  className,
+}: {
+  tripId: string;
+  dressCode: DressCode;
+  style: DressStyle;
+  className?: string;
+}) {
+  const { t } = useTranslation();
+  const image = useDressCodeImage(tripId, dressCode);
+  const url = useObjectUrl(image.data);
+  if (dressCode.reference_image_available && url)
+    return (
+      <img
+        src={url}
+        alt={t('planTools.dress.imageAlt', { label: dressCode.label })}
+        className={cn('object-cover', className)}
+      />
+    );
+  const photo = dressPhoto(style);
+  return (
+    <img
+      src={photo.src}
+      srcSet={photo.srcSet}
+      sizes="(min-width: 1280px) 22vw, (min-width: 640px) 33vw, 50vw"
+      alt=""
+      loading="lazy"
+      decoding="async"
+      className={cn('object-cover', className)}
+    />
+  );
 }
 
 /**

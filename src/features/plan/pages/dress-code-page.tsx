@@ -1,116 +1,149 @@
 import { useState } from 'react';
 import { useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Clock3, Lock, Pencil, Plus, Shirt, Sparkles, Trash2 } from 'lucide-react';
+import { Clock3, Lock, MoreHorizontal, Pencil, Plus, Shirt, Sparkles, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge, Skeleton } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/card';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { EmptyState, ErrorState, errorMessageKey } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
 import { useTrip } from '@/features/trips/queries';
 import { cn } from '@/lib/utils';
 import { DressCodeDialog, type DressDraft } from '../components/dress-code-dialog';
-import { DressImage } from '../components/dress-image';
+import { DressCover } from '../components/dress-image';
+import { dressStyle, splitPalette } from '../dress-style';
 import { PlanConflictNotice } from '../components/plan-conflict-notice';
 import { SuggestionsButton } from '../components/suggestions-dialog';
 import { formatPlanDay } from '../format';
 import { activityDate, byTimeThenPosition, localTime, tripDates } from '../itinerary-model';
 import { pill, pillState } from '../map-model';
-import type { Activity, DressCode, DressScope } from '../plan-repository';
+import type { DressCode, DressScope } from '../plan-repository';
 import { isVersionConflict, useDeleteDressCode, usePlan } from '../queries';
 
 type Filter = 'ALL' | DressScope;
 const FILTERS: Filter[] = ['ALL', 'TRIP', 'DAY', 'ACTIVITY'];
 
-function DressCard({
+const overlayButton =
+  'grid size-9 place-items-center rounded-full bg-white/90 text-[#1b1f24] shadow-sm backdrop-blur transition-colors hover:bg-white disabled:opacity-50';
+
+/**
+ * One look as a portrait card: the photo (the group's own, or an illustration of the style), where
+ * it applies, its name, its colours as swatches and at most two lines of advice.
+ */
+function LookCard({
   tripId,
   dress,
-  activity,
-  timeZone,
+  where,
   canEdit,
   onEdit,
 }: {
   tripId: string;
   dress: DressCode;
-  /** The activity an ACTIVITY dress code belongs to. */
-  activity: Activity | undefined;
-  timeZone: string;
+  /** Short chip text ("Cả chuyến", "Ngày 2 · 21/12", "Ngày 3 · 18:30") and the full version. */
+  where: { short: string; full: string };
   canEdit: boolean;
   onEdit: () => void;
 }) {
   const { t } = useTranslation();
   const remove = useDeleteDressCode(tripId);
+  const palette = splitPalette(dress.description);
+  const style = dressStyle(dress.label, dress.description);
   return (
-    <li className="grid grid-cols-1 content-start gap-3 rounded-[20px] border border-border bg-surface p-4 shadow-[0_1px_2px_rgb(var(--shadow-color)/0.04)]">
-      <div className="flex items-start gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent-soft-foreground">
-          <Shirt className="size-5" aria-hidden="true" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <h4 className="text-[15px] font-bold text-ink">{dress.label}</h4>
-          <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-            {dress.scope_type === 'ACTIVITY' ? (
-              <span className="inline-flex min-w-0 items-center gap-1">
-                <Clock3 className="size-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">
-                  {activity
-                    ? [
-                        activity.starts_at ? localTime(activity.starts_at, timeZone) : null,
-                        activity.title,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')
-                    : t('planTools.dress.scopes.ACTIVITY')}
-                </span>
-              </span>
-            ) : (
-              <span>
-                {dress.scope_type === 'DAY'
-                  ? t('itinerary.days.allDay')
-                  : t('planTools.dress.scopes.TRIP')}
-              </span>
-            )}
-            {dress.source === 'DSS' && (
-              <Badge tone="sun" className="px-2 text-[10px]">
-                <Sparkles className="size-3" aria-hidden="true" />
-                {t('planTools.dress.fromSuggestion')}
-              </Badge>
-            )}
+    <li className="group relative isolate aspect-[4/5] overflow-hidden rounded-[24px] bg-surface-muted shadow-card">
+      <DressCover
+        tripId={tripId}
+        dressCode={dress}
+        style={style}
+        className="absolute inset-0 -z-10 size-full transition-transform duration-500 group-hover:scale-[1.03]"
+      />
+      <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/80 via-black/15 to-black/10" />
+      <div className="flex items-start gap-1.5 p-2.5 sm:gap-2 sm:p-3">
+        <span className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-full bg-white/90 px-2 py-1 text-xs font-bold text-[#1b1f24] backdrop-blur sm:px-2.5">
+          {dress.scope_type === 'ACTIVITY' && (
+            <Clock3 className="hidden size-3.5 shrink-0 sm:block" aria-hidden="true" />
+          )}
+          <span className="truncate" title={where.full}>
+            {where.short}
           </span>
         </span>
-        {canEdit && (
-          <span className="flex shrink-0 gap-0.5">
-            <button
-              type="button"
-              onClick={onEdit}
-              aria-label={t('planTools.dress.edit', { label: dress.label })}
-              className="grid size-9 place-items-center rounded-full text-muted-foreground hover:bg-surface-muted hover:text-foreground"
-            >
-              <Pencil className="size-4" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              disabled={remove.isPending}
-              aria-label={t('planTools.dress.delete', { label: dress.label })}
-              onClick={() =>
-                remove.mutate(dress.id, {
-                  onSuccess: () =>
-                    toast({ title: t('planTools.dress.deleted', { label: dress.label }) }),
-                  onError: (error) =>
-                    !isVersionConflict(error) &&
-                    toast({ title: t(errorMessageKey(error)), tone: 'error' }),
-                })
-              }
-              className="grid size-9 place-items-center rounded-full text-muted-foreground hover:bg-danger-soft hover:text-danger disabled:opacity-50"
-            >
-              <Trash2 className="size-4" aria-hidden="true" />
-            </button>
+        {dress.source === 'DSS' && (
+          <span
+            className="grid size-7 shrink-0 place-items-center rounded-full bg-sun text-[#1b1f24]"
+            title={t('planTools.dress.fromSuggestion')}
+          >
+            <Sparkles className="size-3.5" aria-hidden="true" />
+            <span className="sr-only">{t('planTools.dress.fromSuggestion')}</span>
           </span>
         )}
+        {canEdit && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label={t('planTools.dress.options', { label: dress.label })}
+                className={cn(
+                  overlayButton,
+                  'ml-auto size-7 shrink-0 transition-opacity data-[state=open]:opacity-100 sm:size-9 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100',
+                )}
+              >
+                <MoreHorizontal className="size-4" aria-hidden="true" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={onEdit}>
+                <Pencil aria-hidden="true" />
+                {t('planTools.dress.editShort')}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={remove.isPending}
+                className="text-danger"
+                onSelect={() =>
+                  remove.mutate(dress.id, {
+                    onSuccess: () =>
+                      toast({ title: t('planTools.dress.deleted', { label: dress.label }) }),
+                    onError: (error) =>
+                      !isVersionConflict(error) &&
+                      toast({ title: t(errorMessageKey(error)), tone: 'error' }),
+                  })
+                }
+              >
+                <Trash2 aria-hidden="true" />
+                {t('planTools.dress.deleteShort')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
-      {dress.description && (
-        <p className="text-sm leading-relaxed whitespace-pre-line text-ink">{dress.description}</p>
-      )}
-      <DressImage tripId={tripId} dressCode={dress} />
+      <div className="absolute inset-x-0 bottom-0 grid gap-1.5 p-4 text-white">
+        {palette.colors.length > 0 && (
+          <p
+            className="flex gap-1.5"
+            aria-label={t('planTools.ideas.palette', {
+              colors: palette.colors.map((color) => color.name).join(', '),
+            })}
+          >
+            {palette.colors.map((color) => (
+              <span
+                key={color.id}
+                title={color.name}
+                className="size-5 rounded-full shadow-sm ring-2 ring-white/85"
+                style={{ backgroundColor: color.hex }}
+              />
+            ))}
+          </p>
+        )}
+        <h4 className="text-lg leading-tight font-extrabold tracking-tight text-balance">
+          {dress.label}
+        </h4>
+        {palette.text && (
+          <p className="line-clamp-2 text-[13px] leading-snug text-white/85">{palette.text}</p>
+        )}
+      </div>
     </li>
   );
 }
@@ -155,37 +188,45 @@ export function DressCodePage() {
     const activity = activities.get(dress.activity_id ?? '');
     return dress.scope_type === 'ACTIVITY' && activity ? activityDate(activity, timeZone) : null;
   };
-  // Within a day: the day's own dress codes first, then each activity's in time order.
-  const sortDay = (first: DressCode, second: DressCode) => {
+  /** Whole trip first, then by trip day; unscheduled activities last. */
+  const rank = (dress: DressCode) => {
+    if (dress.scope_type === 'TRIP') return -1;
+    const index = dates.indexOf(dayOf(dress) ?? '');
+    return index < 0 ? dates.length : index;
+  };
+  // Within a day: the day's own look first, then each activity's in time order.
+  const order = (first: DressCode, second: DressCode) => {
+    const byDay = rank(first) - rank(second);
+    if (byDay !== 0) return byDay;
     if (first.scope_type !== second.scope_type) return first.scope_type === 'DAY' ? -1 : 1;
     const a = activities.get(first.activity_id ?? '');
     const b = activities.get(second.activity_id ?? '');
     return a && b ? byTimeThenPosition(a, b) : 0;
   };
-  const groups = [
-    {
-      key: 'trip',
-      date: null as string | null,
-      title: t('planTools.dress.groups.trip'),
-      items: shown.filter((dress) => dress.scope_type === 'TRIP'),
-    },
-    ...dates.map((date, index) => ({
-      key: date,
-      date: date as string | null,
-      title: `${t('tripMap.dayNumber', { number: index + 1 })} · ${formatPlanDay(date, i18n.language, { weekday: 'long', day: 'numeric', month: 'long' })}`,
-      items: shown.filter((dress) => dayOf(dress) === date).sort(sortDay),
-    })),
-    {
-      key: 'other',
-      date: null as string | null,
-      title: t('planTools.dress.groups.other'),
-      items: shown.filter((dress) => {
-        if (dress.scope_type === 'TRIP') return false;
-        const day = dayOf(dress);
-        return !day || !dates.includes(day);
-      }),
-    },
-  ].filter((group) => group.items.length > 0);
+  const looks = [...shown].sort(order);
+  const where = (dress: DressCode) => {
+    if (dress.scope_type === 'TRIP') {
+      const label = t('planTools.dress.scopes.TRIP');
+      return { short: label, full: label };
+    }
+    const day = dayOf(dress);
+    const index = day ? dates.indexOf(day) : -1;
+    const dayLabel = index >= 0 ? t('tripMap.dayNumber', { number: index + 1 }) : null;
+    if (dress.scope_type === 'DAY') {
+      const date = day
+        ? formatPlanDay(day, i18n.language, { day: 'numeric', month: 'numeric' })
+        : null;
+      const label = [dayLabel, date].filter(Boolean).join(' · ') || t('planTools.dress.scopes.DAY');
+      return { short: label, full: label };
+    }
+    const activity = activities.get(dress.activity_id ?? '');
+    const time = activity?.starts_at ? localTime(activity.starts_at, timeZone) : null;
+    const short =
+      [dayLabel, time].filter(Boolean).join(' · ') ||
+      activity?.title ||
+      t('planTools.dress.scopes.ACTIVITY');
+    return { short, full: [dayLabel, time, activity?.title].filter(Boolean).join(' · ') || short };
+  };
 
   const openNew = (scope: DressScope, planDate = '') =>
     setDraft({ dress: null, scope, planDate, activityId: '' });
@@ -193,15 +234,10 @@ export function DressCodePage() {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto grid max-w-[1200px] grid-cols-1 gap-5 p-4 sm:p-6 lg:p-8">
-        <header className="flex flex-wrap items-end gap-3">
-          <div className="min-w-64 flex-1">
-            <h2 className="text-[32px] leading-tight font-extrabold tracking-[-0.03em] text-ink">
-              {t('planTools.dress.title')}
-            </h2>
-            <p className="mt-1 text-[15px] text-muted-foreground">
-              {t('planTools.dress.subtitle')}
-            </p>
-          </div>
+        <header className="flex flex-wrap items-center gap-3">
+          <h2 className="min-w-48 flex-1 text-[32px] leading-tight font-extrabold tracking-[-0.03em] text-ink">
+            {t('planTools.dress.title')}
+          </h2>
           <SuggestionsButton
             tripId={tripId}
             kind="DRESS_CODE"
@@ -210,7 +246,7 @@ export function DressCodePage() {
             canWrite={canEdit}
           />
           {canEdit && (
-            <Button onClick={() => openNew('TRIP')}>
+            <Button className="hidden sm:inline-flex" onClick={() => openNew('TRIP')}>
               <Plus aria-hidden="true" />
               {t('planTools.dress.add')}
             </Button>
@@ -258,7 +294,7 @@ export function DressCodePage() {
                 </button>
               ))}
             </div>
-            {groups.length === 0 ? (
+            {looks.length === 0 ? (
               <p
                 role="status"
                 className="rounded-[22px] border border-dashed border-border px-6 py-10 text-center text-sm text-muted-foreground"
@@ -266,52 +302,42 @@ export function DressCodePage() {
                 {t('planTools.dress.noneInFilter')}
               </p>
             ) : (
-              groups.map((group) => (
-                <section
-                  key={group.key}
-                  aria-labelledby={`dress-${group.key}`}
-                  className="grid grid-cols-1 gap-3"
-                >
-                  <div className="flex items-center gap-2">
-                    <h3
-                      id={`dress-${group.key}`}
-                      className="min-w-0 flex-1 text-base font-bold text-ink first-letter:uppercase"
+              <ul
+                aria-label={t('planTools.dress.title')}
+                className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4"
+              >
+                {looks.map((dress) => (
+                  <LookCard
+                    key={dress.id}
+                    tripId={tripId}
+                    dress={dress}
+                    where={where(dress)}
+                    canEdit={canEdit}
+                    onEdit={() =>
+                      setDraft({
+                        dress,
+                        scope: dress.scope_type,
+                        planDate: dress.plan_date ?? '',
+                        activityId: dress.activity_id ?? '',
+                      })
+                    }
+                  />
+                ))}
+                {canEdit && (
+                  <li className="aspect-[4/5]">
+                    <button
+                      type="button"
+                      onClick={() => openNew('TRIP')}
+                      className="grid size-full place-content-center justify-items-center gap-2 rounded-[24px] border-2 border-dashed border-border text-sm font-bold text-muted-foreground transition-colors hover:border-primary hover:bg-primary-soft/40 hover:text-primary"
                     >
-                      {group.title}
-                    </h3>
-                    {canEdit && group.date && (
-                      <button
-                        type="button"
-                        onClick={() => openNew('DAY', group.date ?? '')}
-                        aria-label={t('planTools.dress.addForDay', { day: group.title })}
-                        className="grid size-9 place-items-center rounded-full text-primary hover:bg-primary-soft"
-                      >
-                        <Plus className="size-4" aria-hidden="true" />
-                      </button>
-                    )}
-                  </div>
-                  <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-                    {group.items.map((dress) => (
-                      <DressCard
-                        key={dress.id}
-                        tripId={tripId}
-                        dress={dress}
-                        activity={activities.get(dress.activity_id ?? '')}
-                        timeZone={timeZone}
-                        canEdit={canEdit}
-                        onEdit={() =>
-                          setDraft({
-                            dress,
-                            scope: dress.scope_type,
-                            planDate: dress.plan_date ?? '',
-                            activityId: dress.activity_id ?? '',
-                          })
-                        }
-                      />
-                    ))}
-                  </ul>
-                </section>
-              ))
+                      <span className="grid size-11 place-items-center rounded-full bg-surface shadow-sm">
+                        <Plus className="size-5" aria-hidden="true" />
+                      </span>
+                      {t('planTools.dress.add')}
+                    </button>
+                  </li>
+                )}
+              </ul>
             )}
           </>
         )}
