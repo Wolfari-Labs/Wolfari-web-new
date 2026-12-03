@@ -1,0 +1,143 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { session } from '@/lib/api/client';
+import { checkReceipt } from './advanced-model';
+import { createApiAdvancedRepository, type Closure } from './advanced-repository';
+import type { Contribution, Fund } from './fund-repository';
+import { PAYOS_RETURN_PATH, payosReturnUrl, readPayosReturn } from './payos-return';
+
+function json(status: number, data: unknown) {
+  return new Response(JSON.stringify({ data, meta: { correlation_id: 'c-1' } }), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+const fetchMock = vi.fn<typeof fetch>();
+const fund = { id: 'f-1', finance_version: 7 } as Fund;
+const contribution = { id: 'c-1', version: 3 } as Contribution;
+const attempt = {
+  id: 'a-1',
+  contribution_id: 'c-1',
+  provider: 'PAYOS',
+  status: 'CREATED',
+  amount: '2000000',
+};
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', fetchMock);
+  session.clear();
+});
+afterEach(() => {
+  fetchMock.mockReset();
+  vi.unstubAllGlobals();
+});
+
+const sent = (index: number) => {
+  const [url, init] = fetchMock.mock.calls[index]!;
+  return {
+    url,
+    method: init?.method,
+    headers: new Headers(init?.headers),
+    body: typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : init?.body,
+  };
+};
+
+describe('Gateway Finance commands', () => {
+  it('starts a payOS payment and takes the 202 attempt as the result', async () => {
+    fetchMock.mockResolvedValueOnce(json(202, attempt));
+    const returnUrl = `http://localhost:3000${PAYOS_RETURN_PATH}abc`;
+    const result = await createApiAdvancedRepository().createPayment(
+      fund,
+      contribution,
+      'PAYOS',
+      returnUrl,
+    );
+    expect(result).toEqual(attempt);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const request = sent(0);
+    expect(request.url).toBe('/api/v1/contributions/c-1/payment-attempts');
+    expect(request.headers.get('Idempotency-Key')).toBeTruthy();
+    expect(request.body).toEqual({
+      expected_finance_version: 7,
+      expected_version: 3,
+      provider: 'PAYOS',
+      return_url: returnUrl,
+    });
+  });
+
+  it('polls an uncertain payment create, then replays it with the same key', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(202, { operation_id: 'op-1', state: 'PROCESSING' }))
+      .mockResolvedValueOnce(json(200, { operation_id: 'op-1', state: 'SUCCEEDED' }))
+      .mockResolvedValueOnce(json(202, attempt));
+    const result = await createApiAdvancedRepository().createPayment(
+      fund,
+      contribution,
+      'MOMO_SANDBOX',
+    );
+    expect(result).toEqual(attempt);
+    expect(sent(1).url).toBe('/api/v1/operations/op-1');
+    expect(sent(2).headers.get('Idempotency-Key')).toBe(sent(0).headers.get('Idempotency-Key'));
+    // A return page is sent for payOS only.
+    expect(sent(0).body).not.toHaveProperty('return_url');
+  });
+
+  it('ends a reconciliation request once its operation succeeded', async () => {
+    fetchMock.mockResolvedValueOnce(json(202, { operation_id: 'op-2', state: 'SUCCEEDED' }));
+    await createApiAdvancedRepository().reconcilePayment('a-1', 'Bank shows the money');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sent(0).url).toBe('/api/v1/payment-attempts/a-1/reconcile');
+    expect(sent(0).body).toEqual({ reason: 'Bank shows the money' });
+  });
+
+  it('takes an accepted closure reminder as done', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json(202, { accepted: true, closure_id: 'cl-1', operation_id: 'op-3' }),
+    );
+    await createApiAdvancedRepository().closureAction(
+      { id: 'cl-1', snapshot_hash: 'h' } as Closure,
+      'remind',
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sent(0).body).toEqual({});
+  });
+
+  it('uploads a receipt as multipart without a JSON content type', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json(201, { object_key: 'funds/f-1/receipts/x', mime_type: 'image/png', size_bytes: 3 }),
+    );
+    const file = new File(['png'], 'bill.png', { type: 'image/png' });
+    const staged = await createApiAdvancedRepository().uploadReceipt('f-1', file);
+    expect(staged.object_key).toBe('funds/f-1/receipts/x');
+    const request = sent(0);
+    expect(request.url).toBe('/api/v1/funds/f-1/receipts');
+    expect(request.headers.get('Content-Type')).toBeNull();
+    expect((request.body as FormData).get('file')).toBeInstanceOf(File);
+  });
+});
+
+describe('payOS return page', () => {
+  it('encodes this page as the Gateway return URL and reads the hint back', () => {
+    const url = payosReturnUrl('/app/trips/t-1/budget', 'http://localhost:3000');
+    expect(url).toBe(
+      `http://localhost:3000${PAYOS_RETURN_PATH}${btoa('http://localhost:3000/app/trips/t-1/budget')
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '')}`,
+    );
+    expect(readPayosReturn(new URLSearchParams('provider=PAYOS&status=PAID'))).toBe('PAID');
+    expect(readPayosReturn(new URLSearchParams('provider=PAYOS&status=weird'))).toBe('UNKNOWN');
+    expect(readPayosReturn(new URLSearchParams('status=PAID'))).toBeNull();
+  });
+});
+
+describe('receipt check', () => {
+  it('accepts JPEG, PNG and PDF up to 10 MiB only', () => {
+    expect(checkReceipt(new File(['x'], 'a.pdf', { type: 'application/pdf' }))).toBeNull();
+    expect(checkReceipt(new File(['x'], 'a.txt', { type: 'text/plain' }))).toBe(
+      'fundAdvanced.receipt.wrongType',
+    );
+    const big = new File(['x'], 'big.png', { type: 'image/png' });
+    Object.defineProperty(big, 'size', { value: 10 * 1024 * 1024 + 1 });
+    expect(checkReceipt(big)).toBe('fundAdvanced.receipt.tooBig');
+  });
+});

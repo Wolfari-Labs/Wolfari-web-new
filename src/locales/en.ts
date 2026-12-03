@@ -1,4 +1,5 @@
 import { landingEn } from './landing.en';
+import { fundAdvancedEn } from './fund-advanced.en';
 import type { Messages } from './vi';
 
 export const en: Messages = {
@@ -1061,6 +1062,7 @@ export const en: Messages = {
     },
   },
   landing: landingEn,
+  fundAdvanced: fundAdvancedEn,
   footer: {
     rights: '© {{year}} Wolfari. A student project.',
   },

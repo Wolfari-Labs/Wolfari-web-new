@@ -1,7 +1,9 @@
 import type { components as FundComponents } from '@/lib/api/generated/finance-fund';
 import type { components as ContributionComponents } from '@/lib/api/generated/finance-contributions';
 import type { components as ExpenseComponents } from '@/lib/api/generated/finance-expenses';
-import { ApiError, apiRequest, newIdempotencyKey } from '@/lib/api/client';
+import { ApiError, apiRequest } from '@/lib/api/client';
+import { createApiAdvancedRepository, type AdvancedFundRepository } from './advanced-repository';
+import { command, enc, pages } from './finance-command';
 
 export type Fund = FundComponents['schemas']['Fund'];
 export type Destination = FundComponents['schemas']['Destination'];
@@ -26,6 +28,8 @@ export interface NewExpense {
   /** Instant the money was spent, if known. */
   paidAt: string | null;
   description: string | null;
+  /** A staged receipt (see `uploadReceipt`) the new expense binds. */
+  receiptObjectKey?: string | null;
 }
 export interface NewContributionRequest {
   title: string;
@@ -39,7 +43,7 @@ export interface NewContributionRequest {
  * Every Finance write carries the Fund's `finance_version` (and the entity's own version when it
  * changes one). The Fund is read again after each write; money is never added up on the client.
  */
-export interface FundRepository {
+export interface FundRepository extends AdvancedFundRepository {
   /** null when the trip has no Fund yet (404), which is not a zero balance. */
   get(tripId: string, signal?: AbortSignal): Promise<Fund | null>;
   enable(tripId: string, input: EnableFundInput): Promise<void>;
@@ -66,60 +70,9 @@ export interface FundRepository {
   ): Promise<void>;
 }
 
-interface Operation {
-  operation_id: string;
-  state: 'PROCESSING' | 'PENDING_RECOVERY' | 'SUCCEEDED' | 'FAILED' | 'NEEDS_REVIEW';
-  error_code?: string | null;
-}
-
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/**
- * Sends a Finance command with one Idempotency-Key. A 202 means the outcome is not known yet:
- * poll the operation, and once it succeeded send the very same request again to get the result.
- * A new key is never minted for the same intent.
- */
-async function command<T>(method: 'POST' | 'PATCH' | 'DELETE', path: string, body: unknown) {
-  const idempotencyKey = newIdempotencyKey();
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const result = await apiRequest<T | Operation>(path, { method, body, idempotencyKey });
-    if (result.status !== 202) return result.data as T;
-    const operation = result.data as Operation;
-    for (let poll = 0; poll < 20; poll++) {
-      await wait(Math.min(500 * 2 ** poll, 4000));
-      const { data } = await apiRequest<Operation>(
-        `/operations/${encodeURIComponent(operation.operation_id)}`,
-      );
-      if (data.state === 'SUCCEEDED') break;
-      if (data.state === 'FAILED' || data.state === 'NEEDS_REVIEW')
-        throw new ApiError({
-          status: 409,
-          code: data.error_code ?? (data.state === 'FAILED' ? 'STATE_CONFLICT' : 'NEEDS_REVIEW'),
-          correlationId: result.correlationId,
-        });
-    }
-  }
-  throw new ApiError({ status: 503, code: 'OPERATION_PENDING', retryable: true });
-}
-
-const enc = encodeURIComponent;
-
-async function pages<T>(path: string, signal?: AbortSignal) {
-  const items: T[] = [];
-  let cursor: string | null = null;
-  do {
-    const { data }: { data: { items: T[]; next_cursor: string | null } } = await apiRequest(path, {
-      query: { limit: 100, cursor },
-      signal,
-    });
-    items.push(...data.items);
-    cursor = data.next_cursor;
-  } while (cursor && items.length < 1000);
-  return items;
-}
-
 export function createApiFundRepository(): FundRepository {
   return {
+    ...createApiAdvancedRepository(),
     async get(tripId, signal) {
       try {
         return (await apiRequest<Fund>(`/trips/${enc(tripId)}/fund`, { signal })).data;
@@ -171,6 +124,7 @@ export function createApiFundRepository(): FundRepository {
         category: input.category,
         paid_at: input.paidAt,
         description: input.description?.trim() || null,
+        ...(input.receiptObjectKey ? { receipt_object_key: input.receiptObjectKey } : {}),
       });
       if (submit)
         await command('POST', `/expenses/${enc(expense.id)}/submit`, {

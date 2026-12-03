@@ -27,10 +27,18 @@ export function fundError(error: unknown) {
     if (reason === 'INSUFFICIENT_AVAILABLE_BALANCE') return 'fund.errors.balance' as const;
     if (reason === 'HANDOVER_IN_PROGRESS' || reason === 'CLOSURE_PENDING')
       return 'fund.errors.locked' as const;
+    if (reason === 'PAYMENT_PROVIDER_ACCOUNT_MISMATCH')
+      return 'fundAdvanced.errors.accountMismatch' as const;
   }
   if (isApiError(error, 'STATE_CONFLICT')) return 'fund.errors.state' as const;
   if (isApiError(error, 'OPERATION_PENDING')) return 'fund.errors.pending' as const;
   return errorMessageKey(error);
+}
+
+/** Upload failures: a 400 means the server refused the file itself. */
+export function receiptError(error: unknown) {
+  if (isApiError(error) && error.status === 400) return 'fundAdvanced.errors.file' as const;
+  return fundError(error);
 }
 
 export function useFailureToast() {
