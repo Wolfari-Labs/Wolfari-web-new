@@ -17,7 +17,6 @@ import {
   Shirt,
   UserPlus,
   Users,
-  Vote,
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
@@ -51,7 +50,7 @@ import { useTrip, useTripList, useTripMembers } from '../queries';
 import type { Trip } from '../trips-repository';
 
 export type WorkspaceTab =
-  'itinerary' | 'crew' | 'budget' | 'packing' | 'explore' | 'polls' | 'tasks' | 'prices';
+  'itinerary' | 'crew' | 'budget' | 'packing' | 'explore' | 'tasks' | 'prices';
 type Group = 'plan' | 'together' | 'discover';
 type TabId = WorkspaceTab | 'dress-code';
 
@@ -63,7 +62,6 @@ const TABS: { id: TabId; icon: LucideIcon; group: Group; flag?: MockOnlyFeature 
   { id: 'tasks', icon: ListChecks, group: 'plan', flag: 'tasks' },
   { id: 'crew', icon: Users, group: 'together' },
   { id: 'budget', icon: Wallet, group: 'together' },
-  { id: 'polls', icon: Vote, group: 'together', flag: 'polls' },
   { id: 'explore', icon: Compass, group: 'discover' },
 ];
 const GROUPS: Group[] = ['plan', 'together', 'discover'];

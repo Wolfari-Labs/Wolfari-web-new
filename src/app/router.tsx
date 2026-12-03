@@ -14,7 +14,7 @@ const lazyPage = <K extends string>(load: () => Promise<Record<K, ComponentType>
   lazy: async () => ({ Component: (await load())[name] }),
 });
 
-const workspaceTab = (tab: 'polls' | 'tasks') => ({
+const workspaceTab = (tab: 'tasks') => ({
   path: tab,
   lazy: async () => {
     const { WorkspaceTabPlaceholder } = await import('@/features/trips/pages/trip-workspace-page');
@@ -120,7 +120,6 @@ export const routes: RouteObject[] = [
                 ...lazyPage(() => import('@/features/plan/pages/dress-code-page'), 'DressCodePage'),
               },
               // Mock-only modules exist as routes only when their feature flag is on.
-              ...(config.features.polls ? [workspaceTab('polls')] : []),
               ...(config.features.tasks ? [workspaceTab('tasks')] : []),
             ],
           },

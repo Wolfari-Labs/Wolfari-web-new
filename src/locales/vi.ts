@@ -346,7 +346,6 @@ export const vi = {
       budget: 'Quỹ chung',
       packing: 'Hành lý',
       explore: 'Khám phá',
-      polls: 'Bình chọn',
       tasks: 'Việc cần làm',
       prices: 'Giá vé',
     },

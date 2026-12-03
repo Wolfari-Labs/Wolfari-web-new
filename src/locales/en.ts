@@ -346,7 +346,6 @@ export const en: Messages = {
       budget: 'Shared fund',
       packing: 'Packing',
       explore: 'Explore',
-      polls: 'Polls',
       tasks: 'Tasks',
       prices: 'Fare watch',
     },
