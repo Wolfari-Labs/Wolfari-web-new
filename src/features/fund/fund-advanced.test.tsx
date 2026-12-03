@@ -1,0 +1,223 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from '@/app/app';
+import { createMockAuthRepository } from '@/features/auth/auth-repository.mock';
+import { createMockPlanRepository } from '@/features/plan/plan-repository.mock';
+import { createMockTripsRepository, MOCK_TRIPS } from '@/features/trips/trips-repository.mock';
+import { createMockAccountRepository } from '@/features/account/account-repository.mock';
+import { createMockWeatherRepository } from '@/features/weather/weather-repository.mock';
+import { createMockCrewRepository } from '@/features/crew/crew-repository.mock';
+import { createMockFundRepository } from './fund-repository.mock';
+
+function renderFund(tripIndex: number, search = '') {
+  const trip = MOCK_TRIPS[tripIndex];
+  if (!trip) throw new Error('missing mock trip');
+  window.history.pushState({}, '', `/app/trips/${trip.id}/budget${search}`);
+  render(
+    <App
+      repositories={{
+        auth: createMockAuthRepository(),
+        trips: createMockTripsRepository(),
+        plan: createMockPlanRepository(),
+        fund: createMockFundRepository(),
+        crew: createMockCrewRepository(),
+        account: createMockAccountRepository(),
+        weather: createMockWeatherRepository(),
+      }}
+    />,
+  );
+  return userEvent.setup();
+}
+
+const vnd = (amount: string) => new RegExp(`${amount.replaceAll('.', '\\.')}\\s₫`);
+/** The KPI card that shows the Fund balance. */
+const balanceCard = async () =>
+  (await screen.findByText('Số dư quỹ')).closest('div.overflow-hidden') as HTMLElement;
+async function confirmIn(name: string, user: ReturnType<typeof userEvent.setup>) {
+  const dialog = await screen.findByRole('dialog');
+  await user.click(within(dialog).getByRole('button', { name }));
+}
+
+beforeEach(() => {
+  URL.createObjectURL = vi.fn(() => 'blob:receipt');
+  URL.revokeObjectURL = vi.fn();
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('shared fund: online payment', () => {
+  it('pays a contribution through payOS and shows only what the server reports', async () => {
+    const user = renderFund(3, '?tab=contributions');
+    await user.click(await screen.findByRole('button', { name: 'Thanh toán' }));
+    const dialog = await screen.findByRole('dialog', { name: /Góp quỹ 2\.000\.000/ });
+    expect(await within(dialog).findByText('0071000123456')).toBeInTheDocument();
+    expect(within(dialog).getByRole('img', { name: /Mã VietQR/ })).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Thanh toán qua payOS' }));
+    expect(
+      await within(dialog).findByText('Đang chờ bạn thanh toán trên payOS'),
+    ).toBeInTheDocument();
+    const link = within(dialog).getByRole('link', { name: /Mở trang thanh toán payOS/ });
+    expect(link).toHaveAttribute('target', '_blank');
+    // While the payment runs, a manual report would race it.
+    expect(within(dialog).getByRole('button', { name: 'Tôi đã chuyển' })).toBeDisabled();
+    expect(within(dialog).queryByRole('button', { name: 'Thanh toán qua payOS' })).toBeNull();
+
+    // The mock "webhook" lands after a few reads; the page books nothing by itself.
+    for (let read = 0; read < 4 && !screen.queryByText('payOS: Quỹ đã nhận tiền'); read++) {
+      const check = screen.queryByRole('button', { name: 'Kiểm tra lại' });
+      if (check) await user.click(check);
+    }
+    expect(await screen.findByText('payOS: Quỹ đã nhận tiền')).toBeInTheDocument();
+    expect(await within(await balanceCard()).findAllByText(vnd('5.250.000'))).not.toHaveLength(0);
+  });
+
+  it('reads the Fund again after payOS sends the payer back, without trusting the hint', async () => {
+    renderFund(3, '?provider=PAYOS&status=PAID&orderCode=123');
+    expect(await screen.findByText(/Bạn vừa quay lại từ payOS/)).toBeInTheDocument();
+    await waitFor(() => expect(window.location.search).toBe('?tab=contributions'));
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Đóng góp' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      ),
+    );
+    // Still owed: the return page proves nothing.
+    expect(await screen.findByText('Chưa đóng')).toBeInTheDocument();
+  });
+});
+
+describe('shared fund: receipts', () => {
+  it('attaches a receipt to a new expense and opens it from the list', async () => {
+    const user = renderFund(0);
+    await user.click(await screen.findByRole('button', { name: 'Thêm khoản chi' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Khoản chi mới' });
+    await user.type(within(dialog).getByLabelText('Nội dung'), 'Bánh mì sáng');
+    await user.type(within(dialog).getByLabelText('Số tiền (VND)'), '120000');
+    await user.upload(
+      within(dialog).getByLabelText('Hoá đơn (không bắt buộc)'),
+      new File(['png'], 'bill.png', { type: 'image/png' }),
+    );
+    expect(within(dialog).getByText('bill.png')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Lưu khoản chi' }));
+
+    await user.click(await screen.findByRole('button', { name: 'Xem hoá đơn của Bánh mì sáng' }));
+    const viewer = await screen.findByRole('dialog', { name: 'Hoá đơn' });
+    expect(
+      await within(viewer).findByRole('img', { name: 'Hoá đơn của Bánh mì sáng' }),
+    ).toHaveAttribute('src', 'blob:receipt');
+    expect(within(viewer).getByRole('button', { name: 'Tải về' })).toBeInTheDocument();
+  });
+});
+
+describe('shared fund: reconciliation', () => {
+  it('lets the Holder record how a bank transfer and a payment exception were handled', async () => {
+    const user = renderFund(0, '?tab=reconcile');
+    const transfers = await screen.findByRole('list', { name: 'Tiền về tài khoản' });
+    await user.click(within(transfers).getByRole('button', { name: 'Ghi nhận cách xử lý' }));
+    let dialog = await screen.findByRole('dialog', { name: 'Ghi nhận cách xử lý giao dịch' });
+    await user.click(within(dialog).getByLabelText('Đã trả lại người gửi'));
+    await user.type(within(dialog).getByLabelText('Ghi chú'), 'Đã chuyển trả Bảo An');
+    await confirmIn('Ghi nhận cách xử lý', user);
+    expect(
+      await within(transfers).findByText(
+        'Đã trả lại người gửi · Bạn Đồng Hành: Đã chuyển trả Bảo An',
+      ),
+    ).toBeInTheDocument();
+
+    const exceptions = screen.getByRole('list', { name: 'Thanh toán cần xem lại' });
+    await user.click(within(exceptions).getByRole('button', { name: 'Không ảnh hưởng số dư' }));
+    dialog = await screen.findByRole('dialog', { name: 'Đánh dấu không ảnh hưởng số dư' });
+    await user.type(within(dialog).getByLabelText('Lý do'), 'Link hết hạn, chưa trả tiền');
+    await confirmIn('Không ảnh hưởng số dư', user);
+    expect(await within(exceptions).findByText('Link hết hạn, chưa trả tiền')).toBeInTheDocument();
+    expect(within(exceptions).queryByRole('button', { name: 'Ghi nhận tiền' })).toBeNull();
+  });
+
+  it('shows the Owner who is not the Holder the lists without the Holder actions', async () => {
+    renderFund(3, '?tab=reconcile');
+    expect(await screen.findByText(/Chỉ thủ quỹ xử lý được các mục này/)).toBeInTheDocument();
+    expect(await screen.findByText('Không có thanh toán nào cần xem lại.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ghi nhận cách xử lý' })).toBeNull();
+    expect(screen.queryByText('Tra cứu thanh toán')).toBeNull();
+  });
+});
+
+describe('shared fund: refunds', () => {
+  it('as recipient: confirms a refund and the Fund pays it out', async () => {
+    const user = renderFund(3, '?tab=refunds');
+    const list = await screen.findByRole('list', { name: 'Các khoản hoàn tiền' });
+    expect(within(list).getByText('Chờ xác nhận đã nhận')).toBeInTheDocument();
+    // Only the Holder reports a refund as paid; the recipient never sees it.
+    expect(within(list).queryByRole('button', { name: 'Báo đã chuyển' })).toBeNull();
+    await user.click(within(list).getByRole('button', { name: 'Đã nhận tiền' }));
+    await confirmIn('Đã nhận tiền', user);
+    expect(
+      await within(list).findByText('Người nhận tự xác nhận: Bạn Đồng Hành'),
+    ).toBeInTheDocument();
+    expect(await within(await balanceCard()).findAllByText(vnd('2.950.000'))).toHaveLength(2);
+  });
+
+  it('as Owner and Holder: creates a refund, which reserves money, then reports it paid', async () => {
+    const user = renderFund(0, '?tab=refunds');
+    await user.click(await screen.findByRole('button', { name: 'Tạo khoản hoàn' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Khoản hoàn tiền mới' });
+    await user.selectOptions(within(dialog).getByLabelText('Người nhận'), 'Thu Hà');
+    await user.type(within(dialog).getByLabelText('Số tiền hoàn (VND)'), '150000');
+    await user.type(within(dialog).getByLabelText('Lý do hoàn tiền'), 'Về sớm một ngày');
+    await confirmIn('Tạo khoản hoàn', user);
+
+    const list = await screen.findByRole('list', { name: 'Các khoản hoàn tiền' });
+    expect(await within(list).findByText('Về sớm một ngày')).toBeInTheDocument();
+    expect(await within(await balanceCard()).findByText(vnd('2.050.000'))).toBeInTheDocument();
+    await user.click(within(list).getByRole('button', { name: 'Báo đã chuyển' }));
+    await confirmIn('Báo đã chuyển', user);
+    expect(await within(list).findByText('Chờ xác nhận đã nhận')).toBeInTheDocument();
+    // Thu Hà confirms, not the Holder who paid.
+    expect(
+      within(list).queryByRole('button', { name: /Đã nhận tiền|Xác nhận đã hoàn/ }),
+    ).toBeNull();
+  });
+});
+
+describe('shared fund: hand-over and closure', () => {
+  it('accepts a Holder hand-over, which freezes new spending, then confirms as new Holder', async () => {
+    const user = renderFund(3, '?tab=manage');
+    await user.click(await screen.findByRole('button', { name: 'Đồng ý nhận giữ quỹ' }));
+    await confirmIn('Đồng ý nhận giữ quỹ', user);
+    expect(await screen.findByText('Bản chốt khi nhận bàn giao')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Thêm khoản chi' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Khoản chi mới' });
+    await user.type(within(dialog).getByLabelText('Nội dung'), 'Nước suối');
+    await user.type(within(dialog).getByLabelText('Số tiền (VND)'), '20000');
+    await user.click(within(dialog).getByRole('button', { name: 'Lưu khoản chi' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('đang bàn giao');
+    await user.click(within(dialog).getByRole('button', { name: 'Đóng' }));
+
+    await user.click(await screen.findByRole('button', { name: 'Xác nhận đã nhận đủ' }));
+    await confirmIn('Xác nhận đã nhận đủ', user);
+    expect(await screen.findByText('Thủ quỹ mới đã báo nhận đủ tiền')).toBeInTheDocument();
+    expect(screen.getByText('Thủ quỹ cũ chưa xác nhận')).toBeInTheDocument();
+  });
+
+  it('closes a settled Fund once every member confirms the same snapshot', async () => {
+    const user = renderFund(2, '?tab=manage');
+    expect(await screen.findByText('Đủ điều kiện')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Bắt đầu chốt quỹ' }));
+    await confirmIn('Bắt đầu chốt quỹ', user);
+
+    await user.click(await screen.findByRole('button', { name: 'Xác nhận bản chốt' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Xác nhận bản chốt quỹ' });
+    const confirm = within(dialog).getByRole('button', { name: 'Xác nhận bản chốt' });
+    expect(confirm).toBeDisabled();
+    await user.click(within(dialog).getByRole('checkbox'));
+    await user.click(confirm);
+    expect(await screen.findByText(/Quỹ đã đóng/)).toBeInTheDocument();
+    expect(screen.getAllByText('Đã đóng quỹ').length).toBeGreaterThanOrEqual(2);
+    // A closed Fund takes no new writes.
+    expect(screen.queryByRole('button', { name: 'Thêm khoản chi' })).toBeNull();
+  });
+});
