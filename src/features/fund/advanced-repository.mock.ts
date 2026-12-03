@@ -2,6 +2,8 @@ import { ApiError } from '@/lib/api/client';
 import {
   RECEIPT_MAX_BYTES,
   RECEIPT_TYPES,
+  isAccountNumber,
+  normalizeAccountNumber,
   type AdvancedFundRepository,
   type BankTransfer,
   type Closure,
@@ -54,6 +56,8 @@ export interface MockContext {
   uuid(prefix: string): string;
   /** Uploaded receipts not bound to an expense yet, by object key. */
   staged: Map<string, Blob>;
+  /** Codes of the NAPAS banks the mock bank list offers. */
+  bankCodes: string[];
 }
 
 export type NewLedgerEntry = Omit<
@@ -341,7 +345,84 @@ export function createMockAdvanced(ctx: MockContext): AdvancedFundRepository {
   /** Who paid a refund: the Holder who reported it, else the current Holder. */
   const payers = new Map<string, string>();
 
+  /** The server's recipient checks: a bank from the directory, a NAPAS account, a name. */
+  function recipient(bankCode: string, accountNumber: string, accountName: string) {
+    const number = normalizeAccountNumber(accountNumber);
+    if (!ctx.bankCodes.includes(bankCode) || !isAccountNumber(number) || !accountName.trim())
+      throw invalid();
+    return { bank_code: bankCode, account_number: number, account_name: accountName };
+  }
+  /** Choosing a default drops the previous default of the same Fund. */
+  function demoteDefault(store: MockStore, except: string) {
+    store.destinations = store.destinations.map((item) =>
+      item.id !== except && item.is_default
+        ? { ...item, is_default: false, version: item.version + 1 }
+        : item,
+    );
+  }
+
   return {
+    async createDestination(fund, input) {
+      const store = ctx.check(fund);
+      if (actor !== store.ownerId) throw forbidden();
+      const fields = recipient(input.bankCode, input.accountNumber, input.accountName.trim());
+      ctx.bump(store);
+      const id = ctx.uuid('71000000');
+      if (input.isDefault) demoteDefault(store, id);
+      store.destinations = [
+        ...store.destinations,
+        {
+          id,
+          fund_id: store.fund.id,
+          destination_type: 'VIETQR',
+          ...fields,
+          is_default: input.isDefault,
+          active: true,
+          // A new account always waits for the Holder's consent.
+          confirmed_by_holder_at: null,
+          version: 1,
+        },
+      ];
+    },
+    async updateDestination(fund, target, patch) {
+      const store = ctx.check(fund);
+      if (actor !== store.ownerId) throw forbidden();
+      const current = store.destinations.find((item) => item.id === target.id);
+      if (!current) throw notFound();
+      if (current.version !== target.version) throw versionConflict();
+      const active = patch.active ?? current.active;
+      const isDefault = patch.isDefault ?? (active ? current.is_default : false);
+      if (!active && isDefault) throw invalid();
+      const fields = recipient(
+        patch.bankCode ?? current.bank_code ?? '',
+        patch.accountNumber ?? current.account_number ?? '',
+        patch.accountName?.trim() ?? current.account_name ?? '',
+      );
+      const recipientChanged =
+        fields.bank_code !== current.bank_code ||
+        fields.account_number !== current.account_number ||
+        fields.account_name !== current.account_name;
+      const reactivated = active && !current.active;
+      const changed =
+        recipientChanged || active !== current.active || isDefault !== current.is_default;
+      if (!changed) return;
+      ctx.bump(store);
+      if (isDefault && !current.is_default) demoteDefault(store, current.id);
+      store.destinations = store.destinations.map((item) =>
+        item.id === current.id
+          ? {
+              ...item,
+              ...fields,
+              active,
+              is_default: isDefault,
+              // New recipient details or a reactivated account need the Holder's consent again.
+              confirmed_by_holder_at:
+                recipientChanged || reactivated ? null : item.confirmed_by_holder_at,
+              version: item.version + 1,
+            }
+          : item,
+      );
+    },
     async paymentInstruction(contributionId) {
       const { store, contribution } = findContribution(contributionId);
       if (contribution.member_user_id !== actor) throw forbidden();
@@ -876,6 +957,9 @@ export function createMockAdvanced(ctx: MockContext): AdvancedFundRepository {
           accepted_at: stamp,
           snapshot: snapshotOf(store),
           snapshot_finance_version: store.fund.finance_version,
+          // Mock only: the other Holder (a demo crew member nobody can sign in as) confirms her
+          // side at once, so the demo can finish the hand-over.
+          old_holder_confirmed_at: handover.old_holder_user_id === actor ? null : stamp,
         });
       } else if (action === 'refresh-snapshot') {
         if (!party) throw forbidden();

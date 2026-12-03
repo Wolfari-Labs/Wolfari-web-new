@@ -85,8 +85,10 @@ export function FundSummary({
     second.paid > first.paid ? 1 : -1,
   );
   const top = totals.reduce((max, item) => (item.paid > max ? item.paid : max), 0n);
+  // Only an active account can receive money or be confirmed; inactive ones are history.
   const destination =
-    destinations.find((item) => item.is_default && item.active) ?? destinations[0];
+    destinations.find((item) => item.is_default && item.active) ??
+    destinations.find((item) => item.active);
 
   return (
     <aside className="grid content-start gap-4" aria-label={t('fund.summary.label')}>
@@ -213,6 +215,11 @@ export function FundSummary({
         <div className="text-sm font-semibold text-ink">
           <Person userId={fund.holder_user_id} people={people} />
         </div>
+        {!destination && (
+          <p className="mt-3 rounded-2xl bg-surface-muted p-3 text-sm text-muted-foreground">
+            {t('fundAdvanced.destinations.noneActive')}
+          </p>
+        )}
         {destination && (
           <div className="mt-3 rounded-2xl bg-surface-muted p-3 text-sm">
             <p className="flex items-center gap-2 font-semibold text-ink">

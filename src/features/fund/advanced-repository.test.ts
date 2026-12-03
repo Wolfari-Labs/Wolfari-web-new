@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { session } from '@/lib/api/client';
 import { checkReceipt } from './advanced-model';
 import { createApiAdvancedRepository, type Closure } from './advanced-repository';
-import type { Contribution, Fund } from './fund-repository';
+import type { Contribution, Destination, Fund } from './fund-repository';
 import { PAYOS_RETURN_PATH, payosReturnUrl, readPayosReturn } from './payos-return';
 
 function json(status: number, data: unknown) {
@@ -99,6 +99,39 @@ describe('Gateway Finance commands', () => {
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(sent(0).body).toEqual({});
+  });
+
+  it('adds a VietQR receiving account and patches only what changed', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(201, { id: 'd-2' }))
+      .mockResolvedValueOnce(json(200, { id: 'd-2' }));
+    const repository = createApiAdvancedRepository();
+    await repository.createDestination(fund, {
+      bankCode: 'MB',
+      accountNumber: '0988 123 456',
+      accountName: ' BAN DONG HANH ',
+      isDefault: true,
+    });
+    expect(sent(0).url).toBe('/api/v1/funds/f-1/destinations');
+    expect(sent(0).body).toEqual({
+      expected_finance_version: 7,
+      destination_type: 'VIETQR',
+      bank_code: 'MB',
+      account_number: '0988123456',
+      account_name: 'BAN DONG HANH',
+      active: true,
+      is_default: true,
+    });
+    await repository.updateDestination(fund, { id: 'd-2', version: 4 } as Destination, {
+      active: false,
+    });
+    expect(sent(1).method).toBe('PATCH');
+    expect(sent(1).url).toBe('/api/v1/funds/f-1/destinations/d-2');
+    expect(sent(1).body).toEqual({
+      expected_finance_version: 7,
+      expected_version: 4,
+      active: false,
+    });
   });
 
   it('uploads a receipt as multipart without a JSON content type', async () => {

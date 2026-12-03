@@ -737,6 +737,7 @@ export function createMockFundRepository(actor = MOCK_USER.id): FundRepository {
     append,
     uuid,
     staged: new Map(),
+    bankCodes: BANKS.map((bank) => bank.code),
   };
 
   return {
@@ -763,11 +764,32 @@ export function createMockFundRepository(actor = MOCK_USER.id): FundRepository {
       stores.set(tripId, store);
     },
     async destinations(fundId) {
-      return clone(byFund(fundId).destinations);
+      const store = byFund(fundId);
+      const manager = actor === store.ownerId || actor === store.fund.holder_user_id;
+      // Ordinary members get metadata only; recipient details stay with Owner and Holder.
+      return clone(store.destinations).map((item) =>
+        manager
+          ? item
+          : {
+              id: item.id,
+              fund_id: item.fund_id,
+              destination_type: item.destination_type,
+              is_default: item.is_default,
+              active: item.active,
+              version: item.version,
+              confirmed_by_holder_at: item.confirmed_by_holder_at,
+            },
+      );
     },
     async confirmDestination(fund, target) {
-      const store = write(fund);
+      const store = check(fund);
+      // Only the Holder consents to receive money, and only on an active account.
       if (store.fund.holder_user_id !== actor) throw forbidden();
+      const current = store.destinations.find((item) => item.id === target.id);
+      if (!current) throw new ApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' });
+      if (current.version !== target.version) throw conflict();
+      if (!current.active) throw new ApiError({ status: 409, code: 'STATE_CONFLICT' });
+      bump(store);
       store.destinations = store.destinations.map((item) =>
         item.id === target.id
           ? { ...item, confirmed_by_holder_at: new Date().toISOString(), version: item.version + 1 }

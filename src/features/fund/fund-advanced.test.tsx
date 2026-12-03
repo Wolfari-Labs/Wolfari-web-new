@@ -197,10 +197,70 @@ describe('shared fund: hand-over and closure', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('đang bàn giao');
     await user.click(within(dialog).getByRole('button', { name: 'Đóng' }));
 
+    // In the mock, Khánh Linh confirms her side as soon as the snapshot exists.
+    expect(screen.getByText('Thủ quỹ cũ đã báo giao tiền')).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Xác nhận đã nhận đủ' }));
     await confirmIn('Xác nhận đã nhận đủ', user);
-    expect(await screen.findByText('Thủ quỹ mới đã báo nhận đủ tiền')).toBeInTheDocument();
-    expect(screen.getByText('Thủ quỹ cũ chưa xác nhận')).toBeInTheDocument();
+    expect(await screen.findByText('Đã bàn giao')).toBeInTheDocument();
+
+    // The previous Holder's accounts are switched off: the new Holder is told to add one.
+    const prompt = await screen.findByText('Cần tài khoản nhận tiền');
+    expect(prompt.parentElement).toHaveTextContent('Bàn giao đã xong');
+    expect(screen.getByRole('button', { name: 'Tạo đợt thu' })).toBeDisabled();
+
+    const accounts = await screen.findByRole('list', { name: 'Thông tin nhận tiền' });
+    expect(within(accounts).getByText('Đã tắt')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Thêm tài khoản' }));
+    const add = await screen.findByRole('dialog', { name: 'Thêm tài khoản nhận tiền' });
+    await user.selectOptions(within(add).getByLabelText('Ngân hàng'), 'MB');
+    await user.type(within(add).getByLabelText('Số tài khoản'), '0988 123 456');
+    await user.type(within(add).getByLabelText('Tên chủ tài khoản'), 'ban dong hanh');
+    await confirmIn('Lưu tài khoản', user);
+    expect(await within(accounts).findByText('0988123456')).toBeInTheDocument();
+    expect(within(accounts).getByText('BAN DONG HANH')).toBeInTheDocument();
+
+    await user.click(within(accounts).getByRole('button', { name: 'Xác nhận tài khoản' }));
+    await confirmIn('Xác nhận tài khoản', user);
+    await waitFor(() => expect(screen.queryByText('Cần tài khoản nhận tiền')).toBeNull());
+    expect(screen.getByRole('button', { name: 'Tạo đợt thu' })).toBeEnabled();
+  });
+
+  it('lets the Owner edit, switch off and back on a receiving account the Holder confirms', async () => {
+    const user = renderFund(0, '?tab=manage');
+    const accounts = await screen.findByRole('list', { name: 'Thông tin nhận tiền' });
+    expect(within(accounts).getByText('Thủ quỹ đã xác nhận')).toBeInTheDocument();
+
+    await user.click(within(accounts).getByRole('button', { name: 'Sửa' }));
+    const edit = await screen.findByRole('dialog', { name: 'Sửa tài khoản nhận tiền' });
+    const save = within(edit).getByRole('button', { name: 'Lưu tài khoản' });
+    expect(save).toBeDisabled();
+    const number = within(edit).getByLabelText('Số tài khoản');
+    await user.clear(number);
+    await user.type(number, '12-34');
+    expect(
+      within(edit).getByText('Số tài khoản gồm 1–19 chữ cái hoặc chữ số.'),
+    ).toBeInTheDocument();
+    await user.clear(number);
+    await user.type(number, '0071000999999');
+    await user.click(save);
+    // New recipient details need the Holder's consent again.
+    expect(await within(accounts).findByText('Chờ thủ quỹ xác nhận')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Xác nhận tài khoản nhận tiền để bắt đầu thu quỹ.'),
+    ).toBeInTheDocument();
+    await user.click(within(accounts).getByRole('button', { name: 'Xác nhận tài khoản' }));
+    await confirmIn('Xác nhận tài khoản', user);
+    expect(await within(accounts).findByText('Thủ quỹ đã xác nhận')).toBeInTheDocument();
+
+    await user.click(within(accounts).getByRole('button', { name: 'Tắt' }));
+    await confirmIn('Tắt', user);
+    expect(await within(accounts).findByText('Đã tắt')).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Thêm tài khoản ngân hàng của bạn rồi xác nhận nó/),
+    ).toBeInTheDocument();
+    await user.click(within(accounts).getByRole('button', { name: 'Bật lại' }));
+    await confirmIn('Bật lại', user);
+    expect(await within(accounts).findByText('Chờ thủ quỹ xác nhận')).toBeInTheDocument();
   });
 
   it('closes a settled Fund once every member confirms the same snapshot', async () => {

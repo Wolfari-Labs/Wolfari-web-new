@@ -9,6 +9,7 @@ import {
   type PaymentException,
   type Refund,
 } from './advanced-repository';
+import type { Destination } from './fund-repository';
 import type { TONES } from './fund-helpers';
 
 type Tone = keyof typeof TONES;
@@ -165,4 +166,16 @@ export function checkReceipt(file: File) {
     return 'fundAdvanced.receipt.wrongType' as const;
   if (file.size < 1 || file.size > RECEIPT_MAX_BYTES) return 'fundAdvanced.receipt.tooBig' as const;
   return null;
+}
+
+/**
+ * Whether contributions can be collected: an active, default account the Holder confirmed.
+ * Otherwise what is missing, so the page can say who has to do what.
+ */
+export type ReceivingState = 'ready' | 'noDefault' | 'unconfirmed' | 'none';
+export function receivingState(destinations: Destination[]): ReceivingState {
+  const active = destinations.filter((item) => item.active);
+  if (active.some((item) => item.is_default && item.confirmed_by_holder_at)) return 'ready';
+  if (active.some((item) => item.confirmed_by_holder_at)) return 'noDefault';
+  return active.length > 0 ? 'unconfirmed' : 'none';
 }

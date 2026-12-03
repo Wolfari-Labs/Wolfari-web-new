@@ -34,6 +34,7 @@ import { LedgerList } from '../components/ledger-list';
 import { isOpen, sum } from '../fund-model';
 import type { Viewer } from '../advanced-model';
 import { ClosurePanel } from '../components/closure-panel';
+import { DestinationPanel, ReceivingPrompt } from '../components/destination-panel';
 import { HandoverPanel } from '../components/handover-panel';
 import { ReconcilePanel } from '../components/reconcile-panel';
 import { RefundPanel } from '../components/refund-panel';
@@ -391,6 +392,17 @@ export function FundPage() {
                 <PayosReturnNotice status={returned} onDismiss={() => setReturned(null)} />
               </div>
             )}
+            {open && (isOwner || isHolder) && destinations.isSuccess && (
+              <div className="mb-5">
+                <ReceivingPrompt
+                  tripId={tripId}
+                  fund={current}
+                  destinations={destinations.data}
+                  viewer={viewer}
+                  onOpen={() => setParams({ tab: 'manage' }, { replace: true })}
+                />
+              </div>
+            )}
             <div
               role="tablist"
               aria-label={t('fund.tabs.label')}
@@ -470,6 +482,15 @@ export function FundPage() {
               )}
               {tab === 'manage' && (
                 <div className="grid gap-5">
+                  {(isOwner || isHolder) && (
+                    <DestinationPanel
+                      tripId={tripId}
+                      fund={current}
+                      destinations={destinations.data ?? []}
+                      query={destinations}
+                      viewer={viewer}
+                    />
+                  )}
                   <HandoverPanel
                     tripId={tripId}
                     fund={current}

@@ -7,7 +7,7 @@ export const fundAdvancedEn: Widen<typeof fundAdvancedVi> = {
   tabs: {
     refunds: 'Refunds',
     reconcile: 'Reconcile',
-    manage: 'Hand-over & close',
+    manage: 'Manage fund',
   },
   common: {
     cancel: 'Cancel',
@@ -285,6 +285,75 @@ export const fundAdvancedEn: Widen<typeof fundAdvancedVi> = {
       field: 'Payment ID',
       submit: 'Look up',
       invalid: 'A payment ID looks like 8-4-4-4-12 characters.',
+    },
+  },
+  destinations: {
+    title: 'Receiving accounts',
+    intro:
+      'The bank account the group pays contributions into. The trip owner adds or edits it; the holder confirms it is theirs before any money comes in.',
+    empty: 'No receiving accounts yet.',
+    noneActive: 'No receiving account in use.',
+    default: 'Default',
+    inactive: 'Switched off',
+    confirmed: 'Confirmed by the holder',
+    unconfirmed: 'Waiting for the holder',
+    momo: 'MoMo Sandbox',
+    phone: 'MoMo phone number',
+    accountHint: 'Letters and digits, up to 19; spaces are removed.',
+    accountInvalid: 'An account number has 1–19 letters or digits.',
+    add: 'Add account',
+    addTitle: 'Add a receiving account',
+    addBody: 'A new account can be used only after the holder confirms it is theirs.',
+    makeDefault: 'Use as the default account',
+    makeDefaultHint: 'New collection rounds pay into the default account.',
+    save: 'Save account',
+    added: 'Receiving account added.',
+    edit: 'Edit',
+    editTitle: 'Edit the receiving account',
+    editBody:
+      'Changing the bank, account number or account holder means the holder confirms again. Existing contributions keep the old account.',
+    saved: 'Receiving account saved.',
+    actions: {
+      confirm: {
+        label: 'Confirm account',
+        title: 'Confirm the receiving account',
+        body: 'You confirm this account is yours and agree to receive fund contributions into it. Wolfari does not check it with the bank.',
+        done: 'Receiving account confirmed.',
+      },
+      setDefault: {
+        label: 'Make default',
+        title: 'Make this the default account',
+        body: 'New collection rounds will pay into this account. The previous default stays switched on.',
+        done: 'Default account set.',
+      },
+      deactivate: {
+        label: 'Switch off',
+        title: 'Switch this account off',
+        body: 'New contributions won’t use this account. Existing contributions keep it.',
+        done: 'Account switched off.',
+      },
+      reactivate: {
+        label: 'Switch on',
+        title: 'Switch this account back on',
+        body: 'The holder has to confirm it again before it is used.',
+        done: 'Account switched on.',
+      },
+    },
+    prompt: {
+      title: 'A receiving account is needed',
+      afterHandover: 'The hand-over is done, so the previous holder’s accounts were switched off.',
+      addSelf: 'Add your bank account and confirm it before creating a collection round.',
+      addForHolder:
+        'Add the holder’s bank account, then ask the holder to confirm it before creating a collection round.',
+      askOwner:
+        'Ask the trip owner to add your bank account, then confirm it so everyone can contribute.',
+      confirmHolder: 'Confirm the receiving account to start collecting.',
+      waitHolder:
+        'The holder hasn’t confirmed the receiving account yet. Collection rounds can start once they do.',
+      setDefault:
+        'There is no default account. Make a confirmed account the default to create a collection round.',
+      askDefault: 'There is no default account. Ask the trip owner to pick one.',
+      open: 'Open receiving accounts',
     },
   },
   handover: {

@@ -159,7 +159,8 @@ export function Panel({
             <Icon className="size-5" aria-hidden="true" />
           </span>
         )}
-        <div className="min-w-0 flex-1">
+        {/* Wide enough to read on a phone; the actions wrap below instead of squeezing it. */}
+        <div className="min-w-[13rem] flex-1">
           <h3 id={headingId} className="text-[15px] font-bold text-ink">
             {title}
           </h3>

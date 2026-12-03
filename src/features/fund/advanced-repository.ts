@@ -7,7 +7,7 @@ import type { components as ClosureComponents } from '@/lib/api/generated/financ
 import type { components as HandoverComponents } from '@/lib/api/generated/finance-handovers';
 import { apiBlob, apiRequest } from '@/lib/api/client';
 import { command, enc, pages } from './finance-command';
-import type { Contribution, Expense, Fund } from './fund-repository';
+import type { Contribution, Destination, Expense, Fund } from './fund-repository';
 
 export type PaymentAttempt = PaymentComponents['schemas']['PaymentAttempt'];
 export type PaymentProvider = PaymentAttempt['provider'];
@@ -42,6 +42,26 @@ export type RefundAction =
   | 'reverse'
   | 'assign-verifier';
 export type ClosureAction = 'confirm' | 'cancel' | 'remind';
+
+/** A new VietQR bank account to receive contributions (Owner only). */
+export interface NewDestination {
+  bankCode: string;
+  accountNumber: string;
+  accountName: string;
+  isDefault: boolean;
+}
+/** Only the fields that change; recipient changes and reactivation clear the Holder's consent. */
+export interface DestinationPatch {
+  bankCode?: string;
+  accountNumber?: string;
+  accountName?: string;
+  active?: boolean;
+  isDefault?: boolean;
+}
+
+/** NAPAS account numbers: 1–19 letters or digits once spaces are removed. */
+export const normalizeAccountNumber = (value: string) => value.replace(/\s+/g, '');
+export const isAccountNumber = (value: string) => /^[A-Za-z0-9]{1,19}$/.test(value);
 export type HandoverAction = 'accept' | 'confirm' | 'cancel' | 'refresh-snapshot';
 
 /** Receipts the server accepts: JPEG, PNG or PDF of at most 10 MiB. */
@@ -53,6 +73,11 @@ export const RECEIPT_MAX_BYTES = 10 * 1024 * 1024;
  * versions the screen last read; the server re-checks who may act and in which state.
  */
 export interface AdvancedFundRepository {
+  /** Owner adds a receiving account; it stays unconfirmed until the Holder confirms it. */
+  createDestination(fund: Fund, input: NewDestination): Promise<void>;
+  /** Owner edits, (de)activates or sets the default receiving account. */
+  updateDestination(fund: Fund, destination: Destination, patch: DestinationPatch): Promise<void>;
+
   /** VietQR transfer details for the member's own PENDING contribution (API086). */
   paymentInstruction(contributionId: string, signal?: AbortSignal): Promise<PaymentInstruction>;
   /** Starts an online payment (API090); payOS needs the Gateway return page as `returnUrl`. */
@@ -119,6 +144,29 @@ export function createApiAdvancedRepository(): AdvancedFundRepository {
     expected_version: entity.version,
   });
   return {
+    async createDestination(fund, input) {
+      await command('POST', `/funds/${enc(fund.id)}/destinations`, {
+        expected_finance_version: fund.finance_version,
+        destination_type: 'VIETQR',
+        bank_code: input.bankCode,
+        account_number: normalizeAccountNumber(input.accountNumber),
+        account_name: input.accountName.trim(),
+        active: true,
+        is_default: input.isDefault,
+      });
+    },
+    async updateDestination(fund, destination, patch) {
+      await command('PATCH', `/funds/${enc(fund.id)}/destinations/${enc(destination.id)}`, {
+        ...versions(fund, destination),
+        ...(patch.bankCode !== undefined ? { bank_code: patch.bankCode } : {}),
+        ...(patch.accountNumber !== undefined
+          ? { account_number: normalizeAccountNumber(patch.accountNumber) }
+          : {}),
+        ...(patch.accountName !== undefined ? { account_name: patch.accountName.trim() } : {}),
+        ...(patch.active !== undefined ? { active: patch.active } : {}),
+        ...(patch.isDefault !== undefined ? { is_default: patch.isDefault } : {}),
+      });
+    },
     async paymentInstruction(contributionId, signal) {
       const { data } = await apiRequest<PaymentInstruction>(
         `/contributions/${enc(contributionId)}/vietqr`,

@@ -3,7 +3,7 @@ export const fundAdvancedVi = {
   tabs: {
     refunds: 'Hoàn tiền',
     reconcile: 'Đối soát',
-    manage: 'Bàn giao & chốt',
+    manage: 'Quản lý quỹ',
   },
   common: {
     cancel: 'Huỷ',
@@ -280,6 +280,75 @@ export const fundAdvancedVi = {
       field: 'Mã thanh toán',
       submit: 'Tra cứu',
       invalid: 'Mã thanh toán có dạng 8-4-4-4-12 ký tự.',
+    },
+  },
+  destinations: {
+    title: 'Thông tin nhận tiền',
+    intro:
+      'Tài khoản ngân hàng cả nhóm chuyển tiền góp quỹ vào. Chủ chuyến đi thêm hoặc sửa; thủ quỹ xác nhận tài khoản là của mình trước khi nhận tiền.',
+    empty: 'Chưa có tài khoản nhận nào.',
+    noneActive: 'Chưa có tài khoản nhận tiền đang dùng.',
+    default: 'Mặc định',
+    inactive: 'Đã tắt',
+    confirmed: 'Thủ quỹ đã xác nhận',
+    unconfirmed: 'Chờ thủ quỹ xác nhận',
+    momo: 'MoMo Sandbox',
+    phone: 'Số điện thoại MoMo',
+    accountHint: 'Chữ và số, tối đa 19 ký tự; khoảng trắng sẽ được bỏ.',
+    accountInvalid: 'Số tài khoản gồm 1–19 chữ cái hoặc chữ số.',
+    add: 'Thêm tài khoản',
+    addTitle: 'Thêm tài khoản nhận tiền',
+    addBody: 'Tài khoản mới chỉ dùng được sau khi thủ quỹ xác nhận đó là tài khoản của mình.',
+    makeDefault: 'Dùng làm tài khoản mặc định',
+    makeDefaultHint: 'Đợt thu mới nhận tiền vào tài khoản mặc định.',
+    save: 'Lưu tài khoản',
+    added: 'Đã thêm tài khoản nhận tiền.',
+    edit: 'Sửa',
+    editTitle: 'Sửa tài khoản nhận tiền',
+    editBody:
+      'Đổi ngân hàng, số tài khoản hoặc tên chủ tài khoản thì thủ quỹ cần xác nhận lại. Khoản góp đã tạo vẫn giữ tài khoản cũ.',
+    saved: 'Đã lưu tài khoản nhận tiền.',
+    actions: {
+      confirm: {
+        label: 'Xác nhận tài khoản',
+        title: 'Xác nhận tài khoản nhận tiền',
+        body: 'Bạn xác nhận đây là tài khoản của bạn và đồng ý nhận tiền góp quỹ vào đây. Wolfari không kiểm tra với ngân hàng.',
+        done: 'Đã xác nhận tài khoản nhận tiền.',
+      },
+      setDefault: {
+        label: 'Đặt mặc định',
+        title: 'Đặt làm tài khoản mặc định',
+        body: 'Đợt thu mới sẽ nhận tiền vào tài khoản này. Tài khoản mặc định cũ vẫn bật.',
+        done: 'Đã đặt tài khoản mặc định.',
+      },
+      deactivate: {
+        label: 'Tắt',
+        title: 'Tắt tài khoản này',
+        body: 'Khoản góp mới sẽ không dùng tài khoản này nữa. Khoản góp đã tạo vẫn giữ tài khoản cũ.',
+        done: 'Đã tắt tài khoản.',
+      },
+      reactivate: {
+        label: 'Bật lại',
+        title: 'Bật lại tài khoản này',
+        body: 'Thủ quỹ cần xác nhận lại trước khi tài khoản được dùng.',
+        done: 'Đã bật lại tài khoản.',
+      },
+    },
+    prompt: {
+      title: 'Cần tài khoản nhận tiền',
+      afterHandover: 'Bàn giao đã xong nên tài khoản nhận của thủ quỹ cũ đã được tắt.',
+      addSelf: 'Thêm tài khoản ngân hàng của bạn rồi xác nhận nó, trước khi tạo đợt thu.',
+      addForHolder:
+        'Thêm tài khoản ngân hàng của thủ quỹ, rồi nhờ thủ quỹ xác nhận trước khi tạo đợt thu.',
+      askOwner:
+        'Nhờ chủ chuyến đi thêm tài khoản ngân hàng của bạn, rồi xác nhận nó để mọi người góp quỹ.',
+      confirmHolder: 'Xác nhận tài khoản nhận tiền để bắt đầu thu quỹ.',
+      waitHolder:
+        'Thủ quỹ chưa xác nhận tài khoản nhận tiền. Khi thủ quỹ xác nhận, bạn mới tạo được đợt thu.',
+      setDefault:
+        'Chưa có tài khoản mặc định. Chọn một tài khoản đã xác nhận làm mặc định để tạo đợt thu.',
+      askDefault: 'Chưa có tài khoản mặc định. Nhờ chủ chuyến đi chọn một tài khoản làm mặc định.',
+      open: 'Mở thông tin nhận tiền',
     },
   },
   handover: {
