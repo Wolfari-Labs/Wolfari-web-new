@@ -3,17 +3,26 @@ import { MOCK_USER } from '@/features/auth/auth-repository.mock';
 import { MOCK_TRIPS } from '@/features/trips/trips-repository.mock';
 import { TRIP_TIMEZONE, type Trip } from '@/features/trips/trips-repository';
 import { foldText } from '@/features/trips/dashboard-model';
+import { planToolsVi } from '@/locales/plan-tools.vi';
 import { detectConflicts } from './conflict-model';
-import { tripDates } from './itinerary-model';
+import { dressIdeas, dressRegion, dressWeather, type DressIdea } from './dress-ideas';
+import { activityDate, tripDates } from './itinerary-model';
+import { inVietnam } from './pin-model';
+import { clearedTimes } from './reorder-model';
+import { haversineKm, pathKm } from './route-order-model';
+import { readSuggestions, type SuggestionKind, type SuggestionStatus } from './suggestions-model';
 import type {
   Activity,
   Coordinate,
+  DressCode,
+  DressCodeInput,
   Location,
   PackingItem,
+  PinInput,
   Plan,
   PlaceResult,
   PlanRepository,
-  RouteLeg,
+  RouteMode,
 } from './plan-repository';
 
 type Seed = [name: string, latitude: number, longitude: number, image: string];
@@ -127,6 +136,39 @@ const PACKING: Record<number, [string, string, string, boolean, number | null][]
     ['Đi bộ đường dài', 'Nước uống', '3', false, 0],
     ['Đi bộ đường dài', 'Nón rộng vành', '1', false, null],
     ['Giấy tờ & tiền', 'CCCD', '1', true, -1],
+  ],
+};
+
+/**
+ * Seed dress codes: [scope, trip day or activity index, label, description, sample image colours].
+ * The day is an index into the trip's days; the activity an index into its plan above.
+ */
+const DRESS: Record<
+  number,
+  [DressCode['scope_type'], number | null, string, string, string[] | null][]
+> = {
+  1: [
+    [
+      'TRIP',
+      null,
+      'Gọn nhẹ ngày mưa',
+      'Tông màu: xanh navy, xám, xanh rêu. Tháng 12 miền Trung hay mưa: đồ nhanh khô, áo mưa mỏng, dép quai hậu.',
+      null,
+    ],
+    [
+      'DAY',
+      1,
+      'Đồ bơi và áo khoác mỏng',
+      'Sáng tắm biển Mỹ Khê, chiều lên Bà Nà. Trên núi lạnh hơn dưới biển, nhớ mang áo khoác.',
+      null,
+    ],
+    [
+      'ACTIVITY',
+      7,
+      'Áo dài phố cổ',
+      'Tông màu: vàng, trắng, be. Áo dài hoặc váy sáng màu cho ảnh đêm hoa đăng.',
+      ['#F2C230', '#FFFFFF', '#E8DCC4'],
+    ],
   ],
 };
 
@@ -252,6 +294,21 @@ function seedPlan(trip: Trip): Plan {
       source: 'MANUAL',
     }),
   );
+  const dressCodes: DressCode[] = (DRESS[index] ?? []).map(
+    ([scope, target, label, description, image], at) => ({
+      id: mockId('90000000', index, at),
+      trip_id: trip.id,
+      scope_type: scope,
+      plan_date: scope === 'DAY' ? (dates[target ?? 0] ?? null) : null,
+      activity_id: scope === 'ACTIVITY' ? (activities[target ?? 0]?.id ?? null) : null,
+      label,
+      description,
+      public_description: null,
+      plan_version: 1,
+      source: 'MANUAL',
+      reference_image_available: Boolean(image),
+    }),
+  );
   return {
     trip_id: trip.id,
     plan_version: 1,
@@ -259,25 +316,56 @@ function seedPlan(trip: Trip): Plan {
     activities,
     selected_locations: locations,
     packing_items: packing,
-    dress_codes: [],
-    capabilities: { dress_codes_write: false, locations_write: true, packing_write: true },
+    dress_codes: dressCodes,
+    capabilities: {
+      dress_codes_write: true,
+      dress_code_images_write: true,
+      locations_write: true,
+      packing_write: true,
+    },
     permissions: { can_read: true, can_edit: trip.lifecycle !== 'ARCHIVED', can_complete: true },
   };
 }
 
-function haversineKm(from: Coordinate, to: Coordinate) {
-  const rad = (value: number) => (value * Math.PI) / 180;
-  const dLat = rad(to.latitude - from.latitude);
-  const dLon = rad(to.longitude - from.longitude);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(rad(from.latitude)) * Math.cos(rad(to.latitude)) * Math.sin(dLon / 2) ** 2;
-  return 6371 * 2 * Math.asin(Math.sqrt(a));
+/** A small drawing that stands in for a reference photo offline: a shirt in three colours. */
+function sampleImage(colors: string[]) {
+  const [main = '#E8DCC4', second = '#FFFFFF', third = '#1F3A5F'] = colors;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 320" width="480" height="320"><rect width="480" height="320" fill="${second}"/><rect y="250" width="480" height="70" fill="${third}"/><path d="M180 70l-70 40 30 50 30-15v125h140V145l30 15 30-50-70-40c-10 25-35 40-60 40s-50-15-60-40z" fill="${main}" stroke="${third}" stroke-width="6" stroke-linejoin="round"/></svg>`;
+  return new Blob([svg], { type: 'image/svg+xml' });
 }
 
 /** Road distance ≈ 1.35 × straight line, at 42 km/h. */
 const driveSeconds = (from: Coordinate, to: Coordinate) =>
   Math.round(((haversineKm(from, to) * 1.35) / 42) * 3600);
+
+/** Offline route estimates per mode: a detour factor over the straight line, and a speed. */
+const PACE: Record<RouteMode, { detour: number; kmh: number }> = {
+  DRIVING: { detour: 1.35, kmh: 42 },
+  WALKING: { detour: 1.25, kmh: 4.5 },
+  CYCLING: { detour: 1.3, kmh: 14 },
+};
+
+/** Mock packing rules: words in an activity or its place → an item to bring, and why. */
+const PACKING_RULES: [keywords: string[], name: string, quantity: string, category: string][] = [
+  [['bien', 'tam bien', 'bai sao', 'my khe'], 'Đồ bơi', '1', 'Quần áo'],
+  [['bien', 'tam bien', 'bai sao', 'my khe'], 'Kem chống nắng', '1', 'Vệ sinh cá nhân'],
+  [['ba na', 'deo', 'leo', 'hang mua', 'nui'], 'Giày đi bộ đế bám', '1', 'Quần áo'],
+  [['cap treo', 'deo', 'nui'], 'Áo khoác gió', '1', 'Quần áo'],
+  [['thuyen', 'thung chai', 'cheo', 'song'], 'Túi chống nước', '1', 'Đồ điện tử'],
+  [['chua', 'den', 'vieng'], 'Áo có tay, quần dài', '1', 'Quần áo'],
+];
+
+/** Mock dress code text for an idea, from the Vietnamese copy (the server writes Vietnamese). */
+function mockIdeaText(idea: DressIdea) {
+  const copy = planToolsVi.ideas;
+  const colors = idea.colors.map((color) => copy.colors[color.id]).join(', ');
+  return {
+    label: copy.presets[idea.id].label,
+    description: `Tông màu: ${colors}. ${copy.presets[idea.id].advice}`,
+  };
+}
+
+const plainWords = (value: string) => ` ${foldText(value).replace(/[^a-z0-9]+/g, ' ')} `;
 
 function firstTrip(): Trip {
   const trip = MOCK_TRIPS[0];
@@ -286,12 +374,66 @@ function firstTrip(): Trip {
 }
 const fallbackTrip = firstTrip();
 
+const invalid = () => new ApiError({ status: 400, code: 'VALIDATION_FAILED', retryable: false });
+const notFound = () => new ApiError({ status: 404, code: 'RESOURCE_NOT_FOUND', retryable: false });
+const LATITUDE = /^-?\d{1,2}(?:\.\d{1,6})?$/;
+const LONGITUDE = /^-?\d{1,3}(?:\.\d{1,6})?$/;
+
+/** A stored preview, shaped like the server's `Recommendation`. */
+interface StoredItem {
+  id: string;
+  kind: SuggestionKind;
+  packing_item?: { name: string; quantity: string; unit: null; category: string };
+  dress_code?: { label: string; description: string; activity_id: string };
+  reason: string;
+  date: string | null;
+  warnings: string[];
+}
+interface StoredRecord {
+  id: string;
+  trip_id: string;
+  type: SuggestionKind;
+  status: SuggestionStatus;
+  rule_version: string;
+  base_plan_version: number;
+  applied_plan_version: number | null;
+  created_at: string;
+  expires_at: string;
+  can_apply: boolean;
+  items: StoredItem[];
+  warnings: string[];
+  sources: {
+    provider: string;
+    stale: boolean;
+    is_mock: boolean;
+    attribution: { text: string; url: string }[];
+  }[];
+  applied: {
+    item_ids: string[];
+    created: { item_id: string; id: string; entity_type: string }[];
+    skipped: { item_id: string; reason: string }[];
+  } | null;
+}
+interface StoredSuggestions {
+  tripId: string;
+  record: StoredRecord;
+}
+
 /** In-memory plans, seeded from the mock trips; changes live only in this browser tab. */
 export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanRepository {
   const plans = new Map<string, Plan>();
+  /** Reference images by dress code id, and staged uploads by image id. */
+  const images = new Map<string, Blob>();
+  const staged = new Map<string, Blob>();
+  const suggestions = new Map<string, StoredSuggestions>();
   let counter = 0;
   const nextId = (prefix: string) =>
     `${prefix}-0000-4000-8000-${String(900_000 + ++counter).padStart(12, '0')}`;
+
+  const tripOf = (tripId: string) =>
+    trips.find((item) => item.id === tripId) ?? { ...fallbackTrip, id: tripId };
+  const zoneOf = (tripId: string) =>
+    trips.find((trip) => trip.id === tripId)?.timezone ?? TRIP_TIMEZONE;
 
   function current(tripId: string) {
     let plan = plans.get(tripId);
@@ -303,7 +445,13 @@ export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanReposi
             ...seedPlan({ ...fallbackTrip, id: tripId }),
             activities: [],
             selected_locations: [],
+            dress_codes: [],
           };
+      const seeds = DRESS[tripIndex(tripId)] ?? [];
+      plan.dress_codes.forEach((dress, index) => {
+        const colors = seeds[index]?.[4];
+        if (trip && colors) images.set(dress.id, sampleImage(colors));
+      });
       plans.set(tripId, plan);
     }
     return plan;
@@ -319,17 +467,185 @@ export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanReposi
     return next;
   }
 
+  /** Structural edits need a Plan Editor. */
+  function requireEditor(tripId: string) {
+    if (!current(tripId).permissions.can_edit)
+      throw new ApiError({ status: 403, code: 'PERMISSION_DENIED', retryable: false });
+  }
+
+  /** The dress code a create or edit would store, checked like the server (FR-PL03). */
+  function dressCode(tripId: string, base: DressCode, change: Partial<DressCodeInput>) {
+    const plan = current(tripId);
+    const merged: DressCode = {
+      ...base,
+      ...(change.scopeType !== undefined ? { scope_type: change.scopeType } : {}),
+      ...(change.planDate !== undefined ? { plan_date: change.planDate } : {}),
+      ...(change.activityId !== undefined ? { activity_id: change.activityId } : {}),
+      ...(change.label !== undefined ? { label: change.label.trim() } : {}),
+      ...(change.description !== undefined
+        ? { description: change.description?.trim() || null }
+        : {}),
+    };
+    const scopeOk =
+      merged.scope_type === 'TRIP'
+        ? !merged.plan_date && !merged.activity_id
+        : merged.scope_type === 'DAY'
+          ? Boolean(
+              merged.plan_date &&
+              !merged.activity_id &&
+              tripDates(tripOf(tripId)).includes(merged.plan_date),
+            )
+          : Boolean(
+              !merged.plan_date &&
+              plan.activities.some((activity) => activity.id === merged.activity_id),
+            );
+    if (!scopeOk || !merged.label || merged.label.length > 100) throw invalid();
+    if (change.referenceImageId) {
+      const image = staged.get(change.referenceImageId);
+      if (!image) throw invalid();
+      images.set(merged.id, image);
+      staged.delete(change.referenceImageId);
+      merged.reference_image_available = true;
+    } else if (change.referenceImageId === null) {
+      images.delete(merged.id);
+      merged.reference_image_available = false;
+    }
+    return merged;
+  }
+
+  function newPacking(
+    tripId: string,
+    next: number,
+    fields: { name: string; quantity: string; category: string | null },
+    source: PackingItem['source'],
+    assignedMemberId: string | null = null,
+  ): PackingItem {
+    return {
+      id: nextId('80000000'),
+      trip_id: tripId,
+      name: fields.name.trim(),
+      quantity: fields.quantity,
+      unit: null,
+      note: null,
+      category: fields.category,
+      due_at: null,
+      assigned_member_id: assignedMemberId,
+      status: 'TODO',
+      completed_at: null,
+      completed_by_user_id: null,
+      plan_version: next,
+      source,
+    };
+  }
+
+  function preview(tripId: string, kind: SuggestionKind, date: string | null) {
+    const plan = current(tripId);
+    const trip = tripOf(tripId);
+    const zone = zoneOf(tripId);
+    const places = new Map(plan.selected_locations.map((place) => [place.id, place]));
+    const inScope = plan.activities.filter((activity) => {
+      const day = activityDate(activity, zone);
+      return day !== null && (!date || day === date);
+    });
+    const textOf = (activity: Activity) =>
+      [activity.title, places.get(activity.selected_location_id ?? '')?.name ?? ''].join(' ');
+    const itemId = () => (++counter).toString(16).padStart(24, '0');
+    const items: StoredItem[] = [];
+    if (kind === 'PACKING') {
+      const have = new Set(plan.packing_items.map((item) => foldText(item.name)));
+      const seen = new Set<string>();
+      for (const [keywords, name, quantity, category] of PACKING_RULES) {
+        const match = inScope.find((activity) =>
+          keywords.some((keyword) => plainWords(textOf(activity)).includes(` ${keyword} `)),
+        );
+        if (!match || seen.has(name)) continue;
+        seen.add(name);
+        items.push({
+          id: itemId(),
+          kind,
+          packing_item: { name, quantity, unit: null, category },
+          reason: `Cho hoạt động “${match.title}”.`,
+          date: activityDate(match, zone),
+          warnings: have.has(foldText(name)) ? ['ALREADY_IN_PLAN'] : [],
+        });
+      }
+      const latitudes = plan.selected_locations.map((place) => Number(place.latitude));
+      const region = dressRegion(
+        [trip.name, ...plan.selected_locations.map((place) => place.name)],
+        latitudes.length
+          ? latitudes.reduce((sum, value) => sum + value, 0) / latitudes.length
+          : null,
+      );
+      const day = date ?? tripDates(trip)[0] ?? '';
+      if (dressWeather(region, Number(day.slice(5, 7))) === 'rainy')
+        items.push({
+          id: itemId(),
+          kind,
+          packing_item: { name: 'Áo mưa mỏng', quantity: '1', unit: null, category: 'Quần áo' },
+          reason: 'Nơi đến thường có mưa vào tháng này.',
+          date: null,
+          warnings: have.has(foldText('Áo mưa mỏng')) ? ['ALREADY_IN_PLAN'] : [],
+        });
+    } else {
+      for (const activity of inScope) {
+        const [, idea] = dressIdeas('hot', [textOf(activity)]);
+        if (!idea) continue;
+        const manual = plan.dress_codes.some(
+          (dress) => dress.activity_id === activity.id && dress.source === 'MANUAL',
+        );
+        items.push({
+          id: itemId(),
+          kind,
+          dress_code: { ...mockIdeaText(idea), activity_id: activity.id },
+          reason: `Hợp với “${activity.title}”.`,
+          date: activityDate(activity, zone),
+          warnings: manual ? ['MANUAL_DRESS_CODE'] : [],
+        });
+      }
+    }
+    const start = Date.parse(trip.start_at);
+    const record: StoredRecord = {
+      id: crypto.randomUUID(),
+      trip_id: tripId,
+      type: kind,
+      status: 'PREVIEWED',
+      rule_version: 'mock-1',
+      base_plan_version: plan.plan_version,
+      applied_plan_version: null,
+      created_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + 30 * 60_000).toISOString(),
+      can_apply: plan.permissions.can_edit,
+      items: items.slice(0, 50),
+      warnings: start - Date.now() > 16 * 86_400_000 ? ['FORECAST_OUT_OF_RANGE'] : [],
+      sources: [
+        {
+          provider: 'OPEN_METEO',
+          stale: false,
+          is_mock: true,
+          attribution: [{ text: 'Open-Meteo', url: 'https://open-meteo.com/' }],
+        },
+      ],
+      applied: null,
+    };
+    suggestions.set(record.id, { tripId, record });
+    return structuredClone(record);
+  }
+
   return {
     async get(tripId) {
       return structuredClone(current(tripId));
     },
     async conflicts(tripId) {
       const plan = current(tripId);
-      const timeZone = trips.find((trip) => trip.id === tripId)?.timezone ?? TRIP_TIMEZONE;
       return {
         plan_version: plan.plan_version,
         travel_checked: true,
-        items: detectConflicts(plan.activities, plan.selected_locations, timeZone, driveSeconds),
+        items: detectConflicts(
+          plan.activities,
+          plan.selected_locations,
+          zoneOf(tripId),
+          driveSeconds,
+        ),
       };
     },
     async createActivity(tripId, version, input) {
@@ -355,10 +671,78 @@ export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanReposi
       write(tripId, version, (plan) => ({ ...plan, activities: [...plan.activities, created] }));
       return created;
     },
+    async updateActivity(tripId, version, activityId, change) {
+      requireEditor(tripId);
+      const item = current(tripId).activities.find((activity) => activity.id === activityId);
+      if (!item) throw notFound();
+      if (change.scheduledDate && change.startsAt) throw invalid();
+      const updated: Activity = {
+        ...item,
+        ...(change.title !== undefined ? { title: change.title.trim() } : {}),
+        ...(change.description !== undefined
+          ? { description: change.description?.trim() || null }
+          : {}),
+        ...(change.selectedLocationId !== undefined
+          ? { selected_location_id: change.selectedLocationId }
+          : {}),
+        ...(change.startsAt !== undefined ? { starts_at: change.startsAt } : {}),
+        ...(change.endsAt !== undefined ? { ends_at: change.endsAt } : {}),
+        ...(change.scheduledDate !== undefined ? { scheduled_date: change.scheduledDate } : {}),
+      };
+      // A timed change clears the calendar date; both times or neither.
+      if (change.startsAt) updated.scheduled_date = null;
+      if (
+        !updated.title ||
+        Boolean(updated.starts_at) !== Boolean(updated.ends_at) ||
+        (updated.starts_at &&
+          updated.ends_at &&
+          Date.parse(updated.ends_at) < Date.parse(updated.starts_at))
+      )
+        throw invalid();
+      let saved = updated;
+      write(tripId, version, (plan, next) => ({
+        ...plan,
+        activities: plan.activities.map((activity) =>
+          activity.id === activityId ? (saved = { ...updated, plan_version: next }) : activity,
+        ),
+      }));
+      return saved;
+    },
+    async reorderActivities(tripId, version, activityIds) {
+      requireEditor(tripId);
+      const plan = current(tripId);
+      const known = new Set(plan.activities.map((activity) => activity.id));
+      if (
+        activityIds.length !== known.size ||
+        new Set(activityIds).size !== activityIds.length ||
+        activityIds.some((id) => !known.has(id))
+      )
+        throw invalid();
+      const zone = zoneOf(tripId);
+      const cleared = new Set(
+        clearedTimes(plan.activities, activityIds, zone).map((activity) => activity.id),
+      );
+      return write(tripId, version, (draft, next) => ({
+        ...draft,
+        activities: draft.activities.map((activity) => {
+          const moved = { ...activity, position: activityIds.indexOf(activity.id) };
+          if (!cleared.has(activity.id)) return moved;
+          return {
+            ...moved,
+            scheduled_date: activityDate(activity, zone),
+            starts_at: null,
+            ends_at: null,
+            plan_version: next,
+          };
+        }),
+      }));
+    },
     async deleteActivity(tripId, version, activityId) {
       write(tripId, version, (plan) => ({
         ...plan,
         activities: plan.activities.filter((item) => item.id !== activityId),
+        // Deleting an activity deletes its activity dress codes.
+        dress_codes: plan.dress_codes.filter((dress) => dress.activity_id !== activityId),
       }));
     },
     async setCompletion(tripId, version, activityId, status) {
@@ -377,7 +761,7 @@ export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanReposi
             : item,
         ),
       }));
-      if (!updated) throw new ApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' });
+      if (!updated) throw notFound();
       return updated;
     },
     async searchPlaces(tripId, { q }) {
@@ -398,8 +782,8 @@ export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanReposi
     },
     async selectPlace(tripId, version, selectionToken) {
       const seed = CATALOGUE.find(([name]) => selectionToken === `${tripId}|${name}`);
-      if (!seed) throw new ApiError({ status: 400, code: 'VALIDATION_FAILED' });
-      const trip = trips.find((item) => item.id === tripId) ?? { ...fallbackTrip, id: tripId };
+      if (!seed) throw invalid();
+      const trip = tripOf(tripId);
       write(tripId, version, (plan, next) => ({
         ...plan,
         selected_locations: [
@@ -407,6 +791,62 @@ export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanReposi
           location(trip, seed, nextId('50000000'), next),
         ],
       }));
+    },
+    async createPin(tripId, version, input: PinInput) {
+      requireEditor(tripId);
+      if (!input.name.trim() || !LATITUDE.test(input.latitude) || !LONGITUDE.test(input.longitude))
+        throw invalid();
+      let created: Location | undefined;
+      write(tripId, version, (plan, next) => {
+        created = {
+          id: nextId('50000000'),
+          trip_id: tripId,
+          name: input.name.trim(),
+          address: input.address?.trim() || null,
+          latitude: input.latitude,
+          longitude: input.longitude,
+          metadata: {},
+          opening_hours: null,
+          fetched_at: null,
+          plan_version: next,
+          provider: null,
+          provider_place_id: null,
+          source: 'MANUAL',
+        };
+        return { ...plan, selected_locations: [...plan.selected_locations, created] };
+      });
+      if (!created) throw invalid();
+      return created;
+    },
+    async updatePin(tripId, version, locationId, change) {
+      requireEditor(tripId);
+      const item = current(tripId).selected_locations.find((place) => place.id === locationId);
+      if (!item) throw notFound();
+      if (
+        (change.name !== undefined && !change.name.trim()) ||
+        (change.latitude !== undefined && !LATITUDE.test(change.latitude)) ||
+        (change.longitude !== undefined && !LONGITUDE.test(change.longitude))
+      )
+        throw invalid();
+      let saved = item;
+      write(tripId, version, (plan, next) => ({
+        ...plan,
+        selected_locations: plan.selected_locations.map((place) =>
+          place.id === locationId
+            ? (saved = {
+                ...place,
+                ...(change.name !== undefined ? { name: change.name.trim() } : {}),
+                ...(change.address !== undefined
+                  ? { address: change.address?.trim() || null }
+                  : {}),
+                ...(change.latitude !== undefined ? { latitude: change.latitude } : {}),
+                ...(change.longitude !== undefined ? { longitude: change.longitude } : {}),
+                plan_version: next,
+              })
+            : place,
+        ),
+      }));
+      return saved;
     },
     async removeLocation(tripId, version, locationId) {
       write(tripId, version, (plan) => ({
@@ -422,22 +862,7 @@ export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanReposi
         ...plan,
         packing_items: [
           ...plan.packing_items,
-          {
-            id: nextId('80000000'),
-            trip_id: tripId,
-            name: input.name.trim(),
-            quantity: input.quantity,
-            unit: null,
-            note: null,
-            category: input.category,
-            due_at: null,
-            assigned_member_id: input.assignedMemberId,
-            status: 'TODO',
-            completed_at: null,
-            completed_by_user_id: null,
-            plan_version: next,
-            source: 'MANUAL',
-          },
+          newPacking(tripId, next, input, 'MANUAL', input.assignedMemberId),
         ],
       }));
     },
@@ -482,13 +907,157 @@ export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanReposi
         ),
       }));
     },
-    async route(from, to): Promise<RouteLeg | null> {
-      const km = haversineKm(from, to) * 1.35;
+    async route(points, mode) {
+      if (points.length < 2 || points.length > 25 || !points.every(inVietnam)) throw invalid();
+      const { detour, kmh } = PACE[mode];
+      const km = pathKm(points) * detour;
       return {
-        distance_m: Math.round(km * 1000),
-        duration_seconds: driveSeconds(from, to),
-        geometry: [from, to],
+        leg: {
+          distance_m: Math.round(km * 1000),
+          duration_seconds: Math.round((km / kmh) * 3600),
+          geometry: points,
+        },
+        credits: [
+          {
+            text: 'OpenStreetMap (dữ liệu mô phỏng)',
+            url: 'https://www.openstreetmap.org/copyright',
+          },
+        ],
+        stale: false,
+        carEstimate: mode === 'DRIVING',
       };
+    },
+    async createDressCode(tripId, version, input) {
+      requireEditor(tripId);
+      const created = dressCode(
+        tripId,
+        {
+          id: nextId('90000000'),
+          trip_id: tripId,
+          scope_type: input.scopeType,
+          plan_date: null,
+          activity_id: null,
+          label: '',
+          description: null,
+          public_description: null,
+          plan_version: 0,
+          source: 'MANUAL',
+          reference_image_available: false,
+        },
+        input,
+      );
+      const next = write(tripId, version, (plan, after) => ({
+        ...plan,
+        dress_codes: [...plan.dress_codes, { ...created, plan_version: after }],
+      }));
+      return { ...created, plan_version: next };
+    },
+    async updateDressCode(tripId, version, dressCodeId, change) {
+      requireEditor(tripId);
+      const item = current(tripId).dress_codes.find((dress) => dress.id === dressCodeId);
+      if (!item) throw notFound();
+      const updated = dressCode(tripId, item, change);
+      const next = write(tripId, version, (plan, after) => ({
+        ...plan,
+        dress_codes: plan.dress_codes.map((dress) =>
+          dress.id === dressCodeId ? { ...updated, plan_version: after } : dress,
+        ),
+      }));
+      return { ...updated, plan_version: next };
+    },
+    async deleteDressCode(tripId, version, dressCodeId) {
+      requireEditor(tripId);
+      const next = write(tripId, version, (plan) => ({
+        ...plan,
+        dress_codes: plan.dress_codes.filter((dress) => dress.id !== dressCodeId),
+      }));
+      images.delete(dressCodeId);
+      return next;
+    },
+    async uploadDressCodeImage(tripId, file) {
+      requireEditor(tripId);
+      if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > 2 * 1024 * 1024)
+        throw invalid();
+      const id = crypto.randomUUID();
+      staged.set(id, file);
+      return id;
+    },
+    async dressCodeImage(tripId, dressCodeId) {
+      current(tripId);
+      const image = images.get(dressCodeId);
+      if (!image) throw notFound();
+      return image;
+    },
+    async suggest(tripId, { kind, date }) {
+      return readSuggestions(preview(tripId, kind, date));
+    },
+    async applySuggestions(tripId, version, suggestionsId, itemIds) {
+      const stored = suggestions.get(suggestionsId);
+      if (!stored || stored.tripId !== tripId) throw notFound();
+      const { record } = stored;
+      requireEditor(tripId);
+      if (record.status !== 'PREVIEWED' || Date.parse(record.expires_at) <= Date.now())
+        throw new ApiError({
+          status: 409,
+          code: 'STATE_CONFLICT',
+          details: { reason: 'EXPIRED' },
+          retryable: false,
+        });
+      if (record.base_plan_version !== version)
+        throw new ApiError({ status: 409, code: 'VERSION_CONFLICT', retryable: false });
+      const chosen = record.items.filter((item) => itemIds.includes(item.id));
+      if (!chosen.length || chosen.length !== itemIds.length) throw invalid();
+      const created: { item_id: string; id: string; entity_type: string }[] = [];
+      const skipped: { item_id: string; reason: string }[] = [];
+      const next = write(tripId, version, (plan, after) => {
+        const have = new Set(plan.packing_items.map((item) => foldText(item.name)));
+        const packing = [...plan.packing_items];
+        const dress = [...plan.dress_codes];
+        for (const item of chosen) {
+          if (item.packing_item) {
+            if (have.has(foldText(item.packing_item.name))) {
+              skipped.push({ item_id: item.id, reason: 'ALREADY_IN_PLAN' });
+              continue;
+            }
+            const row = newPacking(tripId, after, item.packing_item, 'DSS');
+            packing.push(row);
+            have.add(foldText(row.name));
+            created.push({ item_id: item.id, id: row.id, entity_type: 'PACKING_ITEM' });
+          } else if (item.dress_code) {
+            const fields = item.dress_code;
+            if (!plan.activities.some((activity) => activity.id === fields.activity_id)) {
+              skipped.push({ item_id: item.id, reason: 'ACTIVITY_REMOVED' });
+              continue;
+            }
+            const row: DressCode = {
+              id: nextId('90000000'),
+              trip_id: tripId,
+              scope_type: 'ACTIVITY',
+              plan_date: null,
+              activity_id: fields.activity_id,
+              label: fields.label,
+              description: fields.description,
+              public_description: null,
+              plan_version: after,
+              source: 'DSS',
+              reference_image_available: false,
+            };
+            dress.push(row);
+            created.push({ item_id: item.id, id: row.id, entity_type: 'DRESS_CODE' });
+          }
+        }
+        return { ...plan, packing_items: packing, dress_codes: dress };
+      });
+      record.status = 'APPLIED';
+      record.applied_plan_version = next;
+      record.applied = { item_ids: itemIds, created, skipped };
+      return readSuggestions(structuredClone(record));
+    },
+    async ignoreSuggestions(tripId, suggestionsId) {
+      const stored = suggestions.get(suggestionsId);
+      if (!stored || stored.tripId !== tripId) throw notFound();
+      if (stored.record.status === 'PREVIEWED') stored.record.status = 'REJECTED';
+      return readSuggestions(structuredClone(stored.record));
     },
   };
 }

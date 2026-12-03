@@ -52,6 +52,17 @@ function markerElement(stop: Stop) {
   return element;
 }
 
+function draftElement(label: string) {
+  const element = document.createElement('span');
+  element.setAttribute('role', 'img');
+  element.setAttribute('aria-label', label);
+  element.className =
+    'grid size-9 place-items-center rounded-full border-[3px] border-white bg-accent text-white shadow-[0_4px_12px_rgb(0_0_0/0.3)]';
+  element.innerHTML =
+    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+  return element;
+}
+
 export function TripMap({
   stops,
   route,
@@ -62,6 +73,8 @@ export function TripMap({
   activePointId = null,
   onSelectPoint,
   onViewChange,
+  draftPin = null,
+  onMapClick,
   className,
 }: {
   stops: Stop[];
@@ -75,6 +88,10 @@ export function TripMap({
   onSelectPoint?: (id: string) => void;
   /** The visible frame after the map settles (load, pan, zoom). */
   onViewChange?: (bbox: BBox) => void;
+  /** A new pin not saved yet, drawn as a marker. */
+  draftPin?: Coordinate | null;
+  /** When set, a click on the map reports its coordinates (placing a pin). */
+  onMapClick?: (point: Coordinate) => void;
   className?: string;
 }) {
   const { t } = useTranslation();
@@ -82,15 +99,20 @@ export function TripMap({
   const map = useRef<MapLibreMap | null>(null);
   const lib = useRef<MapLib | null>(null);
   const markers = useRef(new Map<string, Marker>());
+  const draft = useRef<Marker | null>(null);
+  /** Whether the canvas currently shows the pin-placing cursor. */
+  const crosshair = useRef(false);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [basemap, setBasemap] = useState<'vector' | 'raster'>('vector');
   const select = useRef(onSelect);
   const selectPoint = useRef(onSelectPoint);
   const viewChange = useRef(onViewChange);
+  const mapClick = useRef(onMapClick);
   useEffect(() => {
     select.current = onSelect;
     selectPoint.current = onSelectPoint;
     viewChange.current = onViewChange;
+    mapClick.current = onMapClick;
   });
 
   useEffect(() => {
@@ -164,7 +186,10 @@ export function TripMap({
             instance.getCanvas().style.cursor = 'pointer';
           });
           instance.on('mouseleave', 'points', () => {
-            instance.getCanvas().style.cursor = '';
+            instance.getCanvas().style.cursor = mapClick.current ? 'crosshair' : '';
+          });
+          instance.on('click', (event) => {
+            mapClick.current?.({ latitude: event.lngLat.lat, longitude: event.lngLat.lng });
           });
           const report = () => {
             const bounds = instance.getBounds();
@@ -194,8 +219,31 @@ export function TripMap({
       map.current?.remove();
       map.current = null;
       placed.clear();
+      draft.current = null;
+      crosshair.current = false;
     };
   }, [basemap]);
+
+  // Placing a pin: a crosshair cursor while the map waits for a click, and the unsaved pin.
+  const placing = Boolean(onMapClick);
+  useEffect(() => {
+    const instance = map.current;
+    if (state !== 'ready' || !instance || crosshair.current === placing) return;
+    crosshair.current = placing;
+    instance.getCanvas().style.cursor = placing ? 'crosshair' : '';
+  }, [state, placing]);
+  const draftKey = draftPin ? `${draftPin.latitude},${draftPin.longitude}` : '';
+  useEffect(() => {
+    const instance = map.current;
+    const maplibre = lib.current;
+    draft.current?.remove();
+    draft.current = null;
+    if (state !== 'ready' || !instance || !maplibre || !draftPin) return;
+    draft.current = new maplibre.Marker({ element: draftElement(t('planTools.pin.draft')) })
+      .setLngLat([draftPin.longitude, draftPin.latitude])
+      .addTo(instance);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- draftKey captures the pin
+  }, [state, draftKey]);
 
   // Markers follow the stops; the view fits them when the set of stops changes.
   const stopKey = stops.map((stop) => `${stop.location.id}:${stop.number}`).join('|');

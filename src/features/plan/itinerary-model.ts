@@ -59,6 +59,28 @@ export function byTimeThenPosition(first: Activity, second: Activity) {
   return first.position - second.position;
 }
 
+/** The saved Plan order: position, then id so equal positions stay stable. */
+export const byPosition = (first: Activity, second: Activity) =>
+  first.position - second.position || first.id.localeCompare(second.id);
+
+const startOf = (activity: Activity) =>
+  activity.starts_at ? Date.parse(activity.starts_at) : Number.NaN;
+
+/**
+ * One day's activities in the order they are shown and moved. Day-only activities keep their place
+ * in the Plan order; timed ones fill the other places by start time. The server keeps start times in
+ * order whenever a day is reordered, so after any move this is exactly the saved order.
+ */
+export function dayOrder(list: Activity[]) {
+  const timed = list
+    .filter((activity) => activity.starts_at)
+    .sort((first, second) => startOf(first) - startOf(second) || byPosition(first, second));
+  let next = 0;
+  return [...list]
+    .sort(byPosition)
+    .map((activity) => (activity.starts_at ? (timed[next++] ?? activity) : activity));
+}
+
 export function coordinate(location: Location): Coordinate | null {
   const latitude = Number(location.latitude);
   const longitude = Number(location.longitude);
@@ -100,7 +122,6 @@ export function groupByDay(plan: Plan, dates: string[], timeZone: string) {
     const list = date ? days.get(date) : undefined;
     (list ?? unscheduled).push(activity);
   }
-  for (const list of days.values()) list.sort(byTimeThenPosition);
-  unscheduled.sort(byTimeThenPosition);
-  return { days, unscheduled };
+  for (const [date, list] of days) days.set(date, dayOrder(list));
+  return { days, unscheduled: dayOrder(unscheduled) };
 }
