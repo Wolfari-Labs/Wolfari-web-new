@@ -13,6 +13,7 @@ import {
   ListChecks,
   Route,
   MoreHorizontal,
+  Plane,
   Settings,
   UserPlus,
   Users,
@@ -47,12 +48,13 @@ import { useTrip, useTripList, useTripMembers } from '../queries';
 import type { Trip } from '../trips-repository';
 
 export type WorkspaceTab =
-  'itinerary' | 'crew' | 'budget' | 'packing' | 'explore' | 'polls' | 'tasks';
+  'itinerary' | 'crew' | 'budget' | 'packing' | 'explore' | 'polls' | 'tasks' | 'prices';
 type Group = 'plan' | 'together' | 'discover';
 
 const TABS: { id: WorkspaceTab; icon: LucideIcon; group: Group; flag?: MockOnlyFeature }[] = [
   { id: 'itinerary', icon: Route, group: 'plan' },
   { id: 'packing', icon: Backpack, group: 'plan' },
+  { id: 'prices', icon: Plane, group: 'plan' },
   { id: 'tasks', icon: ListChecks, group: 'plan', flag: 'tasks' },
   { id: 'crew', icon: Users, group: 'together' },
   { id: 'budget', icon: Wallet, group: 'together' },
