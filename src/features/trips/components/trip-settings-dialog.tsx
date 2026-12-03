@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   ArrowRight,
   Crown,
+  FileDown,
   FolderCog,
   ImagePlus,
   Info,
@@ -35,6 +36,7 @@ import { cn } from '@/lib/utils';
 import { useTripMembers, useTripSettings } from '../queries';
 import { settingsSections, type TripSettingsSection } from '../trip-settings-sections';
 import type { Trip, TripChange } from '../trips-repository';
+import { PlanPdfExport } from './plan-pdf-export';
 import { Cover as CoverImage } from './trip-card';
 import { TripManagement } from './trip-lifecycle';
 import { TripOverlapNotice } from './trip-overlap-notice';
@@ -42,6 +44,7 @@ import { TripOverlapNotice } from './trip-overlap-notice';
 const ICONS: Record<TripSettingsSection, LucideIcon> = {
   details: PencilLine,
   members: Users,
+  export: FileDown,
   manage: FolderCog,
 };
 const MAX_COVER = 5 * 1024 * 1024;
@@ -483,6 +486,12 @@ export function TripSettingsDialog({
   const sections = settingsSections(trip);
   const section = requested && sections.includes(requested) ? requested : sections[0];
   const close = () => onSectionChange(null);
+  const label = (item: TripSettingsSection) =>
+    item === 'manage'
+      ? t('tripAccount.lifecycle.section')
+      : item === 'export'
+        ? t('tripAccount.pdf.section')
+        : t(`workspace.settings.sections.${item}`);
 
   const nav = (
     <div
@@ -514,9 +523,7 @@ export function TripSettingsDialog({
             >
               <Icon className="size-[18px]" aria-hidden="true" />
             </span>
-            {item === 'manage'
-              ? t('tripAccount.lifecycle.section')
-              : t(`workspace.settings.sections.${item}`)}
+            {label(item)}
           </button>
         );
       })}
@@ -539,17 +546,21 @@ export function TripSettingsDialog({
           {nav}
           <div
             role="tabpanel"
-            aria-label={
-              section === 'manage'
-                ? t('tripAccount.lifecycle.section')
-                : t(`workspace.settings.sections.${section ?? 'details'}`)
-            }
+            aria-label={label(section ?? 'export')}
             className="flex min-h-0 flex-col"
           >
             {section === 'details' ? (
               <Details trip={trip} onDone={close} />
             ) : section === 'members' ? (
               <Members trip={trip} />
+            ) : section === 'export' ? (
+              <Body>
+                <SectionHeading
+                  title={t('tripAccount.pdf.title')}
+                  hint={t('tripAccount.pdf.hint')}
+                />
+                <PlanPdfExport trip={trip} />
+              </Body>
             ) : section === 'manage' ? (
               <Body>
                 <SectionHeading

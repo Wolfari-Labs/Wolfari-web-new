@@ -67,6 +67,11 @@ export interface TripsRepository {
    * active trip and another current member. Every action revokes pending invitations.
    */
   manage(trip: Trip, change: LifecycleChange, requestId: string): Promise<LifecycleResult>;
+  /**
+   * The current plan as PDF, for any current member: itinerary, packing and outfits, never fund
+   * figures. 409 when the plan is too large, 503 while the server is busy making others.
+   */
+  planPdf(tripId: string, signal?: AbortSignal): Promise<Blob>;
 }
 
 export interface TripChange {
@@ -177,6 +182,9 @@ export function createApiTripsRepository(): TripsRepository {
         },
       });
       return data;
+    },
+    planPdf(tripId, signal) {
+      return apiBlob(`/trips/${encodeURIComponent(tripId)}/plan.pdf`, { signal });
     },
     async create(input) {
       const requestId = input.requestId ?? newIdempotencyKey();

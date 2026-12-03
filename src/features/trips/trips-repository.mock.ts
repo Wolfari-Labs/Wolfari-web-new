@@ -151,6 +151,37 @@ function datedLifecycle(trip: Trip, now = Date.now()): Trip['lifecycle'] {
   return Date.parse(trip.start_at) <= now ? 'ONGOING' : 'UPCOMING';
 }
 
+/** A one-page PDF naming the trip, standing in offline for the server's plan export. */
+function mockPlanPdf(trip: Trip): Blob {
+  // The built-in PDF font only covers ASCII: drop accents, like a file name would.
+  const name = trip.name
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .replace(/[^\x20-\x7e]|[()\\]/g, '');
+  const text = `BT /F1 22 Tf 56 770 Td (${name}) Tj /F1 12 Tf 0 -30 Td (Wolfari - offline sample plan) Tj ET`;
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Length ${text.length} >>\nstream\n${text}\nendstream`,
+  ];
+  let body = '%PDF-1.4\n';
+  const offsets = objects.map((object, index) => {
+    const offset = body.length;
+    body += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    return offset;
+  });
+  const xref = body.length;
+  body +=
+    `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n` +
+    offsets.map((offset) => `${String(offset).padStart(10, '0')} 00000 n \n`).join('') +
+    `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return new Blob([body], { type: 'application/pdf' });
+}
+
 /** Mock-only extras so other mock repositories can change who is on a trip, like the server. */
 export interface MockTripsRepository extends TripsRepository {
   /** Replaces a trip's current members and bumps its membership revision. */
@@ -245,6 +276,12 @@ export function createMockTripsRepository(seed: Trip[] = MOCK_TRIPS): MockTripsR
       const next = { ...current, cover_image_available: false };
       trips = trips.map((item) => (item.id === tripId ? next : item));
       return next;
+    },
+    async planPdf(tripId) {
+      const trip = trips.find((item) => item.id === tripId);
+      // Like the server: only a current member gets the file.
+      if (!trip) throw new ApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' });
+      return mockPlanPdf(trip);
     },
     async manage(trip, change, requestId) {
       const replay = receipts.get(requestId);

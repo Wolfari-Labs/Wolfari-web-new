@@ -118,13 +118,17 @@ describe('trip lifecycle', () => {
     await user.click(submit);
     expect((await screen.findAllByText('Thu Hà giờ là chủ chuyến.'))[0]).toBeInTheDocument();
 
-    // Now a regular member: the trip settings are no longer offered.
+    // Now a regular member: the trip settings are no longer offered, the PDF still is.
     const nav = screen.getByRole('navigation', { name: 'Mọi thứ trong chuyến đi' });
     await waitFor(() =>
       expect(
         within(nav).queryByRole('button', { name: 'Cài đặt chuyến đi' }),
       ).not.toBeInTheDocument(),
     );
+    await user.click(screen.getByRole('button', { name: 'Thêm tuỳ chọn cho chuyến đi' }));
+    expect(await screen.findByRole('menuitem', { name: 'Tải kế hoạch (PDF)' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Cài đặt chuyến đi' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Lưu trữ chuyến đi' })).not.toBeInTheDocument();
   });
 
   it('deletes a trip only after its name is typed, then leaves it', async () => {

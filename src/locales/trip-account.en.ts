@@ -117,4 +117,18 @@ export const tripAccountEn: Widen<typeof tripAccountVi> = {
         'We could not tell whether it went through. Press again: Wolfari resends the same request, it never runs twice.',
     },
   },
+  pdf: {
+    section: 'Export',
+    title: 'Download the plan',
+    hint: 'A PDF of the current plan, to print or send to someone.',
+    menu: 'Download plan (PDF)',
+    download: 'Download PDF',
+    making: 'Making the PDF…',
+    done: 'PDF downloaded.',
+    contents: 'Itinerary, packing list and outfits from the current plan.',
+    privacy: 'The file has no shared fund figures. Every member of the trip can download it.',
+    tooLarge:
+      'The plan has too many items for a PDF (at most 1,000 activities, items and outfits).',
+    busy: 'The server is making other PDFs. Try again in a few seconds.',
+  },
 };

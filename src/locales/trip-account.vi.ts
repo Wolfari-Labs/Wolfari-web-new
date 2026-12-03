@@ -112,4 +112,18 @@ export const tripAccountVi = {
         'Chưa rõ thao tác đã xong chưa. Bấm lại để thử: Wolfari gửi đúng yêu cầu cũ, không làm hai lần.',
     },
   },
+  pdf: {
+    section: 'Xuất file',
+    title: 'Tải kế hoạch',
+    hint: 'Bản PDF của kế hoạch hiện tại, để in hoặc gửi cho người khác.',
+    menu: 'Tải kế hoạch (PDF)',
+    download: 'Tải PDF',
+    making: 'Đang tạo PDF…',
+    done: 'Đã tải file PDF.',
+    contents: 'Lịch trình, danh sách hành lý và trang phục theo kế hoạch hiện tại.',
+    privacy: 'File không có số liệu quỹ chung. Mọi thành viên của chuyến đều tải được.',
+    tooLarge:
+      'Kế hoạch có quá nhiều mục để xuất PDF (tối đa 1.000 hoạt động, đồ dùng và trang phục).',
+    busy: 'Máy chủ đang tạo PDF khác. Thử lại sau ít giây.',
+  },
 };
