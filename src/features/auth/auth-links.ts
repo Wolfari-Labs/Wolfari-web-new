@@ -1,13 +1,20 @@
 /**
  * Log in and sign up open as a dialog over the current public page, driven by the URL:
- * `?auth=login`, `?auth=register`, `?auth=forgot` (request a reset code) or `?auth=reset` (set a
- * new password from an emailed link), plus an optional same-app `next` path to continue to.
+ * `?auth=login`, `?auth=register`, `?auth=forgot` (request a reset code), `?auth=reset` (set a
+ * new password from an emailed link) or `?auth=verify` (confirm an email from its link), plus an
+ * optional same-app `next` path to continue to.
  */
 import { useLocation } from 'react-router';
 
-export type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
+export type AuthMode = 'login' | 'register' | 'forgot' | 'reset' | 'verify';
 
-const MODES: readonly string[] = ['login', 'register', 'forgot', 'reset'] satisfies AuthMode[];
+const MODES: readonly string[] = [
+  'login',
+  'register',
+  'forgot',
+  'reset',
+  'verify',
+] satisfies AuthMode[];
 
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

@@ -13,18 +13,21 @@ import { cn } from '@/lib/utils';
 import { MOCK_LOGIN } from './auth-repository.mock';
 import { AuthField, AuthHeading, FormAlert, PasswordField, TextAction } from './auth-fields';
 import { EMAIL_PATTERN, authMode, type AuthMode } from './auth-links';
+import { VerifyEmailContent } from './email-verification';
 import { PasswordResetContent } from './password-reset';
 import { safeNext, useSession } from './session';
 
 /**
- * Log in / sign up / password reset dialog over the current public page, opened by
- * `?auth=login|register|forgot|reset`. A reset link's token travels in history state, never the URL.
+ * Log in / sign up / password reset / email verification dialog over the current public page,
+ * opened by `?auth=login|register|forgot|reset|verify`. A reset or verification link's token
+ * travels in history state, never the URL.
  * Email and password only: Google sign-in is shown as coming soon until the backend supports it.
  */
 export function AuthDialog() {
   const [params, setParams] = useSearchParams();
   const { state } = useLocation();
   const resetToken = readResetToken(state);
+  const verifyToken = readVerifyToken(state);
   const mode = authMode(params.get('auth'));
   const [email, setEmail] = useState('');
   const update = (change: (next: URLSearchParams) => void) => {
@@ -58,6 +61,11 @@ export function AuthDialog() {
               />
             </AuthPanel>
           )}
+          {mode === 'verify' && (
+            <AuthPanel mode={mode}>
+              <VerifyEmailContent token={verifyToken} onSwitch={switchTo} />
+            </AuthPanel>
+          )}
           {(mode === 'login' || mode === 'register') && (
             <AuthContent
               key={mode}
@@ -89,6 +97,13 @@ function readResetToken(state: unknown): string | null {
   if (typeof state !== 'object' || state === null || !('resetToken' in state)) return null;
   const { resetToken } = state;
   return typeof resetToken === 'string' && resetToken ? resetToken : null;
+}
+
+/** Token handed over by `/verify-email?token=…` (see VerifyEmailRedirect). */
+function readVerifyToken(state: unknown): string | null {
+  if (typeof state !== 'object' || state === null || !('verifyToken' in state)) return null;
+  const { verifyToken } = state;
+  return typeof verifyToken === 'string' && verifyToken ? verifyToken : null;
 }
 
 type Errors = { fullName?: string; email?: string; password?: string; form?: string };
@@ -281,6 +296,7 @@ const SHOWCASE: Record<AuthMode, { image: ImageName; place: 'hoian' | 'halong' }
   login: { image: 'halong', place: 'halong' },
   forgot: { image: 'halong', place: 'halong' },
   reset: { image: 'halong', place: 'halong' },
+  verify: { image: 'hoian', place: 'hoian' },
 };
 
 /** Left half on larger screens: a destination photo in an organic frame with floating feature tiles. */

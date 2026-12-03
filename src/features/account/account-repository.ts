@@ -1,5 +1,10 @@
 import type { Profile } from '@/features/auth/auth-repository';
+import type { components as NotificationComponents } from '@/lib/api/generated/notification';
 import { apiBlob, apiRequest } from '@/lib/api/client';
+import { createWebPushAdapter, type BrowserPushAdapter } from './browser-push';
+
+/** A push device of the account; its token is never returned. */
+export type Device = NotificationComponents['schemas']['Device'];
 
 export interface AccountSession {
   id: string;
@@ -50,10 +55,30 @@ export interface AccountRepository {
     signal?: AbortSignal,
   ): Promise<NotificationPage>;
   markRead(id: string): Promise<AppNotification>;
+  /**
+   * Registers this browser's push token (platform WEB), or re-binds it to this account and
+   * session. 409 when the token belongs to someone else and cannot be taken over.
+   */
+  registerDevice(token: string): Promise<Device>;
+  /** Unbinds a device from this account. */
+  removeDevice(deviceId: string): Promise<void>;
+  /** This browser's Web Push support: permission, service worker and subscription. */
+  readonly browserPush: BrowserPushAdapter;
 }
 
 export function createApiAccountRepository(): AccountRepository {
   return {
+    browserPush: createWebPushAdapter(),
+    async registerDevice(token) {
+      const { data } = await apiRequest<Device>('/me/devices', {
+        method: 'POST',
+        body: { platform: 'WEB', token },
+      });
+      return data;
+    },
+    async removeDevice(deviceId) {
+      await apiRequest(`/me/devices/${encodeURIComponent(deviceId)}`, { method: 'DELETE' });
+    },
     async updateProfile(profile, change) {
       const { data } = await apiRequest<Profile>('/me', {
         method: 'PATCH',

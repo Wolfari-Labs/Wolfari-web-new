@@ -89,10 +89,13 @@ export function ProfilePage() {
                     {t('profile.verified')}
                   </p>
                 ) : (
-                  <p className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-warning">
+                  <Link
+                    to="/app/settings#verify-email"
+                    className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-warning underline-offset-4 hover:underline"
+                  >
                     <MailWarning className="size-3.5" aria-hidden="true" />
                     {t('profile.unverified')}
-                  </p>
+                  </Link>
                 )}
               </div>
             </div>

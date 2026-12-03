@@ -1,6 +1,7 @@
 import { landingVi } from './landing.vi';
 import { fundAdvancedVi } from './fund-advanced.vi';
 import { priceWatchVi } from './price-watch.vi';
+import { tripAccountVi } from './trip-account.vi';
 
 /** Vietnamese is the default language and the source of truth for translation keys. */
 export const vi = {
@@ -1067,6 +1068,7 @@ export const vi = {
   landing: landingVi,
   fundAdvanced: fundAdvancedVi,
   priceWatch: priceWatchVi,
+  tripAccount: tripAccountVi,
   footer: {
     rights: '© {{year}} Wolfari. Dự án học tập.',
   },

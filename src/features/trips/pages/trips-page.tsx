@@ -5,6 +5,7 @@ import { Archive, ChevronDown, LayoutGrid, List, Map, Plus, Search } from 'lucid
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/states';
+import { EmailVerificationBanner } from '@/features/auth/email-verification';
 import { useSession } from '@/features/auth/session';
 import { cn } from '@/lib/utils';
 import { CreateTripDialog } from '../components/create-trip-dialog';
@@ -12,7 +13,7 @@ import { DashboardStats, DashboardWidgets } from '../components/dashboard-widget
 import { TripCard, TripRow } from '../components/trip-card';
 import { TripSpotlight } from '../components/trip-spotlight';
 import { foldText, orderTrips } from '../dashboard-model';
-import { useTripList } from '../queries';
+import { useArchivedTrips, useTripList } from '../queries';
 import type { Trip } from '../trips-repository';
 
 type View = 'grid' | 'list';
@@ -93,10 +94,12 @@ function ArchivedSection({
   trips,
   open,
   onToggle,
+  more,
 }: {
   trips: Trip[];
   open: boolean;
   onToggle: () => void;
+  more: ReturnType<typeof useArchivedTrips>;
 }) {
   const { t } = useTranslation();
   return (
@@ -122,6 +125,18 @@ function ArchivedSection({
               <TripRow trip={trip} archived />
             </li>
           ))}
+          {more.hasNextPage && (
+            <li>
+              <Button
+                variant="ghost"
+                size="sm"
+                loading={more.isFetchingNextPage}
+                onClick={() => void more.fetchNextPage()}
+              >
+                {t('trips.loadMore')}
+              </Button>
+            </li>
+          )}
         </ul>
       )}
     </section>
@@ -131,6 +146,8 @@ function ArchivedSection({
 export function TripsPage() {
   const { t } = useTranslation();
   const list = useTripList();
+  // The API lists archived trips only on request: a second, smaller read once the main list is in.
+  const archivedList = useArchivedTrips(list.isSuccess);
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState('');
   const [view, setView] = useState(initialView);
@@ -140,7 +157,7 @@ export function TripsPage() {
 
   const trips = orderTrips(list.data?.pages.flatMap((page) => page.items) ?? []);
   const active = trips.filter((trip) => trip.lifecycle !== 'ARCHIVED');
-  const archived = trips.filter((trip) => trip.lifecycle === 'ARCHIVED');
+  const archived = orderTrips(archivedList.data?.pages.flatMap((page) => page.items) ?? []);
   const terms = foldText(search).split(/\s+/).filter(Boolean);
   const searching = terms.length > 0;
   const matches = (trip: Trip) => {
@@ -171,13 +188,24 @@ export function TripsPage() {
       <div className="md:hidden">
         <Greeting />
       </div>
+      <EmailVerificationBanner className="mb-5" />
 
       {list.isPending ? (
         <LoadingDashboard />
       ) : list.isError && !list.data ? (
         <ErrorState error={list.error} onRetry={() => void list.refetch()} />
       ) : trips.length === 0 ? (
-        <EmptyDashboard />
+        <>
+          <EmptyDashboard />
+          {archived.length > 0 && (
+            <ArchivedSection
+              trips={archived}
+              open={archivedOpen}
+              onToggle={() => setArchivedOpen((open) => !open)}
+              more={archivedList}
+            />
+          )}
+        </>
       ) : (
         <div className="flex flex-col gap-10 lg:flex-row lg:items-start lg:gap-8 xl:gap-10">
           <div className="min-w-0 flex-1">
@@ -305,6 +333,7 @@ export function TripsPage() {
                 trips={shownArchived}
                 open={archivedOpen || searching}
                 onToggle={() => setArchivedOpen((open) => !open)}
+                more={archivedList}
               />
             )}
           </div>

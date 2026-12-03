@@ -3,7 +3,10 @@ import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowRight,
+  BellRing,
   Crown,
+  FileDown,
+  FolderCog,
   ImagePlus,
   Info,
   Link2,
@@ -32,15 +35,21 @@ import { localDate } from '@/features/plan/itinerary-model';
 import { isApiError } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { useTripMembers, useTripSettings } from '../queries';
+import { settingsSections, type TripSettingsSection } from '../trip-settings-sections';
 import type { Trip, TripChange } from '../trips-repository';
+import { PlanPdfExport } from './plan-pdf-export';
 import { Cover as CoverImage } from './trip-card';
+import { TripManagement } from './trip-lifecycle';
+import { TripReminders } from './trip-reminders';
 import { TripOverlapNotice } from './trip-overlap-notice';
 
-type Section = 'details' | 'members';
-const SECTIONS: { id: Section; icon: LucideIcon }[] = [
-  { id: 'details', icon: PencilLine },
-  { id: 'members', icon: Users },
-];
+const ICONS: Record<TripSettingsSection, LucideIcon> = {
+  details: PencilLine,
+  members: Users,
+  export: FileDown,
+  reminders: BellRing,
+  manage: FolderCog,
+};
 const MAX_COVER = 5 * 1024 * 1024;
 const eyebrow = 'text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase';
 
@@ -462,18 +471,32 @@ function Body({ children }: { children: ReactNode }) {
   return <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-7">{children}</div>;
 }
 
-/** Trip settings in a dialog: rarely used, so it opens over the page instead of taking a tab. */
+/**
+ * Trip settings in a dialog: rarely used, so it opens over the page instead of taking a tab.
+ * `section` (null when closed) picks the part shown; parts this person may not use fall back to
+ * the first one they may.
+ */
 export function TripSettingsDialog({
   trip,
-  open,
-  onOpenChange,
+  section: requested,
+  onSectionChange,
 }: {
   trip: Trip;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  section: TripSettingsSection | null;
+  onSectionChange: (section: TripSettingsSection | null) => void;
 }) {
   const { t } = useTranslation();
-  const [section, setSection] = useState<Section>('details');
+  const sections = settingsSections(trip);
+  const section = requested && sections.includes(requested) ? requested : sections[0];
+  const close = () => onSectionChange(null);
+  const label = (item: TripSettingsSection) =>
+    item === 'manage'
+      ? t('tripAccount.lifecycle.section')
+      : item === 'export'
+        ? t('tripAccount.pdf.section')
+        : item === 'reminders'
+          ? t('tripAccount.reminders.section')
+          : t(`workspace.settings.sections.${item}`);
 
   const nav = (
     <div
@@ -482,15 +505,16 @@ export function TripSettingsDialog({
       aria-orientation="vertical"
       className="flex gap-1.5 overflow-x-auto border-b border-border p-3 sm:flex-col sm:overflow-visible sm:border-r sm:border-b-0 sm:bg-surface-muted/50 sm:p-4"
     >
-      {SECTIONS.map((item) => {
-        const active = section === item.id;
+      {sections.map((item) => {
+        const active = section === item;
+        const Icon = ICONS[item];
         return (
           <button
-            key={item.id}
+            key={item}
             type="button"
             role="tab"
             aria-selected={active}
-            onClick={() => setSection(item.id)}
+            onClick={() => onSectionChange(item)}
             className={cn(
               'flex h-14 shrink-0 items-center gap-3 rounded-2xl px-2.5 pr-4 text-[15px] font-semibold text-muted-foreground transition-colors hover:text-foreground',
               active && 'bg-surface text-ink shadow-sm ring-1 ring-border',
@@ -502,9 +526,9 @@ export function TripSettingsDialog({
                 active && 'border-ink bg-ink text-surface',
               )}
             >
-              <item.icon className="size-[18px]" aria-hidden="true" />
+              <Icon className="size-[18px]" aria-hidden="true" />
             </span>
-            {t(`workspace.settings.sections.${item.id}`)}
+            {label(item)}
           </button>
         );
       })}
@@ -513,11 +537,8 @@ export function TripSettingsDialog({
 
   return (
     <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        onOpenChange(next);
-        if (!next) setSection('details');
-      }}
+      open={requested !== null && section !== undefined}
+      onOpenChange={(next) => !next && close()}
     >
       <DialogContent
         variant="panel"
@@ -530,14 +551,38 @@ export function TripSettingsDialog({
           {nav}
           <div
             role="tabpanel"
-            aria-label={t(`workspace.settings.sections.${section}`)}
+            aria-label={label(section ?? 'export')}
             className="flex min-h-0 flex-col"
           >
             {section === 'details' ? (
-              <Details trip={trip} onDone={() => onOpenChange(false)} />
-            ) : (
+              <Details trip={trip} onDone={close} />
+            ) : section === 'members' ? (
               <Members trip={trip} />
-            )}
+            ) : section === 'export' ? (
+              <Body>
+                <SectionHeading
+                  title={t('tripAccount.pdf.title')}
+                  hint={t('tripAccount.pdf.hint')}
+                />
+                <PlanPdfExport trip={trip} />
+              </Body>
+            ) : section === 'reminders' ? (
+              <Body>
+                <SectionHeading
+                  title={t('tripAccount.reminders.title')}
+                  hint={t('tripAccount.reminders.hint')}
+                />
+                <TripReminders trip={trip} />
+              </Body>
+            ) : section === 'manage' ? (
+              <Body>
+                <SectionHeading
+                  title={t('tripAccount.lifecycle.title')}
+                  hint={t('tripAccount.lifecycle.hint')}
+                />
+                <TripManagement trip={trip} onDone={close} />
+              </Body>
+            ) : null}
           </div>
         </div>
       </DialogContent>
