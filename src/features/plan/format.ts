@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next';
+import i18n from '@/i18n';
 
 const LOCALES: Record<string, string> = { vi: 'vi-VN', en: 'en-GB' };
 
@@ -21,8 +22,13 @@ export function formatDuration(seconds: number, t: TFunction) {
   return t('itinerary.duration.hours', { hours, minutes: String(minutes % 60).padStart(2, '0') });
 }
 
-export function formatDistance(meters: number) {
-  if (meters < 1000) return `${Math.round(meters)} m`;
+/** "850 m", "12,5 km" (vi) / "12.5 km" (en): one decimal under 100 km, in the app language. */
+export function formatDistance(meters: number, language: string = i18n.language) {
+  const number = (value: number, digits: number) =>
+    new Intl.NumberFormat(LOCALES[language] ?? 'vi-VN', { maximumFractionDigits: digits }).format(
+      value,
+    );
+  if (meters < 1000) return `${number(Math.round(meters), 0)} m`;
   const km = meters / 1000;
-  return `${km >= 100 ? Math.round(km) : Math.round(km * 10) / 10} km`;
+  return km >= 100 ? `${number(Math.round(km), 0)} km` : `${number(km, 1)} km`;
 }

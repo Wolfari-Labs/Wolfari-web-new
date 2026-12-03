@@ -26,7 +26,7 @@ import {
   useReorderActivities,
   useToggleActivity,
 } from '../queries';
-import { formatDuration, formatPlanDay } from '../format';
+import { formatDistance, formatDuration, formatPlanDay } from '../format';
 import { conflictsByActivity, overlapsWith, type PlanConflict } from '../conflict-model';
 import { clearedTimes, moveInDay } from '../reorder-model';
 import { suggestDayOrder } from '../route-order-model';
@@ -601,7 +601,9 @@ export function DayPlan({
                   >
                     <Sparkles className="size-3.5" aria-hidden="true" />
                     {t('planTools.order.offer', {
-                      distance: `${Math.round((suggestion.currentKm - suggestion.suggestedKm) * 10) / 10} km`,
+                      distance: formatDistance(
+                        (suggestion.currentKm - suggestion.suggestedKm) * 1000,
+                      ),
                     })}
                   </button>
                 ))}
