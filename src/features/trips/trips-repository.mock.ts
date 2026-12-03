@@ -6,6 +6,7 @@ import {
   type LifecycleResult,
   type Membership,
   type Place,
+  type Reminder,
   type Trip,
   type TripsRepository,
 } from './trips-repository';
@@ -151,6 +152,55 @@ function datedLifecycle(trip: Trip, now = Date.now()): Trip['lifecycle'] {
   return Date.parse(trip.start_at) <= now ? 'ONGOING' : 'UPCOMING';
 }
 
+const tripId = (index: number) => `10000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
+/** A wall-clock time on a calendar day, as mock trips (all on +07:00) store it. */
+const at = (date: string, time: string) => `${date}T${time}:00+07:00`;
+
+/**
+ * Seed reminders that match the plan mock: Ninh Bình (trip 4, yesterday to tomorrow) has one
+ * waiting for tomorrow's cycling and one already sent; Đà Nẵng has one the server cancelled after
+ * its activity moved.
+ */
+function seedReminders(): Map<string, Reminder[]> {
+  const reminder = (
+    trip: number,
+    position: number,
+    sourceAt: string,
+    remindAt: string,
+    status: Reminder['status'],
+    lastError: string | null = null,
+  ): Reminder => ({
+    id: mockId('90000000', trip, position),
+    trip_id: tripId(trip),
+    source_type: 'ACTIVITY',
+    source_id: mockId('60000000', trip, position),
+    remind_at: new Date(remindAt).toISOString(),
+    source_at: new Date(sourceAt).toISOString(),
+    status,
+    last_error: lastError,
+    created_at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+  });
+  const [yesterday, tomorrow] = [fromToday(-1), fromToday(1)];
+  const ninhbinh = [
+    reminder(4, 3, at(tomorrow, '08:00'), at(tomorrow, '07:00'), 'PENDING'),
+    reminder(4, 0, at(yesterday, '15:00'), at(yesterday, '14:30'), 'SENT'),
+  ];
+  const danang = [
+    reminder(
+      1,
+      2,
+      at('2026-12-21', '06:00'),
+      at('2026-12-21', '05:30'),
+      'CANCELLED',
+      'SOURCE_CHANGED_OR_UNAVAILABLE',
+    ),
+  ];
+  return new Map([
+    [tripId(4), ninhbinh],
+    [tripId(1), danang],
+  ]);
+}
+
 /** A one-page PDF naming the trip, standing in offline for the server's plan export. */
 function mockPlanPdf(trip: Trip): Blob {
   // The built-in PDF font only covers ASCII: drop accents, like a file name would.
@@ -196,6 +246,24 @@ export function createMockTripsRepository(seed: Trip[] = MOCK_TRIPS): MockTripsR
   const crews = new Map<string, Membership[]>();
   const covers = new Map<string, Blob>();
   const receipts = new Map<string, LifecycleResult>();
+  const reminders = seedReminders();
+  const reminderRequests = new Map<string, { intent: string; reminder: Reminder }>();
+  let reminderCount = 0;
+  const member = (tripId: string) => {
+    const trip = trips.find((item) => item.id === tripId);
+    if (!trip) throw new ApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' });
+    return trip;
+  };
+  /** Like the server's worker: a waiting reminder whose time has come is sent. */
+  const deliver = (tripId: string) => {
+    const list = (reminders.get(tripId) ?? []).map((item) =>
+      item.status === 'PENDING' && Date.parse(item.remind_at) <= Date.now()
+        ? { ...item, status: 'SENT' as const }
+        : item,
+    );
+    reminders.set(tripId, list);
+    return list;
+  };
   const crewOf = (trip: Trip) => crews.get(trip.id) ?? mockMembers(trip);
   return {
     async list({ lifecycle, overlaps } = {}) {
@@ -282,6 +350,61 @@ export function createMockTripsRepository(seed: Trip[] = MOCK_TRIPS): MockTripsR
       // Like the server: only a current member gets the file.
       if (!trip) throw new ApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' });
       return mockPlanPdf(trip);
+    },
+    async reminders(tripId) {
+      member(tripId);
+      return structuredClone(deliver(tripId))
+        .sort((first, second) => Date.parse(second.created_at) - Date.parse(first.created_at))
+        .slice(0, 100);
+    },
+    async createReminder(tripId, input, requestId) {
+      const trip = member(tripId);
+      const intent = JSON.stringify([tripId, input.sourceType, input.sourceId, input.remindAt]);
+      const replay = reminderRequests.get(requestId);
+      if (replay) {
+        if (replay.intent !== intent) throw new ApiError({ status: 409, code: 'STATE_CONFLICT' });
+        return structuredClone(replay.reminder);
+      }
+      if (trip.archived_at) throw new ApiError({ status: 409, code: 'STATE_CONFLICT' });
+      const now = Date.now(),
+        when = Date.parse(input.remindAt),
+        source = input.sourceAt ? Date.parse(input.sourceAt) : NaN;
+      if (
+        !Number.isFinite(source) ||
+        !(when > now) ||
+        when > source ||
+        when > now + 366 * 86_400_000
+      )
+        throw new ApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      const list = deliver(tripId);
+      if (list.filter((item) => item.status === 'PENDING').length >= 50)
+        throw new ApiError({ status: 409, code: 'STATE_CONFLICT' });
+      const reminder: Reminder = {
+        id: `91000000-0000-4000-8000-${String(++reminderCount).padStart(12, '0')}`,
+        trip_id: tripId,
+        source_type: input.sourceType,
+        source_id: input.sourceId,
+        remind_at: new Date(when).toISOString(),
+        source_at: new Date(source).toISOString(),
+        status: 'PENDING',
+        last_error: null,
+        created_at: new Date(now).toISOString(),
+      };
+      reminders.set(tripId, [reminder, ...list]);
+      reminderRequests.set(requestId, { intent, reminder });
+      return structuredClone(reminder);
+    },
+    async cancelReminder(tripId, reminderId) {
+      member(tripId);
+      const found = deliver(tripId).find((item) => item.id === reminderId);
+      if (!found || found.status === 'SENT' || found.status === 'FAILED')
+        throw new ApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' });
+      const cancelled: Reminder = { ...found, status: 'CANCELLED' };
+      reminders.set(
+        tripId,
+        (reminders.get(tripId) ?? []).map((item) => (item.id === reminderId ? cancelled : item)),
+      );
+      return structuredClone(cancelled);
     },
     async manage(trip, change, requestId) {
       const replay = receipts.get(requestId);

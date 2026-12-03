@@ -1,6 +1,14 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Archive, ArchiveRestore, FileDown, Loader2, MoreHorizontal, Settings } from 'lucide-react';
+import {
+  Archive,
+  ArchiveRestore,
+  BellRing,
+  FileDown,
+  Loader2,
+  MoreHorizontal,
+  Settings,
+} from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -64,6 +72,10 @@ export function TripMenu({
             <FileDown aria-hidden="true" />
           )}
           {pdf.isPending ? t('tripAccount.pdf.making') : t('tripAccount.pdf.menu')}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onOpen('reminders')}>
+          <BellRing aria-hidden="true" />
+          {t('tripAccount.reminders.menu')}
         </DropdownMenuItem>
         {owner && (
           <>

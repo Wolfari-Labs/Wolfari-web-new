@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowRight,
+  BellRing,
   Crown,
   FileDown,
   FolderCog,
@@ -39,12 +40,14 @@ import type { Trip, TripChange } from '../trips-repository';
 import { PlanPdfExport } from './plan-pdf-export';
 import { Cover as CoverImage } from './trip-card';
 import { TripManagement } from './trip-lifecycle';
+import { TripReminders } from './trip-reminders';
 import { TripOverlapNotice } from './trip-overlap-notice';
 
 const ICONS: Record<TripSettingsSection, LucideIcon> = {
   details: PencilLine,
   members: Users,
   export: FileDown,
+  reminders: BellRing,
   manage: FolderCog,
 };
 const MAX_COVER = 5 * 1024 * 1024;
@@ -491,7 +494,9 @@ export function TripSettingsDialog({
       ? t('tripAccount.lifecycle.section')
       : item === 'export'
         ? t('tripAccount.pdf.section')
-        : t(`workspace.settings.sections.${item}`);
+        : item === 'reminders'
+          ? t('tripAccount.reminders.section')
+          : t(`workspace.settings.sections.${item}`);
 
   const nav = (
     <div
@@ -560,6 +565,14 @@ export function TripSettingsDialog({
                   hint={t('tripAccount.pdf.hint')}
                 />
                 <PlanPdfExport trip={trip} />
+              </Body>
+            ) : section === 'reminders' ? (
+              <Body>
+                <SectionHeading
+                  title={t('tripAccount.reminders.title')}
+                  hint={t('tripAccount.reminders.hint')}
+                />
+                <TripReminders trip={trip} />
               </Body>
             ) : section === 'manage' ? (
               <Body>

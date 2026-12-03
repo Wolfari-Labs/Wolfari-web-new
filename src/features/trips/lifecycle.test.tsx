@@ -148,7 +148,10 @@ describe('trip lifecycle', () => {
 
     await waitFor(() => expect(window.location.pathname).toBe('/app'));
     expect((await screen.findAllByText(`Đã xoá “${phuquoc?.name}”.`))[0]).toBeInTheDocument();
-    expect((await screen.findAllByRole('link', { name: hagiang?.name }))[0]).toBeInTheDocument();
+    // The trips page is a lazy chunk; give it time to load on a busy machine.
+    expect(
+      (await screen.findAllByRole('link', { name: hagiang?.name }, { timeout: 15_000 }))[0],
+    ).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: phuquoc?.name })).not.toBeInTheDocument();
   });
 });

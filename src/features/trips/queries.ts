@@ -6,6 +6,8 @@ import {
   tripRange,
   type CreateTripInput,
   type LifecycleChange,
+  type NewReminder,
+  type Reminder,
   type Trip,
   type TripChange,
 } from './trips-repository';
@@ -15,6 +17,7 @@ export const tripKeys = {
   list: () => [...tripKeys.all, 'list'] as const,
   archived: () => [...tripKeys.all, 'archived'] as const,
   detail: (tripId: string) => [...tripKeys.all, 'detail', tripId] as const,
+  reminders: (tripId: string) => [...tripKeys.all, 'detail', tripId, 'reminders'] as const,
 };
 
 export function useTripList() {
@@ -177,4 +180,71 @@ export function useTripLifecycle(tripId: string) {
       }
     },
   });
+}
+
+/** Your own reminders for a trip. */
+export function useReminders(tripId: string) {
+  const { trips } = useRepositories();
+  return useQuery({
+    queryKey: tripKeys.reminders(tripId),
+    queryFn: ({ signal }) => trips.reminders(tripId, signal),
+    retry: false,
+  });
+}
+
+/**
+ * Set, cancel or move a reminder. The API cannot change a reminder's time, so moving one sets a
+ * new reminder first and then cancels the old one; if that cancel fails, both are left waiting
+ * and the caller is told (`cancelled: false`).
+ */
+export function useReminderWrites(tripId: string) {
+  const { trips } = useRepositories();
+  const queryClient = useQueryClient();
+  const requestId = useRef<string | null>(null);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: tripKeys.reminders(tripId) });
+  // An unknown outcome keeps the request id, so trying again cannot set the reminder twice.
+  const send = (input: NewReminder) => {
+    requestId.current ??= newIdempotencyKey();
+    return trips.createReminder(tripId, input, requestId.current);
+  };
+  const settle = (error: unknown) => {
+    if (!error || (isApiError(error) && error.status >= 400 && error.status < 500))
+      requestId.current = null;
+    return refresh();
+  };
+  const create = useMutation({
+    mutationFn: send,
+    onSettled: (_data, error) => settle(error),
+  });
+  const cancel = useMutation({
+    mutationFn: (reminderId: string) => trips.cancelReminder(tripId, reminderId),
+    onSettled: refresh,
+  });
+  const reschedule = useMutation({
+    mutationFn: async ({
+      reminder,
+      remindAt,
+      sourceAt,
+    }: {
+      reminder: Reminder;
+      remindAt: string;
+      sourceAt: string;
+    }) => {
+      const created = await send({
+        sourceType: reminder.source_type,
+        sourceId: reminder.source_id,
+        remindAt,
+        sourceAt,
+      });
+      requestId.current = null;
+      try {
+        await trips.cancelReminder(tripId, reminder.id);
+        return { created, cancelled: true };
+      } catch {
+        return { created, cancelled: false };
+      }
+    },
+    onSettled: (_data, error) => settle(error),
+  });
+  return { create, cancel, reschedule };
 }

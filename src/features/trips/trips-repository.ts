@@ -39,6 +39,31 @@ export interface LifecycleResult {
   deleted?: boolean;
 }
 
+/**
+ * A personal reminder, as the Gateway returns it (the OpenAPI file has no schema for it; the
+ * fields follow the server's reminder view). Only the person who set it can see it.
+ */
+export interface Reminder {
+  id: string;
+  trip_id: string;
+  source_type: 'ACTIVITY' | 'PACKING';
+  source_id: string;
+  remind_at: string;
+  /** The item's time when the reminder was set; a moved item cancels the reminder. */
+  source_at: string | null;
+  status: 'PENDING' | 'PROCESSING' | 'SENT' | 'CANCELLED' | 'FAILED';
+  last_error: string | null;
+  created_at: string;
+}
+export interface NewReminder {
+  sourceType: Reminder['source_type'];
+  sourceId: string;
+  /** In the future, no later than the item's time and at most a year ahead. */
+  remindAt: string;
+  /** The item's time as the plan shows it. Never sent: the server reads it from the plan itself. */
+  sourceAt?: string;
+}
+
 export interface TripsRepository {
   list(options?: {
     cursor?: string;
@@ -72,6 +97,15 @@ export interface TripsRepository {
    * figures. 409 when the plan is too large, 503 while the server is busy making others.
    */
   planPdf(tripId: string, signal?: AbortSignal): Promise<Blob>;
+  /** Your own reminders for the trip, newest first (at most 100). */
+  reminders(tripId: string, signal?: AbortSignal): Promise<Reminder[]>;
+  /**
+   * Not on an archived trip, and at most 50 waiting per trip (409 STATE_CONFLICT); a time the
+   * server cannot use is a 400. The same request id replays the reminder it made.
+   */
+  createReminder(tripId: string, input: NewReminder, requestId: string): Promise<Reminder>;
+  /** Waiting reminders only; one already sent is a 404. */
+  cancelReminder(tripId: string, reminderId: string): Promise<Reminder>;
 }
 
 export interface TripChange {
@@ -185,6 +219,33 @@ export function createApiTripsRepository(): TripsRepository {
     },
     planPdf(tripId, signal) {
       return apiBlob(`/trips/${encodeURIComponent(tripId)}/plan.pdf`, { signal });
+    },
+    async reminders(tripId, signal) {
+      return (
+        await apiRequest<Reminder[]>(`/trips/${encodeURIComponent(tripId)}/reminders`, { signal })
+      ).data;
+    },
+    async createReminder(tripId, input, requestId) {
+      const { data } = await apiRequest<Reminder>(
+        `/trips/${encodeURIComponent(tripId)}/reminders`,
+        {
+          method: 'POST',
+          idempotencyKey: requestId,
+          body: {
+            source_type: input.sourceType,
+            source_id: input.sourceId,
+            remind_at: input.remindAt,
+          },
+        },
+      );
+      return data;
+    },
+    async cancelReminder(tripId, reminderId) {
+      const { data } = await apiRequest<Reminder>(
+        `/trips/${encodeURIComponent(tripId)}/reminders/${encodeURIComponent(reminderId)}`,
+        { method: 'DELETE' },
+      );
+      return data;
     },
     async create(input) {
       const requestId = input.requestId ?? newIdempotencyKey();
