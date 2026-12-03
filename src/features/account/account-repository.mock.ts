@@ -116,6 +116,8 @@ export function createMockAccountRepository(): AccountRepository {
       check(current.version);
       profile = {
         ...profile,
+        // Verification lives with the auth mock; keep whatever the session shows.
+        email_verified_at: current.email_verified_at,
         ...(change.fullName !== undefined ? { full_name: change.fullName.trim() } : {}),
         version: profile.version + 1,
       };
@@ -126,6 +128,7 @@ export function createMockAccountRepository(): AccountRepository {
       avatar = file;
       profile = {
         ...profile,
+        email_verified_at: current.email_verified_at,
         avatar: file ? '/api/v1/me/avatar' : null,
         version: profile.version + 1,
       };

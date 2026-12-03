@@ -1,4 +1,5 @@
 import { landingVi } from './landing.vi';
+import { tripAccountVi } from './trip-account.vi';
 
 /** Vietnamese is the default language and the source of truth for translation keys. */
 export const vi = {
@@ -1062,6 +1063,7 @@ export const vi = {
     },
   },
   landing: landingVi,
+  tripAccount: tripAccountVi,
   footer: {
     rights: '© {{year}} Wolfari. Dự án học tập.',
   },

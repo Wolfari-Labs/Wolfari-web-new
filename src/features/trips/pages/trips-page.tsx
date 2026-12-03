@@ -5,6 +5,7 @@ import { Archive, ChevronDown, LayoutGrid, List, Map, Plus, Search } from 'lucid
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/states';
+import { EmailVerificationBanner } from '@/features/auth/email-verification';
 import { useSession } from '@/features/auth/session';
 import { cn } from '@/lib/utils';
 import { CreateTripDialog } from '../components/create-trip-dialog';
@@ -171,6 +172,7 @@ export function TripsPage() {
       <div className="md:hidden">
         <Greeting />
       </div>
+      <EmailVerificationBanner className="mb-5" />
 
       {list.isPending ? (
         <LoadingDashboard />

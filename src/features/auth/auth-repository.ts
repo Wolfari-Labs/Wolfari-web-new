@@ -14,6 +14,9 @@ export interface RegisterInput {
 export type PasswordResetInput =
   { token: string; newPassword: string } | { email: string; code: string; newPassword: string };
 
+/** Confirms an email with the token from the emailed link, or the 6-digit code in the same email. */
+export type EmailConfirmation = { token: string } | { email: string; code: string };
+
 /** Account and session operations; the UI never talks to fetch directly. */
 export interface AuthRepository {
   /** Restores the session from the refresh cookie; null when signed out. */
@@ -25,6 +28,10 @@ export interface AuthRepository {
   requestPasswordReset(email: string): Promise<void>;
   /** 400 for any wrong, expired or used token or code; revokes every session on success. */
   resetPassword(input: PasswordResetInput): Promise<void>;
+  /** Emails a new link and code to the signed-in account; accepted (and a no-op) once verified. */
+  resendVerification(): Promise<void>;
+  /** Works signed in or out; the same 400 for any wrong, expired or used token or code. */
+  confirmEmail(input: EmailConfirmation): Promise<void>;
 }
 
 export function createApiAuthRepository(): AuthRepository {
@@ -62,6 +69,14 @@ export function createApiAuthRepository(): AuthRepository {
           ? { token: input.token, new_password: input.newPassword }
           : { email: input.email, code: input.code, new_password: input.newPassword };
       await apiRequest('/auth/password-resets', { method: 'POST', body, auth: false });
+    },
+    async resendVerification() {
+      await apiRequest('/auth/email-verifications', { method: 'POST', body: {} });
+    },
+    async confirmEmail(input) {
+      const body =
+        'token' in input ? { token: input.token } : { email: input.email, code: input.code };
+      await apiRequest('/auth/email-verifications/confirm', { method: 'POST', body, auth: false });
     },
     async logout() {
       const current = session.get();

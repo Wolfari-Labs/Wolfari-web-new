@@ -17,56 +17,86 @@ export const MOCK_LOGIN = { email: MOCK_USER.email, password: 'wolfari123' } as 
 /** What the offline "email" would carry: a 6-digit code, and the token in its reset link. */
 export const MOCK_RESET = { code: '123456', token: 'mock-reset-token' } as const;
 
+/** The offline verification email: its 6-digit code and the token in its `/verify-email` link. */
+export const MOCK_VERIFY = { code: '654321', token: 'mock-verify-token' } as const;
+
 const REMEMBER_KEY = 'wolfari.mock.signedIn';
+const VERIFIED_KEY = 'wolfari.mock.emailVerified';
+/** Like the Gateway: five verification emails per hour, and five wrong codes burn the code. */
+const RESEND_LIMIT = 5;
+const CODE_ATTEMPTS = 5;
+
+/** Mock-only extra: switch the demo account between verified and unverified email. */
+export interface MockAuthRepository extends AuthRepository {
+  setEmailVerified(verified: boolean): Profile | null;
+}
+
+export function isMockAuth(auth: AuthRepository): auth is MockAuthRepository {
+  return 'setEmailVerified' in auth;
+}
 
 /**
  * Offline account (MOCK_LOGIN). Signed in unless `signedIn: false`; with `remember`, the last
- * log in / log out survives reloads, like a real session cookie would.
+ * log in / log out (and the demo's email verification state) survives reloads, like a real
+ * session cookie would.
  */
 export function createMockAuthRepository(
-  options: { signedIn?: boolean; remember?: Pick<Storage, 'getItem' | 'setItem'> } = {},
-): AuthRepository {
-  const read = () => {
+  options: {
+    signedIn?: boolean;
+    emailVerified?: boolean;
+    remember?: Pick<Storage, 'getItem' | 'setItem'>;
+  } = {},
+): MockAuthRepository {
+  const read = (key: string) => {
     try {
-      return options.remember?.getItem(REMEMBER_KEY) ?? null;
+      return options.remember?.getItem(key) ?? null;
     } catch {
       return null;
     }
   };
-  const save = (signedIn: boolean) => {
+  const save = (key: string, value: boolean) => {
     try {
-      options.remember?.setItem(REMEMBER_KEY, String(signedIn));
+      options.remember?.setItem(key, String(value));
     } catch {
-      // Storage can be unavailable (private mode); the session then lasts until reload.
+      // Storage can be unavailable (private mode); the state then lasts until reload.
     }
   };
-  const stored = read();
-  let current: Profile | null =
-    stored !== null
-      ? stored === 'true'
-        ? MOCK_USER
-        : null
-      : options.signedIn === false
-        ? null
-        : MOCK_USER;
+  const stored = read(REMEMBER_KEY);
+  let signedIn = stored !== null ? stored === 'true' : options.signedIn === false ? false : true;
+  const storedVerified = read(VERIFIED_KEY);
+  let verifiedAt: string | null = (
+    storedVerified !== null ? storedVerified === 'true' : options.emailVerified !== false
+  )
+    ? MOCK_USER.email_verified_at
+    : null;
   let accountPassword: string = MOCK_LOGIN.password;
+  let sent: number[] = [];
+  let wrongCodes = 0;
+
+  const profile = (): Profile => ({ ...MOCK_USER, email_verified_at: verifiedAt });
+  const verify = () => {
+    verifiedAt = new Date().toISOString();
+    wrongCodes = 0;
+    save(VERIFIED_KEY, true);
+  };
+
   return {
     async restore() {
-      return current;
+      return signedIn ? profile() : null;
     },
     async login(email, password) {
       if (email.trim().toLowerCase() !== MOCK_USER.email || password !== accountPassword)
         throw new ApiError({ status: 401, code: 'UNAUTHENTICATED' });
-      current = MOCK_USER;
-      save(true);
-      return current;
+      signedIn = true;
+      save(REMEMBER_KEY, true);
+      return profile();
     },
     async register() {
       // Accepted like the real API, which never reveals whether an email exists.
     },
     async logout() {
-      current = null;
-      save(false);
+      signedIn = false;
+      save(REMEMBER_KEY, false);
     },
     async requestPasswordReset() {
       // Accepted like the real API, which never reveals whether an email exists.
@@ -79,8 +109,41 @@ export function createMockAuthRepository(
       if (!valid) throw new ApiError({ status: 400, code: 'VALIDATION_FAILED' });
       accountPassword = input.newPassword;
       // A reset signs the account out everywhere.
-      current = null;
-      save(false);
+      signedIn = false;
+      save(REMEMBER_KEY, false);
+    },
+    async resendVerification() {
+      if (!signedIn) throw new ApiError({ status: 401, code: 'UNAUTHENTICATED' });
+      const hourAgo = Date.now() - 3_600_000;
+      sent = sent.filter((at) => at > hourAgo);
+      if (sent.length >= RESEND_LIMIT)
+        throw new ApiError({ status: 429, code: 'RESOURCE_EXHAUSTED', retryable: true });
+      sent.push(Date.now());
+      // A new email replaces the old code, so earlier wrong guesses no longer count.
+      wrongCodes = 0;
+    },
+    async confirmEmail(input) {
+      // A used link or code fails like an unknown one, so an already verified account gets 400.
+      const valid =
+        verifiedAt === null &&
+        ('token' in input
+          ? input.token === MOCK_VERIFY.token
+          : input.email.trim().toLowerCase() === MOCK_USER.email &&
+            wrongCodes < CODE_ATTEMPTS &&
+            input.code === MOCK_VERIFY.code);
+      if (!valid) {
+        if (!('token' in input)) wrongCodes += 1;
+        throw new ApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      }
+      verify();
+    },
+    setEmailVerified(verified) {
+      if (verified) verify();
+      else {
+        verifiedAt = null;
+        save(VERIFIED_KEY, false);
+      }
+      return signedIn ? profile() : null;
     },
   };
 }
