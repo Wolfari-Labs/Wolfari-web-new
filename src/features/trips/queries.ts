@@ -1,10 +1,19 @@
+import { useRef } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRepositories } from '@/app/repositories';
-import { tripRange, type CreateTripInput, type Trip, type TripChange } from './trips-repository';
+import { isApiError, newIdempotencyKey } from '@/lib/api/client';
+import {
+  tripRange,
+  type CreateTripInput,
+  type LifecycleChange,
+  type Trip,
+  type TripChange,
+} from './trips-repository';
 
 export const tripKeys = {
   all: ['trips'] as const,
   list: () => [...tripKeys.all, 'list'] as const,
+  archived: () => [...tripKeys.all, 'archived'] as const,
   detail: (tripId: string) => [...tripKeys.all, 'detail', tripId] as const,
 };
 
@@ -14,6 +23,19 @@ export function useTripList() {
     queryKey: tripKeys.list(),
     queryFn: ({ pageParam, signal }) =>
       trips.list({ ...(pageParam ? { cursor: pageParam } : {}), signal }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.nextCursor,
+  });
+}
+
+/** Archived trips: the API lists them only when asked for that lifecycle. */
+export function useArchivedTrips(enabled = true) {
+  const { trips } = useRepositories();
+  return useInfiniteQuery({
+    enabled,
+    queryKey: tripKeys.archived(),
+    queryFn: ({ pageParam, signal }) =>
+      trips.list({ lifecycle: 'ARCHIVED', ...(pageParam ? { cursor: pageParam } : {}), signal }),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
   });
@@ -116,4 +138,43 @@ export function useTripSettings(tripId: string) {
     onSuccess: refresh,
   });
   return { update, cover };
+}
+
+/**
+ * Archive, reopen, delete or hand over a trip, against the revisions of the trip on screen.
+ * A request whose outcome is unknown (network or server failure) keeps its request id, so trying
+ * again replays the same command instead of running a second one.
+ */
+export function useTripLifecycle(tripId: string) {
+  const { trips } = useRepositories();
+  const queryClient = useQueryClient();
+  const requestId = useRef<string | null>(null);
+  return useMutation({
+    mutationFn: (change: LifecycleChange) => {
+      const trip = queryClient.getQueryData<Trip>(tripKeys.detail(tripId));
+      if (!trip) throw new Error('Trip not loaded');
+      requestId.current ??= newIdempotencyKey();
+      return trips.manage(trip, change, requestId.current);
+    },
+    onSuccess: (result) => {
+      requestId.current = null;
+      if (result.deleted) {
+        // The page leaves the trip; its cached detail is dropped once nothing shows it.
+        void queryClient.invalidateQueries({ queryKey: tripKeys.list() });
+        void queryClient.invalidateQueries({ queryKey: tripKeys.archived() });
+        return;
+      }
+      // Roles, permissions, invitations and what can be edited all change: read everything again.
+      void queryClient.invalidateQueries({ queryKey: tripKeys.all });
+      void queryClient.invalidateQueries({ queryKey: ['plan', tripId] });
+      void queryClient.invalidateQueries({ queryKey: ['fund', tripId] });
+    },
+    onError: (error) => {
+      // A definite answer (4xx) frees the request id; the trip is read again for fresh revisions.
+      if (isApiError(error) && error.status >= 400 && error.status < 500) {
+        requestId.current = null;
+        void queryClient.invalidateQueries({ queryKey: tripKeys.detail(tripId) });
+      }
+    },
+  });
 }

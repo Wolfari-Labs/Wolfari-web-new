@@ -39,4 +39,77 @@ export const tripAccountVi = {
     toTrips: 'Về chuyến đi của tôi',
     logIn: 'Đăng nhập',
   },
+  lifecycle: {
+    section: 'Quản lý',
+    title: 'Quản lý chuyến đi',
+    hint: 'Chỉ chủ chuyến làm được những việc này. Mỗi thao tác được ghi lại cùng lý do bạn nhập.',
+    reason: 'Lý do',
+    reasonHint: 'Được lưu vào nhật ký của chuyến đi. Để trống thì dùng lý do gợi ý.',
+    fundNote:
+      'Lưu trữ và xoá cần quỹ chung đã chốt xong, hoặc chuyến chưa bật quỹ. Mọi thao tác ở đây đều huỷ các lời mời đang chờ.',
+    archive: {
+      title: 'Lưu trữ chuyến đi',
+      body: 'Chuyến đi chuyển sang mục Đã lưu trữ và chỉ còn xem được. Bạn mở lại được bất cứ lúc nào.',
+      action: 'Lưu trữ',
+      confirmTitle: 'Lưu trữ “{{name}}”?',
+      confirmBody:
+        'Mọi thành viên vẫn xem được chuyến đi nhưng không ai sửa được nữa. Lời mời đang chờ sẽ bị huỷ.',
+      confirm: 'Lưu trữ chuyến đi',
+      defaultReason: 'Chuyến đi đã kết thúc',
+      done: 'Đã lưu trữ chuyến đi.',
+    },
+    reopen: {
+      title: 'Mở lại chuyến đi',
+      body: 'Chuyến đi đang được lưu trữ. Mở lại để mọi người sửa kế hoạch như trước.',
+      action: 'Mở lại',
+      confirmTitle: 'Mở lại “{{name}}”?',
+      confirmBody: 'Chuyến đi quay về danh sách chính và sửa được như trước.',
+      confirm: 'Mở lại chuyến đi',
+      defaultReason: 'Cần sửa tiếp kế hoạch',
+      done: 'Đã mở lại chuyến đi.',
+    },
+    transfer: {
+      title: 'Chuyển quyền chủ chuyến',
+      body: 'Giao chuyến đi cho một thành viên khác. Bạn trở thành thành viên thường, thủ quỹ giữ nguyên.',
+      action: 'Chọn người nhận',
+      archived: 'Mở lại chuyến đi trước khi chuyển quyền.',
+      nobody: 'Chưa có thành viên nào khác để nhận quyền.',
+      confirmTitle: 'Chuyển quyền chủ “{{name}}”',
+      confirmBody:
+        'Người nhận quản lý chuyến đi từ giờ, chỉ họ mới chuyển quyền lại cho bạn được. Lời mời đang chờ sẽ bị huỷ.',
+      pick: 'Chủ chuyến mới',
+      confirm: 'Chuyển quyền',
+      defaultReason: 'Nhờ người khác quản lý chuyến đi',
+      done: '{{name}} giờ là chủ chuyến.',
+    },
+    delete: {
+      title: 'Xoá chuyến đi',
+      body: 'Chuyến đi biến mất với mọi thành viên và không khôi phục được.',
+      action: 'Xoá',
+      confirmTitle: 'Xoá “{{name}}”?',
+      confirmBody:
+        'Không ai còn mở được lịch trình, hành lý và danh sách thành viên của chuyến này. Không hoàn tác được.',
+      typeName: 'Gõ tên chuyến đi để xác nhận: {{name}}',
+      typeHint: 'Không cần gõ dấu hay chữ hoa.',
+      confirm: 'Xoá vĩnh viễn',
+      defaultReason: 'Không đi chuyến này nữa',
+      done: 'Đã xoá “{{name}}”.',
+    },
+    notice: {
+      title: 'Chuyến đi đã lưu trữ ngày {{date}}.',
+      owner: 'Mọi thứ chỉ còn xem được. Mở lại nếu cần sửa tiếp.',
+      member: 'Mọi thứ chỉ còn xem được. Chỉ chủ chuyến mở lại được.',
+    },
+    errors: {
+      fundOpen: 'Quỹ chung của chuyến còn mở. Chốt quỹ ở mục Quỹ chung trước rồi thử lại.',
+      fundBusy: 'Quỹ chung đang chốt hoặc đang bàn giao thủ quỹ, chưa chuyển quyền được lúc này.',
+      conflict: 'Chuyến đi vừa thay đổi ở nơi khác. Đã tải lại, bạn thử lại nhé.',
+      state: 'Chuyến đi đang có thao tác khác hoặc đã đổi trạng thái. Đã tải lại, bạn thử lại sau.',
+      transferState:
+        'Chưa chuyển quyền được: chuyến đang có thao tác khác, hoặc tài khoản người nhận không còn hoạt động.',
+      transferTarget: 'Người này không còn trong chuyến. Hãy chọn người khác.',
+      unknown:
+        'Chưa rõ thao tác đã xong chưa. Bấm lại để thử: Wolfari gửi đúng yêu cầu cũ, không làm hai lần.',
+    },
+  },
 };

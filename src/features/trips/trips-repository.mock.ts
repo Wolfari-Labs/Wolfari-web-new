@@ -3,6 +3,7 @@ import { MOCK_USER } from '@/features/auth/auth-repository.mock';
 import {
   TRIP_TIMEZONE,
   tripRange,
+  type LifecycleResult,
   type Membership,
   type Place,
   type Trip,
@@ -44,7 +45,8 @@ export function mockTrip(
       joined_at: '2026-11-01T00:00:00.000Z',
       left_at: null,
     },
-    permissions: { can_read: true, can_update: true, can_invite: true },
+    // Like the API: only the Owner of a trip that is not archived may change it.
+    permissions: { can_read: true, can_update: lifecycle !== 'ARCHIVED', can_invite: true },
   };
 }
 
@@ -137,6 +139,18 @@ function mockPlaces(tripId: string): Place[] {
   }));
 }
 
+/**
+ * Trips whose shared fund is still open in the fund mock (trips 1 and 4): like the server, they
+ * cannot be archived or deleted until the fund is closed.
+ */
+const OPEN_FUNDS = new Set([1, 4]);
+
+/** Where a trip stands by its dates once it is not archived. */
+function datedLifecycle(trip: Trip, now = Date.now()): Trip['lifecycle'] {
+  if (Date.parse(trip.end_at) <= now) return 'COMPLETED';
+  return Date.parse(trip.start_at) <= now ? 'ONGOING' : 'UPCOMING';
+}
+
 /** Mock-only extras so other mock repositories can change who is on a trip, like the server. */
 export interface MockTripsRepository extends TripsRepository {
   /** Replaces a trip's current members and bumps its membership revision. */
@@ -150,17 +164,17 @@ export function createMockTripsRepository(seed: Trip[] = MOCK_TRIPS): MockTripsR
   let trips = [...seed];
   const crews = new Map<string, Membership[]>();
   const covers = new Map<string, Blob>();
+  const receipts = new Map<string, LifecycleResult>();
   const crewOf = (trip: Trip) => crews.get(trip.id) ?? mockMembers(trip);
   return {
-    async list({ overlaps } = {}) {
-      if (!overlaps) return { items: [...trips], nextCursor: null };
-      // Like the API without a lifecycle filter: archived trips are left out.
-      const from = Date.parse(overlaps.from),
-        to = Date.parse(overlaps.to);
+    async list({ lifecycle, overlaps } = {}) {
+      // Like the API: without a lifecycle filter, archived trips are left out.
+      const from = overlaps ? Date.parse(overlaps.from) : -Infinity,
+        to = overlaps ? Date.parse(overlaps.to) : Infinity;
       return {
         items: trips.filter(
           (trip) =>
-            trip.lifecycle !== 'ARCHIVED' &&
+            (lifecycle ? trip.lifecycle === lifecycle : trip.lifecycle !== 'ARCHIVED') &&
             Date.parse(trip.start_at) < to &&
             Date.parse(trip.end_at) > from,
         ),
@@ -231,6 +245,102 @@ export function createMockTripsRepository(seed: Trip[] = MOCK_TRIPS): MockTripsR
       const next = { ...current, cover_image_available: false };
       trips = trips.map((item) => (item.id === tripId ? next : item));
       return next;
+    },
+    async manage(trip, change, requestId) {
+      const replay = receipts.get(requestId);
+      if (replay) return replay;
+      const current = trips.find((item) => item.id === trip.id);
+      if (!current) throw new ApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' });
+      if (current.current_membership.role !== 'OWNER')
+        throw new ApiError({ status: 403, code: 'PERMISSION_DENIED' });
+      if (
+        current.plan_version !== trip.plan_version ||
+        current.membership_revision !== trip.membership_revision ||
+        current.export_revision !== trip.export_revision
+      )
+        throw new ApiError({ status: 409, code: 'VERSION_CONFLICT' });
+      const archived = current.archived_at !== null;
+      if (
+        (change.action === 'ARCHIVE' && archived) ||
+        (change.action === 'REOPEN' && !archived) ||
+        (change.action === 'TRANSFER' && archived)
+      )
+        throw new ApiError({ status: 409, code: 'STATE_CONFLICT' });
+      const crew = crewOf(current);
+      const target =
+        change.action === 'TRANSFER'
+          ? crew.find(
+              (member) =>
+                member.id === change.newOwnerMemberId &&
+                !member.left_at &&
+                member.id !== current.current_membership.id,
+            )
+          : undefined;
+      if (change.action === 'TRANSFER' && !target)
+        throw new ApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      if (
+        (change.action === 'ARCHIVE' || change.action === 'DELETE') &&
+        OPEN_FUNDS.has(tripIndex(current.id))
+      )
+        throw new ApiError({ status: 409, code: 'FINANCE_OBLIGATION_BLOCKED' });
+
+      const bumped: Trip = {
+        ...current,
+        plan_version: current.plan_version + 1,
+        membership_revision: current.membership_revision + 1,
+        export_revision: current.export_revision + 1,
+      };
+      let next: Trip | null = bumped;
+      if (change.action === 'ARCHIVE')
+        next = {
+          ...bumped,
+          lifecycle: 'ARCHIVED',
+          archived_at: new Date().toISOString(),
+          permissions: { ...bumped.permissions, can_update: false },
+        };
+      else if (change.action === 'REOPEN')
+        next = {
+          ...bumped,
+          lifecycle: datedLifecycle(bumped),
+          archived_at: null,
+          permissions: { ...bumped.permissions, can_update: true },
+        };
+      else if (change.action === 'DELETE') next = null;
+      else if (target) {
+        crews.set(
+          current.id,
+          crew.map((member) =>
+            member.id === target.id
+              ? { ...member, role: 'OWNER' }
+              : member.id === current.current_membership.id
+                ? { ...member, role: 'MEMBER' }
+                : member,
+          ),
+        );
+        next = {
+          ...bumped,
+          current_membership: { ...bumped.current_membership, role: 'MEMBER' },
+          permissions: {
+            can_read: true,
+            can_update: false,
+            can_invite: bumped.plan_edit_policy === 'ALL_MEMBERS',
+          },
+        };
+      }
+      trips = next
+        ? trips.map((item) => (item.id === current.id ? (next ?? item) : item))
+        : trips.filter((item) => item.id !== current.id);
+      const result: LifecycleResult = {
+        id: current.id,
+        action: change.action,
+        plan_version: bumped.plan_version,
+        membership_revision: bumped.membership_revision,
+        export_revision: bumped.export_revision,
+        ...(target ? { new_owner_user_id: target.user_id } : {}),
+        ...(change.action === 'DELETE' ? { deleted: true } : {}),
+      };
+      receipts.set(requestId, result);
+      return result;
     },
     changeMembers(tripId, change) {
       const trip = trips.find((item) => item.id === tripId);

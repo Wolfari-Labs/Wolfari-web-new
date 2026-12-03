@@ -42,4 +42,79 @@ export const tripAccountEn: Widen<typeof tripAccountVi> = {
     toTrips: 'Go to my trips',
     logIn: 'Log in',
   },
+  lifecycle: {
+    section: 'Manage',
+    title: 'Manage the trip',
+    hint: 'Only the trip owner can do these. Each one is logged with the reason you give.',
+    reason: 'Reason',
+    reasonHint: 'Saved in the trip log. Leave it empty to use the suggested reason.',
+    fundNote:
+      'Archiving and deleting need the shared fund closed, or no fund at all. Every action here cancels pending invitations.',
+    archive: {
+      title: 'Archive the trip',
+      body: 'The trip moves to Archived and becomes read-only. You can reopen it at any time.',
+      action: 'Archive',
+      confirmTitle: 'Archive “{{name}}”?',
+      confirmBody:
+        'Every member can still see the trip, but nobody can change it. Pending invitations are cancelled.',
+      confirm: 'Archive trip',
+      defaultReason: 'The trip is over',
+      done: 'Trip archived.',
+    },
+    reopen: {
+      title: 'Reopen the trip',
+      body: 'This trip is archived. Reopen it so people can edit the plan again.',
+      action: 'Reopen',
+      confirmTitle: 'Reopen “{{name}}”?',
+      confirmBody: 'The trip goes back to your main list and can be edited again.',
+      confirm: 'Reopen trip',
+      defaultReason: 'The plan needs more work',
+      done: 'Trip reopened.',
+    },
+    transfer: {
+      title: 'Transfer ownership',
+      body: 'Hand the trip to another member. You become a regular member; the treasurer stays the same.',
+      action: 'Choose who',
+      archived: 'Reopen the trip before transferring ownership.',
+      nobody: 'There is no other member to take over yet.',
+      confirmTitle: 'Transfer ownership of “{{name}}”',
+      confirmBody:
+        'The new owner runs the trip from now on; only they can hand it back to you. Pending invitations are cancelled.',
+      pick: 'New owner',
+      confirm: 'Transfer',
+      defaultReason: 'Someone else will run the trip',
+      done: '{{name}} now owns the trip.',
+    },
+    delete: {
+      title: 'Delete the trip',
+      body: 'The trip disappears for every member and cannot be restored.',
+      action: 'Delete',
+      confirmTitle: 'Delete “{{name}}”?',
+      confirmBody:
+        'Nobody will be able to open its itinerary, packing list or members again. This cannot be undone.',
+      typeName: 'Type the trip name to confirm: {{name}}',
+      typeHint: 'Accents and capitals do not matter.',
+      confirm: 'Delete forever',
+      defaultReason: 'We are not taking this trip',
+      done: '“{{name}}” deleted.',
+    },
+    notice: {
+      title: 'Archived on {{date}}.',
+      owner: 'Everything is read-only. Reopen the trip to edit it again.',
+      member: 'Everything is read-only. Only the trip owner can reopen it.',
+    },
+    errors: {
+      fundOpen: 'The shared fund is still open. Close it under Shared fund first, then try again.',
+      fundBusy:
+        'The shared fund is closing or changing treasurer, so ownership cannot move right now.',
+      conflict: 'The trip just changed somewhere else. It has been reloaded; please try again.',
+      state:
+        'Something else is running on the trip, or its state changed. It has been reloaded; try again later.',
+      transferState:
+        'Ownership could not move: something else is running on the trip, or the new owner’s account is not active.',
+      transferTarget: 'This person is no longer on the trip. Choose someone else.',
+      unknown:
+        'We could not tell whether it went through. Press again: Wolfari resends the same request, it never runs twice.',
+    },
+  },
 };

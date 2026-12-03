@@ -23,10 +23,28 @@ export interface CreateTripInput {
   requestId?: string;
 }
 
+/** Owner-only lifecycle commands; each carries the reason the server keeps in its audit log. */
+export type LifecycleChange =
+  | { action: 'ARCHIVE' | 'REOPEN' | 'DELETE'; reason: string }
+  | { action: 'TRANSFER'; reason: string; newOwnerMemberId: string };
+export type LifecycleAction = LifecycleChange['action'];
+/** The committed outcome; the same request id replays it, even after a delete or transfer. */
+export interface LifecycleResult {
+  id: string;
+  action: LifecycleAction;
+  plan_version: number;
+  membership_revision: number;
+  export_revision: number;
+  new_owner_user_id?: string;
+  deleted?: boolean;
+}
+
 export interface TripsRepository {
   list(options?: {
     cursor?: string;
     limit?: number;
+    /** Without it the API leaves archived trips out; `ARCHIVED` lists only those. */
+    lifecycle?: Trip['lifecycle'];
     /** Only trips whose [start_at, end_at) overlaps this window (ISO instants). */
     overlaps?: { from: string; to: string };
     signal?: AbortSignal;
@@ -43,6 +61,12 @@ export interface TripsRepository {
   /** JPEG or PNG up to 5 MB; Owner or plan editor. */
   uploadCover(tripId: string, file: File): Promise<Trip>;
   removeCover(tripId: string): Promise<Trip>;
+  /**
+   * Owner only, against the revisions on screen (409 VERSION_CONFLICT otherwise). Archive and
+   * delete need the fund closed or absent (409 FINANCE_OBLIGATION_BLOCKED); transfer needs an
+   * active trip and another current member. Every action revokes pending invitations.
+   */
+  manage(trip: Trip, change: LifecycleChange, requestId: string): Promise<LifecycleResult>;
 }
 
 export interface TripChange {
@@ -69,11 +93,12 @@ export function tripRange(startDate: string, endDate: string) {
 
 export function createApiTripsRepository(): TripsRepository {
   return {
-    async list({ cursor, limit = 20, overlaps, signal } = {}) {
+    async list({ cursor, limit = 20, lifecycle, overlaps, signal } = {}) {
       const { data } = await apiRequest<{ items: Trip[]; next_cursor: string | null }>('/trips', {
         query: {
           limit,
           cursor,
+          lifecycle,
           ...(overlaps ? { overlaps_from: overlaps.from, overlaps_to: overlaps.to } : {}),
         },
         signal,
@@ -131,6 +156,25 @@ export function createApiTripsRepository(): TripsRepository {
     async removeCover(tripId) {
       const { data } = await apiRequest<Trip>(`/trips/${encodeURIComponent(tripId)}/cover`, {
         method: 'DELETE',
+      });
+      return data;
+    },
+    async manage(trip, change, requestId) {
+      const base = `/trips/${encodeURIComponent(trip.id)}`;
+      const path =
+        change.action === 'DELETE'
+          ? base
+          : `${base}/${{ ARCHIVE: 'archive', REOPEN: 'reopen', TRANSFER: 'ownership' }[change.action]}`;
+      const { data } = await apiRequest<LifecycleResult>(path, {
+        method: change.action === 'DELETE' ? 'DELETE' : 'POST',
+        idempotencyKey: requestId,
+        body: {
+          reason: change.reason.trim(),
+          expected_plan_version: trip.plan_version,
+          expected_membership_revision: trip.membership_revision,
+          expected_export_revision: trip.export_revision,
+          ...(change.action === 'TRANSFER' ? { new_owner_member_id: change.newOwnerMemberId } : {}),
+        },
       });
       return data;
     },
