@@ -20,6 +20,11 @@ import {
   type WeatherRepository,
 } from '@/features/weather/weather-repository';
 import { createMockWeatherRepository } from '@/features/weather/weather-repository.mock';
+import {
+  createApiPriceWatchRepository,
+  type PriceWatchRepository,
+} from '@/features/price-watch/price-watch-repository';
+import { createMockPriceWatchRepository } from '@/features/price-watch/price-watch-repository.mock';
 
 /** Every data source the UI uses. Each has a real (Gateway) and a mock implementation. */
 export interface Repositories {
@@ -30,6 +35,8 @@ export interface Repositories {
   crew: CrewRepository;
   account: AccountRepository;
   weather: WeatherRepository;
+  /** Optional so test set-ups that predate it still type-check; both modes always provide it. */
+  priceWatch?: PriceWatchRepository;
 }
 
 export function createRepositories(mode: DataMode): Repositories {
@@ -45,6 +52,7 @@ export function createRepositories(mode: DataMode): Repositories {
       crew: createMockCrewRepository(trips),
       account: createMockAccountRepository(),
       weather: createMockWeatherRepository(),
+      priceWatch: createMockPriceWatchRepository(),
     };
   }
   return {
@@ -55,6 +63,7 @@ export function createRepositories(mode: DataMode): Repositories {
     crew: createApiCrewRepository(),
     account: createApiAccountRepository(),
     weather: createApiWeatherRepository(),
+    priceWatch: createApiPriceWatchRepository(),
   };
 }
 

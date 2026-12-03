@@ -1,4 +1,5 @@
 import { landingEn } from './landing.en';
+import { priceWatchEn } from './price-watch.en';
 import type { Messages } from './vi';
 
 export const en: Messages = {
@@ -344,6 +345,7 @@ export const en: Messages = {
       explore: 'Explore',
       polls: 'Polls',
       tasks: 'Tasks',
+      prices: 'Fare watch',
     },
     sectionLabel: 'Everything in this trip',
     allTrips: 'All trips',
@@ -1061,6 +1063,7 @@ export const en: Messages = {
     },
   },
   landing: landingEn,
+  priceWatch: priceWatchEn,
   footer: {
     rights: '© {{year}} Wolfari. A student project.',
   },

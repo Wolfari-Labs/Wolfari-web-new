@@ -1,4 +1,5 @@
 import { landingVi } from './landing.vi';
+import { priceWatchVi } from './price-watch.vi';
 
 /** Vietnamese is the default language and the source of truth for translation keys. */
 export const vi = {
@@ -344,6 +345,7 @@ export const vi = {
       explore: 'Khám phá',
       polls: 'Bình chọn',
       tasks: 'Việc cần làm',
+      prices: 'Giá vé',
     },
     sectionLabel: 'Mọi thứ trong chuyến đi',
     allTrips: 'Tất cả chuyến đi',
@@ -1062,6 +1064,7 @@ export const vi = {
     },
   },
   landing: landingVi,
+  priceWatch: priceWatchVi,
   footer: {
     rights: '© {{year}} Wolfari. Dự án học tập.',
   },
