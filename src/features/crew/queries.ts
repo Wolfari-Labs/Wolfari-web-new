@@ -8,7 +8,18 @@ export const crewKeys = {
   invitations: (tripId: string) => [...tripKeys.detail(tripId), 'invitations'] as const,
   policy: (tripId: string) => [...tripKeys.detail(tripId), 'policy'] as const,
   preview: (key: InvitationKey) => ['invitation-preview', key] as const,
+  /** Under the trips key, so answering any invitation refreshes this list too. */
+  mine: () => [...tripKeys.all, 'my-invitations'] as const,
 };
+
+export function useMyInvitations() {
+  const { crew } = useRepositories();
+  return useQuery({
+    queryKey: crewKeys.mine(),
+    queryFn: ({ signal }) => crew.mine(signal),
+    retry: false,
+  });
+}
 
 export function useInvitations(tripId: string, enabled: boolean) {
   const { crew } = useRepositories();

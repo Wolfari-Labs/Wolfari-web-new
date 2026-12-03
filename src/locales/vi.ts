@@ -798,6 +798,8 @@ export const vi = {
     decline: 'Từ chối',
     joined: 'Bạn đã tham gia {{trip}}.',
     declined: 'Đã từ chối lời mời.',
+    pending_one: '{{count}} lời mời đang chờ bạn',
+    pending_other: '{{count}} lời mời đang chờ bạn',
     closed: {
       PENDING: 'Lời mời đang chờ.',
       ACCEPTED: 'Lời mời này đã được dùng.',

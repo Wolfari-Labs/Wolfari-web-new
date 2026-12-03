@@ -798,6 +798,8 @@ export const en: Messages = {
     decline: 'Decline',
     joined: 'You joined {{trip}}.',
     declined: 'Invitation declined.',
+    pending_one: '{{count}} invitation is waiting for you',
+    pending_other: '{{count}} invitations are waiting for you',
     closed: {
       PENDING: 'The invitation is pending.',
       ACCEPTED: 'This invitation has already been used.',

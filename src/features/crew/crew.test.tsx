@@ -95,4 +95,35 @@ describe('crew page', () => {
     await user.click(screen.getByRole('button', { name: 'Xem lời mời' }));
     expect(await screen.findByText('Ngọc Anh mời bạn tham gia')).toBeInTheDocument();
   });
+
+  it('lists email invitations waiting for me on the dashboard and joins from there', async () => {
+    const user = renderAt('/app');
+    const pending = await screen.findByRole(
+      'region',
+      { name: '1 lời mời đang chờ bạn' },
+      { timeout: 5000 },
+    );
+    expect(within(pending).getByText('Hà Nội mùa thu')).toBeInTheDocument();
+    expect(within(pending).getByText(/Ngọc Anh mời bạn tham gia/)).toBeInTheDocument();
+    await user.click(within(pending).getByRole('button', { name: 'Tham gia chuyến đi' }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Hà Nội mùa thu' }),
+    ).toBeInTheDocument();
+  });
+
+  it('declines an email invitation and hides the list', async () => {
+    const user = renderAt('/app');
+    const pending = await screen.findByRole(
+      'region',
+      { name: '1 lời mời đang chờ bạn' },
+      { timeout: 5000 },
+    );
+    await user.click(within(pending).getByRole('button', { name: 'Từ chối' }));
+    expect(await screen.findByText('Đã từ chối lời mời.')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('region', { name: '1 lời mời đang chờ bạn' }),
+      ).not.toBeInTheDocument(),
+    );
+  });
 });

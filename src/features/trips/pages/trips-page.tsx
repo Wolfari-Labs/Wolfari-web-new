@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/states';
 import { EmailVerificationBanner } from '@/features/auth/email-verification';
+import { PendingInvitations } from '@/features/crew/components/pending-invitations';
 import { useSession } from '@/features/auth/session';
 import { cn } from '@/lib/utils';
 import { CreateTripDialog } from '../components/create-trip-dialog';
@@ -189,6 +190,7 @@ export function TripsPage() {
         <Greeting />
       </div>
       <EmailVerificationBanner className="mb-5" />
+      <PendingInvitations className="mb-5" />
 
       {list.isPending ? (
         <LoadingDashboard />

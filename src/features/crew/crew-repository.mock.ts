@@ -17,6 +17,8 @@ import type {
 
 /** A trip you are invited to but have not joined, so accepting can be tried offline. */
 export const MOCK_INVITE = { token: 'inv1_demo-ha-noi', code: 'HANO-IMUA' } as const;
+/** The same invitation as an EMAIL one, as listed in "my invitations". */
+export const MOCK_EMAIL_INVITE_ID = '50000000-0000-4000-8000-000000000042';
 
 let counter = 0;
 const uuid = (prefix: string) =>
@@ -91,6 +93,7 @@ export function createMockCrewRepository(
     return members.some((member) => member.user_id === MOCK_USER.id && member.role === 'OWNER');
   }
   function matches(key: InvitationKey) {
+    if ('invitationId' in key) return key.invitationId === MOCK_EMAIL_INVITE_ID;
     return 'token' in key
       ? key.token === MOCK_INVITE.token
       : key.code.replace(/[\s-]/g, '').toUpperCase() === MOCK_INVITE.code.replace('-', '');
@@ -186,6 +189,21 @@ export function createMockCrewRepository(
       if (!target || target.role === 'OWNER')
         throw new ApiError({ status: 409, code: 'STATE_CONFLICT' });
       trips.changeMembers(tripId, (list) => list.filter((item) => item.id !== memberId));
+    },
+    async mine() {
+      if (demoStatus !== 'PENDING') return [];
+      return [
+        {
+          id: MOCK_EMAIL_INVITE_ID,
+          invitation_type: 'EMAIL',
+          inviter_display_name: ownerName,
+          status: demoStatus,
+          expires_at: days(5),
+          trip_name: invitedTrip.name,
+          trip_start_at: invitedTrip.start_at,
+          trip_end_at: invitedTrip.end_at,
+        },
+      ];
     },
     async preview(key) {
       if (!matches(key)) throw new ApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' });

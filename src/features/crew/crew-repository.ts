@@ -15,8 +15,11 @@ export interface CreatedInvitation {
   joinCode: string | null;
 }
 
-/** An invitation is opened with its link token or its short join code, never both. */
-export type InvitationKey = { token: string } | { code: string };
+/**
+ * An invitation is opened with its link token or its short join code; an EMAIL invitation listed
+ * in "my invitations" is answered by its id. Exactly one of them.
+ */
+export type InvitationKey = { token: string } | { code: string } | { invitationId: string };
 
 /**
  * Everything about who is on a trip. Membership writes carry the trip's
@@ -42,6 +45,11 @@ export interface CrewRepository {
   ): Promise<PlanPolicy>;
   leave(tripId: string, revision: number, reason: string): Promise<void>;
   remove(tripId: string, memberId: string, revision: number, reason: string): Promise<void>;
+  /**
+   * EMAIL invitations waiting for my verified email: at most 20 pending ones, newest first. Empty
+   * while the email is not verified, and without archived trips or trips I already belong to.
+   */
+  mine(signal?: AbortSignal): Promise<InvitationPreview[]>;
   preview(key: InvitationKey): Promise<InvitationPreview>;
   /** Resolves to the id of the trip just joined. */
   accept(key: InvitationKey): Promise<string>;
@@ -85,7 +93,11 @@ async function lifecycle(path: string, method: 'POST' | 'DELETE', body: unknown)
 
 const trip = (tripId: string) => `/trips/${encodeURIComponent(tripId)}`;
 const keyBody = (key: InvitationKey) =>
-  'token' in key ? { token: key.token } : { code: key.code };
+  'token' in key
+    ? { token: key.token }
+    : 'code' in key
+      ? { code: key.code }
+      : { invitation_id: key.invitationId };
 
 export function createApiCrewRepository(): CrewRepository {
   return {
@@ -160,6 +172,12 @@ export function createApiCrewRepository(): CrewRepository {
         expected_membership_revision: revision,
         reason,
       }),
+    async mine(signal) {
+      const { data } = await apiRequest<{ items: InvitationPreview[] }>('/me/invitations', {
+        signal,
+      });
+      return data.items;
+    },
     async preview(key) {
       return (
         await apiRequest<InvitationPreview>('/invitations/preview', {
