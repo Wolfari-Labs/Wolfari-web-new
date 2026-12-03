@@ -1,4 +1,8 @@
 import { landingVi } from './landing.vi';
+import { fundAdvancedVi } from './fund-advanced.vi';
+import { priceWatchVi } from './price-watch.vi';
+import { tripAccountVi } from './trip-account.vi';
+import { planToolsVi } from './plan-tools.vi';
 
 /** Vietnamese is the default language and the source of truth for translation keys. */
 export const vi = {
@@ -342,8 +346,8 @@ export const vi = {
       budget: 'Quỹ chung',
       packing: 'Hành lý',
       explore: 'Khám phá',
-      polls: 'Bình chọn',
       tasks: 'Việc cần làm',
+      prices: 'Giá vé',
     },
     sectionLabel: 'Mọi thứ trong chuyến đi',
     allTrips: 'Tất cả chuyến đi',
@@ -793,6 +797,8 @@ export const vi = {
     decline: 'Từ chối',
     joined: 'Bạn đã tham gia {{trip}}.',
     declined: 'Đã từ chối lời mời.',
+    pending_one: '{{count}} lời mời đang chờ bạn',
+    pending_other: '{{count}} lời mời đang chờ bạn',
     closed: {
       PENDING: 'Lời mời đang chờ.',
       ACCEPTED: 'Lời mời này đã được dùng.',
@@ -1062,6 +1068,10 @@ export const vi = {
     },
   },
   landing: landingVi,
+  fundAdvanced: fundAdvancedVi,
+  priceWatch: priceWatchVi,
+  tripAccount: tripAccountVi,
+  planTools: planToolsVi,
   footer: {
     rights: '© {{year}} Wolfari. Dự án học tập.',
   },

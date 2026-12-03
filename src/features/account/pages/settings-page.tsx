@@ -31,11 +31,13 @@ import { ErrorState, errorMessageKey } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
 import { setTheme, useTheme } from '@/components/layout/preferences';
 import { authPath } from '@/features/auth/auth-links';
+import { EmailVerificationDemo, EmailVerificationPanel } from '@/features/auth/email-verification';
 import { useSession } from '@/features/auth/session';
 import { LANGUAGES, setLanguage, type Language } from '@/i18n';
 import { isApiError, session as tokens } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import type { NotificationGroup, NotificationPreference } from '../account-repository';
+import { BrowserPushPanel } from '../components/browser-push-panel';
 import { MyAvatar } from '../components/profile-avatar';
 import { accountKeys, usePreferences, useSavePreferences, useSessions } from '../queries';
 
@@ -234,126 +236,130 @@ function ProfileTab() {
   }
 
   return (
-    <form onSubmit={submit} noValidate>
-      <Panel
-        id="settings-profile"
-        icon={UserRound}
-        title={t('settings.profile.title')}
-        hint={t('settings.profile.hint')}
-        footer={
-          <>
-            <p className="text-sm text-muted-foreground">{t('settings.avatar.instant')}</p>
-            <Button
-              type="submit"
-              loading={write.isPending}
-              disabled={name.trim() === profile?.full_name}
-            >
-              {t('common.save')}
-            </Button>
-          </>
-        }
-      >
-        <div className="grid gap-6 p-5 sm:p-6">
-          <div className="flex flex-wrap items-center gap-5">
-            <div className="relative">
-              <MyAvatar size="lg" className="size-24 text-3xl ring-4 ring-primary-soft" />
-              <button
-                type="button"
-                onClick={() => input.current?.click()}
-                disabled={write.isPending}
-                aria-label={t('settings.avatar.change')}
-                title={t('settings.avatar.change')}
-                className="absolute -right-1 -bottom-1 grid size-9 place-items-center rounded-full bg-primary text-primary-foreground ring-4 ring-surface hover:bg-primary-hover"
+    <div className="grid gap-5">
+      <EmailVerificationPanel />
+      <form onSubmit={submit} noValidate>
+        <Panel
+          id="settings-profile"
+          icon={UserRound}
+          title={t('settings.profile.title')}
+          hint={t('settings.profile.hint')}
+          footer={
+            <>
+              <p className="text-sm text-muted-foreground">{t('settings.avatar.instant')}</p>
+              <Button
+                type="submit"
+                loading={write.isPending}
+                disabled={name.trim() === profile?.full_name}
               >
-                <Camera className="size-4" aria-hidden="true" />
-              </button>
-              <input
-                ref={input}
-                type="file"
-                accept="image/jpeg,image/png"
-                className="sr-only"
-                tabIndex={-1}
-                aria-label={t('settings.avatar.change')}
-                onChange={(event) => {
-                  pick(event.target.files?.[0]);
-                  event.target.value = '';
-                }}
-              />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xl font-extrabold tracking-[-0.02em] text-ink">
-                {profile?.full_name}
-              </p>
-              <p className="truncate text-sm text-muted-foreground">{profile?.email}</p>
-              <p className="mt-1 text-xs text-muted-foreground">{t('settings.avatar.hint')}</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {profile?.email_verified_at ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 text-xs font-bold text-success">
-                    <BadgeCheck className="size-3.5" aria-hidden="true" />
-                    {t('profile.verified')}
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-0.5 text-xs font-bold text-warning">
-                    <MailWarning className="size-3.5" aria-hidden="true" />
-                    {t('profile.unverified')}
-                  </span>
-                )}
-                {profile?.avatar && (
-                  <button
-                    type="button"
-                    disabled={write.isPending}
-                    onClick={() =>
-                      write.mutate(
-                        { avatar: null },
-                        { onSuccess: () => toast({ title: t('settings.avatar.removed') }) },
-                      )
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold text-muted-foreground hover:bg-danger-soft hover:text-danger"
-                  >
-                    <Trash2 className="size-3.5" aria-hidden="true" />
-                    {t('settings.avatar.remove')}
-                  </button>
-                )}
+                {t('common.save')}
+              </Button>
+            </>
+          }
+        >
+          <div className="grid gap-6 p-5 sm:p-6">
+            <div className="flex flex-wrap items-center gap-5">
+              <div className="relative">
+                <MyAvatar size="lg" className="size-24 text-3xl ring-4 ring-primary-soft" />
+                <button
+                  type="button"
+                  onClick={() => input.current?.click()}
+                  disabled={write.isPending}
+                  aria-label={t('settings.avatar.change')}
+                  title={t('settings.avatar.change')}
+                  className="absolute -right-1 -bottom-1 grid size-9 place-items-center rounded-full bg-primary text-primary-foreground ring-4 ring-surface hover:bg-primary-hover"
+                >
+                  <Camera className="size-4" aria-hidden="true" />
+                </button>
+                <input
+                  ref={input}
+                  type="file"
+                  accept="image/jpeg,image/png"
+                  className="sr-only"
+                  tabIndex={-1}
+                  aria-label={t('settings.avatar.change')}
+                  onChange={(event) => {
+                    pick(event.target.files?.[0]);
+                    event.target.value = '';
+                  }}
+                />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xl font-extrabold tracking-[-0.02em] text-ink">
+                  {profile?.full_name}
+                </p>
+                <p className="truncate text-sm text-muted-foreground">{profile?.email}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{t('settings.avatar.hint')}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {profile?.email_verified_at ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 text-xs font-bold text-success">
+                      <BadgeCheck className="size-3.5" aria-hidden="true" />
+                      {t('profile.verified')}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-0.5 text-xs font-bold text-warning">
+                      <MailWarning className="size-3.5" aria-hidden="true" />
+                      {t('profile.unverified')}
+                    </span>
+                  )}
+                  {profile?.avatar && (
+                    <button
+                      type="button"
+                      disabled={write.isPending}
+                      onClick={() =>
+                        write.mutate(
+                          { avatar: null },
+                          { onSuccess: () => toast({ title: t('settings.avatar.removed') }) },
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold text-muted-foreground hover:bg-danger-soft hover:text-danger"
+                    >
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                      {t('settings.avatar.remove')}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={t('settings.profile.name')} error={error ?? undefined}>
-              {(control) => (
-                <Input
-                  {...control}
-                  value={name}
-                  maxLength={150}
-                  onChange={(event) => setName(event.target.value)}
-                />
-              )}
-            </Field>
-            <Field
-              label={
-                <span className="inline-flex items-center gap-2">
-                  {t('settings.profile.email')}
-                  <span className="rounded-full border border-border px-2 py-px text-[11px] font-medium text-muted-foreground">
-                    {t('settings.profile.readOnly')}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label={t('settings.profile.name')} error={error ?? undefined}>
+                {(control) => (
+                  <Input
+                    {...control}
+                    value={name}
+                    maxLength={150}
+                    onChange={(event) => setName(event.target.value)}
+                  />
+                )}
+              </Field>
+              <Field
+                label={
+                  <span className="inline-flex items-center gap-2">
+                    {t('settings.profile.email')}
+                    <span className="rounded-full border border-border px-2 py-px text-[11px] font-medium text-muted-foreground">
+                      {t('settings.profile.readOnly')}
+                    </span>
                   </span>
-                </span>
-              }
-              hint={t('settings.profile.emailHint')}
-            >
-              {(control) => (
-                <Input
-                  {...control}
-                  value={profile?.email ?? ''}
-                  readOnly
-                  disabled
-                  className="bg-surface-muted"
-                />
-              )}
-            </Field>
+                }
+                hint={t('settings.profile.emailHint')}
+              >
+                {(control) => (
+                  <Input
+                    {...control}
+                    value={profile?.email ?? ''}
+                    readOnly
+                    disabled
+                    className="bg-surface-muted"
+                  />
+                )}
+              </Field>
+            </div>
           </div>
-        </div>
-      </Panel>
-    </form>
+        </Panel>
+      </form>
+      <EmailVerificationDemo />
+    </div>
   );
 }
 
@@ -440,6 +446,8 @@ function NotificationsTab() {
           ))}
         </div>
       </Panel>
+
+      <BrowserPushPanel pushEnabled={saved.data.push_enabled} />
 
       <Panel
         id="settings-topics"
@@ -764,7 +772,7 @@ export function SettingsPage() {
         </div>
       </header>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[16rem_minmax(0,1fr)] xl:gap-8">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[16rem_minmax(0,1fr)] xl:gap-8">
         <aside className="lg:sticky lg:top-24 lg:rounded-[24px] lg:border lg:border-border lg:bg-surface-muted/60 lg:p-3">
           <nav aria-label={t('settings.title')}>
             <ul className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 lg:mx-0 lg:grid lg:gap-0.5 lg:overflow-visible lg:px-0 lg:pb-0">

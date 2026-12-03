@@ -1,4 +1,4 @@
-import { activityDate, byTimeThenPosition, type Stop } from './itinerary-model';
+import { activityDate, dayOrder, type Stop } from './itinerary-model';
 import { MAX_BBOX_SPAN, type BBox, type Coordinate } from './plan-repository';
 
 /** A frame around the trip's places (padded), used to explore before the map reports its own. */
@@ -21,17 +21,18 @@ export const tooWide = ([west, south, east, north]: BBox) =>
 
 /** Stops with an activity on `date`, in that day's order (by their first activity). */
 export function stopsOnDay(stops: Stop[], date: string, timeZone: string) {
+  const order = dayOrder(
+    stops.flatMap((stop) =>
+      stop.activities.filter((activity) => activityDate(activity, timeZone) === date),
+    ),
+  ).map((activity) => activity.id);
   const first = (stop: Stop) =>
-    stop.activities
-      .filter((activity) => activityDate(activity, timeZone) === date)
-      .sort(byTimeThenPosition)[0];
+    Math.min(
+      ...stop.activities.map((activity) => order.indexOf(activity.id)).filter((at) => at >= 0),
+    );
   return stops
     .filter((stop) => stop.dates.includes(date))
-    .sort((one, other) => {
-      const a = first(one);
-      const b = first(other);
-      return a && b ? byTimeThenPosition(a, b) : 0;
-    });
+    .sort((one, other) => first(one) - first(other));
 }
 
 /** Toggle pill used over and beside the maps. */

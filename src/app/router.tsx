@@ -5,6 +5,7 @@ import { PublicLayout } from '@/components/layout/public-layout';
 import { AppLayout } from '@/components/layout/app-layout';
 import { RequireAuth } from '@/features/auth/session';
 import { AuthRedirect, ResetPasswordRedirect } from '@/features/auth/pages/auth-redirect';
+import { VerifyEmailRedirect } from '@/features/auth/pages/auth-redirect';
 import { NotFoundPage } from './not-found-page';
 import { RouteError } from './route-error';
 
@@ -13,7 +14,7 @@ const lazyPage = <K extends string>(load: () => Promise<Record<K, ComponentType>
   lazy: async () => ({ Component: (await load())[name] }),
 });
 
-const workspaceTab = (tab: 'polls' | 'tasks') => ({
+const workspaceTab = (tab: 'tasks') => ({
   path: tab,
   lazy: async () => {
     const { WorkspaceTabPlaceholder } = await import('@/features/trips/pages/trip-workspace-page');
@@ -41,6 +42,8 @@ export const routes: RouteObject[] = [
           { path: 'forgot-password', element: <AuthRedirect mode="forgot" /> },
           // Target of the reset email's link (backend IDENTITY_RESET_LINK_PATH).
           { path: 'reset-password', element: <ResetPasswordRedirect /> },
+          // Target of the verification email's link (backend IDENTITY_VERIFY_LINK_PATH).
+          { path: 'verify-email', element: <VerifyEmailRedirect /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },
@@ -105,8 +108,18 @@ export const routes: RouteObject[] = [
                 path: 'packing',
                 ...lazyPage(() => import('@/features/plan/pages/packing-page'), 'PackingPage'),
               },
+              {
+                path: 'prices',
+                ...lazyPage(
+                  () => import('@/features/price-watch/pages/price-watch-page'),
+                  'PriceWatchPage',
+                ),
+              },
+              {
+                path: 'dress-code',
+                ...lazyPage(() => import('@/features/plan/pages/dress-code-page'), 'DressCodePage'),
+              },
               // Mock-only modules exist as routes only when their feature flag is on.
-              ...(config.features.polls ? [workspaceTab('polls')] : []),
               ...(config.features.tasks ? [workspaceTab('tasks')] : []),
             ],
           },

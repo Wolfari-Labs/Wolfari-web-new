@@ -1,4 +1,8 @@
 import { landingEn } from './landing.en';
+import { fundAdvancedEn } from './fund-advanced.en';
+import { priceWatchEn } from './price-watch.en';
+import { tripAccountEn } from './trip-account.en';
+import { planToolsEn } from './plan-tools.en';
 import type { Messages } from './vi';
 
 export const en: Messages = {
@@ -342,8 +346,8 @@ export const en: Messages = {
       budget: 'Shared fund',
       packing: 'Packing',
       explore: 'Explore',
-      polls: 'Polls',
       tasks: 'Tasks',
+      prices: 'Fare watch',
     },
     sectionLabel: 'Everything in this trip',
     allTrips: 'All trips',
@@ -793,6 +797,8 @@ export const en: Messages = {
     decline: 'Decline',
     joined: 'You joined {{trip}}.',
     declined: 'Invitation declined.',
+    pending_one: '{{count}} invitation is waiting for you',
+    pending_other: '{{count}} invitations are waiting for you',
     closed: {
       PENDING: 'The invitation is pending.',
       ACCEPTED: 'This invitation has already been used.',
@@ -1061,6 +1067,10 @@ export const en: Messages = {
     },
   },
   landing: landingEn,
+  fundAdvanced: fundAdvancedEn,
+  priceWatch: priceWatchEn,
+  tripAccount: tripAccountEn,
+  planTools: planToolsEn,
   footer: {
     rights: '© {{year}} Wolfari. A student project.',
   },

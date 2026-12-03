@@ -10,6 +10,7 @@ import type { Expense } from '../fund-repository';
 import { useFundWrite } from '../queries';
 import { Money, Person, ReasonDialog, StatusChip } from './fund-shared';
 import { useFailureToast, type People } from '../fund-helpers';
+import { AttachReceipt, ReceiptViewer } from './receipts';
 
 const STATUS_TONE = {
   DRAFT: 'neutral',
@@ -73,9 +74,7 @@ function ExpenseCard({
           <StatusChip tone={STATUS_TONE[expense.status]}>
             {t(`fund.expenses.status.${expense.status}`)}
           </StatusChip>
-          {expense.receipt_available && (
-            <Receipt className="size-3.5" aria-label={t('fund.expenses.receipt')} />
-          )}
+          {expense.receipt_available && <ReceiptViewer expense={expense} />}
         </p>
         {expense.rejected_reason && (
           <p className="mt-1.5 text-xs text-danger">
@@ -93,6 +92,7 @@ function ExpenseCard({
         />
         {expense.status === 'DRAFT' && (mine || isOwner) && (
           <>
+            <AttachReceipt tripId={tripId} expense={expense} />
             <Button
               size="sm"
               variant="secondary"

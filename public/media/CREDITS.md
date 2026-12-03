@@ -40,3 +40,18 @@ All photos and videos in `public/media` come from [Pexels](https://www.pexels.co
 ## Wolfari export pages
 
 `export-cover`, `export-timeline` and `export-fund` are pages 1, 2 and 4 of a PDF made by Wolfari's own plan export (`GET /api/v1/trips/{id}/plan.pdf`) from a sample trip with made-up members. They were rasterised and saved as WebP at 640/1280 px. The cover photo inside them is `halong` above.
+
+## Dress code illustrations
+
+`dress/<style>-480|960.webp` illustrate a dress code that has no photo of its own; the style is guessed from its words (`src/features/plan/dress-style.ts`). Cropped to 4:5 and saved as WebP at 480/960 px.
+
+| Style    | Subject                                  | Source                                                                                                                             |
+| -------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `aodai`  | Ao dai by the Hoi An bridge              | https://www.pexels.com/photo/vietnamese-woman-in-traditional-ao-dai-by-hoi-an-bridge-30546315/                                     |
+| `rain`   | Ao dai with an umbrella on a rainy day   | https://www.pexels.com/photo/woman-in-ao-dai-with-umbrella-on-rainy-day-29670754/                                                  |
+| `beach`  | Orange dress and sun hat                 | https://www.pexels.com/photo/woman-wearing-orange-dress-and-sun-hat-3503490/                                                       |
+| `hike`   | Sportswear and backpack on a mountain    | https://www.pexels.com/photo/woman-in-sportswear-and-backpack-on-the-side-of-a-mountain-7893099/                                   |
+| `cold`   | Coat and scarf in an autumn park         | https://www.pexels.com/photo/woman-in-black-coat-and-scarf-standing-on-a-footpath-in-autumn-park-18523990/                         |
+| `formal` | Dinner out                               | https://www.pexels.com/photo/women-eating-out-3923437/                                                                             |
+| `temple` | Suit jacket on the stairs of a temple    | https://www.pexels.com/photo/back-view-of-man-in-suit-jacket-walking-on-stairs-of-buddhist-temple-14522314/                        |
+| `city`   | Crop top and denim walking down a street | https://www.pexels.com/photo/woman-in-blue-crop-top-and-distressed-blue-denim-jeans-holding-black-handbag-walking-on-road-1353029/ |

@@ -16,3 +16,13 @@ export function ResetPasswordRedirect() {
   const token = params.get('token');
   return <Navigate to={authPath('reset')} state={token ? { resetToken: token } : null} replace />;
 }
+
+/**
+ * The verification email links to `/verify-email?token=…` (backend IDENTITY_VERIFY_LINK_PATH). Like
+ * the reset link, the one-time token moves into history state before anything is shown.
+ */
+export function VerifyEmailRedirect() {
+  const [params] = useSearchParams();
+  const token = params.get('token');
+  return <Navigate to={authPath('verify')} state={token ? { verifyToken: token } : null} replace />;
+}

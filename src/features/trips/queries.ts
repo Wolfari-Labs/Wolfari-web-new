@@ -1,11 +1,23 @@
+import { useRef } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRepositories } from '@/app/repositories';
-import { tripRange, type CreateTripInput, type Trip, type TripChange } from './trips-repository';
+import { isApiError, newIdempotencyKey } from '@/lib/api/client';
+import {
+  tripRange,
+  type CreateTripInput,
+  type LifecycleChange,
+  type NewReminder,
+  type Reminder,
+  type Trip,
+  type TripChange,
+} from './trips-repository';
 
 export const tripKeys = {
   all: ['trips'] as const,
   list: () => [...tripKeys.all, 'list'] as const,
+  archived: () => [...tripKeys.all, 'archived'] as const,
   detail: (tripId: string) => [...tripKeys.all, 'detail', tripId] as const,
+  reminders: (tripId: string) => [...tripKeys.all, 'detail', tripId, 'reminders'] as const,
 };
 
 export function useTripList() {
@@ -14,6 +26,19 @@ export function useTripList() {
     queryKey: tripKeys.list(),
     queryFn: ({ pageParam, signal }) =>
       trips.list({ ...(pageParam ? { cursor: pageParam } : {}), signal }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.nextCursor,
+  });
+}
+
+/** Archived trips: the API lists them only when asked for that lifecycle. */
+export function useArchivedTrips(enabled = true) {
+  const { trips } = useRepositories();
+  return useInfiniteQuery({
+    enabled,
+    queryKey: tripKeys.archived(),
+    queryFn: ({ pageParam, signal }) =>
+      trips.list({ lifecycle: 'ARCHIVED', ...(pageParam ? { cursor: pageParam } : {}), signal }),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
   });
@@ -116,4 +141,110 @@ export function useTripSettings(tripId: string) {
     onSuccess: refresh,
   });
   return { update, cover };
+}
+
+/**
+ * Archive, reopen, delete or hand over a trip, against the revisions of the trip on screen.
+ * A request whose outcome is unknown (network or server failure) keeps its request id, so trying
+ * again replays the same command instead of running a second one.
+ */
+export function useTripLifecycle(tripId: string) {
+  const { trips } = useRepositories();
+  const queryClient = useQueryClient();
+  const requestId = useRef<string | null>(null);
+  return useMutation({
+    mutationFn: (change: LifecycleChange) => {
+      const trip = queryClient.getQueryData<Trip>(tripKeys.detail(tripId));
+      if (!trip) throw new Error('Trip not loaded');
+      requestId.current ??= newIdempotencyKey();
+      return trips.manage(trip, change, requestId.current);
+    },
+    onSuccess: (result) => {
+      requestId.current = null;
+      if (result.deleted) {
+        // The page leaves the trip; its cached detail is dropped once nothing shows it.
+        void queryClient.invalidateQueries({ queryKey: tripKeys.list() });
+        void queryClient.invalidateQueries({ queryKey: tripKeys.archived() });
+        return;
+      }
+      // Roles, permissions, invitations and what can be edited all change: read everything again.
+      void queryClient.invalidateQueries({ queryKey: tripKeys.all });
+      void queryClient.invalidateQueries({ queryKey: ['plan', tripId] });
+      void queryClient.invalidateQueries({ queryKey: ['fund', tripId] });
+    },
+    onError: (error) => {
+      // A definite answer (4xx) frees the request id; the trip is read again for fresh revisions.
+      if (isApiError(error) && error.status >= 400 && error.status < 500) {
+        requestId.current = null;
+        void queryClient.invalidateQueries({ queryKey: tripKeys.detail(tripId) });
+      }
+    },
+  });
+}
+
+/** Your own reminders for a trip. */
+export function useReminders(tripId: string) {
+  const { trips } = useRepositories();
+  return useQuery({
+    queryKey: tripKeys.reminders(tripId),
+    queryFn: ({ signal }) => trips.reminders(tripId, signal),
+    retry: false,
+  });
+}
+
+/**
+ * Set, cancel or move a reminder. The API cannot change a reminder's time, so moving one sets a
+ * new reminder first and then cancels the old one; if that cancel fails, both are left waiting
+ * and the caller is told (`cancelled: false`).
+ */
+export function useReminderWrites(tripId: string) {
+  const { trips } = useRepositories();
+  const queryClient = useQueryClient();
+  const requestId = useRef<string | null>(null);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: tripKeys.reminders(tripId) });
+  // An unknown outcome keeps the request id, so trying again cannot set the reminder twice.
+  const send = (input: NewReminder) => {
+    requestId.current ??= newIdempotencyKey();
+    return trips.createReminder(tripId, input, requestId.current);
+  };
+  const settle = (error: unknown) => {
+    if (!error || (isApiError(error) && error.status >= 400 && error.status < 500))
+      requestId.current = null;
+    return refresh();
+  };
+  const create = useMutation({
+    mutationFn: send,
+    onSettled: (_data, error) => settle(error),
+  });
+  const cancel = useMutation({
+    mutationFn: (reminderId: string) => trips.cancelReminder(tripId, reminderId),
+    onSettled: refresh,
+  });
+  const reschedule = useMutation({
+    mutationFn: async ({
+      reminder,
+      remindAt,
+      sourceAt,
+    }: {
+      reminder: Reminder;
+      remindAt: string;
+      sourceAt: string;
+    }) => {
+      const created = await send({
+        sourceType: reminder.source_type,
+        sourceId: reminder.source_id,
+        remindAt,
+        sourceAt,
+      });
+      requestId.current = null;
+      try {
+        await trips.cancelReminder(tripId, reminder.id);
+        return { created, cancelled: true };
+      } catch {
+        return { created, cancelled: false };
+      }
+    },
+    onSettled: (_data, error) => settle(error),
+  });
+  return { create, cancel, reschedule };
 }

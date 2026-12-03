@@ -12,11 +12,11 @@ import {
   Compass,
   ListChecks,
   Route,
-  MoreHorizontal,
+  Plane,
   Settings,
+  Shirt,
   UserPlus,
   Users,
-  Vote,
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
@@ -41,22 +41,27 @@ import { usePlan } from '@/features/plan/queries';
 import { config, type MockOnlyFeature } from '@/lib/config';
 import { formatTripRange } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { ArchivedTripNotice } from '../components/trip-lifecycle';
+import { TripMenu } from '../components/trip-menu';
 import { TripSettingsDialog } from '../components/trip-settings-dialog';
+import type { TripSettingsSection } from '../trip-settings-sections';
 import { useWorkspaceBadges } from '../workspace-badges';
 import { useTrip, useTripList, useTripMembers } from '../queries';
 import type { Trip } from '../trips-repository';
 
 export type WorkspaceTab =
-  'itinerary' | 'crew' | 'budget' | 'packing' | 'explore' | 'polls' | 'tasks';
+  'itinerary' | 'crew' | 'budget' | 'packing' | 'explore' | 'tasks' | 'prices';
 type Group = 'plan' | 'together' | 'discover';
+type TabId = WorkspaceTab | 'dress-code';
 
-const TABS: { id: WorkspaceTab; icon: LucideIcon; group: Group; flag?: MockOnlyFeature }[] = [
+const TABS: { id: TabId; icon: LucideIcon; group: Group; flag?: MockOnlyFeature }[] = [
   { id: 'itinerary', icon: Route, group: 'plan' },
   { id: 'packing', icon: Backpack, group: 'plan' },
+  { id: 'prices', icon: Plane, group: 'plan' },
+  { id: 'dress-code', icon: Shirt, group: 'plan' },
   { id: 'tasks', icon: ListChecks, group: 'plan', flag: 'tasks' },
   { id: 'crew', icon: Users, group: 'together' },
   { id: 'budget', icon: Wallet, group: 'together' },
-  { id: 'polls', icon: Vote, group: 'together', flag: 'polls' },
   { id: 'explore', icon: Compass, group: 'discover' },
 ];
 const GROUPS: Group[] = ['plan', 'together', 'discover'];
@@ -139,7 +144,13 @@ function TripSwitcher({ trip }: { trip: Trip }) {
   );
 }
 
-function TripHeader({ trip, onSettings }: { trip: Trip; onSettings: () => void }) {
+function TripHeader({
+  trip,
+  onSettings,
+}: {
+  trip: Trip;
+  onSettings: (section: TripSettingsSection) => void;
+}) {
   const { t, i18n } = useTranslation();
   const members = useTripMembers(trip.id);
   const plan = usePlan(trip.id);
@@ -152,7 +163,6 @@ function TripHeader({ trip, onSettings }: { trip: Trip; onSettings: () => void }
       ).size
     : null;
   const crew = members.data ?? [];
-  const isOwner = trip.current_membership.role === 'OWNER';
   const canInvite = trip.permissions.can_invite && !trip.archived_at;
 
   return (
@@ -210,22 +220,7 @@ function TripHeader({ trip, onSettings }: { trip: Trip; onSettings: () => void }
             }
           />
         )}
-        {isOwner && (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              aria-label={t('workspace.more')}
-              className="grid size-9 place-items-center rounded-full text-muted-foreground hover:bg-surface-muted hover:text-foreground"
-            >
-              <MoreHorizontal className="size-5" aria-hidden="true" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent>
-              <DropdownMenuItem onSelect={onSettings}>
-                <Settings aria-hidden="true" />
-                {t('workspace.settings.open')}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
+        <TripMenu trip={trip} onOpen={onSettings} />
         <NotificationBell />
         <AccountMenu />
       </div>
@@ -295,7 +290,10 @@ function Sidebar({
               {items.map((tab) => {
                 const count = badges[tab.id] ?? 0;
                 const warning = tab.id === 'itinerary';
-                const label = t(`workspace.tabs.${tab.id}`);
+                const label =
+                  tab.id === 'dress-code'
+                    ? t('planTools.dress.tab')
+                    : t(`workspace.tabs.${tab.id}`);
                 return (
                   <li key={tab.id} className="shrink-0">
                     <NavLink
@@ -386,7 +384,7 @@ export function TripWorkspacePage() {
   const { tripId = '' } = useParams();
   const trip = useTrip(tripId);
   const [collapsed, setCollapsed] = useState(initialCollapsed);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settings, setSettings] = useState<TripSettingsSection | null>(null);
 
   function collapse(next: boolean) {
     setCollapsed(next);
@@ -411,19 +409,20 @@ export function TripWorkspacePage() {
           <Skeleton className="h-6 w-1/3" />
         </div>
       ) : (
-        <TripHeader trip={trip.data} onSettings={() => setSettingsOpen(true)} />
+        <TripHeader trip={trip.data} onSettings={setSettings} />
       )}
       <Sidebar
         trip={trip.data}
         collapsed={collapsed}
         onCollapse={collapse}
-        onSettings={() => setSettingsOpen(true)}
+        onSettings={() => setSettings('details')}
       />
       <section className="min-h-0 min-w-0 lg:col-start-2 lg:row-start-2">
+        {trip.data && <ArchivedTripNotice trip={trip.data} />}
         <Outlet />
       </section>
-      {trip.data && trip.data.current_membership.role === 'OWNER' && (
-        <TripSettingsDialog trip={trip.data} open={settingsOpen} onOpenChange={setSettingsOpen} />
+      {trip.data && (
+        <TripSettingsDialog trip={trip.data} section={settings} onSectionChange={setSettings} />
       )}
     </div>
   );

@@ -72,8 +72,8 @@ export function ProfilePage() {
   ];
 
   return (
-    <div className="mx-auto grid w-full max-w-[1680px] items-start gap-5 px-4 py-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_24rem] lg:px-10 xl:gap-8">
-      <div className="grid min-w-0 gap-4">
+    <div className="mx-auto grid w-full max-w-[1680px] grid-cols-1 items-start gap-5 px-4 py-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_24rem] lg:px-10 xl:gap-8">
+      <div className="grid min-w-0 grid-cols-1 gap-4">
         <section className="rounded-[26px] border border-border bg-surface p-6">
           <div className="flex flex-wrap items-center gap-x-8 gap-y-5">
             <div className="flex min-w-0 items-center gap-4">
@@ -89,10 +89,13 @@ export function ProfilePage() {
                     {t('profile.verified')}
                   </p>
                 ) : (
-                  <p className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-warning">
+                  <Link
+                    to="/app/settings#verify-email"
+                    className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-warning underline-offset-4 hover:underline"
+                  >
                     <MailWarning className="size-3.5" aria-hidden="true" />
                     {t('profile.unverified')}
-                  </p>
+                  </Link>
                 )}
               </div>
             </div>
@@ -166,7 +169,7 @@ export function ProfilePage() {
             {t(`profile.empty.${filter}`)}
           </p>
         ) : (
-          <ul className="grid gap-2" aria-label={t(`profile.tabs.${filter}`)}>
+          <ul className="grid grid-cols-1 gap-2" aria-label={t(`profile.tabs.${filter}`)}>
             {shown.map((trip) => (
               <li key={trip.id}>
                 <TripRow trip={trip} />
@@ -176,7 +179,7 @@ export function ProfilePage() {
         )}
       </div>
 
-      <aside className="grid content-start gap-4" aria-label={t('profile.account')}>
+      <aside className="grid grid-cols-1 content-start gap-4" aria-label={t('profile.account')}>
         <section className="overflow-hidden rounded-[26px] border border-border bg-surface">
           <div className="relative h-32 bg-[url('/media/img/terraces-640.webp')] bg-cover bg-center">
             <span className="absolute inset-0 bg-linear-to-t from-black/60 to-transparent" />

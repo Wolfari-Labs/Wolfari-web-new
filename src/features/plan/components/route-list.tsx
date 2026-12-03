@@ -2,11 +2,11 @@ import { useTranslation } from 'react-i18next';
 import {
   AlertTriangle,
   CalendarDays,
-  Car,
   CheckCircle2,
   ListTodo,
   MapPin,
   MoreVertical,
+  Pencil,
   Trash2,
 } from 'lucide-react';
 import {
@@ -17,29 +17,44 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { toast } from '@/components/ui/toaster';
 import { errorMessageKey } from '@/components/ui/states';
+import { isApiError } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import type { Stop } from '../itinerary-model';
-import type { RouteLeg } from '../plan-repository';
+import type { RouteMode, RouteResult } from '../plan-repository';
 import { isVersionConflict, useRemoveLocation } from '../queries';
 import { formatDistance, formatDuration, formatPlanDay } from '../format';
+import { ModeIcon, RouteCredits } from './route-mode';
 
 const columns =
   'grid grid-cols-[minmax(0,1fr)_2.5rem] items-center gap-x-4 sm:grid-cols-[minmax(0,1fr)_6.5rem_8.5rem_2.5rem]';
 
-function Leg({ leg, loading }: { leg: RouteLeg | null | undefined; loading: boolean }) {
+export interface LegState {
+  data?: RouteResult | null;
+  isLoading: boolean;
+  isError: boolean;
+  error: unknown;
+}
+
+function Leg({ leg, mode }: { leg: LegState | undefined; mode: RouteMode }) {
   const { t } = useTranslation();
-  if (!leg && !loading) return null;
+  if (!leg || (!leg.data && !leg.isLoading && !leg.isError)) return null;
+  const route = leg.data?.leg;
+  // 503: no route server for this way of travelling, or it is down for now.
+  const missing = leg.isError && isApiError(leg.error) && leg.error.status === 503;
   return (
     <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-[11px] font-semibold text-muted-foreground shadow-sm">
-      <Car className="size-3.5" aria-hidden="true" />
-      {leg ? (
+      <ModeIcon mode={mode} className="size-3.5" />
+      <span className="sr-only">{t(`planTools.route.modes.${mode}`)}</span>
+      {route ? (
         <>
-          <span>~{formatDuration(leg.duration_seconds, t)}</span>
+          <span>~{formatDuration(route.duration_seconds, t)}</span>
           <span aria-hidden="true">·</span>
-          <span className="text-ink">{formatDistance(leg.distance_m)}</span>
+          <span className="text-ink">{formatDistance(route.distance_m)}</span>
         </>
-      ) : (
+      ) : leg.isLoading ? (
         <span className="h-2 w-16 animate-pulse rounded-full bg-surface-sunken" />
+      ) : (
+        <span>{t(missing ? 'planTools.route.modeUnavailable' : 'planTools.route.noRoute')}</span>
       )}
     </span>
   );
@@ -49,18 +64,23 @@ export function RouteList({
   tripId,
   stops,
   legs,
+  mode = 'DRIVING',
   canEdit,
   activeId,
   onActivate,
   onShowDays,
+  onEdit,
 }: {
   tripId: string;
   stops: Stop[];
-  legs: { data?: RouteLeg | null; isLoading: boolean }[];
+  legs: LegState[];
+  mode?: RouteMode;
   canEdit: boolean;
   activeId: string | null;
   onActivate: (locationId: string | null) => void;
   onShowDays: () => void;
+  /** Opens the place's name, address and coordinates for editing. */
+  onEdit?: (stop: Stop) => void;
 }) {
   const { t, i18n } = useTranslation();
   const remove = useRemoveLocation(tripId);
@@ -112,9 +132,9 @@ export function RouteList({
                 onMouseEnter={() => onActivate(stop.location.id)}
                 onMouseLeave={() => onActivate(null)}
               >
-                {index > 0 && (leg?.data || leg?.isLoading || outOfOrder) && (
+                {index > 0 && (leg?.data || leg?.isLoading || leg?.isError || outOfOrder) && (
                   <div className="relative flex h-0 items-center justify-center gap-2">
-                    <Leg leg={leg?.data} loading={Boolean(leg?.isLoading)} />
+                    <Leg leg={leg} mode={mode} />
                     {outOfOrder && (
                       <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-danger px-3 text-[11px] font-bold text-white shadow-sm">
                         <AlertTriangle className="size-3.5" aria-hidden="true" />
@@ -179,6 +199,12 @@ export function RouteList({
                         <CalendarDays aria-hidden="true" />
                         {t('itinerary.route.openDays')}
                       </DropdownMenuItem>
+                      {canEdit && onEdit && (
+                        <DropdownMenuItem onSelect={() => onEdit(stop)}>
+                          <Pencil aria-hidden="true" />
+                          {t('planTools.pin.edit')}
+                        </DropdownMenuItem>
+                      )}
                       {canEdit && (
                         <DropdownMenuItem
                           className="text-danger [&_svg]:text-danger"
@@ -214,6 +240,7 @@ export function RouteList({
           })}
         </ol>
       )}
+      <RouteCredits results={legs.map((leg) => leg.data)} className="px-5 pt-2" />
     </div>
   );
 }

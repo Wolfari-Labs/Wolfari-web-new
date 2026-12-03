@@ -13,12 +13,13 @@ import { zonedInstant } from '@/features/plan/itinerary-model';
 import { CATEGORIES, type CategoryId } from '../fund-model';
 import { useBanks, useEnableFund, useFundWrite } from '../queries';
 import { Money } from './fund-shared';
-import { fundError } from '../fund-helpers';
+import { fundError, receiptError } from '../fund-helpers';
+import { ReceiptPicker } from './receipts';
 
 /** Whole VND typed with separators ("1.250.000") to digits ("1250000"); empty when not a number. */
 const digits = (value: string) => value.replace(/[^\d]/g, '').replace(/^0+(?=\d)/, '');
 
-function MoneyInput({
+export function MoneyInput({
   value,
   onChange,
   ...control
@@ -73,9 +74,12 @@ export function ExpenseDialog({
   const [date, setDate] = useState(() => today(timeZone));
   const [note, setNote] = useState('');
   const [submitNow, setSubmitNow] = useState(true);
+  const [receipt, setReceipt] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const create = useFundWrite(tripId, (repo, fund, submit: boolean) =>
-    repo.createExpense(
+  const create = useFundWrite(tripId, async (repo, fund, submit: boolean) => {
+    // The file is staged first; the expense write binds it in the same transaction.
+    const staged = receipt ? await repo.uploadReceipt(fund.id, receipt) : null;
+    await repo.createExpense(
       fund,
       {
         title,
@@ -83,15 +87,17 @@ export function ExpenseDialog({
         category,
         paidAt: date ? zonedInstant(date, '12:00', timeZone) : null,
         description: note || null,
+        receiptObjectKey: staged?.object_key ?? null,
       },
       submit,
-    ),
-  );
+    );
+  });
 
   function reset() {
     setTitle('');
     setAmount('');
     setNote('');
+    setReceipt(null);
     setCategory('FOOD');
     setDate(today(timeZone));
     setError(null);
@@ -112,7 +118,7 @@ export function ExpenseDialog({
         reset();
         setOpen(false);
       },
-      onError: (failure) => setError(t(fundError(failure))),
+      onError: (failure) => setError(t(receiptError(failure))),
     });
   }
 
@@ -195,6 +201,7 @@ export function ExpenseDialog({
               />
             )}
           </Field>
+          <ReceiptPicker file={receipt} onChange={setReceipt} />
           <div className="flex items-start gap-3 text-sm">
             <input
               id="expense-submit-now"
