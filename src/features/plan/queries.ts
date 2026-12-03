@@ -2,14 +2,29 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import { useRepositories } from '@/app/repositories';
 import { isApiError } from '@/lib/api/client';
 import type { Stop } from './itinerary-model';
-import type { BBox, ExploreCategory, NewActivity, Plan } from './plan-repository';
+import type {
+  ActivityChange,
+  BBox,
+  Coordinate,
+  DressCodeInput,
+  ExploreCategory,
+  NewActivity,
+  PinInput,
+  Plan,
+  RouteMode,
+} from './plan-repository';
+import type { SuggestionKind } from './suggestions-model';
 
 export const planKeys = {
   plan: (tripId: string) => ['plan', tripId] as const,
   // Under the plan key, so every Plan write (which refreshes the plan) also re-checks conflicts.
   conflicts: (tripId: string) => ['plan', tripId, 'conflicts'] as const,
   search: (tripId: string, q: string) => ['plan', tripId, 'search', q] as const,
-  leg: (from: string, to: string) => ['route', from, to] as const,
+  route: (mode: RouteMode, points: string) => ['route', mode, points] as const,
+  // Outside the plan key: a Plan refresh must not clear the notice, nor refetch every image.
+  writeConflict: (tripId: string) => ['plan-write-conflict', tripId] as const,
+  dressImage: (tripId: string, dressCodeId: string, version: number) =>
+    ['dress-image', tripId, dressCodeId, version] as const,
 };
 
 export function usePlan(tripId: string, enabled = true) {
@@ -32,13 +47,32 @@ export function usePlanConflicts(tripId: string, enabled = true) {
   });
 }
 
+export const isVersionConflict = (error: unknown) => isApiError(error, 'VERSION_CONFLICT');
+
+/**
+ * Whether a Plan write on this trip was refused because someone else saved first. The Plan is
+ * read again right away; the flag keeps a notice on screen until the user dismisses it.
+ */
+export function usePlanWriteConflict(tripId: string) {
+  const queryClient = useQueryClient();
+  const flag = useQuery({
+    queryKey: planKeys.writeConflict(tripId),
+    queryFn: () => false,
+    enabled: false,
+  });
+  return {
+    conflicted: flag.data === true,
+    dismiss: () => queryClient.setQueryData(planKeys.writeConflict(tripId), false),
+  };
+}
+
 /**
  * Runs a Plan write against the version on screen. Whatever the outcome, the Plan is read again:
  * the server is the only source of truth, and a 409 means someone else saved in between.
  */
-function usePlanWrite<Input>(
+export function usePlanWrite<Input, Result = unknown>(
   tripId: string,
-  run: (version: number, input: Input) => Promise<unknown>,
+  run: (version: number, input: Input) => Promise<Result>,
 ) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -47,16 +81,32 @@ function usePlanWrite<Input>(
       if (!current) throw new Error('Plan not loaded');
       return run(current.plan_version, input);
     },
+    onError: (error) => {
+      if (isVersionConflict(error)) queryClient.setQueryData(planKeys.writeConflict(tripId), true);
+    },
     onSettled: () => queryClient.invalidateQueries({ queryKey: planKeys.plan(tripId) }),
   });
 }
-
-export const isVersionConflict = (error: unknown) => isApiError(error, 'VERSION_CONFLICT');
 
 export function useCreateActivity(tripId: string) {
   const { plan } = useRepositories();
   return usePlanWrite(tripId, (version, input: NewActivity) =>
     plan.createActivity(tripId, version, input),
+  );
+}
+
+export function useUpdateActivity(tripId: string) {
+  const { plan } = useRepositories();
+  return usePlanWrite(tripId, (version, input: { id: string; change: ActivityChange }) =>
+    plan.updateActivity(tripId, version, input.id, input.change),
+  );
+}
+
+/** Saves a new whole-Plan order (every activity id). */
+export function useReorderActivities(tripId: string) {
+  const { plan } = useRepositories();
+  return usePlanWrite(tripId, (version, activityIds: string[]) =>
+    plan.reorderActivities(tripId, version, activityIds),
   );
 }
 
@@ -83,6 +133,16 @@ export function useRemoveLocation(tripId: string) {
   const { plan } = useRepositories();
   return usePlanWrite(tripId, (version, locationId: string) =>
     plan.removeLocation(tripId, version, locationId),
+  );
+}
+
+/** Adds a pin (`id` null) or changes one already in the trip. */
+export function useSavePin(tripId: string) {
+  const { plan } = useRepositories();
+  return usePlanWrite(tripId, (version, input: { id: string | null; pin: PinInput }) =>
+    input.id
+      ? plan.updatePin(tripId, version, input.id, input.pin)
+      : plan.createPin(tripId, version, input.pin),
   );
 }
 
@@ -122,24 +182,39 @@ export function useExplorePlaces(
   });
 }
 
-const pointKey = (point: NonNullable<Stop['coordinate']>) =>
+const pointKey = (point: Coordinate) =>
   `${point.latitude.toFixed(5)},${point.longitude.toFixed(5)}`;
 
-/** Driving legs between consecutive stops; a leg is undefined while loading or without coordinates. */
-export function useRouteLegs(stops: Stop[]) {
+/**
+ * Legs between consecutive stops for one way of travelling; a leg is undefined while loading or
+ * without coordinates.
+ */
+export function useRouteLegs(stops: Stop[], mode: RouteMode = 'DRIVING') {
   const { plan } = useRepositories();
   const pairs = stops
     .slice(1)
     .map((stop, index) => [stops[index]?.coordinate ?? null, stop.coordinate] as const);
   return useQueries({
     queries: pairs.map(([from, to]) => ({
-      queryKey: planKeys.leg(from ? pointKey(from) : '-', to ? pointKey(to) : '-'),
+      queryKey: planKeys.route(mode, from && to ? `${pointKey(from)}|${pointKey(to)}` : '-'),
       queryFn: ({ signal }: { signal: AbortSignal }) =>
-        from && to ? plan.route(from, to, signal) : Promise.resolve(null),
+        from && to ? plan.route([from, to], mode, signal) : Promise.resolve(null),
       enabled: Boolean(from && to),
       staleTime: Infinity,
       retry: false,
     })),
+  });
+}
+
+/** One route through several points in order (2–25), e.g. a whole day. */
+export function useRouteThrough(points: Coordinate[], mode: RouteMode, enabled = true) {
+  const { plan } = useRepositories();
+  return useQuery({
+    queryKey: planKeys.route(mode, points.map(pointKey).join('|')),
+    queryFn: ({ signal }) => plan.route(points, mode, signal),
+    enabled: enabled && points.length >= 2 && points.length <= 25,
+    staleTime: Infinity,
+    retry: false,
   });
 }
 
@@ -159,6 +234,80 @@ export function usePlanSteps(tripId: string) {
       let version = current.plan_version;
       for (const step of steps) version = await step(version);
     },
+    onError: (error) => {
+      if (isVersionConflict(error)) queryClient.setQueryData(planKeys.writeConflict(tripId), true);
+    },
     onSettled: () => queryClient.invalidateQueries({ queryKey: planKeys.plan(tripId) }),
+  });
+}
+
+/**
+ * Creates (`id` null) or edits a dress code. A new reference image is uploaded first and then
+ * attached by the same versioned write; `removeImage` detaches the current one.
+ */
+export function useSaveDressCode(tripId: string) {
+  const { plan } = useRepositories();
+  return usePlanWrite(
+    tripId,
+    async (
+      version,
+      input: { id: string | null; dress: DressCodeInput; image: File | null; removeImage: boolean },
+    ) => {
+      const referenceImageId = input.image
+        ? await plan.uploadDressCodeImage(tripId, input.image)
+        : input.removeImage
+          ? null
+          : undefined;
+      const dress =
+        referenceImageId === undefined ? input.dress : { ...input.dress, referenceImageId };
+      return input.id
+        ? plan.updateDressCode(tripId, version, input.id, dress)
+        : plan.createDressCode(tripId, version, dress);
+    },
+  );
+}
+
+export function useDeleteDressCode(tripId: string) {
+  const { plan } = useRepositories();
+  return usePlanWrite(tripId, (version, dressCodeId: string) =>
+    plan.deleteDressCode(tripId, version, dressCodeId),
+  );
+}
+
+/** The private reference image of a dress code; read again only when that dress code changes. */
+export function useDressCodeImage(
+  tripId: string,
+  dressCode: { id: string; plan_version: number; reference_image_available?: boolean },
+) {
+  const { plan } = useRepositories();
+  return useQuery({
+    queryKey: planKeys.dressImage(tripId, dressCode.id, dressCode.plan_version),
+    queryFn: ({ signal }) => plan.dressCodeImage(tripId, dressCode.id, signal),
+    enabled: dressCode.reference_image_available === true,
+    staleTime: Infinity,
+    retry: false,
+  });
+}
+
+/** Asks for a fresh preview of packing or dress code suggestions; the Plan does not change. */
+export function usePreviewSuggestions(tripId: string) {
+  const { plan } = useRepositories();
+  return useMutation({
+    mutationFn: (input: { kind: SuggestionKind; date: string | null }) =>
+      plan.suggest(tripId, input),
+  });
+}
+
+export function useApplySuggestions(tripId: string) {
+  const { plan } = useRepositories();
+  return usePlanWrite(tripId, (version, input: { id: string; itemIds: string[] }) =>
+    plan.applySuggestions(tripId, version, input.id, input.itemIds),
+  );
+}
+
+export function useIgnoreSuggestions(tripId: string) {
+  const { plan } = useRepositories();
+  return useMutation({
+    mutationFn: (suggestionsId: string) => plan.ignoreSuggestions(tripId, suggestionsId),
   });
 }

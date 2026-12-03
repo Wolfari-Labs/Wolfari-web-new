@@ -14,6 +14,7 @@ import {
   Route,
   Plane,
   Settings,
+  Shirt,
   UserPlus,
   Users,
   Vote,
@@ -52,11 +53,13 @@ import type { Trip } from '../trips-repository';
 export type WorkspaceTab =
   'itinerary' | 'crew' | 'budget' | 'packing' | 'explore' | 'polls' | 'tasks' | 'prices';
 type Group = 'plan' | 'together' | 'discover';
+type TabId = WorkspaceTab | 'dress-code';
 
-const TABS: { id: WorkspaceTab; icon: LucideIcon; group: Group; flag?: MockOnlyFeature }[] = [
+const TABS: { id: TabId; icon: LucideIcon; group: Group; flag?: MockOnlyFeature }[] = [
   { id: 'itinerary', icon: Route, group: 'plan' },
   { id: 'packing', icon: Backpack, group: 'plan' },
   { id: 'prices', icon: Plane, group: 'plan' },
+  { id: 'dress-code', icon: Shirt, group: 'plan' },
   { id: 'tasks', icon: ListChecks, group: 'plan', flag: 'tasks' },
   { id: 'crew', icon: Users, group: 'together' },
   { id: 'budget', icon: Wallet, group: 'together' },
@@ -289,7 +292,10 @@ function Sidebar({
               {items.map((tab) => {
                 const count = badges[tab.id] ?? 0;
                 const warning = tab.id === 'itinerary';
-                const label = t(`workspace.tabs.${tab.id}`);
+                const label =
+                  tab.id === 'dress-code'
+                    ? t('planTools.dress.tab')
+                    : t(`workspace.tabs.${tab.id}`);
                 return (
                   <li key={tab.id} className="shrink-0">
                     <NavLink

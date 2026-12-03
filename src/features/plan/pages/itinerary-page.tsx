@@ -1,22 +1,37 @@
 import { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, CalendarDays, Map as MapIcon, MapPinned, Route } from 'lucide-react';
+import {
+  AlertTriangle,
+  CalendarDays,
+  Map as MapIcon,
+  MapPinned,
+  MapPinPlus,
+  Pencil,
+  Route,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/states';
 import { useTrip } from '@/features/trips/queries';
 import { cn } from '@/lib/utils';
 import { DayPlan } from '../components/day-plan';
+import { PinDialog, type PinDraft } from '../components/pin-dialog';
 import { StopDetail } from '../components/place-detail';
 import { PlaceSearch } from '../components/place-search';
+import { PlanConflictNotice } from '../components/plan-conflict-notice';
 import { RouteList } from '../components/route-list';
+import { RouteCredits, RouteModePicker } from '../components/route-mode';
 import { TripMap } from '../components/trip-map';
-import { buildStops, groupByDay, tripDates } from '../itinerary-model';
+import { buildStops, groupByDay, tripDates, type Stop } from '../itinerary-model';
 import { pill, pillState, stopsOnDay } from '../map-model';
+import { formatDegrees, parseDegrees } from '../pin-model';
+import { ROUTE_MODES, type BBox, type Coordinate, type RouteMode } from '../plan-repository';
 import { usePlan, usePlanConflicts, useRouteLegs } from '../queries';
 
 type View = 'route' | 'days';
 const mapKey = 'wolfari.itinerary.map';
+const modeKey = 'wolfari.itinerary.mode';
 
 function storedMap() {
   try {
@@ -25,6 +40,35 @@ function storedMap() {
     return true;
   }
 }
+
+function storedMode(): RouteMode {
+  try {
+    return ROUTE_MODES.find((mode) => mode === localStorage.getItem(modeKey)) ?? 'DRIVING';
+  } catch {
+    return 'DRIVING';
+  }
+}
+
+const centerOf = ([west, south, east, north]: BBox): Coordinate => ({
+  latitude: (south + north) / 2,
+  longitude: (west + east) / 2,
+});
+
+const emptyPin = (point?: Coordinate): PinDraft => ({
+  id: null,
+  name: '',
+  address: '',
+  latitude: point ? formatDegrees(point.latitude) : '',
+  longitude: point ? formatDegrees(point.longitude) : '',
+});
+
+const pinOf = (stop: Stop): PinDraft => ({
+  id: stop.location.id,
+  name: stop.location.name,
+  address: stop.location.address ?? '',
+  latitude: stop.location.latitude ?? '',
+  longitude: stop.location.longitude ?? '',
+});
 
 function Switch({
   checked,
@@ -71,20 +115,44 @@ export function ItineraryPage() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [mapDay, setMapDay] = useState<string | null>(null);
+  const [mode, setMode] = useState(storedMode);
+  // Pinning a place: waiting for a click on the map, then the form for the new or edited pin.
+  const [placing, setPlacing] = useState(false);
+  const [pin, setPin] = useState<PinDraft | null>(null);
+  const [frame, setFrame] = useState<BBox | null>(null);
 
   const timeZone = trip.data?.timezone ?? 'Asia/Ho_Chi_Minh';
   const stops = plan.data ? buildStops(plan.data, timeZone) : [];
-  const legs = useRouteLegs(stops);
+  const legs = useRouteLegs(stops, mode);
   const dates = trip.data ? tripDates(trip.data) : [];
   // The map can narrow to one day, drawn in that day's order.
   const mapStops = mapDay ? stopsOnDay(stops, mapDay, timeZone) : stops;
-  const mapLegs = useRouteLegs(mapStops);
+  const mapLegs = useRouteLegs(mapStops, mode);
   const detailStop = stops.find((stop) => stop.location.id === detailId);
   const conflicts = usePlanConflicts(tripId, Boolean(plan.data));
   const conflictItems = conflicts.data?.items ?? [];
+  const canPin = Boolean(plan.data?.permissions.can_edit && plan.data.capabilities.locations_write);
+  const pinLatitude = pin ? parseDegrees(pin.latitude, 90) : null;
+  const pinLongitude = pin ? parseDegrees(pin.longitude, 180) : null;
+  const draftPin =
+    pin && !pin.id && pinLatitude !== null && pinLongitude !== null
+      ? { latitude: pinLatitude, longitude: pinLongitude }
+      : null;
 
   function changeView(next: View) {
     setParams(next === 'route' ? {} : { view: next }, { replace: true });
+  }
+  function changeMode(next: RouteMode) {
+    setMode(next);
+    try {
+      localStorage.setItem(modeKey, next);
+    } catch {
+      // Not remembered; the choice still applies for this visit.
+    }
+  }
+  function closePin() {
+    setPin(null);
+    setPlacing(false);
   }
   function toggleMap() {
     setShowMap((shown) => {
@@ -135,6 +203,9 @@ export function ItineraryPage() {
             </button>
           ))}
         </div>
+        {(view === 'route' || showMap) && (
+          <RouteModePicker value={mode} onChange={changeMode} className="sm:ml-2" />
+        )}
         <button
           type="button"
           onClick={toggleMap}
@@ -155,6 +226,7 @@ export function ItineraryPage() {
             showMap ? 'lg:w-[52%] lg:shrink-0' : 'flex-1',
           )}
         >
+          <PlanConflictNotice tripId={tripId} className="mx-4 mt-4 sm:mx-5" />
           {plan.data && conflictItems.length > 0 && (
             <div
               role="status"
@@ -200,30 +272,52 @@ export function ItineraryPage() {
                 tripId={tripId}
                 stops={stops}
                 legs={legs}
-                canEdit={plan.data.permissions.can_edit}
+                mode={mode}
+                canEdit={canPin}
                 activeId={activeId}
                 onActivate={setActiveId}
                 onShowDays={() => changeView('days')}
+                onEdit={(stop) => setPin(pinOf(stop))}
               />
-              {plan.data.permissions.can_edit && plan.data.capabilities.locations_write && (
-                <PlaceSearch tripId={tripId} stops={stops} className="border-b border-border" />
+              {canPin && (
+                <>
+                  <PlaceSearch tripId={tripId} stops={stops} className="border-b border-border" />
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3 text-sm text-muted-foreground">
+                    <span>{t('planTools.pin.orManual')}</span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setPin(emptyPin(frame ? centerOf(frame) : undefined))}
+                    >
+                      <MapPinPlus aria-hidden="true" />
+                      {t('planTools.pin.byCoordinates')}
+                    </Button>
+                  </div>
+                </>
               )}
             </>
           ) : (
             (() => {
               const { days, unscheduled } = groupByDay(plan.data, dates, timeZone);
               return (
-                <DayPlan
-                  tripId={tripId}
-                  tripEndsAt={trip.data.end_at}
-                  plan={plan.data}
-                  stops={stops}
-                  days={days}
-                  unscheduled={unscheduled}
-                  timeZone={timeZone}
-                  onActivate={setActiveId}
-                  conflicts={conflictItems}
-                />
+                <>
+                  <DayPlan
+                    tripId={tripId}
+                    tripEndsAt={trip.data.end_at}
+                    plan={plan.data}
+                    stops={stops}
+                    days={days}
+                    unscheduled={unscheduled}
+                    timeZone={timeZone}
+                    onActivate={setActiveId}
+                    conflicts={conflictItems}
+                    mode={mode}
+                  />
+                  {/* Credits for the routes drawn on the map (the route view lists its own). */}
+                  {showMap && showRoute && (
+                    <RouteCredits results={mapLegs.map((leg) => leg.data)} className="px-5 pb-5" />
+                  )}
+                </>
               );
             })()
           )}
@@ -233,10 +327,13 @@ export function ItineraryPage() {
             <TripMap
               className="h-full rounded-2xl border border-border"
               stops={mapStops}
-              route={mapLegs.map((leg) => leg.data?.geometry)}
+              route={mapLegs.map((leg) => leg.data?.leg?.geometry)}
               showRoute={showRoute}
               activeId={activeId}
               onSelect={focusStop}
+              onViewChange={setFrame}
+              draftPin={draftPin}
+              onMapClick={placing && !pin ? (point) => setPin(emptyPin(point)) : undefined}
             />
             <div className="pointer-events-none absolute inset-x-6 top-6 flex flex-wrap items-start gap-2 [&>*]:pointer-events-auto">
               <Switch
@@ -244,6 +341,22 @@ export function ItineraryPage() {
                 onChange={setShowRoute}
                 label={t('itinerary.map.route')}
               />
+              {canPin && (
+                <button
+                  type="button"
+                  aria-pressed={placing}
+                  onClick={() => setPlacing((on) => !on)}
+                  className={cn(
+                    'inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold shadow-sm backdrop-blur',
+                    placing
+                      ? 'border-accent bg-accent text-white'
+                      : 'border-border bg-surface/95 text-ink hover:bg-surface-muted',
+                  )}
+                >
+                  <MapPinPlus className="size-4" aria-hidden="true" />
+                  {t('planTools.pin.place')}
+                </button>
+              )}
               {dates.length > 1 && (
                 <div
                   role="group"
@@ -268,15 +381,47 @@ export function ItineraryPage() {
                 </div>
               )}
             </div>
-            {detailStop && trip.data && (
+            {detailStop && trip.data && !placing && (
               <StopDetail
                 stop={detailStop}
                 dates={dates}
                 timeZone={timeZone}
                 onClose={() => setDetailId(null)}
-              />
+              >
+                {canPin && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="justify-self-start"
+                    onClick={() => setPin(pinOf(detailStop))}
+                  >
+                    <Pencil aria-hidden="true" />
+                    {t('planTools.pin.edit')}
+                  </Button>
+                )}
+              </StopDetail>
             )}
-            {stops.length > 0 && !stops.some((stop) => stop.coordinate) && (
+            {placing && (
+              <div
+                role="status"
+                className="absolute inset-x-6 bottom-10 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-surface/95 px-4 py-3 text-sm shadow-pop backdrop-blur"
+              >
+                <span className="min-w-0 flex-1 font-semibold text-ink">
+                  {t('planTools.pin.clickHint')}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPin(emptyPin(frame ? centerOf(frame) : undefined))}
+                >
+                  {t('planTools.pin.byCoordinates')}
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setPlacing(false)}>
+                  {t('common.cancel')}
+                </Button>
+              </div>
+            )}
+            {!placing && stops.length > 0 && !stops.some((stop) => stop.coordinate) && (
               <p className="pointer-events-none absolute inset-x-6 bottom-6 flex items-center justify-center gap-2 rounded-xl bg-surface/90 px-4 py-2 text-xs text-muted-foreground backdrop-blur">
                 <MapPinned className="size-4" aria-hidden="true" />
                 {t('itinerary.map.noCoordinates')}
@@ -285,6 +430,12 @@ export function ItineraryPage() {
           </div>
         )}
       </div>
+      <PinDialog
+        tripId={tripId}
+        draft={pin}
+        center={frame ? centerOf(frame) : null}
+        onClose={closePin}
+      />
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { landingEn } from './landing.en';
 import { fundAdvancedEn } from './fund-advanced.en';
 import { priceWatchEn } from './price-watch.en';
 import { tripAccountEn } from './trip-account.en';
+import { planToolsEn } from './plan-tools.en';
 import type { Messages } from './vi';
 
 export const en: Messages = {
@@ -1068,6 +1069,7 @@ export const en: Messages = {
   fundAdvanced: fundAdvancedEn,
   priceWatch: priceWatchEn,
   tripAccount: tripAccountEn,
+  planTools: planToolsEn,
   footer: {
     rights: '© {{year}} Wolfari. A student project.',
   },

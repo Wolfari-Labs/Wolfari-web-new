@@ -115,6 +115,10 @@ export const routes: RouteObject[] = [
                   'PriceWatchPage',
                 ),
               },
+              {
+                path: 'dress-code',
+                ...lazyPage(() => import('@/features/plan/pages/dress-code-page'), 'DressCodePage'),
+              },
               // Mock-only modules exist as routes only when their feature flag is on.
               ...(config.features.polls ? [workspaceTab('polls')] : []),
               ...(config.features.tasks ? [workspaceTab('tasks')] : []),
