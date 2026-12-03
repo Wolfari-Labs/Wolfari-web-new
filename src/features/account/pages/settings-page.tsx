@@ -772,7 +772,7 @@ export function SettingsPage() {
         </div>
       </header>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[16rem_minmax(0,1fr)] xl:gap-8">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[16rem_minmax(0,1fr)] xl:gap-8">
         <aside className="lg:sticky lg:top-24 lg:rounded-[24px] lg:border lg:border-border lg:bg-surface-muted/60 lg:p-3">
           <nav aria-label={t('settings.title')}>
             <ul className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 lg:mx-0 lg:grid lg:gap-0.5 lg:overflow-visible lg:px-0 lg:pb-0">
