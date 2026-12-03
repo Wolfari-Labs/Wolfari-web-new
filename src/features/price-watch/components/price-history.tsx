@@ -8,9 +8,8 @@ import { intlLocale } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { compactMoney, formatMoment, money } from '../format';
 import { isBelow, routeOf } from '../price-watch-model';
-import type { Observation, PriceWatch } from '../price-watch-repository';
+import type { PriceWatch } from '../price-watch-repository';
 import { useObservations } from '../queries';
-import { CheckLine, CompareBadge } from './check-status';
 import type { ChartPoint } from '../chart-model';
 import { PriceChart } from './price-chart';
 import { Route, WatchFacts } from './watch-card';
@@ -18,66 +17,9 @@ import { Route, WatchFacts } from './watch-card';
 type View = 'chart' | 'table';
 const DAY = 86_400_000;
 
-const KINDS = ['FLIGHT_SEARCH', 'CACHED_REFERENCE'] as const;
-const FRESHNESS = ['FRESH_REFERENCE', 'STALE', 'UNKNOWN'] as const;
-const CABINS = ['ECONOMY', 'PREMIUM_ECONOMY', 'BUSINESS', 'FIRST'] as const;
-const known = <T extends string>(list: readonly T[], value: string): value is T =>
-  (list as readonly string[]).includes(value);
-
-/** Fare details the source sent with one observation; only the ones present are shown. */
-function FareMeta({ observation, timeZone }: { observation: Observation; timeZone: string }) {
-  const { t, i18n } = useTranslation();
-  const meta = observation.fare_metadata;
-  const when = (value: string) =>
-    Number.isFinite(Date.parse(value)) ? formatMoment(value, timeZone, i18n.language) : value;
-  const rows: [string, string][] = [];
-  if (meta.carrier_code) rows.push([t('priceWatch.history.meta.carrier'), meta.carrier_code]);
-  if (meta.fare_class)
-    rows.push([
-      t('priceWatch.history.meta.fareClass'),
-      known(CABINS, meta.fare_class) ? t(`priceWatch.cabin.${meta.fare_class}`) : meta.fare_class,
-    ]);
-  if (meta.baggage_summary) rows.push([t('priceWatch.history.meta.baggage'), meta.baggage_summary]);
-  if (meta.data_kind)
-    rows.push([
-      t('priceWatch.history.meta.kind'),
-      known(KINDS, meta.data_kind)
-        ? t(`priceWatch.history.kinds.${meta.data_kind}`)
-        : meta.data_kind,
-    ]);
-  if (meta.source_freshness)
-    rows.push([
-      t('priceWatch.history.meta.freshness'),
-      known(FRESHNESS, meta.source_freshness)
-        ? t(`priceWatch.history.freshness.${meta.source_freshness}`)
-        : meta.source_freshness,
-    ]);
-  if (meta.provider_found_at)
-    rows.push([t('priceWatch.history.meta.foundAt'), when(meta.provider_found_at)]);
-  if (meta.provider_expires_at)
-    rows.push([t('priceWatch.history.meta.expiresAt'), when(meta.provider_expires_at)]);
-  if (meta.provider_fare_id)
-    rows.push([t('priceWatch.history.meta.fareId'), meta.provider_fare_id.slice(0, 16)]);
-  if (rows.length === 0) return null;
-  return (
-    <dl className="mt-1.5 flex flex-wrap gap-1.5 text-xs">
-      {rows.map(([term, value]) => (
-        <div
-          key={term}
-          className="inline-flex max-w-full gap-1 rounded-full bg-surface-muted px-2.5 py-1"
-        >
-          <dt className="text-muted-foreground">{term}</dt>
-          <dd className="truncate font-semibold text-foreground">{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 /**
- * Fare history of one watch's current query: the latest check, a chart of the observed prices
- * against the alert price (or the same data as a table), and every observation with its source
- * details. Older pages load on demand; the chart and table show what has been loaded.
+ * Fare history of one watch's current query: a chart of the observed prices against the alert
+ * price, or the same data as a table. Older pages load on demand.
  */
 export function PriceHistory({
   watch,
@@ -131,10 +73,7 @@ export function PriceHistory({
       className="grid gap-4 rounded-[22px] border border-border bg-surface p-4 sm:p-5"
     >
       <header className="grid gap-1">
-        <p
-          id={`${id}-eyebrow`}
-          className="text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase"
-        >
+        <p id={`${id}-eyebrow`} className="sr-only">
           {t('priceWatch.history.title')}
         </p>
         <h2
@@ -147,8 +86,6 @@ export function PriceHistory({
         </h2>
         <WatchFacts watch={watch} />
       </header>
-
-      {check && <CheckLine check={check} watch={watch} timeZone={timeZone} />}
 
       {observations.isPending ? (
         <Skeleton className="h-60 rounded-xl" />
@@ -163,10 +100,7 @@ export function PriceHistory({
         </p>
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-muted-foreground">
-              {t('priceWatch.history.loaded', { count: items.length })}
-            </p>
+          <div className="flex justify-end">
             <div
               role="group"
               aria-label={t('priceWatch.history.views')}
@@ -251,41 +185,6 @@ export function PriceHistory({
               </table>
             </div>
           )}
-
-          <div className="grid gap-2">
-            <h3 className="text-sm font-bold text-ink">{t('priceWatch.history.list')}</h3>
-            <div
-              role="region"
-              aria-label={t('priceWatch.history.list')}
-              // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users need focus here to scroll a long list.
-              tabIndex={0}
-              className="max-h-[28rem] overflow-y-auto pr-1"
-            >
-              <ul className="grid gap-2">
-                {items.map((item) => (
-                  <li key={item.id} className="rounded-2xl border border-border p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-base font-extrabold text-ink tabular-nums">
-                        {money(item.price, language)}
-                      </span>
-                      <CompareBadge below={isBelow(item.price, watch.threshold_price)} />
-                    </div>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {t('priceWatch.history.observed', { time: when(item.observed_at) })} ·{' '}
-                      {t('priceWatch.history.fetched', { time: when(item.fetched_at) })} ·{' '}
-                      {known(
-                        ['MOCK_FLIGHT', 'TRAVELPAYOUTS_CACHE', 'SEARCHAPI_GOOGLE_FLIGHTS'] as const,
-                        item.provider,
-                      )
-                        ? t(`priceWatch.providers.${item.provider}`)
-                        : item.provider}
-                    </p>
-                    <FareMeta observation={item} timeZone={timeZone} />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
         </>
       )}
 

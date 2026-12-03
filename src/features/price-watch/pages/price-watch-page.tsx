@@ -2,14 +2,14 @@ import { useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { BellRing, Info, Plane, Plus, RotateCw } from 'lucide-react';
+import { Info, Plane, Plus, RotateCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { EmptyState, ErrorState } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
 import { useSession } from '@/features/auth/session';
-import { useTrip, useTripMembers } from '@/features/trips/queries';
+import { useTrip } from '@/features/trips/queries';
 import { PriceHistory } from '../components/price-history';
 import { WatchCard } from '../components/watch-card';
 import { WatchFormDialog } from '../components/watch-form-dialog';
@@ -19,33 +19,11 @@ import { priceWatchKeys, useCapabilities, useWatchCommand, useWatches } from '..
 
 const HISTORY_ID = 'price-history';
 
-/** The alert rules of price-alert.domain.ts, in plain words. */
-function HowAlertsWork() {
-  const { t } = useTranslation();
-  return (
-    <details className="group rounded-[22px] border border-border bg-surface px-5 py-3.5">
-      <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-bold text-ink [&::-webkit-details-marker]:hidden">
-        <BellRing className="size-4 text-primary" aria-hidden="true" />
-        {t('priceWatch.how.title')}
-        <span aria-hidden="true" className="ml-auto text-muted-foreground group-open:rotate-90">
-          ›
-        </span>
-      </summary>
-      <ul className="mt-3 grid list-disc gap-1.5 pl-5 text-sm text-muted-foreground marker:text-primary">
-        {(['check', 'alert', 'cooldown', 'rearm', 'fresh', 'paused'] as const).map((key) => (
-          <li key={key}>{t(`priceWatch.how.${key}`)}</li>
-        ))}
-      </ul>
-    </details>
-  );
-}
-
 export function PriceWatchPage() {
   const { t } = useTranslation();
   const { tripId = '' } = useParams();
   const { profile } = useSession();
   const trip = useTrip(tripId);
-  const members = useTripMembers(tripId);
   const capabilities = useCapabilities();
   const watches = useWatches(tripId);
   const command = useWatchCommand(tripId);
@@ -99,11 +77,6 @@ export function PriceWatchPage() {
   // Running watches first; the API's newest-first order is kept inside each group.
   const items = [...all.filter(isLive), ...all.filter((item) => !isLive(item))];
   const selected = items.find((item) => item.id === selectedId) ?? items[0] ?? null;
-  const names = new Map(
-    (members.data ?? []).map((member) => [member.user_id, member.display_name]),
-  );
-  const nameOf = (userId: string) =>
-    names.get(userId) || (members.isPending ? '…' : t('priceWatch.card.formerMember'));
   const editing = form?.watchId ? (all.find((item) => item.id === form.watchId) ?? null) : null;
   const stopping = all.find((item) => item.id === stoppingId) ?? null;
 
@@ -139,27 +112,21 @@ export function PriceWatchPage() {
     <div className="h-full overflow-y-auto">
       <div className="mx-auto grid max-w-[1500px] gap-5 p-4 sm:p-6">
         <div className="flex flex-wrap items-center gap-3 rounded-[22px] border border-border bg-surface px-5 py-3.5">
-          <div className="grid min-w-0 gap-0.5">
-            <h2 className="flex items-center gap-2 text-xl font-extrabold tracking-[-0.02em] text-ink">
-              <Plane className="size-5 text-primary" aria-hidden="true" />
-              {t('priceWatch.title')}
-            </h2>
-            <p className="text-sm text-muted-foreground">{t('priceWatch.intro')}</p>
-          </div>
+          <h2 className="flex min-w-0 items-center gap-2 text-xl font-extrabold tracking-[-0.02em] text-ink">
+            <Plane className="size-5 text-primary" aria-hidden="true" />
+            {t('priceWatch.title')}
+          </h2>
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            {source && (
-              <span className="rounded-full border border-border px-3 py-1 text-xs font-semibold text-muted-foreground">
-                {t('priceWatch.source', { name: t(`priceWatch.providers.${source.provider}`) })}
-              </span>
-            )}
             <Button
               variant="ghost"
-              size="sm"
+              size="icon"
+              className="size-10"
+              aria-label={t('priceWatch.refresh')}
+              title={t('priceWatch.refresh')}
               onClick={() => void queryClient.invalidateQueries({ queryKey: priceWatchKeys.all })}
               loading={watches.isRefetching}
             >
               <RotateCw aria-hidden="true" />
-              {t('priceWatch.refresh')}
             </Button>
             {writable && (
               <Button
@@ -196,8 +163,6 @@ export function PriceWatchPage() {
           </div>
         )}
 
-        <HowAlertsWork />
-
         {items.length === 0 ? (
           <EmptyState
             icon={<Plane className="size-7" aria-hidden="true" />}
@@ -223,19 +188,11 @@ export function PriceWatchPage() {
                     writable,
                     capabilities: source,
                   });
-                  const creator = watch.user_id === me ? null : nameOf(watch.user_id);
                   return (
                     <WatchCard
                       key={watch.id}
                       watch={watch}
-                      creator={creator}
-                      timeZone={timeZone}
                       allowed={allowed}
-                      reason={
-                        allowed.reason
-                          ? t(`priceWatch.reasons.${allowed.reason}`, { name: creator ?? '' })
-                          : null
-                      }
                       selected={selected?.id === watch.id}
                       busy={command.isPending}
                       historyId={HISTORY_ID}
@@ -272,8 +229,6 @@ export function PriceWatchPage() {
             </div>
           </div>
         )}
-
-        <p className="text-xs text-muted-foreground">{t('priceWatch.reference')}</p>
       </div>
 
       <WatchFormDialog

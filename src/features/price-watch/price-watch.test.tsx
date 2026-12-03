@@ -54,7 +54,7 @@ const inDays = (days: number) =>
   new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 
 describe('fare watch tab', () => {
-  it('lists the trip watches with their latest fare, status, last check and who may change them', async () => {
+  it('lists the trip watches with their latest fare, status, a failed check and who may change them', async () => {
     renderPrices();
     expect(await screen.findByRole('heading', { name: 'Theo dõi giá vé' })).toBeInTheDocument();
 
@@ -62,28 +62,22 @@ describe('fare watch tab', () => {
     expect(within(mine).getByText(vnd('1.390.000'))).toBeInTheDocument();
     expect(within(mine).getByText(vnd('1.500.000'))).toBeInTheDocument();
     expect(within(mine).getByText('Dưới ngưỡng')).toBeInTheDocument();
-    expect(within(mine).getByText('Bạn tạo')).toBeInTheDocument();
-    expect(within(mine).getByText(/Đã báo .* lúc/)).toBeInTheDocument();
     for (const action of ['Sửa', 'Tạm dừng', 'Dừng'])
       expect(within(mine).getByRole('button', { name: action })).toBeInTheDocument();
 
     // Made by another member: the trip owner may only stop it.
     const theirs = await card('HAN đến DAD');
-    expect(within(theirs).getByText('Thu Hà tạo')).toBeInTheDocument();
-    expect(within(theirs).getByText('Kiểm tra bị lỗi')).toBeInTheDocument();
-    expect(within(theirs).getByText(/Nguồn giá phản hồi quá lâu/)).toBeInTheDocument();
-    expect(within(theirs).getByText('Mã lỗi: PROVIDER_TIMEOUT')).toBeInTheDocument();
-    expect(
-      within(theirs).getByText(
-        'Chỉ Thu Hà mới sửa hoặc tạm dừng được. Bạn là chủ chuyến nên có thể dừng theo dõi.',
-      ),
-    ).toBeInTheDocument();
+    // A failed check is one short line; the safe error code stays in its tooltip.
+    expect(within(theirs).getByText('Lần kiểm tra gần nhất bị lỗi')).toHaveAttribute(
+      'title',
+      'Mã lỗi: PROVIDER_TIMEOUT',
+    );
     expect(within(theirs).queryByRole('button', { name: 'Sửa' })).not.toBeInTheDocument();
     expect(within(theirs).getByRole('button', { name: 'Dừng' })).toBeInTheDocument();
 
     const paused = await card('DAD đến SGN', 'Tạm dừng');
     expect(within(paused).getByRole('button', { name: 'Tiếp tục' })).toBeInTheDocument();
-    expect(within(paused).getByText('Chưa dưới ngưỡng')).toBeInTheDocument();
+    expect(within(paused).queryByText('Dưới ngưỡng')).not.toBeInTheDocument();
 
     const stopped = await card('SGN đến DAD', 'Đã dừng');
     expect(within(stopped).getByText(/Khứ hồi · 2 người lớn, 1 trẻ em · Thương gia/)).toBeVisible();
@@ -93,13 +87,12 @@ describe('fare watch tab', () => {
   it('shows the fare history as a chart with a keyboard crosshair and as a table', async () => {
     const { user } = renderPrices();
     const mine = await card('SGN đến DAD');
-    await user.click(within(mine).getByRole('button', { name: 'Xem lịch sử giá' }));
+    await user.click(within(mine).getByRole('button', { name: 'Lịch sử giá' }));
 
     const history = await screen.findByRole('region', { name: 'Lịch sử giá SGN đến DAD' });
     const chart = await within(history).findByRole('slider', {
       name: 'Biểu đồ giá SGN → DAD theo thời gian',
     });
-    expect(within(history).getByText('Gồm 84 lần ghi nhận đã tải.')).toBeInTheDocument();
     expect(chart).toHaveAttribute('aria-valuemax', '83');
     chart.focus();
     expect(chart.getAttribute('aria-valuetext')).toMatch(/1\.390\.000\s₫, Dưới ngưỡng$/);
@@ -114,8 +107,6 @@ describe('fare watch tab', () => {
     expect(rows).toHaveLength(85);
     expect(rows[1]).toHaveTextContent(/1\.390\.000\s₫/);
     expect(rows[1]).toHaveTextContent('Dưới ngưỡng');
-    expect(within(history).getByRole('region', { name: 'Các lần ghi nhận giá' })).toBeVisible();
-    expect(within(history).getAllByText('Kết quả tìm chuyến').length).toBeGreaterThan(0);
   });
 
   it('builds the create form from the source capabilities and checks it before sending', async () => {
@@ -182,11 +173,6 @@ describe('fare watch tab', () => {
     const mine = await card('SGN đến DAD');
     expect(within(mine).queryByRole('button', { name: 'Sửa' })).not.toBeInTheDocument();
     expect(within(mine).getByRole('button', { name: 'Tạm dừng' })).toBeInTheDocument();
-    expect(
-      within(mine).getByText(
-        'Nguồn giá của theo dõi này đang tắt, nên chưa sửa hoặc tiếp tục được.',
-      ),
-    ).toBeInTheDocument();
   });
 
   it('pauses, resumes and stops watches with the version on screen', async () => {
