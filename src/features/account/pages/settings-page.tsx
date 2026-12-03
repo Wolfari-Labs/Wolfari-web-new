@@ -37,6 +37,7 @@ import { LANGUAGES, setLanguage, type Language } from '@/i18n';
 import { isApiError, session as tokens } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import type { NotificationGroup, NotificationPreference } from '../account-repository';
+import { BrowserPushPanel } from '../components/browser-push-panel';
 import { MyAvatar } from '../components/profile-avatar';
 import { accountKeys, usePreferences, useSavePreferences, useSessions } from '../queries';
 
@@ -445,6 +446,8 @@ function NotificationsTab() {
           ))}
         </div>
       </Panel>
+
+      <BrowserPushPanel pushEnabled={saved.data.push_enabled} />
 
       <Panel
         id="settings-topics"

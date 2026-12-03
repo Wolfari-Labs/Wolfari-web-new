@@ -11,6 +11,7 @@ import { Navigate, useLocation } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRepositories } from '@/app/repositories';
 import { session as tokens } from '@/lib/api/client';
+import { forgetBrowserPush } from '@/features/account/browser-push';
 import { LoadingState } from '@/components/ui/states';
 import type { Profile, RegisterInput } from './auth-repository';
 import { authPath } from './auth-links';
@@ -29,7 +30,7 @@ interface SessionValue {
 const SessionContext = createContext<SessionValue | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const { auth } = useRepositories();
+  const { auth, account } = useRepositories();
   const queryClient = useQueryClient();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [status, setStatus] = useState<Status>('loading');
@@ -73,13 +74,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const register = useCallback((input: RegisterInput) => auth.register(input), [auth]);
   const logout = useCallback(async () => {
     try {
+      // This browser stops receiving the account's pushes before the session ends (bounded).
+      await forgetBrowserPush(account, profile?.id).catch(() => undefined);
       await auth.logout();
     } finally {
       setProfile(null);
       setStatus('anonymous');
       queryClient.clear();
     }
-  }, [auth, queryClient]);
+  }, [account, auth, profile, queryClient]);
 
   const value = useMemo(
     () => ({ status, profile, login, register, logout, setProfile }),

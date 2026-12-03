@@ -191,4 +191,39 @@ export const tripAccountEn: Widen<typeof tripAccountVi> = {
       gone: 'This reminder was already sent or no longer exists.',
     },
   },
+  push: {
+    title: 'Push notifications in this browser',
+    hint: 'Save this browser to your account as a device for push notifications.',
+    state: {
+      checking: 'Checking this browser…',
+      missingConfig:
+        'This web build has no push key (VAPID) yet, so the browser cannot be registered.',
+      unsupported: 'This browser does not support push notifications, or the page is not on HTTPS.',
+      denied:
+        'You blocked notifications from Wolfari. Allow them again in the site settings of your browser.',
+      idle: 'This browser is not registered.',
+      registered: 'This browser is registered.',
+      error: 'The registration could not be confirmed. Please try again.',
+    },
+    working: 'Updating…',
+    dismissed: 'Notifications were not allowed, so the browser was not registered.',
+    enableFailed: 'This browser could not be registered. Check your connection and try again.',
+    disableFailed:
+      'It could not be fully turned off. Try again; on a shared computer, also block the site’s notifications in the browser.',
+    enable: 'Turn on for this browser',
+    retry: 'Register again',
+    disable: 'Turn off for this browser',
+    switchedOff: 'Push notifications are switched off above, so this browser will not get any.',
+    delivery:
+      'For now the Wolfari server only sends push notifications to the phone app. A registered browser does not get push yet; in-app notifications stay complete.',
+    shared:
+      'On a shared computer? Turn this off before you leave. Logging out also turns it off for your account.',
+    demo: 'Demo data · browser:',
+    demos: {
+      ask: 'Asks for permission',
+      denied: 'Notifications blocked',
+      unsupported: 'Not supported',
+      missingConfig: 'No VAPID key',
+    },
+  },
 };

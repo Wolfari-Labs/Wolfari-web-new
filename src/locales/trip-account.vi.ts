@@ -185,4 +185,39 @@ export const tripAccountVi = {
       gone: 'Lời nhắc này đã được gửi hoặc không còn nữa.',
     },
   },
+  push: {
+    title: 'Thông báo đẩy trên trình duyệt này',
+    hint: 'Lưu trình duyệt này vào tài khoản như một thiết bị nhận thông báo đẩy.',
+    state: {
+      checking: 'Đang kiểm tra trình duyệt…',
+      missingConfig:
+        'Bản web này chưa có khoá thông báo đẩy (VAPID) nên chưa đăng ký được trình duyệt.',
+      unsupported: 'Trình duyệt này không hỗ trợ thông báo đẩy, hoặc trang chưa chạy qua HTTPS.',
+      denied:
+        'Bạn đã chặn thông báo của Wolfari. Mở cài đặt quyền của trang trong trình duyệt để cho phép lại.',
+      idle: 'Trình duyệt này chưa được đăng ký.',
+      registered: 'Đã đăng ký trình duyệt này.',
+      error: 'Chưa xác nhận được việc đăng ký. Thử lại nhé.',
+    },
+    working: 'Đang cập nhật…',
+    dismissed: 'Bạn chưa cho phép thông báo nên trình duyệt chưa được đăng ký.',
+    enableFailed: 'Chưa đăng ký được trình duyệt này. Kiểm tra mạng rồi thử lại.',
+    disableFailed:
+      'Chưa tắt hết được. Thử lại; nếu đây là máy dùng chung, hãy chặn thông báo của trang trong trình duyệt.',
+    enable: 'Bật cho trình duyệt này',
+    retry: 'Thử đăng ký lại',
+    disable: 'Tắt cho trình duyệt này',
+    switchedOff: 'Thông báo đẩy đang tắt ở phần trên, nên trình duyệt này sẽ không nhận được.',
+    delivery:
+      'Hiện máy chủ Wolfari mới gửi thông báo đẩy tới ứng dụng điện thoại. Trình duyệt đã đăng ký chưa nhận được thông báo đẩy, nhưng thông báo trong ứng dụng vẫn đầy đủ.',
+    shared:
+      'Dùng máy chung? Hãy tắt trước khi rời máy. Đăng xuất cũng tự tắt cho tài khoản của bạn.',
+    demo: 'Dữ liệu thử · trình duyệt:',
+    demos: {
+      ask: 'Hỏi quyền như bình thường',
+      denied: 'Đã chặn thông báo',
+      unsupported: 'Không hỗ trợ',
+      missingConfig: 'Chưa có khoá VAPID',
+    },
+  },
 };

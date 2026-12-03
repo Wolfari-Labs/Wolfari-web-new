@@ -5,8 +5,10 @@ import type {
   AccountRepository,
   AccountSession,
   AppNotification,
+  Device,
   NotificationPreference,
 } from './account-repository';
+import { createMockPushAdapter, type BrowserPushAdapter } from './browser-push';
 
 const minutes = (count: number) => new Date(Date.now() - count * 60_000).toISOString();
 let counter = 0;
@@ -80,9 +82,15 @@ function seedNotifications(): AppNotification[] {
   ];
 }
 
-/** Offline account with the server's rules for versions, passwords and read state. */
-export function createMockAccountRepository(): AccountRepository {
+/**
+ * Offline account with the server's rules for versions, passwords, read state and devices.
+ * `push` stands in for this browser (by default one that asks and is allowed).
+ */
+export function createMockAccountRepository(
+  options: { push?: BrowserPushAdapter } = {},
+): AccountRepository {
   let profile = { ...MOCK_USER };
+  const devices = new Map<string, { token: string; device: Device }>();
   let avatar: Blob | null = null;
   let password: string = MOCK_LOGIN.password;
   let sessions: AccountSession[] = [
@@ -112,6 +120,24 @@ export function createMockAccountRepository(): AccountRepository {
   };
 
   return {
+    browserPush: options.push ?? createMockPushAdapter(),
+    async registerDevice(token) {
+      if (token.length < 16 || token.length > 4096 || !/^[\x21-\x7e]+$/.test(token))
+        throw new ApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      const known = [...devices.values()].find((entry) => entry.token === token);
+      const device: Device = {
+        id: known?.device.id ?? uuid(),
+        platform: 'WEB',
+        active: true,
+        last_seen_at: new Date().toISOString(),
+      };
+      devices.set(device.id, { token, device });
+      return { ...device };
+    },
+    async removeDevice(deviceId) {
+      // Like the server: removing a device that is already gone still succeeds.
+      devices.delete(deviceId);
+    },
     async updateProfile(current, change) {
       check(current.version);
       profile = {
