@@ -1,6 +1,6 @@
 import { useState, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChartLine, Table2 } from 'lucide-react';
+import { ChartLine, Minus, Table2, TrendingDown, TrendingUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/states';
@@ -10,7 +10,7 @@ import { compactMoney, formatMoment, money } from '../format';
 import { isBelow, routeOf } from '../price-watch-model';
 import type { PriceWatch } from '../price-watch-repository';
 import { useObservations } from '../queries';
-import type { ChartPoint } from '../chart-model';
+import { summarize, type ChartPoint } from '../chart-model';
 import { PriceChart } from './price-chart';
 import { Route, WatchFacts } from './watch-card';
 
@@ -59,6 +59,12 @@ export function PriceHistory({
     month: 'numeric',
     timeZone,
   });
+  const summary = summarize(points);
+  const percent = new Intl.NumberFormat(intlLocale(language), {
+    style: 'percent',
+    maximumFractionDigits: summary && Math.abs(summary.change) < 0.1 ? 1 : 0,
+    signDisplay: 'exceptZero',
+  });
   const clock = new Intl.DateTimeFormat(intlLocale(language), {
     hour: '2-digit',
     minute: '2-digit',
@@ -72,19 +78,50 @@ export function PriceHistory({
       aria-labelledby={`${id}-eyebrow ${id}-title`}
       className="grid gap-4 rounded-[22px] border border-border bg-surface p-4 sm:p-5"
     >
-      <header className="grid gap-1">
-        <p id={`${id}-eyebrow`} className="sr-only">
-          {t('priceWatch.history.title')}
-        </p>
-        <h2
-          id={`${id}-title`}
-          ref={headingRef}
-          tabIndex={-1}
-          className="text-xl font-extrabold tracking-[-0.02em] text-ink outline-none"
-        >
-          <Route watch={watch} />
-        </h2>
-        <WatchFacts watch={watch} />
+      <header className="flex items-start justify-between gap-3">
+        <div className="grid min-w-0 gap-1">
+          <p id={`${id}-eyebrow`} className="sr-only">
+            {t('priceWatch.history.title')}
+          </p>
+          <h2
+            id={`${id}-title`}
+            ref={headingRef}
+            tabIndex={-1}
+            className="text-xl font-extrabold tracking-[-0.02em] text-ink outline-none"
+          >
+            <Route watch={watch} />
+          </h2>
+          <WatchFacts watch={watch} />
+        </div>
+        {items.length > 0 && (
+          <div
+            role="group"
+            aria-label={t('priceWatch.history.views')}
+            className="inline-flex shrink-0 gap-0.5 rounded-xl bg-surface-muted p-0.5"
+          >
+            {(
+              [
+                ['chart', ChartLine],
+                ['table', Table2],
+              ] as const
+            ).map(([option, Icon]) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={view === option}
+                title={t(`priceWatch.history.${option}`)}
+                onClick={() => setView(option)}
+                className={cn(
+                  'grid size-8 place-items-center rounded-[10px] text-muted-foreground transition-colors hover:text-foreground',
+                  view === option && 'bg-surface text-foreground shadow-sm',
+                )}
+              >
+                <Icon className="size-4" aria-hidden="true" />
+                <span className="sr-only">{t(`priceWatch.history.${option}`)}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </header>
 
       {observations.isPending ? (
@@ -100,35 +137,42 @@ export function PriceHistory({
         </p>
       ) : (
         <>
-          <div className="flex justify-end">
-            <div
-              role="group"
-              aria-label={t('priceWatch.history.views')}
-              className="inline-flex gap-1 rounded-2xl border border-border bg-surface p-1"
-            >
+          {summary && (
+            <dl className="grid grid-cols-3 divide-x divide-border rounded-2xl bg-surface-muted py-2.5">
               {(
                 [
-                  ['chart', ChartLine],
-                  ['table', Table2],
+                  ['low', t('priceWatch.history.low'), summary.low.priceLabel, null],
+                  ['high', t('priceWatch.history.high'), summary.high.priceLabel, null],
+                  [
+                    'change',
+                    t('priceWatch.history.since', { date: short.format(summary.first.at) }),
+                    percent.format(summary.change),
+                    summary.change < 0 ? TrendingDown : summary.change > 0 ? TrendingUp : Minus,
+                  ],
                 ] as const
-              ).map(([option, Icon]) => (
-                <button
-                  key={option}
-                  type="button"
-                  aria-pressed={view === option}
-                  onClick={() => setView(option)}
-                  className={cn(
-                    'inline-flex h-8 items-center gap-1.5 rounded-xl px-3 text-[13px] font-semibold text-muted-foreground hover:text-foreground',
-                    view === option &&
-                      'bg-primary-soft text-primary-soft-foreground hover:text-primary-soft-foreground',
-                  )}
-                >
-                  <Icon className="size-4" aria-hidden="true" />
-                  {t(`priceWatch.history.${option}`)}
-                </button>
+              ).map(([key, name, value, Icon]) => (
+                <div key={key} className="grid min-w-0 gap-0.5 px-2.5 sm:px-4">
+                  <dt className="truncate text-xs text-muted-foreground">{name}</dt>
+                  <dd className="flex items-center gap-1 text-sm font-extrabold whitespace-nowrap text-foreground sm:text-base">
+                    {Icon && (
+                      <Icon
+                        className={cn(
+                          'size-4 shrink-0',
+                          summary.change < 0
+                            ? 'text-success'
+                            : summary.change > 0
+                              ? 'text-danger'
+                              : 'text-muted-foreground',
+                        )}
+                        aria-hidden="true"
+                      />
+                    )}
+                    {value}
+                  </dd>
+                </div>
               ))}
-            </div>
-          </div>
+            </dl>
+          )}
 
           {view === 'chart' ? (
             <PriceChart

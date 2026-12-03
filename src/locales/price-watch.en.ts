@@ -153,6 +153,9 @@ export const priceWatchEn: Widen<typeof priceWatchVi> = {
     chartHint:
       'The solid line is the fare seen. The dashed line is your alert price. Use the arrow keys to step through each fare.',
     tableCaption: '{{route}} fares over time',
+    low: 'Lowest',
+    high: 'Highest',
+    since: 'Since {{date}}',
     thresholdLine: 'Alert at {{price}}',
     point: '{{time}}: {{price}}, {{compare}}',
     empty: 'No fare has been recorded for this search yet.',

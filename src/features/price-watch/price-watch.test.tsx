@@ -94,6 +94,17 @@ describe('fare watch tab', () => {
       name: 'Biểu đồ giá SGN → DAD theo thời gian',
     });
     expect(chart).toHaveAttribute('aria-valuemax', '83');
+    // Lowest, highest and the change since the first fare sit above the chart.
+    const terms = within(history)
+      .getAllByRole('term')
+      .map((term) => term.textContent);
+    expect(terms.slice(0, 2)).toEqual(['Thấp nhất', 'Cao nhất']);
+    expect(terms[2]).toMatch(/^Từ \d+\/\d+$/);
+    const values = within(history)
+      .getAllByRole('definition')
+      .map((value) => value.textContent);
+    expect(values[0]).toMatch(/^[\d.]+\s₫$/);
+    expect(values[2]).toMatch(/^[-−]\d+(,\d)?%$/);
     chart.focus();
     expect(chart.getAttribute('aria-valuetext')).toMatch(/1\.390\.000\s₫, Dưới ngưỡng$/);
     await user.keyboard('{ArrowLeft}');

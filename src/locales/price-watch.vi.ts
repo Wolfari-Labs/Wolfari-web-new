@@ -150,6 +150,9 @@ export const priceWatchVi = {
     chartHint:
       'Đường liền là giá ghi nhận. Đường nét đứt là mức báo. Dùng phím mũi tên để xem từng lần ghi nhận.',
     tableCaption: 'Giá {{route}} theo thời gian',
+    low: 'Thấp nhất',
+    high: 'Cao nhất',
+    since: 'Từ {{date}}',
     thresholdLine: 'Mức báo {{price}}',
     point: '{{time}}: {{price}}, {{compare}}',
     empty: 'Chưa có giá nào được ghi nhận cho truy vấn này.',
