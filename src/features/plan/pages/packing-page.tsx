@@ -13,6 +13,9 @@ import { cn } from '@/lib/utils';
 import { useTrip, useTripMembers } from '@/features/trips/queries';
 import { PackingListCard, type PackingAccess } from '../components/packing-list-card';
 import { PackingSidebar, TemplateChips } from '../components/packing-sidebar';
+import { PlanConflictNotice } from '../components/plan-conflict-notice';
+import { SuggestionsButton } from '../components/suggestions-dialog';
+import { tripDates } from '../itinerary-model';
 import { groupPacking, matchesSearch, type TemplateId } from '../packing-model';
 import { isVersionConflict, usePlan, usePlanSteps } from '../queries';
 
@@ -88,11 +91,10 @@ export function PackingPage() {
   const [extra, setExtra] = useState<string[]>([]);
   const [template, setTemplate] = useState<TemplateId | null>(null);
 
-  const failed = (error: unknown) =>
-    toast({
-      title: t(isVersionConflict(error) ? 'itinerary.conflict' : errorMessageKey(error)),
-      tone: 'error',
-    });
+  // A version conflict has its own notice at the top of the page.
+  const failed = (error: unknown) => {
+    if (!isVersionConflict(error)) toast({ title: t(errorMessageKey(error)), tone: 'error' });
+  };
 
   if (plan.isPending || trip.isPending)
     return (
@@ -168,17 +170,28 @@ export function PackingPage() {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto grid max-w-[1500px] gap-5 p-4 sm:p-6 lg:p-8">
-        <header>
-          <h2 className="text-[32px] leading-tight font-extrabold tracking-[-0.03em] text-ink">
-            {t('packing.title')}
-          </h2>
-          <p className="mt-1 text-[15px] text-muted-foreground">
-            {t('packing.subtitle', {
-              lists: t('packing.listCount', { count: allLists.length }),
-              items: t('packing.itemCount', { count: all.length }),
-            })}
-          </p>
+        <header className="flex flex-wrap items-end gap-3">
+          <div className="min-w-64 flex-1">
+            <h2 className="text-[32px] leading-tight font-extrabold tracking-[-0.03em] text-ink">
+              {t('packing.title')}
+            </h2>
+            <p className="mt-1 text-[15px] text-muted-foreground">
+              {t('packing.subtitle', {
+                lists: t('packing.listCount', { count: allLists.length }),
+                items: t('packing.itemCount', { count: all.length }),
+              })}
+            </p>
+          </div>
+          <SuggestionsButton
+            tripId={tripId}
+            kind="PACKING"
+            plan={plan.data}
+            dates={tripDates(trip.data)}
+            canWrite={access.canEdit}
+          />
         </header>
+
+        <PlanConflictNotice tripId={tripId} />
 
         {!plan.data.capabilities.packing_write && (
           <p className="flex items-center gap-2 rounded-2xl bg-warning-soft px-4 py-3 text-sm text-warning">
