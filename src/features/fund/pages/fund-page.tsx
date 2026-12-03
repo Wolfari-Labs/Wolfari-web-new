@@ -1,15 +1,21 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowDownCircle,
   BookOpen,
   Clock3,
   HandCoins,
+  Info,
   PiggyBank,
   Plus,
   Receipt,
+  ShieldCheck,
+  Undo2,
+  UserRoundCog,
   Wallet,
+  X,
   type LucideIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -26,14 +32,65 @@ import { FundSummary } from '../components/fund-summary';
 import { ExpenseList } from '../components/expense-list';
 import { LedgerList } from '../components/ledger-list';
 import { isOpen, sum } from '../fund-model';
-import { useDestinations, useExpenses, useFund, useLedger, useRequests } from '../queries';
+import type { Viewer } from '../advanced-model';
+import { ClosurePanel } from '../components/closure-panel';
+import { DestinationPanel, ReceivingPrompt } from '../components/destination-panel';
+import { HandoverPanel } from '../components/handover-panel';
+import { ReconcilePanel } from '../components/reconcile-panel';
+import { RefundPanel } from '../components/refund-panel';
+import { PAYOS_RETURN_KEYS, readPayosReturn, type PayosReturnStatus } from '../payos-return';
+import {
+  fundKeys,
+  useDestinations,
+  useExpenses,
+  useFund,
+  useLedger,
+  useRequests,
+} from '../queries';
 
-type Tab = 'expenses' | 'contributions' | 'ledger';
-const TABS: { id: Tab; icon: LucideIcon }[] = [
+type Tab = 'expenses' | 'contributions' | 'refunds' | 'ledger' | 'reconcile' | 'manage';
+/** `managers`: only the Owner and the Holder may open it (the server refuses others). */
+const TABS: { id: Tab; icon: LucideIcon; managers?: boolean }[] = [
   { id: 'expenses', icon: Receipt },
   { id: 'contributions', icon: HandCoins },
+  { id: 'refunds', icon: Undo2 },
   { id: 'ledger', icon: BookOpen },
+  { id: 'reconcile', icon: ShieldCheck, managers: true },
+  { id: 'manage', icon: UserRoundCog },
 ];
+const ADVANCED_TABS = new Set<Tab>(['refunds', 'reconcile', 'manage']);
+
+/** The payer came back from payOS. The hint proves nothing; the page reads the server again. */
+function PayosReturnNotice({
+  status,
+  onDismiss,
+}: {
+  status: PayosReturnStatus;
+  onDismiss: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div
+      role="status"
+      className="flex items-start gap-3 rounded-[20px] border border-info/30 bg-info-soft px-4 py-3 text-sm text-foreground"
+    >
+      <Info className="mt-0.5 size-4 shrink-0 text-info" aria-hidden="true" />
+      <p className="flex-1">
+        {status === 'PAID' || status === 'CANCELLED'
+          ? t(`fundAdvanced.payosReturn.${status}`)
+          : t('fundAdvanced.payosReturn.other')}
+      </p>
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label={t('fundAdvanced.payosReturn.dismiss')}
+        className="-m-1 grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-surface hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/25 focus-visible:outline-none"
+      >
+        <X className="size-4" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
 
 function Kpi({
   icon: Icon,
@@ -123,9 +180,12 @@ export function FundPage() {
   const { t } = useTranslation();
   const { tripId = '' } = useParams();
   const [params, setParams] = useSearchParams();
-  const tab: Tab = TABS.some((item) => item.id === params.get('tab'))
+  const requested: Tab = TABS.some((item) => item.id === params.get('tab'))
     ? (params.get('tab') as Tab)
     : 'expenses';
+  const queryClient = useQueryClient();
+  // Read once on arrival (the Gateway return page lands here with a full page load).
+  const [returned, setReturned] = useState(() => readPayosReturn(params));
   const { profile } = useSession();
   const trip = useTrip(tripId);
   const members = useTripMembers(tripId);
@@ -135,6 +195,18 @@ export function FundPage() {
   const requests = useRequests(tripId, fundId);
   const ledger = useLedger(tripId, fundId);
   const destinations = useDestinations(tripId, fundId);
+
+  // Drop the payOS hint from the address bar so a reload or a shared link does not repeat it,
+  // and read the Fund again: only the server says whether the money arrived.
+  const arrivedFromPayos = Boolean(readPayosReturn(params));
+  useEffect(() => {
+    if (!arrivedFromPayos) return;
+    const rest = new URLSearchParams(params);
+    for (const key of PAYOS_RETURN_KEYS) rest.delete(key);
+    rest.set('tab', 'contributions');
+    setParams(rest, { replace: true });
+    void queryClient.invalidateQueries({ queryKey: fundKeys.fund(tripId) });
+  }, [arrivedFromPayos, params, setParams, queryClient, tripId]);
 
   if (fund.isPending || trip.isPending)
     return (
@@ -167,6 +239,16 @@ export function FundPage() {
   const isHolder = current.holder_user_id === me;
   const timeZone = trip.data.timezone;
   const open = current.status === 'OPEN';
+  const activeMembers = (members.data ?? []).filter((member) => member.left_at === null);
+  const viewer: Viewer = {
+    me,
+    isOwner,
+    isHolder,
+    holderId: current.holder_user_id,
+    memberCount: activeMembers.length,
+  };
+  const tabs = TABS.filter((item) => !item.managers || isOwner || isHolder);
+  const tab: Tab = tabs.some((item) => item.id === requested) ? requested : 'expenses';
   const allExpenses = expenses.data ?? [];
   const allRequests = requests.data ?? [];
   const mine = allRequests.flatMap((request) =>
@@ -305,12 +387,28 @@ export function FundPage() {
 
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
           <div className="min-w-0">
+            {returned && (
+              <div className="mb-5">
+                <PayosReturnNotice status={returned} onDismiss={() => setReturned(null)} />
+              </div>
+            )}
+            {open && (isOwner || isHolder) && destinations.isSuccess && (
+              <div className="mb-5">
+                <ReceivingPrompt
+                  tripId={tripId}
+                  fund={current}
+                  destinations={destinations.data}
+                  viewer={viewer}
+                  onOpen={() => setParams({ tab: 'manage' }, { replace: true })}
+                />
+              </div>
+            )}
             <div
               role="tablist"
               aria-label={t('fund.tabs.label')}
-              className="mb-5 inline-flex gap-1 rounded-2xl border border-border bg-surface p-1"
+              className="mb-5 inline-flex max-w-full flex-wrap gap-1 rounded-2xl border border-border bg-surface p-1"
             >
-              {TABS.map((item) => (
+              {tabs.map((item) => (
                 <button
                   key={item.id}
                   type="button"
@@ -320,17 +418,26 @@ export function FundPage() {
                     setParams(item.id === 'expenses' ? {} : { tab: item.id }, { replace: true })
                   }
                   className={cn(
-                    'inline-flex h-9 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold text-muted-foreground hover:text-foreground',
+                    'inline-flex h-9 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold whitespace-nowrap text-muted-foreground hover:text-foreground',
                     tab === item.id &&
                       'bg-primary-soft text-primary-soft-foreground hover:text-primary-soft-foreground',
                   )}
                 >
                   <item.icon className="size-4" aria-hidden="true" />
-                  {t(`fund.tabs.${item.id}`)}
+                  {ADVANCED_TABS.has(item.id)
+                    ? t(`fundAdvanced.tabs.${item.id as 'refunds' | 'reconcile' | 'manage'}`)
+                    : t(`fund.tabs.${item.id as 'expenses' | 'contributions' | 'ledger'}`)}
                 </button>
               ))}
             </div>
-            <div role="tabpanel" aria-label={t(`fund.tabs.${tab}`)}>
+            <div
+              role="tabpanel"
+              aria-label={
+                ADVANCED_TABS.has(tab)
+                  ? t(`fundAdvanced.tabs.${tab as 'refunds' | 'reconcile' | 'manage'}`)
+                  : t(`fund.tabs.${tab as 'expenses' | 'contributions' | 'ledger'}`)
+              }
+            >
               {tab === 'expenses' &&
                 (part(expenses) ?? (
                   <ExpenseList
@@ -350,9 +457,57 @@ export function FundPage() {
                     destination={destination}
                     people={people}
                     isHolder={isHolder && open}
+                    canPay={open}
                     timeZone={timeZone}
                   />
                 ))}
+              {tab === 'refunds' && (
+                <RefundPanel
+                  tripId={tripId}
+                  fund={current}
+                  members={activeMembers}
+                  people={people}
+                  viewer={viewer}
+                  timeZone={timeZone}
+                />
+              )}
+              {tab === 'reconcile' && (
+                <ReconcilePanel
+                  tripId={tripId}
+                  fund={current}
+                  people={people}
+                  isHolder={isHolder}
+                  timeZone={timeZone}
+                />
+              )}
+              {tab === 'manage' && (
+                <div className="grid gap-5">
+                  {(isOwner || isHolder) && (
+                    <DestinationPanel
+                      tripId={tripId}
+                      fund={current}
+                      destinations={destinations.data ?? []}
+                      query={destinations}
+                      viewer={viewer}
+                    />
+                  )}
+                  <HandoverPanel
+                    tripId={tripId}
+                    fund={current}
+                    members={activeMembers}
+                    people={people}
+                    viewer={viewer}
+                    timeZone={timeZone}
+                  />
+                  <ClosurePanel
+                    tripId={tripId}
+                    fund={current}
+                    people={people}
+                    viewer={viewer}
+                    timeZone={timeZone}
+                  />
+                </div>
+              )}
               {tab === 'ledger' &&
                 (part(ledger) ?? (
                   <LedgerList
