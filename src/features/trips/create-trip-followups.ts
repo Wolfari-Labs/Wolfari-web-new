@@ -18,6 +18,22 @@ export interface FollowUpResult {
   placesFailed: string[];
 }
 
+/** What the create dialog hands to the trip page through the history entry. */
+export interface CreatedState {
+  created: FollowUpResult;
+}
+
+/** The follow-up result from a history entry, if it holds one (anything else is ignored). */
+export function readCreated(state: unknown): FollowUpResult | null {
+  const created = (state as Partial<CreatedState> | null)?.created;
+  return created &&
+    typeof created.coverFailed === 'boolean' &&
+    Array.isArray(created.invitesFailed) &&
+    Array.isArray(created.placesFailed)
+    ? created
+    : null;
+}
+
 /**
  * What the create-trip dialog does once the trip exists: the API only takes these on a trip,
  * so each runs after creation. A failure never undoes the trip; it is reported instead.

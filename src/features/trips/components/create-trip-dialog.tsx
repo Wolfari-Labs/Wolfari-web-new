@@ -18,7 +18,7 @@ import { errorMessageKey } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
 import { useSession } from '@/features/auth/session';
 import { newIdempotencyKey } from '@/lib/api/client';
-import { useTripFollowUps, type FollowUpResult } from '../create-trip-followups';
+import { useTripFollowUps, type CreatedState } from '../create-trip-followups';
 import { useCreateTrip } from '../queries';
 import { TripOverlapNotice } from './trip-overlap-notice';
 
@@ -189,22 +189,6 @@ export function CreateTripDialog({
     setCover(file);
   }
 
-  function reportFollowUps(result: FollowUpResult) {
-    const problems = [
-      result.coverFailed && t('trips.form.partialCover'),
-      result.invitesFailed.length > 0 &&
-        t('trips.form.partialInvites', { emails: result.invitesFailed.join(', ') }),
-      result.placesFailed.length > 0 &&
-        t('trips.form.partialPlaces', { names: result.placesFailed.join(', ') }),
-    ].filter((item): item is string => Boolean(item));
-    if (problems.length)
-      toast({
-        title: t('trips.form.partial'),
-        description: problems.join('; ') + '.',
-        tone: 'info',
-      });
-  }
-
   async function submit(event: FormEvent) {
     event.preventDefault();
     const found: Errors = {};
@@ -233,12 +217,14 @@ export function CreateTripDialog({
       });
       const result = await followUps(trip, { cover, emails: invites, destinations: places });
       toast({ title: t('trips.form.created', { name: trip.name }), tone: 'success' });
-      reportFollowUps(result);
       setBusy(false);
       setOpen(false);
       reset();
       onClosed?.();
-      navigate(`/app/trips/${trip.id}`);
+      // The overview welcomes the new trip and lists whatever could not be done.
+      navigate(`/app/trips/${trip.id}/overview`, {
+        state: { created: result } satisfies CreatedState,
+      });
     } catch (error) {
       setBusy(false);
       setErrors({ form: t(errorMessageKey(error)) });

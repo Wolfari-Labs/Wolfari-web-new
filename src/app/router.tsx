@@ -85,7 +85,11 @@ export const routes: RouteObject[] = [
               'TripWorkspacePage',
             ),
             children: [
-              { index: true, element: <Navigate to="itinerary" replace /> },
+              { index: true, element: <Navigate to="overview" replace /> },
+              {
+                path: 'overview',
+                ...lazyPage(() => import('@/features/trips/pages/overview-page'), 'OverviewPage'),
+              },
               {
                 path: 'itinerary',
                 ...lazyPage(() => import('@/features/plan/pages/itinerary-page'), 'ItineraryPage'),

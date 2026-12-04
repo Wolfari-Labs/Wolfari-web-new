@@ -119,10 +119,10 @@ describe('app shell', () => {
       await screen.findByRole('heading', { level: 1, name: 'Đà Lạt cuối tuần' }),
     ).toBeInTheDocument();
     await waitFor(() =>
-      expect(window.location.pathname).toMatch(/^\/app\/trips\/[0-9a-f-]+\/itinerary$/),
+      expect(window.location.pathname).toMatch(/^\/app\/trips\/[0-9a-f-]+\/overview$/),
     );
-    expect(screen.getByRole('navigation', { name: 'Mọi thứ trong chuyến đi' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Quỹ chung/ })).toBeInTheDocument();
+    const nav = screen.getByRole('navigation', { name: 'Mọi thứ trong chuyến đi' });
+    expect(within(nav).getByRole('link', { name: /Quỹ chung/ })).toBeInTheDocument();
   });
 
   it('shows the empty state, and an error state that can retry', async () => {

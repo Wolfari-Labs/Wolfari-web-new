@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { App } from '@/app/app';
@@ -83,13 +83,32 @@ describe('create trip dialog', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Hội An mùa lồng đèn' }),
     ).toBeInTheDocument();
-    // The trip exists either way; what could not be done is said, not hidden.
-    expect(await screen.findByText('Chuyến đi đã tạo, còn vài việc chưa xong')).toBeInTheDocument();
-    expect(screen.getAllByText(/chưa tìm thấy Atlantis/)[0]).toBeInTheDocument();
+    // A new trip opens on its overview with a welcome. The trip exists either way; what could
+    // not be done is said there, each with a way to finish it.
+    const welcome = within(await screen.findByRole('region', { name: 'Chuyến đi đã sẵn sàng' }));
+    expect(welcome.getByText('Chuyến đi đã tạo, còn vài việc chưa xong')).toBeInTheDocument();
+    expect(welcome.getByText(/Chưa tìm thấy Atlantis/)).toBeInTheDocument();
+    expect(welcome.getByRole('link', { name: /Tìm trên bản đồ/ })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/\/explore$/),
+    );
+    // Steps tick themselves off from the trip's data: a place was added, a friend invited.
+    expect(await welcome.findByText(/Đã xong 2\/4 bước/)).toBeInTheDocument();
+    expect(welcome.getByRole('link', { name: /Lên lịch cho từng ngày/ })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/\/itinerary$/),
+    );
+    await user.click(welcome.getByRole('button', { name: 'Ẩn lời chào' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Chuyến đi đã sẵn sàng' })).toBeNull(),
+    );
+    expect(await screen.findByText(/1 điểm đến/)).toBeInTheDocument();
+
+    const nav = screen.getByRole('navigation', { name: 'Mọi thứ trong chuyến đi' });
+    await user.click(within(nav).getByRole('link', { name: /Lịch trình/ }));
     const route = await screen.findByRole('list', { name: 'Các điểm đến theo thứ tự' });
     expect(await within(route).findByText('Phố cổ Hội An')).toBeInTheDocument();
 
-    const nav = screen.getByRole('navigation', { name: 'Mọi thứ trong chuyến đi' });
     await user.click(within(nav).getByRole('link', { name: /Thành viên/ }));
     expect(await screen.findByText('lan@example.com')).toBeInTheDocument();
   }, 40_000);
