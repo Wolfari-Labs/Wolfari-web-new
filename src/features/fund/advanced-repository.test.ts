@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { session } from '@/lib/api/client';
 import { checkReceipt } from './advanced-model';
-import { createApiAdvancedRepository, type Closure } from './advanced-repository';
+import {
+  createApiAdvancedRepository,
+  type Closure,
+  type FinancialNote,
+} from './advanced-repository';
 import type { Contribution, Destination, Fund } from './fund-repository';
 import { PAYOS_RETURN_PATH, payosReturnUrl, readPayosReturn } from './payos-return';
 
@@ -172,5 +176,57 @@ describe('receipt check', () => {
     const big = new File(['x'], 'big.png', { type: 'image/png' });
     Object.defineProperty(big, 'size', { value: 10 * 1024 * 1024 + 1 });
     expect(checkReceipt(big)).toBe('fundAdvanced.receipt.tooBig');
+  });
+});
+
+describe('financial notes', () => {
+  const note = { id: 'n-1', version: 2 } as FinancialNote;
+
+  it('creates a note with the Fund version and leaves out a blank amount and payer', async () => {
+    fetchMock.mockResolvedValueOnce(json(201, { id: 'n-1' }));
+    await createApiAdvancedRepository().createNote(fund, {
+      description: '  Taxi sân bay  ',
+      amount: '',
+      payerUserId: null,
+    });
+    const request = sent(0);
+    expect(request.url).toBe('/api/v1/funds/f-1/notes');
+    expect(request.method).toBe('POST');
+    expect(request.headers.get('Idempotency-Key')).toBeTruthy();
+    expect(request.body).toEqual({
+      expected_finance_version: 7,
+      description: 'Taxi sân bay',
+      amount: null,
+      payer_user_id: null,
+    });
+  });
+
+  it('updates and deletes against both the Fund and the note version', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(200, { id: 'n-1' }))
+      .mockResolvedValueOnce(json(200, { operation_id: 'op-1', state: 'SUCCEEDED' }));
+    const repo = createApiAdvancedRepository();
+    await repo.updateNote(fund, note, {
+      description: 'Taxi',
+      amount: '350000',
+      payerUserId: 'u-2',
+    });
+    await repo.deleteNote(fund, note);
+    expect(sent(0)).toMatchObject({
+      url: '/api/v1/notes/n-1',
+      method: 'PATCH',
+      body: {
+        expected_finance_version: 7,
+        expected_version: 2,
+        description: 'Taxi',
+        amount: '350000',
+        payer_user_id: 'u-2',
+      },
+    });
+    expect(sent(1)).toMatchObject({
+      url: '/api/v1/notes/n-1',
+      method: 'DELETE',
+      body: { expected_finance_version: 7, expected_version: 2 },
+    });
   });
 });

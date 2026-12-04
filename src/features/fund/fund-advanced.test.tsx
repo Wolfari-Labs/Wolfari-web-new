@@ -281,3 +281,70 @@ describe('shared fund: hand-over and closure', () => {
     expect(screen.queryByRole('button', { name: 'Thêm khoản chi' })).toBeNull();
   });
 });
+
+describe('shared fund: notes outside the fund', () => {
+  const notes = async () =>
+    (await screen.findByRole('heading', { name: 'Chi ngoài quỹ' })).closest(
+      'section',
+    ) as HTMLElement;
+
+  it('adds, edits and deletes notes without touching the balance', async () => {
+    const user = renderFund(0);
+    const section = await notes();
+    expect(await within(section).findByText(/Taxi sân bay Đà Nẵng/)).toBeInTheDocument();
+    const total = () => within(section).getByText(/^Đã ghi/);
+    expect(total()).toHaveTextContent(vnd('350.000'));
+    const balance = within(await balanceCard()).getAllByText(/₫/)[0]?.textContent;
+
+    await user.click(within(section).getByRole('button', { name: 'Thêm ghi chú' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Ghi chú chi ngoài quỹ' });
+    // Text is the only required field.
+    await user.click(within(dialog).getByRole('button', { name: 'Lưu ghi chú' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Hãy nhập nội dung ghi chú.');
+    await user.type(within(dialog).getByLabelText('Nội dung'), 'Vé gửi xe máy');
+    await user.type(within(dialog).getByLabelText('Số tiền (VND, không bắt buộc)'), '50000');
+    await user.selectOptions(within(dialog).getByLabelText('Người trả (không bắt buộc)'), 'Bảo An');
+    await user.click(within(dialog).getByRole('button', { name: 'Lưu ghi chú' }));
+
+    expect(await within(section).findByText('Vé gửi xe máy')).toBeInTheDocument();
+    expect(total()).toHaveTextContent(vnd('400.000'));
+    expect(within(await balanceCard()).getAllByText(/₫/)[0]?.textContent).toBe(balance);
+
+    // The Owner may change a note another member wrote.
+    await user.click(within(section).getByRole('button', { name: /Sửa ghi chú: Taxi sân bay/ }));
+    const edit = await screen.findByRole('dialog', { name: 'Sửa ghi chú' });
+    const amount = within(edit).getByLabelText('Số tiền (VND, không bắt buộc)');
+    await user.clear(amount);
+    await user.type(amount, '300000');
+    await user.click(within(edit).getByRole('button', { name: 'Lưu ghi chú' }));
+    await waitFor(() => expect(total()).toHaveTextContent(vnd('350.000')));
+
+    await user.click(within(section).getByRole('button', { name: 'Xoá ghi chú: Vé gửi xe máy' }));
+    await confirmIn('Xoá ghi chú', user);
+    await waitFor(() => expect(within(section).queryByText('Vé gửi xe máy')).toBeNull());
+  });
+
+  it("lets a member add a note but not change someone else's", async () => {
+    // Trip 4 as Gia Bảo, a member who is neither the Owner nor the note's writer.
+    const repo = createMockFundRepository('40000000-0000-4000-8000-000000000401');
+    const trip = MOCK_TRIPS[3]!;
+    const fund = (await repo.get(trip.id))!;
+    const [theirs] = await repo.notes(fund.id);
+    await expect(
+      repo.updateNote(fund, theirs!, { description: 'x', amount: null, payerUserId: null }),
+    ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    await expect(repo.deleteNote(fund, theirs!)).rejects.toMatchObject({
+      code: 'PERMISSION_DENIED',
+    });
+
+    await repo.createNote(fund, { description: 'Nước uống', amount: '60000', payerUserId: null });
+    const next = (await repo.get(trip.id))!;
+    // A note bumps the Finance version but never the balance.
+    expect(next.finance_version).toBe(fund.finance_version + 1);
+    expect(next.current_balance).toBe(fund.current_balance);
+    const [mine] = await repo.notes(fund.id);
+    expect(mine).toMatchObject({ description: 'Nước uống', amount: '60000' });
+    await repo.deleteNote(next, mine!);
+    expect(await repo.notes(fund.id)).toHaveLength(1);
+  });
+});

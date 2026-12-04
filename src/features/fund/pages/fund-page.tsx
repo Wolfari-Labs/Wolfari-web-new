@@ -31,6 +31,7 @@ import { makePeople } from '../fund-helpers';
 import { FundSummary } from '../components/fund-summary';
 import { ExpenseList } from '../components/expense-list';
 import { LedgerList } from '../components/ledger-list';
+import { NoteList } from '../components/note-list';
 import { isOpen, sum } from '../fund-model';
 import type { Viewer } from '../advanced-model';
 import { ClosurePanel } from '../components/closure-panel';
@@ -438,17 +439,29 @@ export function FundPage() {
                   : t(`fund.tabs.${tab as 'expenses' | 'contributions' | 'ledger'}`)
               }
             >
-              {tab === 'expenses' &&
-                (part(expenses) ?? (
-                  <ExpenseList
+              {tab === 'expenses' && (
+                <div className="grid gap-8">
+                  {part(expenses) ?? (
+                    <ExpenseList
+                      tripId={tripId}
+                      expenses={allExpenses}
+                      timeZone={timeZone}
+                      people={people}
+                      isHolder={isHolder && open}
+                      isOwner={isOwner && open}
+                    />
+                  )}
+                  <NoteList
                     tripId={tripId}
-                    expenses={allExpenses}
-                    timeZone={timeZone}
+                    fundId={current.id}
+                    open={open}
+                    isOwner={isOwner}
+                    members={activeMembers}
                     people={people}
-                    isHolder={isHolder && open}
-                    isOwner={isOwner && open}
+                    timeZone={timeZone}
                   />
-                ))}
+                </div>
+              )}
               {tab === 'contributions' &&
                 (part(requests) ?? (
                   <ContributionList

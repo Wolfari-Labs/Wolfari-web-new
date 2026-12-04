@@ -5,6 +5,7 @@ import type { components as TransferComponents } from '@/lib/api/generated/finan
 import type { components as RefundComponents } from '@/lib/api/generated/finance-refunds';
 import type { components as ClosureComponents } from '@/lib/api/generated/finance-closures';
 import type { components as HandoverComponents } from '@/lib/api/generated/finance-handovers';
+import type { components as NoteComponents } from '@/lib/api/generated/finance-notes';
 import { apiBlob, apiRequest } from '@/lib/api/client';
 import { command, enc, pages } from './finance-command';
 import type { Contribution, Destination, Expense, Fund } from './fund-repository';
@@ -21,6 +22,21 @@ export type Closure = ClosureComponents['schemas']['Closure'];
 export type ClosureReadiness = ClosureComponents['schemas']['ClosureReadiness'];
 export type ClosureBlockerKind = ClosureComponents['schemas']['ClosureBlocker']['kind'];
 export type Handover = HandoverComponents['schemas']['Handover'];
+export type FinancialNote = NoteComponents['schemas']['FinancialNote'];
+
+/**
+ * Something the group paid for outside the Fund. Amount and payer are only for reference: a note
+ * never moves money, never changes a balance and never creates a debt or refund.
+ */
+export interface NoteInput {
+  description: string;
+  /** Whole VND digits, or null for no amount. */
+  amount: string | null;
+  /** A current member, or null when nobody is named. */
+  payerUserId: string | null;
+}
+/** The server's limit, counted in Unicode code points. */
+export const NOTE_MAX_LENGTH = 2000;
 
 export type ExceptionResolution =
   | {
@@ -128,6 +144,14 @@ export interface AdvancedFundRepository {
   createClosure(fund: Fund): Promise<void>;
   closureAction(closure: Closure, action: ClosureAction, reason?: string): Promise<void>;
 
+  /** Notes outside the Fund, newest first; readable even once the Fund is closed. */
+  notes(fundId: string, signal?: AbortSignal): Promise<FinancialNote[]>;
+  /** Any current member, while the Fund is open. */
+  createNote(fund: Fund, input: NoteInput): Promise<void>;
+  /** The note's creator, or the Owner, while the Fund is open. */
+  updateNote(fund: Fund, note: FinancialNote, input: NoteInput): Promise<void>;
+  deleteNote(fund: Fund, note: FinancialNote): Promise<void>;
+
   handovers(fundId: string, signal?: AbortSignal): Promise<Handover[]>;
   createHandover(fund: Fund, newHolderUserId: string): Promise<void>;
   handoverAction(
@@ -137,6 +161,12 @@ export interface AdvancedFundRepository {
     reason?: string,
   ): Promise<void>;
 }
+
+const noteBody = (input: NoteInput) => ({
+  description: input.description.trim(),
+  amount: input.amount || null,
+  payer_user_id: input.payerUserId || null,
+});
 
 export function createApiAdvancedRepository(): AdvancedFundRepository {
   const versions = (fund: Fund, entity: { version: number }) => ({
@@ -295,6 +325,23 @@ export function createApiAdvancedRepository(): AdvancedFundRepository {
             ? { reason: reason?.trim() }
             : {};
       await command('POST', `/closures/${enc(closure.id)}/${action}`, body);
+    },
+
+    notes: (fundId, signal) => pages<FinancialNote>(`/funds/${enc(fundId)}/notes`, signal),
+    async createNote(fund, input) {
+      await command('POST', `/funds/${enc(fund.id)}/notes`, {
+        expected_finance_version: fund.finance_version,
+        ...noteBody(input),
+      });
+    },
+    async updateNote(fund, note, input) {
+      await command('PATCH', `/notes/${enc(note.id)}`, {
+        ...versions(fund, note),
+        ...noteBody(input),
+      });
+    },
+    async deleteNote(fund, note) {
+      await command('DELETE', `/notes/${enc(note.id)}`, versions(fund, note));
     },
 
     async handovers(fundId, signal) {

@@ -55,6 +55,8 @@ export const useClosureReadiness = (tripId: string, fundId?: string) =>
   useFundPart(tripId, fundId, 'closure-readiness', (repo, id, signal) =>
     repo.closureReadiness(id, signal),
   );
+export const useNotes = (tripId: string, fundId?: string) =>
+  useFundPart(tripId, fundId, 'notes', (repo, id, signal) => repo.notes(id, signal));
 export const useHandovers = (tripId: string, fundId?: string) =>
   useFundPart(tripId, fundId, 'handovers', (repo, id, signal) => repo.handovers(id, signal));
 /** Owner or Holder only; others are refused by the server. */

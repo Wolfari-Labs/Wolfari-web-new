@@ -9,6 +9,7 @@ import {
   type MockStore,
   type NewLedgerEntry,
 } from './advanced-repository.mock';
+import type { FinancialNote } from './advanced-repository';
 
 const BANKS: Bank[] = [
   {
@@ -96,6 +97,7 @@ function newFund(tripId: string, holder: string, budget: string | null): Store {
     attempts: [],
     exceptions: [],
     transfers: [],
+    notes: [],
     receipts: new Map(),
   };
 }
@@ -120,6 +122,29 @@ function append(store: Store, entry: NewLedgerEntry) {
     },
     ...store.ledger,
   ];
+}
+
+/** A note outside the Fund: kept for the record, never booked. */
+function note(
+  store: Store,
+  author: string,
+  description: string,
+  amount: string | null,
+  payer: string | null,
+  at: string,
+): FinancialNote {
+  return {
+    id: uuid('7c000000'),
+    fund_id: store.fund.id,
+    description,
+    amount,
+    payer_user_id: payer,
+    created_by_user_id: author,
+    created_at: at,
+    updated_at: at,
+    finance_version: store.fund.finance_version,
+    version: 1,
+  };
 }
 
 function contribution(
@@ -614,6 +639,24 @@ function seed(): Map<string, Store> {
         reason: null,
         created_at: item.confirmed_at ?? item.created_at,
       });
+    store.notes = [
+      note(
+        store,
+        crewId(1, 0),
+        'Taxi sân bay Đà Nẵng về homestay, trả tiền mặt',
+        '350000',
+        crewId(1, 0),
+        '2026-11-27T06:00:00.000Z',
+      ),
+      note(
+        store,
+        MOCK_USER.id,
+        'Cà phê cả nhóm ở Hội An, mỗi người tự trả phần mình',
+        null,
+        null,
+        '2026-11-26T02:30:00.000Z',
+      ),
+    ];
     seedHolderDesk(store);
     stores.set(first.id, store);
   }
@@ -678,6 +721,16 @@ function seed(): Map<string, Store> {
       reversal_of_id: null,
       reason: null,
     });
+    store.notes = [
+      note(
+        store,
+        holder,
+        'Vé xe khách Hà Nội – Ninh Bình, mỗi người tự mua',
+        '480000',
+        holder,
+        '2026-11-28T00:30:00.000Z',
+      ),
+    ];
     seedMemberDesk(store);
     stores.set(fourth.id, store);
   }
