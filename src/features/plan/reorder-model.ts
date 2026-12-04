@@ -1,5 +1,5 @@
-import { activityDate, byPosition } from './itinerary-model';
-import type { Activity } from './plan-repository';
+import { activityDate, byPosition, localTime, zonedInstant } from './itinerary-model';
+import type { Activity, ActivityChange, Plan } from './plan-repository';
 
 /** The whole Plan order (every activity id) once one day's activities take `day` as their order. */
 export function withDayOrder(all: Activity[], day: Activity[]) {
@@ -20,6 +20,79 @@ export function moveInDay(all: Activity[], day: Activity[], index: number, offse
   next[index] = other;
   next[target] = moving;
   return withDayOrder(all, next);
+}
+
+/** The Plan order after dragging the activity at `from` of a day to `to` in the same day. */
+export function dragInDay(all: Activity[], day: Activity[], from: number, to: number) {
+  if (from === to || to < 0 || to >= day.length) return null;
+  const moving = day[from];
+  if (!moving) return null;
+  const next = day.filter((_, index) => index !== from);
+  next.splice(to, 0, moving);
+  return withDayOrder(all, next);
+}
+
+/**
+ * The change that moves an activity to another day. A timed one keeps its local start time and
+ * its length; a day-only one just takes the new date.
+ */
+export function changeToDay(activity: Activity, date: string, timeZone: string): ActivityChange {
+  if (!activity.starts_at) return { scheduledDate: date, startsAt: null, endsAt: null };
+  const startsAt = zonedInstant(date, localTime(activity.starts_at, timeZone), timeZone);
+  const length = activity.ends_at
+    ? Date.parse(activity.ends_at) - Date.parse(activity.starts_at)
+    : 0;
+  return {
+    startsAt,
+    endsAt: activity.ends_at ? new Date(Date.parse(startsAt) + length).toISOString() : null,
+  };
+}
+
+/**
+ * The Plan order once a day-only activity joins another day at `index` (its timed neighbours keep
+ * their relative order, so no time is cleared). Timed activities take their place by time instead.
+ */
+export function insertInDay(all: Activity[], day: Activity[], activity: Activity, index: number) {
+  const next = day.filter((item) => item.id !== activity.id);
+  next.splice(Math.max(0, Math.min(index, next.length)), 0, activity);
+  return withDayOrder(all, next);
+}
+
+/** The Plan as it will read after a move, shown at once while the server saves it. */
+export function previewMove(
+  plan: Plan,
+  move: {
+    order?: string[];
+    cleared?: Activity[];
+    changed?: { id: string; change: ActivityChange };
+  },
+  timeZone: string,
+): Plan {
+  const position = new Map((move.order ?? []).map((id, index) => [id, index]));
+  const cleared = new Set((move.cleared ?? []).map((activity) => activity.id));
+  return {
+    ...plan,
+    activities: plan.activities.map((activity) => {
+      let next = { ...activity, position: position.get(activity.id) ?? activity.position };
+      if (cleared.has(activity.id))
+        next = {
+          ...next,
+          scheduled_date: activityDate(activity, timeZone),
+          starts_at: null,
+          ends_at: null,
+        };
+      if (move.changed?.id === activity.id) {
+        const { scheduledDate, startsAt, endsAt } = move.changed.change;
+        next = {
+          ...next,
+          scheduled_date: startsAt ? null : (scheduledDate ?? next.scheduled_date),
+          starts_at: startsAt === undefined ? next.starts_at : startsAt,
+          ends_at: endsAt === undefined ? next.ends_at : endsAt,
+        };
+      }
+      return next;
+    }),
+  };
 }
 
 /**

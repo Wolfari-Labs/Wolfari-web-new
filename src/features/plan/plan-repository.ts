@@ -148,6 +148,8 @@ export interface PlanRepository {
     change: Partial<PinInput>,
   ): Promise<Location>;
   removeLocation(tripId: string, version: number, locationId: string): Promise<void>;
+  /** Saves the route order: every selected location id, once. Returns the new Plan version. */
+  reorderLocations(tripId: string, version: number, locationIds: string[]): Promise<number>;
   /** Packing writes resolve to the Plan version they produced, so batches can chain. */
   createPacking(tripId: string, version: number, input: NewPackingItem): Promise<number>;
   updatePacking(
@@ -360,6 +362,17 @@ export function createApiPlanRepository(): PlanRepository {
         idempotencyKey: newIdempotencyKey(),
         body: { expected_plan_version: version },
       });
+    },
+    async reorderLocations(tripId, version, locationIds) {
+      const { data } = await apiRequest<{ plan_version: number }>(
+        `${tripPath(tripId)}/selected-locations/order`,
+        {
+          method: 'PUT',
+          idempotencyKey: newIdempotencyKey(),
+          body: { expected_plan_version: version, location_ids: locationIds },
+        },
+      );
+      return data.plan_version;
     },
     async createPacking(tripId, version, input) {
       const { data } = await apiRequest<PackingItem>(`${tripPath(tripId)}/packing-items`, {

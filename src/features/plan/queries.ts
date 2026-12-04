@@ -116,6 +116,22 @@ export function useReorderActivities(tripId: string) {
   );
 }
 
+/**
+ * Moves an activity to another day, then (for a day-only one dropped between others) saves the new
+ * order against the version the first write returned.
+ */
+export function useMoveActivityToDay(tripId: string) {
+  const { plan } = useRepositories();
+  return usePlanWrite(
+    tripId,
+    async (version, input: { id: string; change: ActivityChange; order?: string[] }) => {
+      const moved = await plan.updateActivity(tripId, version, input.id, input.change);
+      if (input.order) await plan.reorderActivities(tripId, moved.plan_version, input.order);
+      return moved;
+    },
+  );
+}
+
 export function useDeleteActivity(tripId: string) {
   const { plan } = useRepositories();
   return usePlanWrite(tripId, (version, activityId: string) =>
@@ -139,6 +155,14 @@ export function useRemoveLocation(tripId: string) {
   const { plan } = useRepositories();
   return usePlanWrite(tripId, (version, locationId: string) =>
     plan.removeLocation(tripId, version, locationId),
+  );
+}
+
+/** Saves a new route order (every selected location id, once). */
+export function useReorderLocations(tripId: string) {
+  const { plan } = useRepositories();
+  return usePlanWrite(tripId, (version, locationIds: string[]) =>
+    plan.reorderLocations(tripId, version, locationIds),
   );
 }
 

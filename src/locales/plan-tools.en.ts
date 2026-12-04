@@ -44,6 +44,16 @@ export const planToolsEn: Widen<typeof planToolsVi> = {
     confirmBody_other:
       'Start times in a day must stay in order. These activities lose their times but stay on their day:',
     confirm: 'Move anyway',
+    handle: 'Drag to reorder {{title}}',
+    instructions:
+      'Press Space or Enter to pick up an activity, use the arrow keys to move it, press Space or Enter again to drop it, or Escape to cancel.',
+    picked: 'Picked up {{title}}.',
+    over: 'Over {{day}}.',
+    dropped: 'Dropped {{title}} on {{day}}.',
+    cancelled: 'Cancelled. {{title}} stays where it was.',
+    dropHere: 'Drop here',
+    movedDay: 'Moved {{title}} to {{day}}.',
+    unscheduled: 'unscheduled',
   },
   order: {
     offer: 'Suggested order, about {{distance}} shorter',

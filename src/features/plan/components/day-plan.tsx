@@ -1,11 +1,35 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import {
+  DndContext,
+  DragOverlay,
+  KeyboardSensor,
+  PointerSensor,
+  TouchSensor,
+  closestCorners,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type Announcements,
+  type DragEndEvent,
+  type DragStartEvent,
+  type UniqueIdentifier,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
   Check,
   Clock3,
+  GripVertical,
   Loader2,
   MapPin,
   Pencil,
@@ -17,18 +41,28 @@ import {
 import { toast } from '@/components/ui/toaster';
 import { errorMessageKey } from '@/components/ui/states';
 import { cn } from '@/lib/utils';
-import { localTime, zonedInstant, type Stop } from '../itinerary-model';
+import { activityDate, localTime, zonedInstant, type Stop } from '../itinerary-model';
 import type { Activity, Plan, RouteMode } from '../plan-repository';
 import {
   isVersionConflict,
   useCreateActivity,
+  planKeys,
   useDeleteActivity,
+  useMoveActivityToDay,
+  usePlanWriteConflict,
   useReorderActivities,
   useToggleActivity,
 } from '../queries';
 import { formatDistance, formatDuration, formatPlanDay } from '../format';
 import { conflictsByActivity, overlapsWith, type PlanConflict } from '../conflict-model';
-import { clearedTimes, moveInDay } from '../reorder-model';
+import {
+  changeToDay,
+  clearedTimes,
+  dragInDay,
+  insertInDay,
+  moveInDay,
+  previewMove,
+} from '../reorder-model';
 import { suggestDayOrder } from '../route-order-model';
 import { useForecasts } from '@/features/weather/queries';
 import { WeatherChip, WeatherCredit } from '@/features/weather/weather-view';
@@ -61,9 +95,15 @@ function ActivityRow({
   moving,
   onMove,
   onEdit,
+  container,
+  draggable,
 }: {
   tripId: string;
   activity: Activity;
+  /** The list it sits in: a trip date, or UNSCHEDULED. */
+  container: string;
+  /** Can be picked up and dragged (editors, while no move is saving). */
+  draggable: boolean;
   /** Schedule conflicts that name this activity, already worded. */
   warnings?: string[];
   stop: Stop | undefined;
@@ -84,15 +124,49 @@ function ActivityRow({
   const remove = useDeleteActivity(tripId);
   const failed = useFailure();
   const done = activity.status === 'COMPLETED';
+  const {
+    setNodeRef,
+    setActivatorNodeRef,
+    attributes,
+    listeners,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
+    id: activity.id,
+    data: { container, title: activity.title },
+    disabled: !draggable,
+  });
   return (
     <li
+      ref={setNodeRef}
+      style={{
+        transform: CSS.Translate.toString(transform),
+        transition: transition,
+      }}
       className={cn(
-        'group flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2.5 hover:bg-surface-muted',
+        'group relative flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2.5 hover:bg-surface-muted',
+        canEdit && 'pl-1',
         warnings.length > 0 && 'bg-warning-soft/50 ring-1 ring-warning/30 ring-inset',
+        // The row stays as a placeholder while its copy follows the pointer.
+        isDragging && 'z-10 bg-primary-soft/50 opacity-50 ring-2 ring-primary/40 ring-inset',
       )}
       onMouseEnter={() => stop && onActivate(stop.location.id)}
       onMouseLeave={() => onActivate(null)}
     >
+      {canEdit && (
+        <button
+          type="button"
+          ref={setActivatorNodeRef}
+          {...attributes}
+          {...listeners}
+          aria-label={t('planTools.move.handle', { title: activity.title })}
+          disabled={!draggable}
+          className="grid h-8 w-5 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground/60 transition-colors hover:bg-surface hover:text-foreground focus-visible:text-foreground active:cursor-grabbing disabled:cursor-default disabled:opacity-30"
+        >
+          <GripVertical className="size-4" aria-hidden="true" />
+        </button>
+      )}
       <span className="w-12 shrink-0 text-xs font-bold text-muted-foreground tabular-nums">
         {activity.starts_at ? localTime(activity.starts_at, timeZone) : t('itinerary.days.allDay')}
       </span>
@@ -364,10 +438,64 @@ interface Move {
   order: string[];
   cleared: Activity[];
   activity: Activity;
-  offset: -1 | 1;
+  /** Set for the arrow buttons, whose focus follows the moved row; a drag leaves focus alone. */
+  offset?: -1 | 1;
   /** 1-based place in its day after the move, and how many the day has. */
   place: number;
   total: number;
+}
+
+const UNSCHEDULED = 'UNSCHEDULED';
+
+/** A day card that also takes drops, so an activity can land on an empty day. */
+function DayDrop({
+  date,
+  labelledBy,
+  dragging,
+  children,
+}: {
+  date: string;
+  labelledBy: string;
+  /** An activity from another list is being dragged. */
+  dragging: boolean;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const { setNodeRef, isOver } = useDroppable({ id: `day:${date}`, data: { container: date } });
+  return (
+    <li
+      ref={setNodeRef}
+      aria-labelledby={labelledBy}
+      className={cn(
+        'relative rounded-[20px] border border-border bg-surface p-3 shadow-[0_1px_2px_rgb(var(--shadow-color)/0.04)] transition-[box-shadow,background-color]',
+        dragging && 'border-dashed',
+        dragging && isOver && 'border-primary bg-primary-soft/30 ring-2 ring-primary/30',
+      )}
+    >
+      {children}
+      {dragging && isOver && (
+        <span className="pointer-events-none absolute top-3 right-3 rounded-full bg-primary px-2.5 py-1 text-[11px] font-bold text-primary-foreground shadow-sm">
+          {t('planTools.move.dropHere')}
+        </span>
+      )}
+    </li>
+  );
+}
+
+/** The card that follows the pointer while an activity is dragged. */
+function DragPreview({ activity, timeZone }: { activity: Activity; timeZone: string }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex cursor-grabbing items-center gap-3 rounded-xl border border-primary/30 bg-surface px-3 py-2.5 shadow-pop ring-1 ring-primary/20 motion-safe:rotate-[1.5deg]">
+      <GripVertical className="size-4 shrink-0 text-primary" aria-hidden="true" />
+      <span className="w-12 shrink-0 text-xs font-bold text-muted-foreground tabular-nums">
+        {activity.starts_at ? localTime(activity.starts_at, timeZone) : t('itinerary.days.allDay')}
+      </span>
+      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">
+        {activity.title}
+      </span>
+    </div>
+  );
 }
 
 export function DayPlan({
@@ -401,13 +529,32 @@ export function DayPlan({
   const byActivity = conflictsByActivity(conflicts);
   const dates = [...days.keys()];
   const reorder = useReorderActivities(tripId);
+  const moveDay = useMoveActivityToDay(tripId);
+  const { conflicted } = usePlanWriteConflict(tripId);
+  const queryClient = useQueryClient();
   const failed = useFailure();
+  const [dragId, setDragId] = useState<string | null>(null);
+  const saving = reorder.isPending || moveDay.isPending;
+  const sensors = useSensors(
+    // A short drag (not a click) picks the row up; on touch, a press-and-hold, so scrolling works.
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
   const [editing, setEditing] = useState<string | null>(null);
   const [suggesting, setSuggesting] = useState<string | null>(null);
   const [pending, setPending] = useState<Move | null>(null);
   const [announcement, setAnnouncement] = useState('');
 
+  /** Shows the Plan as it will be after the move; the re-read after the write replaces it. */
+  function preview(move: Parameters<typeof previewMove>[1]) {
+    queryClient.setQueryData<Plan>(planKeys.plan(tripId), (current) =>
+      current ? previewMove(current, move, timeZone) : current,
+    );
+  }
+
   function save(move: Move) {
+    preview({ order: move.order, cleared: move.cleared });
     reorder.mutate(move.order, {
       onSuccess: () => {
         setAnnouncement(
@@ -417,6 +564,7 @@ export function DayPlan({
             total: move.total,
           }),
         );
+        if (!move.offset) return;
         const way = move.offset < 0 ? 'up' : 'down';
         const back = move.offset < 0 ? 'down' : 'up';
         focusMoved([`move-${move.activity.id}-${way}`, `move-${move.activity.id}-${back}`]);
@@ -441,6 +589,82 @@ export function DayPlan({
     if (next.cleared.length) setPending(next);
     else save(next);
   }
+
+  const listOf = (container: string) =>
+    container === UNSCHEDULED ? unscheduled : (days.get(container) ?? []);
+  const dayName = (container: string) =>
+    container === UNSCHEDULED
+      ? t('planTools.move.unscheduled')
+      : `${t('itinerary.days.day')} ${dates.indexOf(container) + 1}`;
+  const containerOf = (data: unknown) =>
+    (data as { container?: string } | undefined)?.container ?? null;
+
+  function onDragStart({ active }: DragStartEvent) {
+    setDragId(String(active.id));
+  }
+
+  function onDragEnd({ active, over }: DragEndEvent) {
+    setDragId(null);
+    const from = containerOf(active.data.current);
+    const to = containerOf(over?.data.current);
+    const activity = byId.get(String(active.id));
+    // Activities can leave "unscheduled" but not be dropped into it.
+    if (!over || !from || !to || !activity || to === UNSCHEDULED) return;
+    const target = listOf(to);
+    const overIndex = target.findIndex((item) => item.id === over.id);
+    if (from === to) {
+      // Dropped on its own day but not on a row: nothing moves.
+      if (overIndex < 0) return;
+      const index = target.findIndex((item) => item.id === activity.id);
+      const order = dragInDay(plan.activities, target, index, overIndex);
+      if (!order) return;
+      const next: Move = {
+        order,
+        cleared: clearedTimes(plan.activities, order, timeZone),
+        activity,
+        place: overIndex + 1,
+        total: target.length,
+      };
+      if (next.cleared.length) setPending(next);
+      else save(next);
+      return;
+    }
+    // Another day: a timed activity keeps its time (and so its place by time); a day-only one
+    // lands where it was dropped.
+    const change = changeToDay(activity, to, timeZone);
+    const order = activity.starts_at
+      ? undefined
+      : insertInDay(plan.activities, target, activity, overIndex < 0 ? target.length : overIndex);
+    preview({ order, changed: { id: activity.id, change } });
+    moveDay.mutate(
+      { id: activity.id, change, order },
+      {
+        onSuccess: () =>
+          setAnnouncement(
+            t('planTools.move.movedDay', { title: activity.title, day: dayName(to) }),
+          ),
+        onError: failed,
+      },
+    );
+  }
+
+  const titleOf = (id: UniqueIdentifier) => byId.get(String(id))?.title ?? '';
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => t('planTools.move.picked', { title: titleOf(active.id) }),
+    onDragOver: ({ over }) => {
+      const container = containerOf(over?.data.current);
+      return container ? t('planTools.move.over', { day: dayName(container) }) : undefined;
+    },
+    onDragEnd: ({ active, over }) => {
+      const container = containerOf(over?.data.current);
+      return container
+        ? t('planTools.move.dropped', { title: titleOf(active.id), day: dayName(container) })
+        : t('planTools.move.cancelled', { title: titleOf(active.id) });
+    },
+    onDragCancel: ({ active }) => t('planTools.move.cancelled', { title: titleOf(active.id) }),
+  };
+  const dragging = dragId ? byId.get(dragId) : undefined;
+  const dragFrom = dragging ? activityDate(dragging, timeZone) : null;
 
   const span = (activity: Activity | undefined) =>
     activity?.starts_at && activity.ends_at
@@ -475,7 +699,7 @@ export function DayPlan({
     timeZone,
   );
   const weatherCredits = forecasts.find((query) => query.data?.forecast)?.data?.credits ?? [];
-  const rows = (list: Activity[]) =>
+  const rows = (list: Activity[], container: string) =>
     list.map((activity, index) =>
       editing === activity.id ? (
         <li key={activity.id} className="list-none">
@@ -505,15 +729,27 @@ export function DayPlan({
           warnings={warningsFor(activity)}
           first={index === 0}
           last={index === list.length - 1}
-          moving={reorder.isPending}
+          moving={saving}
           onMove={(offset) => move(list, index, offset)}
           onEdit={() => setEditing(activity.id)}
+          container={container}
+          draggable={canEdit && !saving && !conflicted && editing === null}
         />
       ),
     );
 
   return (
-    <>
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCorners}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      onDragCancel={() => setDragId(null)}
+      accessibility={{
+        announcements,
+        screenReaderInstructions: { draggable: t('planTools.move.instructions') },
+      }}
+    >
       <ol className="grid gap-4 p-4 sm:p-5">
         {[...days].map(([date, list], index) => {
           const places = [
@@ -534,10 +770,11 @@ export function DayPlan({
               )
             : null;
           return (
-            <li
+            <DayDrop
               key={date}
-              aria-labelledby={`day-${date}`}
-              className="rounded-[20px] border border-border bg-surface p-3 shadow-[0_1px_2px_rgb(var(--shadow-color)/0.04)]"
+              date={date}
+              labelledBy={`day-${date}`}
+              dragging={Boolean(dragging) && dragFrom !== date}
             >
               <div className="flex items-center gap-3 px-2 pt-1 pb-2">
                 <span className="grid w-12 shrink-0 justify-items-center rounded-xl bg-primary-soft py-1.5 text-primary-soft-foreground">
@@ -608,7 +845,12 @@ export function DayPlan({
                   </button>
                 ))}
               {list.length > 0 ? (
-                <ul className="grid">{rows(list)}</ul>
+                <SortableContext
+                  items={list.map((activity) => activity.id)}
+                  strategy={verticalListSortingStrategy}
+                >
+                  <ul className="grid">{rows(list, date)}</ul>
+                </SortableContext>
               ) : (
                 <p className="px-3 py-2 text-sm text-muted-foreground">
                   {t('itinerary.days.empty')}
@@ -625,7 +867,7 @@ export function DayPlan({
                   activities={plan.activities}
                 />
               )}
-            </li>
+            </DayDrop>
           );
         })}
         {unscheduled.length > 0 && (
@@ -633,7 +875,12 @@ export function DayPlan({
             <h3 className="px-2 pt-1 pb-2 text-[15px] font-bold text-ink">
               {t('itinerary.days.unscheduled')}
             </h3>
-            <ul className="grid">{rows(unscheduled)}</ul>
+            <SortableContext
+              items={unscheduled.map((activity) => activity.id)}
+              strategy={verticalListSortingStrategy}
+            >
+              <ul className="grid">{rows(unscheduled, UNSCHEDULED)}</ul>
+            </SortableContext>
           </li>
         )}
         {weatherCredits.length > 0 && (
@@ -645,6 +892,9 @@ export function DayPlan({
           </li>
         )}
       </ol>
+      <DragOverlay dropAnimation={{ duration: 180, easing: 'cubic-bezier(0.2, 0, 0, 1)' }}>
+        {dragging ? <DragPreview activity={dragging} timeZone={timeZone} /> : null}
+      </DragOverlay>
       <p role="status" className="sr-only">
         {announcement}
       </p>
@@ -655,6 +905,6 @@ export function DayPlan({
         onConfirm={() => pending && save(pending)}
         onCancel={() => setPending(null)}
       />
-    </>
+    </DndContext>
   );
 }

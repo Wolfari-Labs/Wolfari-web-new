@@ -43,6 +43,16 @@ export const planToolsVi = {
     confirmBody_other:
       'Trong một ngày, giờ bắt đầu phải theo thứ tự. Hoạt động dưới đây sẽ mất giờ nhưng vẫn ở ngày cũ:',
     confirm: 'Vẫn đổi thứ tự',
+    handle: 'Kéo để sắp xếp {{title}}',
+    instructions:
+      'Nhấn Space hoặc Enter để nhấc hoạt động lên, dùng phím mũi tên để di chuyển, nhấn Space hoặc Enter lần nữa để thả, Esc để huỷ.',
+    picked: 'Đã nhấc {{title}}.',
+    over: 'Đang ở {{day}}.',
+    dropped: 'Đã thả {{title}} vào {{day}}.',
+    cancelled: 'Đã huỷ, {{title}} giữ nguyên chỗ cũ.',
+    dropHere: 'Thả vào đây',
+    movedDay: 'Đã chuyển {{title}} sang {{day}}.',
+    unscheduled: 'mục chưa xếp ngày',
   },
   order: {
     offer: 'Gợi ý thứ tự đi ngắn hơn khoảng {{distance}}',
