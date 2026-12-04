@@ -1,4 +1,10 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useRepositories } from '@/app/repositories';
 import { isApiError } from '@/lib/api/client';
 import type { Stop } from './itinerary-model';
@@ -146,7 +152,12 @@ export function useSavePin(tripId: string) {
   );
 }
 
-export function usePlaceSearch(tripId: string, q: string, near?: Stop['coordinate']) {
+export function usePlaceSearch(
+  tripId: string,
+  q: string,
+  near?: Stop['coordinate'],
+  { keepPrevious = false }: { keepPrevious?: boolean } = {},
+) {
   const { plan } = useRepositories();
   return useQuery({
     queryKey: planKeys.search(tripId, q),
@@ -154,7 +165,21 @@ export function usePlaceSearch(tripId: string, q: string, near?: Stop['coordinat
     enabled: q.trim().length >= 2,
     staleTime: 5 * 60_000,
     retry: false,
+    // Typing ahead: keep the last list on screen while the next one loads.
+    placeholderData: keepPrevious ? keepPreviousData : undefined,
   });
+}
+
+/**
+ * The catalogue photo of a trip stop. Stops picked from the Wolfari catalogue keep the place's key
+ * as `provider_place_id`, which is the `id` of the same place in search results, so a search by
+ * its name finds the photo. Manual and other-provider stops have none.
+ */
+export function useStopPhoto(tripId: string, stop: Stop) {
+  const { provider, provider_place_id: key, name } = stop.location;
+  const catalogue = provider === 'WOLFARI' && Boolean(key);
+  const search = usePlaceSearch(tripId, catalogue ? name : '', stop.coordinate);
+  return search.data?.find((place) => place.id === key)?.hero_image ?? null;
 }
 
 /** Catalogue places in a map frame; frames are rounded so small drags reuse the cache. */

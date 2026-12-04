@@ -52,9 +52,10 @@ describe('itinerary page', () => {
     expect(await within(stops[1]!).findByText(/km$/)).toBeInTheDocument();
     expect(screen.getByText('4/4 ngày đã lên kế hoạch')).toBeInTheDocument();
 
-    await user.type(screen.getByRole('textbox', { name: 'Tìm điểm đến' }), 'hang mua');
-    await user.click(screen.getByRole('button', { name: 'Tìm' }));
-    await user.click(await screen.findByRole('button', { name: 'Thêm Hang Múa vào lộ trình' }));
+    // Suggestions appear while typing; no search button.
+    await user.type(screen.getByRole('combobox', { name: 'Tìm điểm đến' }), 'hang mua');
+    expect(screen.queryByRole('button', { name: 'Tìm' })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('option', { name: 'Thêm Hang Múa vào lộ trình' }));
     expect(await within(route).findByText('Hang Múa')).toBeInTheDocument();
     expect(within(route).getAllByRole('listitem')).toHaveLength(7);
   });

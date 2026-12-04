@@ -154,6 +154,7 @@ export function ExplorePage() {
         />
         {selectedStop && (
           <StopDetail
+            tripId={tripId}
             stop={selectedStop}
             dates={dates}
             timeZone={timeZone}

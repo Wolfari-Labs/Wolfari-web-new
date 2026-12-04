@@ -1057,7 +1057,6 @@ export const en: Messages = {
     search: {
       label: 'Find a destination',
       placeholder: 'Add a new destination…',
-      submit: 'Search',
       searching: 'Searching…',
       results: 'Search results',
       empty: 'Nothing found for “{{query}}”. Try another name.',
@@ -1120,6 +1119,7 @@ export const en: Messages = {
       close: 'Close details',
       inTrip: 'In the itinerary',
       notScheduled: 'No activities here yet.',
+      photo: 'Photo: {{credit}}',
       duration: 'Plan about {{duration}}',
       add: 'Add to trip',
       added: '{{name}} added to the trip.',

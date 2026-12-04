@@ -1058,7 +1058,6 @@ export const vi = {
     search: {
       label: 'Tìm điểm đến',
       placeholder: 'Thêm điểm đến mới…',
-      submit: 'Tìm',
       searching: 'Đang tìm…',
       results: 'Kết quả tìm kiếm',
       empty: 'Không tìm thấy “{{query}}”. Thử tên khác nhé.',
@@ -1121,6 +1120,7 @@ export const vi = {
       close: 'Đóng chi tiết',
       inTrip: 'Trong lịch trình',
       notScheduled: 'Chưa có hoạt động nào ở đây.',
+      photo: 'Ảnh: {{credit}}',
       duration: 'Nên dành khoảng {{duration}}',
       add: 'Thêm vào chuyến đi',
       added: 'Đã thêm {{name}} vào chuyến đi.',
