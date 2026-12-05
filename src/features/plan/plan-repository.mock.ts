@@ -857,6 +857,22 @@ export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanReposi
         ),
       }));
     },
+    async reorderLocations(tripId, version, locationIds) {
+      requireEditor(tripId);
+      const places = current(tripId).selected_locations;
+      const byId = new Map(places.map((place) => [place.id, place]));
+      // Like the server: every location exactly once.
+      if (
+        locationIds.length !== places.length ||
+        new Set(locationIds).size !== locationIds.length ||
+        locationIds.some((id) => !byId.has(id))
+      )
+        throw new ApiError({ status: 400, code: 'VALIDATION_FAILED', retryable: false });
+      return write(tripId, version, (plan) => ({
+        ...plan,
+        selected_locations: locationIds.flatMap((id) => byId.get(id) ?? []),
+      }));
+    },
     async createPacking(tripId, version, input) {
       return write(tripId, version, (plan, next) => ({
         ...plan,

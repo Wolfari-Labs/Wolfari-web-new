@@ -10,6 +10,7 @@ import {
   ChevronsLeft,
   ChevronsRight,
   Compass,
+  LayoutDashboard,
   ListChecks,
   Route,
   Plane,
@@ -49,12 +50,18 @@ import { useWorkspaceBadges } from '../workspace-badges';
 import { useTrip, useTripList, useTripMembers } from '../queries';
 import type { Trip } from '../trips-repository';
 
+/** What the workspace offers the section inside it. */
+export interface WorkspaceContext {
+  openSettings: (section: TripSettingsSection) => void;
+}
+
 export type WorkspaceTab =
-  'itinerary' | 'crew' | 'budget' | 'packing' | 'explore' | 'tasks' | 'prices';
+  'overview' | 'itinerary' | 'crew' | 'budget' | 'packing' | 'explore' | 'tasks' | 'prices';
 type Group = 'plan' | 'together' | 'discover';
 type TabId = WorkspaceTab | 'dress-code';
 
 const TABS: { id: TabId; icon: LucideIcon; group: Group; flag?: MockOnlyFeature }[] = [
+  { id: 'overview', icon: LayoutDashboard, group: 'plan' },
   { id: 'itinerary', icon: Route, group: 'plan' },
   { id: 'packing', icon: Backpack, group: 'plan' },
   { id: 'prices', icon: Plane, group: 'plan' },
@@ -111,7 +118,7 @@ function TripSwitcher({ trip }: { trip: Trip }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const list = useTripList();
-  const section = pathname.split('/')[4] ?? 'itinerary';
+  const section = pathname.split('/')[4] ?? 'overview';
   const others = (list.data?.pages.flatMap((page) => page.items) ?? []).filter(
     (item) => item.lifecycle !== 'ARCHIVED',
   );
@@ -419,7 +426,7 @@ export function TripWorkspacePage() {
       />
       <section className="min-h-0 min-w-0 lg:col-start-2 lg:row-start-2">
         {trip.data && <ArchivedTripNotice trip={trip.data} />}
-        <Outlet />
+        <Outlet context={{ openSettings: setSettings } satisfies WorkspaceContext} />
       </section>
       {trip.data && (
         <TripSettingsDialog trip={trip.data} section={settings} onSectionChange={setSettings} />

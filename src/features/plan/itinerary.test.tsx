@@ -52,17 +52,42 @@ describe('itinerary page', () => {
     expect(await within(stops[1]!).findByText(/km$/)).toBeInTheDocument();
     expect(screen.getByText('4/4 ngày đã lên kế hoạch')).toBeInTheDocument();
 
-    await user.type(screen.getByRole('textbox', { name: 'Tìm điểm đến' }), 'hang mua');
-    await user.click(screen.getByRole('button', { name: 'Tìm' }));
-    await user.click(await screen.findByRole('button', { name: 'Thêm Hang Múa vào lộ trình' }));
+    // Suggestions appear while typing; no search button.
+    await user.type(screen.getByRole('combobox', { name: 'Tìm điểm đến' }), 'hang mua');
+    expect(screen.queryByRole('button', { name: 'Tìm' })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('option', { name: 'Thêm Hang Múa vào lộ trình' }));
     expect(await within(route).findByText('Hang Múa')).toBeInTheDocument();
     expect(within(route).getAllByRole('listitem')).toHaveLength(7);
+  });
+
+  it('reorders the route: drag handles for editors, and move up or down from the menu', async () => {
+    const user = renderItinerary();
+    const route = await screen.findByRole('list', { name: 'Các điểm đến theo thứ tự' });
+    const names = () =>
+      within(route)
+        .getAllByRole('listitem')
+        .map((item) => item.querySelector('.font-bold')?.textContent);
+    const [first, second] = names();
+    expect(within(route).getByRole('button', { name: `Kéo để đổi thứ tự ${first}` })).toBeEnabled();
+
+    await user.click(within(route).getByRole('button', { name: `Tuỳ chọn cho ${first}` }));
+    // The first stop cannot move further up.
+    expect(screen.queryByRole('menuitem', { name: 'Đưa lên trên' })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('menuitem', { name: 'Đưa xuống dưới' }));
+    expect(
+      await screen.findByText(`Đã chuyển ${first} tới vị trí 2/6 trong lộ trình.`),
+    ).toBeInTheDocument();
+    expect(names().slice(0, 2)).toEqual([second, first]);
   });
 
   it('plans day by day: adds, completes and deletes an activity', async () => {
     const user = renderItinerary('?view=days');
     const day = await screen.findByRole('listitem', { name: /20 tháng 12/i });
     expect(within(day).getByText('Ăn sáng mì Quảng gần chợ')).toBeInTheDocument();
+    // Editors can drag an activity by its handle (to reorder, or onto another day).
+    expect(
+      within(day).getByRole('button', { name: 'Kéo để sắp xếp Ăn sáng mì Quảng gần chợ' }),
+    ).toBeEnabled();
 
     await user.click(within(day).getByRole('button', { name: 'Thêm hoạt động' }));
     await user.type(within(day).getByRole('textbox', { name: 'Tên hoạt động' }), 'Cà phê muối');

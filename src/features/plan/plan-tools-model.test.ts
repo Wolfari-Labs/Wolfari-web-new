@@ -4,7 +4,15 @@ import { dressIdeas, dressRegion, dressWeather, plainText } from './dress-ideas'
 import { dayOrder } from './itinerary-model';
 import { formatDegrees, inVietnam, parseDegrees, splitPair } from './pin-model';
 import type { Activity, Coordinate } from './plan-repository';
-import { clearedTimes, moveInDay, withDayOrder } from './reorder-model';
+import {
+  changeToDay,
+  clearedTimes,
+  dragInDay,
+  insertInDay,
+  moveInDay,
+  previewMove,
+  withDayOrder,
+} from './reorder-model';
 import { pathKm, suggestDayOrder } from './route-order-model';
 import { canAdd, readSuggestions } from './suggestions-model';
 
@@ -59,6 +67,67 @@ describe('day order and moves', () => {
 
     expect(moveInDay(all, day, 0, -1)).toBeNull();
     expect(withDayOrder(all, [c, a, b])).toEqual(['other', 'c', 'a', 'b']);
+  });
+});
+
+describe('drag and drop', () => {
+  it('drags within a day to any place, keeping other days in theirs', () => {
+    const a = activity('a', 0, null);
+    const other = activity('other', 1, null, { scheduled_date: '2027-01-11' });
+    const b = activity('b', 2, null);
+    const c = activity('c', 3, null);
+    const all = [a, other, b, c];
+    expect(dragInDay(all, [a, b, c], 0, 2)).toEqual(['b', 'other', 'c', 'a']);
+    expect(dragInDay(all, [a, b, c], 2, 0)).toEqual(['c', 'other', 'a', 'b']);
+    expect(dragInDay(all, [a, b, c], 1, 1)).toBeNull();
+  });
+
+  it('moves a timed activity to another day at the same local time and length', () => {
+    const timed = activity('t', 0, '09:30', { ends_at: '2027-01-10T11:00:00+07:00' });
+    const change = changeToDay(timed, '2027-01-12', zone);
+    expect(change.startsAt).toBe('2027-01-12T02:30:00.000Z');
+    expect(change.endsAt).toBe('2027-01-12T04:00:00.000Z');
+    expect(change.scheduledDate).toBeUndefined();
+  });
+
+  it('moves a day-only activity by its date and drops it between others', () => {
+    const loose = activity('loose', 0, null);
+    expect(changeToDay(loose, '2027-01-12', zone)).toEqual({
+      scheduledDate: '2027-01-12',
+      startsAt: null,
+      endsAt: null,
+    });
+    const x = activity('x', 1, null, { scheduled_date: '2027-01-12' });
+    const y = activity('y', 2, null, { scheduled_date: '2027-01-12' });
+    expect(insertInDay([loose, x, y], [x, y], loose, 1)).toEqual(['x', 'loose', 'y']);
+  });
+
+  it('previews the new order, cleared times and a changed day before the server answers', () => {
+    const a = activity('a', 0, '10:00');
+    const b = activity('b', 1, '08:00');
+    const plan = { activities: [a, b] } as Parameters<typeof previewMove>[0];
+    const next = previewMove(
+      plan,
+      {
+        order: ['b', 'a'],
+        cleared: [a],
+        changed: { id: 'b', change: { scheduledDate: '2027-01-12', startsAt: null, endsAt: null } },
+      },
+      zone,
+    );
+    const [first, second] = next.activities;
+    expect(first).toMatchObject({
+      id: 'a',
+      position: 1,
+      starts_at: null,
+      scheduled_date: '2027-01-10',
+    });
+    expect(second).toMatchObject({
+      id: 'b',
+      position: 0,
+      starts_at: null,
+      scheduled_date: '2027-01-12',
+    });
   });
 });
 

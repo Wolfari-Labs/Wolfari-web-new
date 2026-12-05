@@ -107,6 +107,16 @@ function ClosureItem({
             {shortId(closure.snapshot_hash)}
           </dd>
         </div>
+        {closure.snapshot.financial_notes.length > 0 && (
+          <div className="sm:col-span-2">
+            <dt className="text-xs text-muted-foreground">{t('fundAdvanced.closure.notes')}</dt>
+            <dd className="font-bold text-ink">
+              {t('fundAdvanced.closure.notesCount', {
+                count: closure.snapshot.financial_notes.length,
+              })}
+            </dd>
+          </div>
+        )}
       </dl>
       <div>
         <p className="mb-1.5 text-xs font-semibold text-muted-foreground">

@@ -1,4 +1,10 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useRepositories } from '@/app/repositories';
 import { isApiError } from '@/lib/api/client';
 import type { Stop } from './itinerary-model';
@@ -110,6 +116,22 @@ export function useReorderActivities(tripId: string) {
   );
 }
 
+/**
+ * Moves an activity to another day, then (for a day-only one dropped between others) saves the new
+ * order against the version the first write returned.
+ */
+export function useMoveActivityToDay(tripId: string) {
+  const { plan } = useRepositories();
+  return usePlanWrite(
+    tripId,
+    async (version, input: { id: string; change: ActivityChange; order?: string[] }) => {
+      const moved = await plan.updateActivity(tripId, version, input.id, input.change);
+      if (input.order) await plan.reorderActivities(tripId, moved.plan_version, input.order);
+      return moved;
+    },
+  );
+}
+
 export function useDeleteActivity(tripId: string) {
   const { plan } = useRepositories();
   return usePlanWrite(tripId, (version, activityId: string) =>
@@ -136,6 +158,14 @@ export function useRemoveLocation(tripId: string) {
   );
 }
 
+/** Saves a new route order (every selected location id, once). */
+export function useReorderLocations(tripId: string) {
+  const { plan } = useRepositories();
+  return usePlanWrite(tripId, (version, locationIds: string[]) =>
+    plan.reorderLocations(tripId, version, locationIds),
+  );
+}
+
 /** Adds a pin (`id` null) or changes one already in the trip. */
 export function useSavePin(tripId: string) {
   const { plan } = useRepositories();
@@ -146,7 +176,12 @@ export function useSavePin(tripId: string) {
   );
 }
 
-export function usePlaceSearch(tripId: string, q: string, near?: Stop['coordinate']) {
+export function usePlaceSearch(
+  tripId: string,
+  q: string,
+  near?: Stop['coordinate'],
+  { keepPrevious = false }: { keepPrevious?: boolean } = {},
+) {
   const { plan } = useRepositories();
   return useQuery({
     queryKey: planKeys.search(tripId, q),
@@ -154,7 +189,21 @@ export function usePlaceSearch(tripId: string, q: string, near?: Stop['coordinat
     enabled: q.trim().length >= 2,
     staleTime: 5 * 60_000,
     retry: false,
+    // Typing ahead: keep the last list on screen while the next one loads.
+    placeholderData: keepPrevious ? keepPreviousData : undefined,
   });
+}
+
+/**
+ * The catalogue photo of a trip stop. Stops picked from the Wolfari catalogue keep the place's key
+ * as `provider_place_id`, which is the `id` of the same place in search results, so a search by
+ * its name finds the photo. Manual and other-provider stops have none.
+ */
+export function useStopPhoto(tripId: string, stop: Stop) {
+  const { provider, provider_place_id: key, name } = stop.location;
+  const catalogue = provider === 'WOLFARI' && Boolean(key);
+  const search = usePlaceSearch(tripId, catalogue ? name : '', stop.coordinate);
+  return search.data?.find((place) => place.id === key)?.hero_image ?? null;
 }
 
 /** Catalogue places in a map frame; frames are rounded so small drags reuse the cache. */

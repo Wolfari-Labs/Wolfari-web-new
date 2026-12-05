@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 import { formatDuration, formatPlanDay } from '../format';
 import { activityDate, type Stop } from '../itinerary-model';
 import type { Coordinate, PlaceResult } from '../plan-repository';
-import { isVersionConflict, useSelectPlace } from '../queries';
+import { isVersionConflict, useSelectPlace, useStopPhoto } from '../queries';
 
 /** A place in a side list: its route number, or a photo for a suggestion. */
 export function PlaceRow({
@@ -66,11 +66,33 @@ export function PlaceRow({
   );
 }
 
+/** A licensed photo for the detail card, with the line that credits it. */
+interface PhotoCredit {
+  url: string;
+  credit: string;
+  /** Page of the original photo (author and licence). */
+  href?: string;
+}
+
+function NumberBadge({ number, onPhoto = false }: { number: number; onPhoto?: boolean }) {
+  return (
+    <span
+      className={cn(
+        'grid size-7 shrink-0 place-items-center rounded-full bg-primary text-[13px] font-extrabold text-primary-foreground',
+        onPhoto && 'ring-2 ring-white/80',
+      )}
+    >
+      {number}
+    </span>
+  );
+}
+
 /** Floating card over a map: what this place is, and the weather on the days that matter. */
 export function DetailCard({
   title,
   subtitle,
   image,
+  badge,
   point,
   dates,
   timeZone,
@@ -79,7 +101,9 @@ export function DetailCard({
 }: {
   title: string;
   subtitle?: string | null;
-  image?: { url: string; credit: string };
+  image?: PhotoCredit | null;
+  /** Route number of a trip stop, shown before the name. */
+  badge?: number;
   point: Coordinate | null;
   dates: string[];
   timeZone: string;
@@ -99,27 +123,55 @@ export function DetailCard({
       aria-label={t('tripMap.detail.label', { name: title })}
       className="absolute inset-x-6 bottom-6 z-10 max-h-[calc(100%-6rem)] overflow-y-auto rounded-2xl border border-border bg-surface shadow-pop sm:right-auto sm:w-[24rem]"
     >
-      {image && (
-        <figure className="relative">
-          <img src={image.url} alt="" className="h-36 w-full rounded-t-2xl object-cover" />
-          <figcaption className="absolute right-2 bottom-2 max-w-[80%] truncate rounded-md bg-black/55 px-1.5 py-0.5 text-[10px] text-white">
-            {image.credit}
+      {image ? (
+        <figure className="relative h-44 overflow-hidden rounded-t-2xl bg-surface-muted">
+          <img
+            src={image.url}
+            alt=""
+            loading="lazy"
+            className="absolute inset-0 size-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/10" />
+          <figcaption className="absolute inset-x-0 bottom-0 grid gap-1 p-4 text-white">
+            <span className="flex items-center gap-2">
+              {badge !== undefined && <NumberBadge number={badge} onPhoto />}
+              <h3 className="text-lg leading-tight font-extrabold drop-shadow-sm">{title}</h3>
+            </span>
+            {subtitle && <span className="truncate text-sm text-white/85">{subtitle}</span>}
+            <a
+              href={image.href}
+              target="_blank"
+              rel="noreferrer"
+              className="w-fit max-w-full truncate text-[10px] text-white/70 underline-offset-2 hover:text-white hover:underline"
+            >
+              {t('tripMap.detail.photo', { credit: image.credit })}
+            </a>
           </figcaption>
         </figure>
-      )}
+      ) : null}
       <button
         type="button"
         onClick={onClose}
         aria-label={t('tripMap.detail.close')}
-        className="absolute top-3 right-3 grid size-8 place-items-center rounded-full bg-surface/90 text-foreground shadow-sm hover:bg-surface-muted"
+        className={cn(
+          'absolute top-3 right-3 grid size-8 place-items-center rounded-full shadow-sm',
+          image
+            ? 'bg-black/40 text-white backdrop-blur hover:bg-black/60'
+            : 'bg-surface/90 text-foreground hover:bg-surface-muted',
+        )}
       >
         <X className="size-4" aria-hidden="true" />
       </button>
       <div className="grid gap-4 p-4">
-        <div className="pr-8">
-          <h3 className="text-base font-extrabold text-ink">{title}</h3>
-          {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
-        </div>
+        {!image && (
+          <div className="flex items-start gap-2.5 pr-8">
+            {badge !== undefined && <NumberBadge number={badge} />}
+            <div className="min-w-0">
+              <h3 className="text-base font-extrabold text-ink">{title}</h3>
+              {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
+            </div>
+          </div>
+        )}
         {children}
         {point && (
           <div className="grid gap-1.5">
@@ -149,12 +201,14 @@ export function DetailCard({
 
 /** A trip stop: the days it is planned on, and the weather there on those days. */
 export function StopDetail({
+  tripId,
   stop,
   dates,
   timeZone,
   onClose,
   children,
 }: {
+  tripId: string;
   stop: Stop;
   /** Every trip day, to number the days. */
   dates: string[];
@@ -163,10 +217,17 @@ export function StopDetail({
   children?: ReactNode;
 }) {
   const { t, i18n } = useTranslation();
+  const photo = useStopPhoto(tripId, stop);
   return (
     <DetailCard
       title={stop.location.name}
       subtitle={stop.location.address}
+      image={
+        photo
+          ? { url: photo.thumbnail_url, credit: photo.attribution, href: photo.source_url }
+          : null
+      }
+      badge={stop.number}
       point={stop.coordinate}
       dates={stop.dates.length ? stop.dates : dates}
       timeZone={timeZone}
@@ -237,7 +298,11 @@ export function PlaceIdea({
       subtitle={[place.category_label, place.province_name ?? place.address]
         .filter(Boolean)
         .join(' · ')}
-      image={photo ? { url: photo.thumbnail_url, credit: photo.attribution } : undefined}
+      image={
+        photo
+          ? { url: photo.thumbnail_url, credit: photo.attribution, href: photo.source_url }
+          : null
+      }
       point={place.coordinates}
       dates={dates}
       timeZone={timeZone}

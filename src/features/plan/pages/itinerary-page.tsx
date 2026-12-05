@@ -383,6 +383,7 @@ export function ItineraryPage() {
             </div>
             {detailStop && trip.data && !placing && (
               <StopDetail
+                tripId={tripId}
                 stop={detailStop}
                 dates={dates}
                 timeZone={timeZone}

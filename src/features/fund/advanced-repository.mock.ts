@@ -8,7 +8,10 @@ import {
   type BankTransfer,
   type Closure,
   type ClosureBlockerKind,
+  type FinancialNote,
   type Handover,
+  type NoteInput,
+  NOTE_MAX_LENGTH,
   type PaymentAttempt,
   type PaymentException,
   type Refund,
@@ -39,6 +42,8 @@ export interface MockStore {
   attempts: PaymentAttempt[];
   exceptions: PaymentException[];
   transfers: BankTransfer[];
+  /** Notes outside the Fund, newest first; deleted ones are gone from reads. */
+  notes: FinancialNote[];
   /** Bound receipt bytes by expense ID. */
   receipts: Map<string, Blob>;
 }
@@ -359,6 +364,27 @@ export function createMockAdvanced(ctx: MockContext): AdvancedFundRepository {
         ? { ...item, is_default: false, version: item.version + 1 }
         : item,
     );
+  }
+
+  /** The server's checks on a note: text present and short enough, payer still in the trip. */
+  function noteFields(store: MockStore, input: NoteInput) {
+    const description = input.description.trim();
+    if (!description || [...description].length > NOTE_MAX_LENGTH) throw invalid();
+    if (input.amount && !/^\d{1,15}$/.test(input.amount)) throw invalid();
+    if (input.payerUserId && !store.members.includes(input.payerUserId)) throw conflict();
+    return {
+      description,
+      amount: input.amount || null,
+      payer_user_id: input.payerUserId || null,
+    };
+  }
+  /** The note as it stands, if the actor may change it (its creator or the Owner). */
+  function ownNote(store: MockStore, target: FinancialNote) {
+    const current = store.notes.find((item) => item.id === target.id);
+    if (!current) throw notFound();
+    if (actor !== current.created_by_user_id && actor !== store.ownerId) throw forbidden();
+    if (current.version !== target.version) throw versionConflict();
+    return current;
   }
 
   return {
@@ -826,6 +852,7 @@ export function createMockAdvanced(ctx: MockContext): AdvancedFundRepository {
         expenses: store.expenses,
         refunds: store.refunds,
         ledger: [...store.ledger].reverse(),
+        financial_notes: store.notes,
       }) as unknown as Record<string, Record<string, never>[]>;
       store.closures = [
         {
@@ -851,7 +878,7 @@ export function createMockAdvanced(ctx: MockContext): AdvancedFundRepository {
             contribution_requests: records.contribution_requests ?? [],
             contributions: records.contributions ?? [],
             expenses: records.expenses ?? [],
-            financial_notes: [],
+            financial_notes: records.financial_notes ?? [],
             refunds: records.refunds ?? [],
             ledger: records.ledger ?? [],
           },
@@ -899,6 +926,60 @@ export function createMockAdvanced(ctx: MockContext): AdvancedFundRepository {
       store.closures = store.closures.map((item) =>
         item.id === closure.id ? { ...next, finance_version: store.fund.finance_version } : item,
       );
+    },
+
+    async notes(fundId) {
+      return clone(ctx.byFund(fundId).notes);
+    },
+    async createNote(fund, input) {
+      const store = ctx.check(fund);
+      if (!store.members.includes(actor)) throw forbidden();
+      const fields = noteFields(store, input);
+      ctx.bump(store);
+      const at = now();
+      store.notes = [
+        {
+          id: ctx.uuid('7c000000'),
+          fund_id: store.fund.id,
+          ...fields,
+          created_by_user_id: actor,
+          created_at: at,
+          updated_at: at,
+          finance_version: store.fund.finance_version,
+          version: 1,
+        },
+        ...store.notes,
+      ];
+    },
+    async updateNote(fund, target, input) {
+      const store = ctx.check(fund);
+      const current = ownNote(store, target);
+      const fields = noteFields(store, input);
+      // An exact no-op changes no version, like the server.
+      if (
+        fields.description === current.description &&
+        fields.amount === current.amount &&
+        fields.payer_user_id === current.payer_user_id
+      )
+        return;
+      ctx.bump(store);
+      store.notes = store.notes.map((item) =>
+        item.id === current.id
+          ? {
+              ...item,
+              ...fields,
+              updated_at: now(),
+              finance_version: store.fund.finance_version,
+              version: item.version + 1,
+            }
+          : item,
+      );
+    },
+    async deleteNote(fund, target) {
+      const store = ctx.check(fund);
+      const current = ownNote(store, target);
+      ctx.bump(store);
+      store.notes = store.notes.filter((item) => item.id !== current.id);
     },
 
     async handovers(fundId) {
