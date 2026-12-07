@@ -10,9 +10,8 @@ import { createMockFundRepository } from '@/features/fund/fund-repository.mock';
 import { createMockPlanRepository } from '@/features/plan/plan-repository.mock';
 import { createMockTripsRepository } from './trips-repository.mock';
 
-function renderAt(url: string) {
+function renderAt(url: string, trips = createMockTripsRepository()) {
   window.history.pushState({}, '', url);
-  const trips = createMockTripsRepository();
   render(
     <App
       repositories={{
@@ -31,7 +30,8 @@ function renderAt(url: string) {
 
 describe('create trip dialog', () => {
   it('creates a trip with destinations, a cover and invitations in one go', async () => {
-    const user = renderAt('/app');
+    const trips = createMockTripsRepository();
+    const user = renderAt('/app', trips);
     await user.click(await screen.findByRole('button', { name: 'Tạo chuyến đi' }));
     const dialog = await screen.findByRole('dialog', { name: 'Chuyến đi mới' });
 
@@ -68,6 +68,25 @@ describe('create trip dialog', () => {
     await user.click(within(calendar).getByRole('button', { name: /, 4 tháng 9, 2027/ }));
     expect(within(dialog).getByText('4 ngày')).toBeInTheDocument();
 
+    const budget = within(dialog).getByLabelText<HTMLInputElement>(
+      'Ngân sách dự kiến (VND, không bắt buộc)',
+    );
+    await user.type(budget, 'abc-15e000000');
+    expect(budget).toHaveValue('15.000.000');
+    budget.setSelectionRange(1, 1);
+    await user.keyboard('2');
+    expect(budget).toHaveValue('125.000.000');
+    expect(budget.selectionStart).toBe(2);
+    await user.keyboard('{Backspace}');
+    expect(budget).toHaveValue('15.000.000');
+    budget.setSelectionRange(2, 2);
+    await user.keyboard('{Delete}');
+    expect(budget).toHaveValue('1.500.000');
+    await user.clear(budget);
+    expect(budget).toHaveValue('');
+    await user.paste('VND 15.000.000 ₫');
+    expect(budget).toHaveValue('15.000.000');
+
     const photo = new File(['x'], 'cover.png', { type: 'image/png' });
     await user.upload(within(dialog).getByLabelText('Ảnh bìa'), photo);
     expect(within(dialog).getByRole('button', { name: 'Đổi ảnh' })).toBeInTheDocument();
@@ -83,6 +102,9 @@ describe('create trip dialog', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Hội An mùa lồng đèn' }),
     ).toBeInTheDocument();
+    expect(
+      (await trips.list()).items.find((trip) => trip.name === 'Hội An mùa lồng đèn')?.budget_amount,
+    ).toBe('15000000');
     // A new trip opens on its overview with a welcome. The trip exists either way; what could
     // not be done is said there, each with a way to finish it.
     const welcome = within(await screen.findByRole('region', { name: 'Chuyến đi đã sẵn sàng' }));

@@ -20,6 +20,7 @@ import { useSession } from '@/features/auth/session';
 import { newIdempotencyKey } from '@/lib/api/client';
 import { useTripFollowUps, type CreatedState } from '../create-trip-followups';
 import { useCreateTrip } from '../queries';
+import { BudgetInput } from './budget-input';
 import { TripOverlapNotice } from './trip-overlap-notice';
 
 type Errors = {
@@ -455,15 +456,7 @@ export function CreateTripDialog({
               </div>
 
               <Field label={t('trips.form.budget')} error={errors.budget}>
-                {(control) => (
-                  <Input
-                    {...control}
-                    inputMode="numeric"
-                    placeholder="15.000.000"
-                    value={budget}
-                    onChange={(event) => setBudget(event.target.value)}
-                  />
-                )}
+                {(control) => <BudgetInput {...control} value={budget} onChange={setBudget} />}
               </Field>
 
               <Field label={t('trips.form.notes')}>
