@@ -50,8 +50,9 @@ describe('trip workspace shell', () => {
       await within(nav).findByRole('link', { name: /Thành viên.*2 việc cần bạn xử lý/ }),
     ).toBeInTheDocument();
 
-    await user.click(within(nav).getByRole('button', { name: 'Thu gọn' }));
-    expect(within(nav).getByRole('button', { name: 'Mở rộng' })).toHaveAttribute(
+    const header = screen.getByRole('banner');
+    await user.click(within(header).getByRole('button', { name: 'Thu gọn' }));
+    expect(within(header).getByRole('button', { name: 'Mở rộng' })).toHaveAttribute(
       'aria-expanded',
       'false',
     );

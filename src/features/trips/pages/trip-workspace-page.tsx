@@ -153,9 +153,13 @@ function TripSwitcher({ trip }: { trip: Trip }) {
 
 function TripHeader({
   trip,
+  collapsed,
+  onCollapse,
   onSettings,
 }: {
   trip: Trip;
+  collapsed: boolean;
+  onCollapse: (collapsed: boolean) => void;
   onSettings: (section: TripSettingsSection) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -171,9 +175,24 @@ function TripHeader({
     : null;
   const crew = members.data ?? [];
   const canInvite = trip.permissions.can_invite && !trip.archived_at;
+  const collapseLabel = t(collapsed ? 'workspace.expand' : 'workspace.collapse');
 
   return (
     <header className="flex flex-wrap items-center gap-x-3 gap-y-2.5 border-b border-border bg-surface px-4 py-3 sm:px-6 lg:col-start-2 lg:row-start-1 lg:min-h-16">
+      <button
+        type="button"
+        aria-expanded={!collapsed}
+        aria-label={collapseLabel}
+        title={collapseLabel}
+        onClick={() => onCollapse(!collapsed)}
+        className="hidden size-11 shrink-0 place-items-center rounded-xl text-muted-foreground hover:bg-surface-muted hover:text-foreground lg:grid"
+      >
+        {collapsed ? (
+          <ChevronsRight className="size-[18px]" aria-hidden="true" />
+        ) : (
+          <ChevronsLeft className="size-[18px]" aria-hidden="true" />
+        )}
+      </button>
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <span
           aria-hidden="true"
@@ -238,12 +257,10 @@ function TripHeader({
 function Sidebar({
   trip,
   collapsed,
-  onCollapse,
   onSettings,
 }: {
   trip: Trip | undefined;
   collapsed: boolean;
-  onCollapse: (collapsed: boolean) => void;
   onSettings: () => void;
 }) {
   const { t } = useTranslation();
@@ -271,12 +288,12 @@ function Sidebar({
         to="/app"
         title={collapsed ? t('workspace.allTrips') : undefined}
         className={cn(
-          'flex shrink-0 items-center gap-2 rounded-xl px-2 py-1.5 text-muted-foreground hover:bg-surface-muted hover:text-foreground lg:mb-2 lg:border-b lg:border-border lg:pb-3',
-          collapsed && 'lg:justify-center',
+          'flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-muted-foreground hover:bg-surface-muted hover:text-foreground lg:mb-2',
+          collapsed && 'lg:justify-center lg:px-0',
         )}
       >
         <ChevronLeft className="size-4 shrink-0" aria-hidden="true" />
-        <span className={cn('text-[13px] font-semibold', collapsed && 'lg:sr-only')}>
+        <span className={cn('text-[13px] leading-5 font-semibold', collapsed && 'lg:sr-only')}>
           {t('workspace.allTrips')}
         </span>
       </Link>
@@ -363,25 +380,6 @@ function Sidebar({
             <span className={cn(collapsed && 'sr-only')}>{t('workspace.settings.open')}</span>
           </button>
         )}
-        <button
-          type="button"
-          aria-expanded={!collapsed}
-          title={collapsed ? t('workspace.expand') : undefined}
-          onClick={() => onCollapse(!collapsed)}
-          className={cn(
-            'flex min-h-10 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-muted-foreground hover:bg-surface-muted hover:text-foreground',
-            collapsed && 'justify-center px-0',
-          )}
-        >
-          {collapsed ? (
-            <ChevronsRight className="size-[18px]" aria-hidden="true" />
-          ) : (
-            <ChevronsLeft className="size-[18px]" aria-hidden="true" />
-          )}
-          <span className={cn(collapsed && 'sr-only')}>
-            {collapsed ? t('workspace.expand') : t('workspace.collapse')}
-          </span>
-        </button>
       </div>
     </nav>
   );
@@ -416,14 +414,14 @@ export function TripWorkspacePage() {
           <Skeleton className="h-6 w-1/3" />
         </div>
       ) : (
-        <TripHeader trip={trip.data} onSettings={setSettings} />
+        <TripHeader
+          trip={trip.data}
+          collapsed={collapsed}
+          onCollapse={collapse}
+          onSettings={setSettings}
+        />
       )}
-      <Sidebar
-        trip={trip.data}
-        collapsed={collapsed}
-        onCollapse={collapse}
-        onSettings={() => setSettings('details')}
-      />
+      <Sidebar trip={trip.data} collapsed={collapsed} onSettings={() => setSettings('details')} />
       <section className="min-h-0 min-w-0 lg:col-start-2 lg:row-start-2">
         {trip.data && <ArchivedTripNotice trip={trip.data} />}
         <Outlet context={{ openSettings: setSettings } satisfies WorkspaceContext} />
