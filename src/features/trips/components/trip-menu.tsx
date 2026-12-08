@@ -8,6 +8,7 @@ import {
   Loader2,
   MoreHorizontal,
   Settings,
+  Share2,
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -17,6 +18,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { toast } from '@/components/ui/toaster';
+import { config } from '@/lib/config';
 import { pdfErrorKey, usePlanPdf } from '../plan-pdf';
 import type { TripSettingsSection } from '../trip-settings-sections';
 import type { Trip } from '../trips-repository';
@@ -73,6 +75,12 @@ export function TripMenu({
           )}
           {pdf.isPending ? t('tripAccount.pdf.making') : t('tripAccount.pdf.menu')}
         </DropdownMenuItem>
+        {owner && config.features.share && (
+          <DropdownMenuItem onSelect={() => onOpen('share')}>
+            <Share2 aria-hidden="true" />
+            {t('share.menu')}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => onOpen('reminders')}>
           <BellRing aria-hidden="true" />
           {t('tripAccount.reminders.menu')}

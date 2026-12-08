@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock3,
+  CloudSun,
   HandCoins,
   MailQuestion,
   MapPin,
@@ -41,7 +42,7 @@ import { usePlan } from '@/features/plan/queries';
 import { isLive, routeOf } from '@/features/price-watch/price-watch-model';
 import { useWatches } from '@/features/price-watch/queries';
 import { useForecasts } from '@/features/weather/queries';
-import { WeatherCard } from '@/features/weather/weather-view';
+import { ForecastStrip, WeatherCard, WeatherCredit } from '@/features/weather/weather-view';
 import {
   formatCompactVnd,
   formatShortDate,
@@ -52,6 +53,7 @@ import {
 import { cn } from '@/lib/utils';
 import { tripCountdown } from '../dashboard-model';
 import { Cover } from '../components/trip-card';
+import { TripPreparation } from '../components/trip-preparation';
 import { TripWelcome } from '../components/trip-welcome';
 import { readCreated } from '../create-trip-followups';
 import { useTrip, useTripMembers } from '../queries';
@@ -702,6 +704,53 @@ function JourneyPanel({ trip, plan }: { trip: Trip; plan: ReturnType<typeof useP
   );
 }
 
+/**
+ * Each day's weather where the group was that day (its first located place, else the trip's):
+ * measured for the days gone by. Left out when the trip has no located place or no day has data.
+ */
+function WeatherRecap({ trip, plan }: { trip: Trip; plan: ReturnType<typeof usePlan> }) {
+  const { t } = useTranslation();
+  const dates = tripDates(trip);
+  const data = plan.data;
+  const days = data ? groupByDay(data, dates, trip.timezone).days : null;
+  const places = new Map(data?.selected_locations.map((place) => [place.id, place]) ?? []);
+  const fallback = data?.selected_locations.find((place) => coordinate(place));
+  const points = dates.map((date) => {
+    const here = (days?.get(date) ?? [])
+      .map((activity) => places.get(activity.selected_location_id ?? ''))
+      .find((place) => place && coordinate(place));
+    const place = here ?? fallback;
+    return place ? coordinate(place) : null;
+  });
+  const forecasts = useForecasts(
+    dates.map((date, index) => ({ date, point: points[index] ?? null })),
+    trip.timezone,
+  );
+  const results = forecasts.map((query) => query.data);
+  const settled = forecasts.every((query) => !query.isFetching);
+  if (!fallback || (settled && !results.some((result) => result?.forecast))) return null;
+  const credits = results.find((result) => result?.credits.length)?.credits ?? [];
+  return (
+    <Panel title={t('overview.recap.weather')} icon={CloudSun}>
+      <ForecastStrip
+        wide
+        title={t('overview.recap.weather')}
+        empty={t('overview.recap.weatherNone')}
+        days={dates.map((date, index) => ({
+          date,
+          result: results[index],
+          pending: Boolean(forecasts[index]?.isPending && forecasts[index]?.isFetching),
+        }))}
+      />
+      <WeatherCredit
+        credits={credits}
+        stale={results.some((result) => result?.stale)}
+        className="mt-2"
+      />
+    </Panel>
+  );
+}
+
 function SpendingCard({ trip }: { trip: Trip }) {
   const { t, i18n } = useTranslation();
   const members = useTripMembers(trip.id);
@@ -842,6 +891,7 @@ function TripRecap({
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="grid gap-5">
           <Todos trip={trip} hideWhenEmpty />
+          <WeatherRecap trip={trip} plan={plan} />
           <JourneyPanel trip={trip} plan={plan} />
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
@@ -919,6 +969,9 @@ export function OverviewPage() {
           <div className="grid gap-5">
             <Todos trip={current} />
             <DayPanel trip={current} plan={plan.data} />
+            {countdown.kind !== 'ongoing' && !plan.isError && (
+              <TripPreparation trip={current} plan={plan.data} loading={plan.isPending} />
+            )}
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
             <PlanCard trip={current} plan={plan} />

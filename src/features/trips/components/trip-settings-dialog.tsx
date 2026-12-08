@@ -13,6 +13,7 @@ import {
   PencilLine,
   Send,
   Settings,
+  Share2,
   Users,
   X,
   type LucideIcon,
@@ -31,6 +32,7 @@ import { CopyField } from '@/features/crew/components/crew-dialogs';
 import { crewError } from '@/features/crew/crew-model';
 import type { CreatedInvitation } from '@/features/crew/crew-repository';
 import { useCrewWrite } from '@/features/crew/queries';
+import { ShareSettings } from '@/features/share/components/share-settings';
 import { localDate } from '@/features/plan/itinerary-model';
 import { isApiError } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
@@ -48,6 +50,7 @@ const ICONS: Record<TripSettingsSection, LucideIcon> = {
   details: PencilLine,
   members: Users,
   export: FileDown,
+  share: Share2,
   reminders: BellRing,
   manage: FolderCog,
 };
@@ -487,7 +490,9 @@ export function TripSettingsDialog({
         ? t('tripAccount.pdf.section')
         : item === 'reminders'
           ? t('tripAccount.reminders.section')
-          : t(`workspace.settings.sections.${item}`);
+          : item === 'share'
+            ? t('share.section')
+            : t(`workspace.settings.sections.${item}`);
 
   const nav = (
     <div
@@ -538,7 +543,7 @@ export function TripSettingsDialog({
         description={trip.name}
         className="sm:h-[min(88dvh,46rem)] sm:w-[min(94vw,68rem)]"
       >
-        <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] sm:grid-cols-[14rem_minmax(0,1fr)] sm:grid-rows-1">
+        <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] sm:grid-cols-[14rem_minmax(0,1fr)] sm:grid-rows-1">
           {nav}
           <div
             role="tabpanel"
@@ -556,6 +561,11 @@ export function TripSettingsDialog({
                   hint={t('tripAccount.pdf.hint')}
                 />
                 <PlanPdfExport trip={trip} />
+              </Body>
+            ) : section === 'share' ? (
+              <Body>
+                <SectionHeading title={t('share.title')} hint={t('share.hint')} />
+                <ShareSettings trip={trip} />
               </Body>
             ) : section === 'reminders' ? (
               <Body>

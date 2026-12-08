@@ -1,0 +1,45 @@
+import type { shareVi } from './share.vi';
+
+/** Public, read-only trip links (behind the `share` flag), English. */
+export const shareEn: typeof shareVi = {
+  section: 'Sharing',
+  menu: 'Share publicly',
+  title: 'Public link',
+  hint: 'Anyone with the link can see the itinerary without signing in, and can change nothing.',
+  sharedTitle: 'Viewers see',
+  shared: [
+    'Trip name, dates and how many are going',
+    'The trip’s public description',
+    'Each day’s activities and places',
+    'Public notes on activities',
+  ],
+  keptTitle: 'Not shared',
+  kept: [
+    'The shared fund, expenses and amounts',
+    'Member names and contacts',
+    'Private notes and internal descriptions',
+    'Packing, outfits and reminders',
+  ],
+  create: 'Create public link',
+  created: 'Public link created.',
+  linkLabel: 'Link',
+  updated: 'Shared copy from {{date}}. After changing the plan, press “Update” so viewers see it.',
+  open: 'Open shared page',
+  refresh: 'Update',
+  refreshed: 'Shared copy updated.',
+  revoke: 'Turn link off',
+  revoked: 'Link turned off. Anyone opening it now sees that it no longer works.',
+  localOnly: 'Preview: the server cannot share trips yet, so the link only opens in this browser.',
+  page: {
+    eyebrow: 'Shared itinerary',
+    travellers_one: '{{count}} traveller',
+    travellers_other: '{{count}} travellers',
+    places: 'Places on this trip',
+    day: 'Day {{day}} · {{date}}',
+    freeDay: 'Free day.',
+    cta: 'Like this plan? Make a similar trip with your own group.',
+    ctaButton: 'Plan a trip on Wolfari',
+    goneTitle: 'This link no longer works',
+    goneBody: 'The trip owner turned it off, or the address is wrong.',
+  },
+};

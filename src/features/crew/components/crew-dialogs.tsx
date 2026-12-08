@@ -15,7 +15,8 @@ export function CopyField({ label, value }: { label: string; value: string }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   return (
-    <div className="grid gap-1.5">
+    // One shrinkable column: a long link is cut short instead of pushing the box wider.
+    <div className="grid min-w-0 grid-cols-1 gap-1.5">
       <span className="text-sm font-semibold">{label}</span>
       <div className="flex items-center gap-2 rounded-xl border border-border bg-surface-muted p-1.5 pl-3">
         <span className="min-w-0 flex-1 truncate font-mono text-sm" title={value}>

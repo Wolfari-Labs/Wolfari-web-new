@@ -5,6 +5,8 @@ interface ImportMetaEnv {
   readonly VITE_FEATURE_TASKS?: string;
   readonly VITE_FEATURE_AI_PLANNER?: string;
   readonly VITE_FEATURE_DISCOVER?: string;
+  readonly VITE_FEATURE_SHARE?: string;
+  readonly VITE_FEATURE_ADMIN?: string;
 }
 
 interface ImportMeta {

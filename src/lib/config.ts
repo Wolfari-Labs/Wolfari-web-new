@@ -1,19 +1,23 @@
 export type DataMode = 'api' | 'mock';
 
 /** Features with no backend yet: they only ever run on local mock data. */
-export type MockOnlyFeature = 'tasks' | 'aiPlanner' | 'discover';
+export type MockOnlyFeature = 'tasks' | 'aiPlanner' | 'discover' | 'share' | 'admin';
 
 interface Env {
   readonly VITE_DATA_MODE?: string;
   readonly VITE_FEATURE_TASKS?: string;
   readonly VITE_FEATURE_AI_PLANNER?: string;
   readonly VITE_FEATURE_DISCOVER?: string;
+  readonly VITE_FEATURE_SHARE?: string;
+  readonly VITE_FEATURE_ADMIN?: string;
 }
 
 const FLAG_KEYS: Record<MockOnlyFeature, keyof Env> = {
   tasks: 'VITE_FEATURE_TASKS',
   aiPlanner: 'VITE_FEATURE_AI_PLANNER',
   discover: 'VITE_FEATURE_DISCOVER',
+  share: 'VITE_FEATURE_SHARE',
+  admin: 'VITE_FEATURE_ADMIN',
 };
 
 function flag(value: string | undefined, fallback: boolean) {

@@ -7,6 +7,7 @@ import {
   BookOpen,
   Clock3,
   HandCoins,
+  History,
   Info,
   PiggyBank,
   Plus,
@@ -30,6 +31,7 @@ import { Money } from '../components/fund-shared';
 import { makePeople } from '../fund-helpers';
 import { FundSummary } from '../components/fund-summary';
 import { ExpenseList } from '../components/expense-list';
+import { HistoryList } from '../components/history-list';
 import { LedgerList } from '../components/ledger-list';
 import { NoteList } from '../components/note-list';
 import { isOpen, sum } from '../fund-model';
@@ -49,13 +51,14 @@ import {
   useRequests,
 } from '../queries';
 
-type Tab = 'expenses' | 'contributions' | 'refunds' | 'ledger' | 'reconcile' | 'manage';
+type Tab = 'expenses' | 'contributions' | 'refunds' | 'ledger' | 'history' | 'reconcile' | 'manage';
 /** `managers`: only the Owner and the Holder may open it (the server refuses others). */
 const TABS: { id: Tab; icon: LucideIcon; managers?: boolean }[] = [
   { id: 'expenses', icon: Receipt },
   { id: 'contributions', icon: HandCoins },
   { id: 'refunds', icon: Undo2 },
   { id: 'ledger', icon: BookOpen },
+  { id: 'history', icon: History },
   { id: 'reconcile', icon: ShieldCheck, managers: true },
   { id: 'manage', icon: UserRoundCog },
 ];
@@ -250,6 +253,12 @@ export function FundPage() {
   };
   const tabs = TABS.filter((item) => !item.managers || isOwner || isHolder);
   const tab: Tab = tabs.some((item) => item.id === requested) ? requested : 'expenses';
+  const tabLabel = (id: Tab) =>
+    id === 'history'
+      ? t('fundHistory.tab')
+      : ADVANCED_TABS.has(id)
+        ? t(`fundAdvanced.tabs.${id as 'refunds' | 'reconcile' | 'manage'}`)
+        : t(`fund.tabs.${id as 'expenses' | 'contributions' | 'ledger'}`);
   const allExpenses = expenses.data ?? [];
   const allRequests = requests.data ?? [];
   const mine = allRequests.flatMap((request) =>
@@ -425,20 +434,11 @@ export function FundPage() {
                   )}
                 >
                   <item.icon className="size-4" aria-hidden="true" />
-                  {ADVANCED_TABS.has(item.id)
-                    ? t(`fundAdvanced.tabs.${item.id as 'refunds' | 'reconcile' | 'manage'}`)
-                    : t(`fund.tabs.${item.id as 'expenses' | 'contributions' | 'ledger'}`)}
+                  {tabLabel(item.id)}
                 </button>
               ))}
             </div>
-            <div
-              role="tabpanel"
-              aria-label={
-                ADVANCED_TABS.has(tab)
-                  ? t(`fundAdvanced.tabs.${tab as 'refunds' | 'reconcile' | 'manage'}`)
-                  : t(`fund.tabs.${tab as 'expenses' | 'contributions' | 'ledger'}`)
-              }
-            >
+            <div role="tabpanel" aria-label={tabLabel(tab)}>
               {tab === 'expenses' && (
                 <div className="grid gap-8">
                   {part(expenses) ?? (
@@ -531,6 +531,16 @@ export function FundPage() {
                     timeZone={timeZone}
                   />
                 ))}
+              {tab === 'history' && (
+                <HistoryList
+                  tripId={tripId}
+                  fundId={current.id}
+                  expenses={allExpenses}
+                  requests={allRequests}
+                  people={people}
+                  timeZone={timeZone}
+                />
+              )}
             </div>
           </div>
           <FundSummary

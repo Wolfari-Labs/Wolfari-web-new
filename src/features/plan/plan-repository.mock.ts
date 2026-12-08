@@ -43,6 +43,8 @@ const CATALOGUE: Seed[] = [
   ['Đèo Mã Pí Lèng', 23.2386, 105.4136, 'hagiang'],
   ['Sông Nho Quế', 23.2283, 105.42, 'terraces'],
   ['Chợ phiên Đồng Văn', 23.278, 105.3618, 'hagiang'],
+  ['Dinh thự họ Vương', 23.2838, 105.2683, 'hagiang'],
+  ['Cổng trời Quản Bạ', 23.0662, 104.995, 'hagiang'],
   ['Grand World', 10.3427, 103.853, 'phuquoc'],
   ['Bãi Sao', 10.0558, 104.0377, 'phuquoc'],
   ['Hòn Thơm', 9.9536, 104.0179, 'phuquoc'],
@@ -89,7 +91,15 @@ const TRIP_PLANS: Record<
     ],
   },
   2: {
-    stops: ['Cột cờ Lũng Cú', 'Chợ phiên Đồng Văn', 'Đèo Mã Pí Lèng', 'Sông Nho Quế'],
+    // The last two are picked but not planned yet, for "Tự xếp lịch" to place.
+    stops: [
+      'Cột cờ Lũng Cú',
+      'Chợ phiên Đồng Văn',
+      'Đèo Mã Pí Lèng',
+      'Sông Nho Quế',
+      'Dinh thự họ Vương',
+      'Cổng trời Quản Bạ',
+    ],
     days: [
       [0, '08:00', 'Lên cột cờ Lũng Cú', 'Cột cờ Lũng Cú'],
       [1, '06:30', 'Chợ phiên sáng Chủ nhật', 'Chợ phiên Đồng Văn'],

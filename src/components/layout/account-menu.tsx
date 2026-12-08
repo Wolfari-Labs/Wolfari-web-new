@@ -1,6 +1,17 @@
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Bell, CalendarDays, LogOut, Map, Moon, Settings, Sun, UserRound } from 'lucide-react';
+import {
+  Bell,
+  CalendarDays,
+  Compass,
+  LogOut,
+  Map,
+  Moon,
+  Settings,
+  ShieldCheck,
+  Sun,
+  UserRound,
+} from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,6 +25,7 @@ import {
 import { MyAvatar } from '@/features/account/components/profile-avatar';
 import { useSession } from '@/features/auth/session';
 import { LANGUAGES, setLanguage, type Language } from '@/i18n';
+import { config } from '@/lib/config';
 import { setTheme, useTheme } from './preferences';
 
 /** The signed-in person's menu: where to go, language, light or dark, and log out. */
@@ -51,6 +63,12 @@ export function AccountMenu() {
           <CalendarDays aria-hidden="true" />
           {t('nav.calendar')}
         </DropdownMenuItem>
+        {config.features.discover && (
+          <DropdownMenuItem onSelect={() => navigate('/app/discover')}>
+            <Compass aria-hidden="true" />
+            {t('nav.discover')}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => navigate('/app/notifications')}>
           <Bell aria-hidden="true" />
           {t('notifications.title')}
@@ -59,6 +77,12 @@ export function AccountMenu() {
           <Settings aria-hidden="true" />
           {t('nav.settings')}
         </DropdownMenuItem>
+        {config.features.admin && (
+          <DropdownMenuItem onSelect={() => navigate('/admin')}>
+            <ShieldCheck aria-hidden="true" />
+            {t('admin.nav')}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuLabel>{t('language.label')}</DropdownMenuLabel>
         <DropdownMenuRadioGroup
