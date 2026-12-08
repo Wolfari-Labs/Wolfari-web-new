@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
@@ -15,7 +15,7 @@ import { Skeleton } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/states';
 import { useTrip } from '@/features/trips/queries';
 import { cn } from '@/lib/utils';
-import { DayPlan } from '../components/day-plan';
+import { DayPlan, type AddRequest } from '../components/day-plan';
 import { PinDialog, type PinDraft } from '../components/pin-dialog';
 import { StopDetail } from '../components/place-detail';
 import { PlaceSearch } from '../components/place-search';
@@ -120,6 +120,9 @@ export function ItineraryPage() {
   const [placing, setPlacing] = useState(false);
   const [pin, setPin] = useState<PinDraft | null>(null);
   const [frame, setFrame] = useState<BBox | null>(null);
+  // "Schedule" on the route list: the day view opens that day's add form for the place.
+  const [addRequest, setAddRequest] = useState<AddRequest | null>(null);
+  const handledAddRequest = useCallback(() => setAddRequest(null), []);
 
   const timeZone = trip.data?.timezone ?? 'Asia/Ho_Chi_Minh';
   const stops = plan.data ? buildStops(plan.data, timeZone) : [];
@@ -277,6 +280,11 @@ export function ItineraryPage() {
                 activeId={activeId}
                 onActivate={setActiveId}
                 onShowDays={() => changeView('days')}
+                dates={dates}
+                onSchedule={(locationId, date) => {
+                  setAddRequest({ locationId, date });
+                  changeView('days');
+                }}
                 onEdit={(stop) => setPin(pinOf(stop))}
               />
               {canPin && (
@@ -312,6 +320,8 @@ export function ItineraryPage() {
                     onActivate={setActiveId}
                     conflicts={conflictItems}
                     mode={mode}
+                    addRequest={addRequest}
+                    onAddRequestHandled={handledAddRequest}
                   />
                   {/* Credits for the routes drawn on the map (the route view lists its own). */}
                   {showMap && showRoute && (

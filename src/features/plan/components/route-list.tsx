@@ -28,6 +28,7 @@ import {
   ArrowDown,
   ArrowUp,
   CalendarDays,
+  CalendarPlus,
   CheckCircle2,
   GripVertical,
   ListTodo,
@@ -40,6 +41,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { toast } from '@/components/ui/toaster';
@@ -59,7 +61,7 @@ import { formatDistance, formatDuration, formatPlanDay } from '../format';
 import { ModeIcon, RouteCredits } from './route-mode';
 
 const columns =
-  'grid grid-cols-[minmax(0,1fr)_2.5rem] items-center gap-x-4 sm:grid-cols-[minmax(0,1fr)_6.5rem_8.5rem_2.5rem]';
+  'grid grid-cols-[minmax(0,1fr)_2.5rem] items-center gap-x-4 sm:grid-cols-[minmax(0,1fr)_7.5rem_8.5rem_2.5rem]';
 
 export interface LegState {
   data?: RouteResult | null;
@@ -116,6 +118,45 @@ function StopTitle({ stop }: { stop: Stop }) {
   );
 }
 
+/** "Schedule": pick one of the trip's days to plan something at this place. */
+function ScheduleMenu({
+  stop,
+  dates,
+  onSchedule,
+}: {
+  stop: Stop;
+  dates: string[];
+  onSchedule: (date: string) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={t('itinerary.route.scheduleFor', { name: stop.location.name })}
+        className="inline-flex h-8 items-center gap-1.5 rounded-full border border-dashed border-primary/40 px-3 text-xs font-bold text-primary hover:border-primary hover:bg-primary-soft/60"
+      >
+        <CalendarPlus className="size-3.5" aria-hidden="true" />
+        {t('itinerary.route.schedule')}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="max-h-80 w-56 overflow-y-auto">
+        <DropdownMenuLabel>
+          {t('itinerary.route.scheduleFor', { name: stop.location.name })}
+        </DropdownMenuLabel>
+        {dates.map((date, index) => (
+          <DropdownMenuItem key={date} onSelect={() => onSchedule(date)}>
+            <span className="w-14 shrink-0 font-bold text-ink">
+              {t('itinerary.route.dayNumber', { number: index + 1 })}
+            </span>
+            <span className="text-muted-foreground capitalize">
+              {formatPlanDay(date, i18n.language)}
+            </span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 function StopRow({
   stop,
   index,
@@ -129,6 +170,8 @@ function StopRow({
   active,
   onActivate,
   onShowDays,
+  dates,
+  onSchedule,
   onEdit,
   onRemove,
   onMove,
@@ -147,6 +190,10 @@ function StopRow({
   active: boolean;
   onActivate: (locationId: string | null) => void;
   onShowDays: () => void;
+  /** The trip's days, offered when the place has none yet. */
+  dates: string[];
+  /** Opens a new activity at this place on the picked day. */
+  onSchedule?: (date: string) => void;
   onEdit?: (stop: Stop) => void;
   onRemove: () => void;
   onMove: (offset: -1 | 1) => void;
@@ -215,6 +262,8 @@ function StopRow({
             <span className="inline-flex h-8 min-w-8 items-center justify-center rounded-full border border-border px-3 text-sm font-bold text-ink tabular-nums">
               {t('itinerary.route.dayCount', { count: stop.dates.length })}
             </span>
+          ) : canEdit && onSchedule && dates.length > 0 ? (
+            <ScheduleMenu stop={stop} dates={dates} onSchedule={onSchedule} />
           ) : (
             <span className="text-sm text-muted-foreground">—</span>
           )}
@@ -281,6 +330,8 @@ export function RouteList({
   activeId,
   onActivate,
   onShowDays,
+  dates = [],
+  onSchedule,
   onEdit,
 }: {
   tripId: string;
@@ -291,6 +342,10 @@ export function RouteList({
   activeId: string | null;
   onActivate: (locationId: string | null) => void;
   onShowDays: () => void;
+  /** The trip's days (YYYY-MM-DD), for scheduling a place that has none. */
+  dates?: string[];
+  /** Opens a new activity at the place on the picked day. */
+  onSchedule?: (locationId: string, date: string) => void;
   /** Opens the place's name, address and coordinates for editing. */
   onEdit?: (stop: Stop) => void;
 }) {
@@ -430,6 +485,10 @@ export function RouteList({
                     active={activeId === stop.location.id}
                     onActivate={onActivate}
                     onShowDays={onShowDays}
+                    dates={dates}
+                    onSchedule={
+                      onSchedule ? (date) => onSchedule(stop.location.id, date) : undefined
+                    }
                     onEdit={onEdit}
                     onMove={(offset) => move(index, index + offset)}
                     onRemove={() =>

@@ -60,6 +60,24 @@ describe('itinerary page', () => {
     expect(within(route).getAllByRole('listitem')).toHaveLength(7);
   });
 
+  it('schedules a place without days straight from the route list', async () => {
+    const user = renderItinerary();
+    const route = await screen.findByRole('list', { name: 'Các điểm đến theo thứ tự' });
+    await user.type(screen.getByRole('combobox', { name: 'Tìm điểm đến' }), 'hang mua');
+    await user.click(await screen.findByRole('option', { name: 'Thêm Hang Múa vào lộ trình' }));
+    // A new place has no day yet: "Xếp ngày" offers the trip's days.
+    await user.click(await within(route).findByRole('button', { name: 'Xếp Hang Múa vào ngày' }));
+    await user.click(await screen.findByRole('menuitem', { name: /^Ngày 2/ }));
+
+    // The day view opens that day's form with the place already picked.
+    const form = await screen.findByRole('form', { name: 'Thêm hoạt động cho ngày 2026-12-21' });
+    const place = within(form).getByRole('combobox', { name: 'Địa điểm' });
+    expect((place as HTMLSelectElement).selectedOptions[0]).toHaveTextContent('Hang Múa');
+    await user.type(within(form).getByRole('textbox'), 'Leo Hang Múa');
+    await user.click(within(form).getByRole('button', { name: 'Thêm' }));
+    expect(await screen.findByText('Leo Hang Múa')).toBeInTheDocument();
+  });
+
   it('reorders the route: drag handles for editors, and move up or down from the menu', async () => {
     const user = renderItinerary();
     const route = await screen.findByRole('list', { name: 'Các điểm đến theo thứ tự' });
