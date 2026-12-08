@@ -427,6 +427,8 @@ export const vi = {
     },
     sectionLabel: 'Mọi thứ trong chuyến đi',
     allTrips: 'Tất cả chuyến đi',
+    breadcrumb: 'Chuyến đi',
+    changeDates: 'Đổi ngày đi',
     members_one: '{{count}} thành viên',
     members_other: '{{count}} thành viên',
     daysPlanned: '{{planned}}/{{total}} ngày đã lên kế hoạch',

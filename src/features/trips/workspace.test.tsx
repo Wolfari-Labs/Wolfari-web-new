@@ -50,9 +50,17 @@ describe('trip workspace shell', () => {
       await within(nav).findByRole('link', { name: /Thành viên.*2 việc cần bạn xử lý/ }),
     ).toBeInTheDocument();
 
+    // Back to the trip list from the header breadcrumb.
     const header = screen.getByRole('banner');
-    await user.click(within(header).getByRole('button', { name: 'Thu gọn' }));
-    expect(within(header).getByRole('button', { name: 'Mở rộng' })).toHaveAttribute(
+    expect(within(header).getByRole('link', { name: 'Chuyến đi' })).toHaveAttribute('href', '/app');
+    // The Owner changes the trip's dates (and so its days) straight from the date chip.
+    await user.click(within(header).getByRole('button', { name: /Đổi ngày đi/ }));
+    expect(await screen.findByRole('dialog', { name: 'Cài đặt chuyến đi' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+
+    // The sidebar folds from its own toggle, next to the logo.
+    await user.click(within(nav).getByRole('button', { name: 'Thu gọn' }));
+    expect(within(nav).getByRole('button', { name: 'Mở rộng' })).toHaveAttribute(
       'aria-expanded',
       'false',
     );

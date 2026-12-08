@@ -427,6 +427,8 @@ export const en: Messages = {
     },
     sectionLabel: 'Everything in this trip',
     allTrips: 'All trips',
+    breadcrumb: 'Trips',
+    changeDates: 'Change dates',
     members_one: '{{count}} member',
     members_other: '{{count}} members',
     daysPlanned: '{{planned}}/{{total}} days planned',
