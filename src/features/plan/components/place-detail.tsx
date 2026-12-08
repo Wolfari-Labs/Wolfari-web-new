@@ -4,7 +4,7 @@ import { CalendarDays, Check, Clock, MapPin, MapPinOff, Plus, X } from 'lucide-r
 import { Button } from '@/components/ui/button';
 import { errorMessageKey } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
-import { inForecastWindow, useForecasts } from '@/features/weather/queries';
+import { hasWeather, useForecasts } from '@/features/weather/queries';
 import { ForecastStrip, WeatherCredit } from '@/features/weather/weather-view';
 import { cn } from '@/lib/utils';
 import { formatDuration, formatPlanDay } from '../format';
@@ -111,7 +111,7 @@ export function DetailCard({
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
-  const forecastDates = dates.filter((date) => inForecastWindow(date, timeZone));
+  const forecastDates = dates.filter((date) => hasWeather(date, timeZone));
   const forecasts = useForecasts(
     forecastDates.map((date) => ({ date, point })),
     timeZone,

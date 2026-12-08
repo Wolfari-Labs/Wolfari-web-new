@@ -34,6 +34,20 @@ const tripId = MOCK_TRIPS[0]?.id ?? '';
 const named = { selector: '.truncate' };
 
 describe('crew page', () => {
+  it('explains what each role may do and opens the roles you hold', async () => {
+    renderAt(`/app/trips/${tripId}/crew`);
+    const guide = within(await screen.findByRole('region', { name: 'Ai làm được gì' }));
+    const role = (name: string) =>
+      guide.getByText(name, { selector: 'summary *' }).closest('details') as HTMLElement;
+    // Trip 1: the demo user owns it and holds its fund.
+    expect(await within(role('Thủ quỹ')).findByText('Bạn')).toBeInTheDocument();
+    expect(role('Chủ chuyến')).toHaveAttribute('open');
+    expect(within(role('Chủ chuyến')).getByText('Chọn ai được sửa kế hoạch')).toBeVisible();
+    expect(role('Thành viên')).toHaveAttribute('open');
+    // An owner is not listed as a plan editor; that role stays folded.
+    expect(role('Người sửa kế hoạch')).not.toHaveAttribute('open');
+  });
+
   it('as owner: shows roles and invitations, invites, removes someone and limits plan editing', async () => {
     const user = renderAt(`/app/trips/${tripId}/crew`);
     const list = await screen.findByRole('list', { name: 'Thành viên và lời mời' });

@@ -86,6 +86,7 @@ export function CreateTripDialog({
   initialName = '',
   initialStartDate = '',
   initialEndDate = '',
+  initialDestinations = [],
   onClosed,
 }: {
   /** Omit when the dialog is opened from elsewhere (with `defaultOpen`). */
@@ -96,6 +97,8 @@ export function CreateTripDialog({
   /** Dates picked beforehand, e.g. a range chosen on the trip calendar (YYYY-MM-DD). */
   initialStartDate?: string;
   initialEndDate?: string;
+  /** Places filled in beforehand, e.g. from a Discover idea. */
+  initialDestinations?: string[];
   onClosed?: () => void;
 }) {
   const { t } = useTranslation();
@@ -111,7 +114,9 @@ export function CreateTripDialog({
   const [budget, setBudget] = useState('');
   const [description, setDescription] = useState('');
   const [destination, setDestination] = useState('');
-  const [destinations, setDestinations] = useState<string[]>([]);
+  const [destinations, setDestinations] = useState<string[]>(() =>
+    initialDestinations.slice(0, MAX_DESTINATIONS),
+  );
   const [cover, setCover] = useState<File | null>(null);
   const [email, setEmail] = useState('');
   const [emails, setEmails] = useState<string[]>([]);

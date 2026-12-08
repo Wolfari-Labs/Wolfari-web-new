@@ -25,6 +25,15 @@ import {
   type PriceWatchRepository,
 } from '@/features/price-watch/price-watch-repository';
 import { createMockPriceWatchRepository } from '@/features/price-watch/price-watch-repository.mock';
+import type { TasksRepository } from '@/features/tasks/tasks-repository';
+import { createMockTasksRepository } from '@/features/tasks/tasks-repository.mock';
+import {
+  createLocalShareRepository,
+  type ShareRepository,
+} from '@/features/share/share-repository';
+import type { AdminRepository } from '@/features/admin/admin-repository';
+import { createMockAdminRepository } from '@/features/admin/admin-repository.mock';
+import { config } from '@/lib/config';
 
 /** Every data source the UI uses. Each has a real (Gateway) and a mock implementation. */
 export interface Repositories {
@@ -37,33 +46,52 @@ export interface Repositories {
   weather: WeatherRepository;
   /** Optional so test set-ups that predate it still type-check; both modes always provide it. */
   priceWatch?: PriceWatchRepository;
+  /** Mock-only (no backend): seeded in memory in the demo, kept in this browser otherwise. */
+  tasks?: TasksRepository;
+  /** Public trip links; no backend yet, so snapshots stay in this browser (see the repository). */
+  share?: ShareRepository;
+  /** Operator console; mock data in both modes until the backend has an admin API. */
+  admin?: AdminRepository;
 }
 
 export function createRepositories(mode: DataMode): Repositories {
   if (mode === 'mock') {
     // Crew changes go through the same mock trips, so every page sees the same members.
     const trips = createMockTripsRepository();
+    const plan = createMockPlanRepository();
     return {
       // Starts signed out so the public site and its log-in dialog show; remembers the session.
       auth: createMockAuthRepository({ signedIn: false, remember: browserStorage() }),
       trips,
-      plan: createMockPlanRepository(),
+      plan,
       fund: createMockFundRepository(),
       crew: createMockCrewRepository(trips),
       account: createMockAccountRepository(),
       weather: createMockWeatherRepository(),
       priceWatch: createMockPriceWatchRepository(),
+      tasks: createMockTasksRepository(),
+      share: createLocalShareRepository({ trips, plan, storage: browserStorage() }),
+      admin: createMockAdminRepository(),
     };
   }
+  const trips = createApiTripsRepository();
+  const plan = createApiPlanRepository();
   return {
     auth: createApiAuthRepository(),
-    trips: createApiTripsRepository(),
-    plan: createApiPlanRepository(),
+    trips,
+    plan,
     fund: createApiFundRepository(),
     crew: createApiCrewRepository(),
     account: createApiAccountRepository(),
     weather: createApiWeatherRepository(),
     priceWatch: createApiPriceWatchRepository(),
+    ...(config.features.tasks
+      ? { tasks: createMockTasksRepository({ storage: browserStorage() }) }
+      : {}),
+    ...(config.features.share
+      ? { share: createLocalShareRepository({ trips, plan, storage: browserStorage() }) }
+      : {}),
+    ...(config.features.admin ? { admin: createMockAdminRepository() } : {}),
   };
 }
 

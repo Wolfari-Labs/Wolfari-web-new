@@ -37,7 +37,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { EmptyState, ErrorState } from '@/components/ui/states';
+import { ErrorState } from '@/components/ui/states';
 import { InviteDialog } from '@/features/crew/components/crew-dialogs';
 import { activityDate, tripDates } from '@/features/plan/itinerary-model';
 import { usePlan } from '@/features/plan/queries';
@@ -464,16 +464,6 @@ export function TripWorkspacePage() {
       {trip.data && (
         <TripSettingsDialog trip={trip.data} section={settings} onSectionChange={setSettings} />
       )}
-    </div>
-  );
-}
-
-/** Placeholder until the module is built in its phase. */
-export function WorkspaceTabPlaceholder({ tab }: { tab: WorkspaceTab }) {
-  const { t } = useTranslation();
-  return (
-    <div className="p-6">
-      <EmptyState title={t(`workspace.tabs.${tab}`)} body={t('workspace.comingSoon')} />
     </div>
   );
 }

@@ -5,11 +5,13 @@ import { cn } from '@/lib/utils';
 import type { Credit, DailyForecast, WeatherResult } from './weather-repository';
 import { temperatureRange, useWeatherDescription, weatherKind } from './weather-format';
 
-/** Sun, sun-and-cloud or rain by chance of rain. */
+/** Sun, sun-and-cloud or rain by chance of rain; for a past day, whether it rained. */
 function WeatherIcon({ forecast, className }: { forecast: DailyForecast; className?: string }) {
   const kind = weatherKind(forecast);
-  if (kind === 'rain') return <CloudRain className={className} aria-hidden="true" />;
-  if (kind === 'cloud') return <CloudSun className={className} aria-hidden="true" />;
+  if (kind === 'rain' || kind === 'rained')
+    return <CloudRain className={className} aria-hidden="true" />;
+  if (kind === 'cloud' || kind === 'dry')
+    return <CloudSun className={className} aria-hidden="true" />;
   return <Sun className={className} aria-hidden="true" />;
 }
 
@@ -40,14 +42,17 @@ export function WeatherChip({
       {forecast.rain !== null && forecast.rain >= 0.3 && (
         <span className="inline-flex items-center gap-0.5 font-semibold opacity-80">
           <Droplets className="size-3" aria-hidden="true" />
-          {Math.round(forecast.rain * 100)}%
+          {!forecast.observed && `${Math.round(forecast.rain * 100)}%`}
         </span>
       )}
     </span>
   );
 }
 
-/** A day's forecast as a card: the sky and temperatures first, then rain and UV, then the credit. */
+/**
+ * A day's forecast as a card: the sky and temperatures first, then rain and UV, then the credit.
+ * A past day shows what was measured instead: temperatures and whether it rained.
+ */
 export function WeatherCard({
   result,
   place,
@@ -83,68 +88,115 @@ export function WeatherCard({
       {place && (
         <p className="-mt-1 truncate text-xs text-muted-foreground">{t('weather.at', { place })}</p>
       )}
-      <dl className="grid grid-cols-2 gap-2 text-xs">
-        <div className="rounded-xl bg-surface/70 px-3 py-2">
-          <dt className="flex items-center gap-1 text-muted-foreground">
-            <Droplets className="size-3.5" aria-hidden="true" />
-            {t('weather.rainLabel')}
-          </dt>
-          <dd className="text-sm font-bold text-ink tabular-nums">
-            {forecast.rain === null ? '—' : `${Math.round(forecast.rain * 100)}%`}
-          </dd>
-        </div>
-        <div className="rounded-xl bg-surface/70 px-3 py-2">
-          <dt className="flex items-center gap-1 text-muted-foreground">
-            <Sun className="size-3.5" aria-hidden="true" />
-            {t('weather.uvLabel')}
-          </dt>
-          <dd className="text-sm font-bold text-ink tabular-nums">
-            {forecast.uv === null ? '—' : Math.round(forecast.uv)}
-          </dd>
-        </div>
-      </dl>
+      {forecast.observed ? (
+        <p className="text-xs text-muted-foreground">{t('weather.observedNote')}</p>
+      ) : (
+        <dl className="grid grid-cols-2 gap-2 text-xs">
+          <div className="rounded-xl bg-surface/70 px-3 py-2">
+            <dt className="flex items-center gap-1 text-muted-foreground">
+              <Droplets className="size-3.5" aria-hidden="true" />
+              {t('weather.rainLabel')}
+            </dt>
+            <dd className="text-sm font-bold text-ink tabular-nums">
+              {forecast.rain === null ? '—' : `${Math.round(forecast.rain * 100)}%`}
+            </dd>
+          </div>
+          <div className="rounded-xl bg-surface/70 px-3 py-2">
+            <dt className="flex items-center gap-1 text-muted-foreground">
+              <Sun className="size-3.5" aria-hidden="true" />
+              {t('weather.uvLabel')}
+            </dt>
+            <dd className="text-sm font-bold text-ink tabular-nums">
+              {forecast.uv === null ? '—' : Math.round(forecast.uv)}
+            </dd>
+          </div>
+        </dl>
+      )}
       <WeatherCredit credits={result.credits} stale={result.stale} />
     </section>
   );
 }
 
-/** One tile per trip day; days without a forecast say why instead of showing nothing. */
+/**
+ * One tile per trip day; days without a forecast say why instead of showing nothing. `title`
+ * names the list (the forecast by default) and `empty` is what a day without data says.
+ */
 export function ForecastStrip({
   days,
   loading,
+  title,
+  empty,
+  wide = false,
+  className,
 }: {
   days: { date: string; result: WeatherResult | undefined; pending: boolean }[];
   loading?: boolean;
+  title?: string;
+  empty?: string;
+  /** Spread over the full width, weekday and date on their own lines, with the kind of day. */
+  wide?: boolean;
+  className?: string;
 }) {
   const { t, i18n } = useTranslation();
   const describe = useWeatherDescription();
+  const none = empty ?? t('weather.noneShort');
   return (
-    <ul aria-label={t('weather.title')} className="flex gap-2 overflow-x-auto pb-1">
+    <ul
+      aria-label={title ?? t('weather.title')}
+      className={cn(
+        wide
+          ? 'grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2'
+          : 'flex gap-2 overflow-x-auto pb-1',
+        className,
+      )}
+    >
       {days.map(({ date, result, pending }) => {
         const forecast = result?.forecast;
         const day = formatPlanDay(date, i18n.language);
         return (
           <li
             key={date}
-            aria-label={forecast ? `${day}: ${describe(forecast)}` : `${day}: ${t('weather.none')}`}
-            className="grid w-[4.5rem] shrink-0 justify-items-center gap-1 rounded-xl bg-surface-muted px-1.5 py-2 text-center"
+            aria-label={forecast ? `${day}: ${describe(forecast)}` : `${day}: ${none}`}
+            className={cn(
+              'grid justify-items-center gap-1 rounded-xl bg-surface-muted px-1.5 text-center',
+              wide ? 'content-start px-2 py-3' : 'w-[4.5rem] shrink-0 py-2',
+            )}
           >
-            <span className="text-[11px] font-semibold text-muted-foreground capitalize">
-              {day}
-            </span>
+            {wide ? (
+              <span className="grid leading-tight">
+                <span className="text-xs font-bold text-ink capitalize">
+                  {formatPlanDay(date, i18n.language, { weekday: 'long' })}
+                </span>
+                <span className="text-[11px] text-muted-foreground">
+                  {formatPlanDay(date, i18n.language, { day: 'numeric', month: 'numeric' })}
+                </span>
+              </span>
+            ) : (
+              <span className="text-[11px] font-semibold text-muted-foreground capitalize">
+                {day}
+              </span>
+            )}
             {pending || loading ? (
               <span className="h-9 w-10 animate-pulse rounded-md bg-surface-sunken" />
             ) : forecast ? (
               <>
-                <WeatherIcon forecast={forecast} className="size-5 text-info" />
-                <span className="text-xs font-bold text-ink tabular-nums">
+                <WeatherIcon
+                  forecast={forecast}
+                  className={cn('text-info', wide ? 'size-6' : 'size-5')}
+                />
+                <span
+                  className={cn('font-bold text-ink tabular-nums', wide ? 'text-sm' : 'text-xs')}
+                >
                   {temperatureRange(forecast)}
                 </span>
+                {wide && (
+                  <span className="text-[11px] text-muted-foreground">
+                    {t(`weather.kind.${weatherKind(forecast)}`)}
+                  </span>
+                )}
               </>
             ) : (
-              <span className="py-1 text-[11px] leading-tight text-muted-foreground">
-                {t('weather.noneShort')}
-              </span>
+              <span className="py-1 text-[11px] leading-tight text-muted-foreground">{none}</span>
             )}
           </li>
         );

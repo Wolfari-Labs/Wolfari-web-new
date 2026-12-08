@@ -14,14 +14,6 @@ const lazyPage = <K extends string>(load: () => Promise<Record<K, ComponentType>
   lazy: async () => ({ Component: (await load())[name] }),
 });
 
-const workspaceTab = (tab: 'tasks') => ({
-  path: tab,
-  lazy: async () => {
-    const { WorkspaceTabPlaceholder } = await import('@/features/trips/pages/trip-workspace-page');
-    return { Component: () => <WorkspaceTabPlaceholder tab={tab} /> };
-  },
-});
-
 export const routes: RouteObject[] = [
   {
     errorElement: <RouteError />,
@@ -44,6 +36,18 @@ export const routes: RouteObject[] = [
           { path: 'reset-password', element: <ResetPasswordRedirect /> },
           // Target of the verification email's link (backend IDENTITY_VERIFY_LINK_PATH).
           { path: 'verify-email', element: <VerifyEmailRedirect /> },
+          // Public, read-only trip links: only while their mock-only flag is on.
+          ...(config.features.share
+            ? [
+                {
+                  path: 'share/:shareId',
+                  ...lazyPage(
+                    () => import('@/features/share/pages/shared-trip-page'),
+                    'SharedTripPage',
+                  ),
+                },
+              ]
+            : []),
           { path: '*', element: <NotFoundPage /> },
         ],
       },
@@ -63,6 +67,17 @@ export const routes: RouteObject[] = [
             path: 'calendar',
             ...lazyPage(() => import('@/features/trips/pages/calendar-page'), 'CalendarPage'),
           },
+          ...(config.features.discover
+            ? [
+                {
+                  path: 'discover',
+                  ...lazyPage(
+                    () => import('@/features/discover/pages/discover-page'),
+                    'DiscoverPage',
+                  ),
+                },
+              ]
+            : []),
           {
             path: 'profile',
             ...lazyPage(() => import('@/features/account/pages/profile-page'), 'ProfilePage'),
@@ -124,12 +139,38 @@ export const routes: RouteObject[] = [
                 ...lazyPage(() => import('@/features/plan/pages/dress-code-page'), 'DressCodePage'),
               },
               // Mock-only modules exist as routes only when their feature flag is on.
-              ...(config.features.tasks ? [workspaceTab('tasks')] : []),
+              ...(config.features.tasks
+                ? [
+                    {
+                      path: 'tasks',
+                      ...lazyPage(() => import('@/features/tasks/pages/tasks-page'), 'TasksPage'),
+                    },
+                  ]
+                : []),
             ],
           },
           { path: '*', element: <NotFoundPage /> },
         ],
       },
+      // The operator console: mock data only while the backend has no admin API.
+      ...(config.features.admin
+        ? [
+            {
+              path: 'admin',
+              element: (
+                <RequireAuth>
+                  <AppLayout />
+                </RequireAuth>
+              ),
+              children: [
+                {
+                  index: true,
+                  ...lazyPage(() => import('@/features/admin/pages/admin-page'), 'AdminPage'),
+                },
+              ],
+            },
+          ]
+        : []),
     ],
   },
 ];

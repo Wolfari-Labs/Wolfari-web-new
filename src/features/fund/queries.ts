@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRepositories } from '@/app/repositories';
 import { isApiError } from '@/lib/api/client';
 import type { Fund, FundRepository } from './fund-repository';
@@ -45,6 +45,20 @@ export const useRequests = (tripId: string, fundId?: string) =>
   useFundPart(tripId, fundId, 'requests', (repo, id, signal) => repo.requests(id, signal));
 export const useLedger = (tripId: string, fundId?: string) =>
   useFundPart(tripId, fundId, 'ledger', (repo, id, signal) => repo.ledger(id, signal));
+/**
+ * The Fund's history, a page at a time. Under the Fund's key, so every write that refreshes the
+ * Fund refreshes it too.
+ */
+export function useFundHistory(tripId: string, fundId: string | undefined) {
+  const { fund } = useRepositories();
+  return useInfiniteQuery({
+    queryKey: [...fundKeys.part(tripId, 'history'), fundId],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam, signal }) => fund.history(fundId ?? '', pageParam, signal),
+    getNextPageParam: (page) => page.nextCursor,
+    enabled: Boolean(fundId),
+  });
+}
 export const useDestinations = (tripId: string, fundId?: string) =>
   useFundPart(tripId, fundId, 'destinations', (repo, id, signal) => repo.destinations(id, signal));
 export const useRefunds = (tripId: string, fundId?: string) =>

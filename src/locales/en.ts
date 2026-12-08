@@ -3,6 +3,14 @@ import { fundAdvancedEn } from './fund-advanced.en';
 import { priceWatchEn } from './price-watch.en';
 import { tripAccountEn } from './trip-account.en';
 import { planToolsEn } from './plan-tools.en';
+import { fundHistoryEn } from './fund-history.en';
+import { crewRolesEn } from './crew-roles.en';
+import { prepareEn } from './prepare.en';
+import { tasksEn } from './tasks.en';
+import { autoPlanEn } from './auto-plan.en';
+import { discoverEn } from './discover.en';
+import { shareEn } from './share.en';
+import { adminEn } from './admin.en';
 import type { Messages } from './vi';
 
 export const en: Messages = {
@@ -421,6 +429,8 @@ export const en: Messages = {
       members: 'Members',
       spent: 'Spent',
       journey: 'The journey',
+      weather: 'Weather on the trip',
+      weatherNone: 'No data yet',
       dayLabel: 'Day {{day}}',
       dayEmpty: 'No activities recorded.',
       placesTitle: 'Places the group picked',
@@ -439,7 +449,6 @@ export const en: Messages = {
     },
   },
   workspace: {
-    comingSoon: 'This part arrives in the next phase.',
     tabs: {
       overview: 'Overview',
       itinerary: 'Itinerary',
@@ -1133,12 +1142,19 @@ export const en: Messages = {
     summary: '{{range}}C',
     rain: '{{percent}}% chance of rain',
     uv: 'UV {{uv}}',
-    none: 'no forecast yet',
     noneShort: 'No forecast yet',
     source: 'Weather:',
     stale: 'older forecast, could not refresh',
     window: 'Forecasts cover the next 16 days.',
-    kind: { rain: 'Rain likely', cloud: 'Sun and clouds', sun: 'Sunny' },
+    kind: {
+      rain: 'Rain likely',
+      cloud: 'Sun and clouds',
+      sun: 'Sunny',
+      rained: 'Rained',
+      dry: 'Stayed dry',
+    },
+    observed: { rained: 'rained', dry: 'stayed dry' },
+    observedNote: 'Measured weather, not a forecast.',
     at: 'At {{place}}',
     rainLabel: 'Chance of rain',
     uvLabel: 'UV index',
@@ -1187,6 +1203,14 @@ export const en: Messages = {
   priceWatch: priceWatchEn,
   tripAccount: tripAccountEn,
   planTools: planToolsEn,
+  fundHistory: fundHistoryEn,
+  crewRoles: crewRolesEn,
+  prepare: prepareEn,
+  tasks: tasksEn,
+  autoPlan: autoPlanEn,
+  discover: discoverEn,
+  share: shareEn,
+  admin: adminEn,
   footer: {
     rights: '© {{year}} Wolfari. A student project.',
   },

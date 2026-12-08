@@ -14,8 +14,10 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/states';
 import { useTrip } from '@/features/trips/queries';
+import { config } from '@/lib/config';
 import { cn } from '@/lib/utils';
 import { DayPlan, type AddRequest } from '../components/day-plan';
+import { AutoPlanButton } from '../components/auto-plan-dialog';
 import { PinDialog, type PinDraft } from '../components/pin-dialog';
 import { StopDetail } from '../components/place-detail';
 import { PlaceSearch } from '../components/place-search';
@@ -135,6 +137,7 @@ export function ItineraryPage() {
   const conflicts = usePlanConflicts(tripId, Boolean(plan.data));
   const conflictItems = conflicts.data?.items ?? [];
   const canPin = Boolean(plan.data?.permissions.can_edit && plan.data.capabilities.locations_write);
+  const canPlan = Boolean(plan.data?.permissions.can_edit);
   const pinLatitude = pin ? parseDegrees(pin.latitude, 90) : null;
   const pinLongitude = pin ? parseDegrees(pin.longitude, 180) : null;
   const draftPin =
@@ -209,11 +212,19 @@ export function ItineraryPage() {
         {(view === 'route' || showMap) && (
           <RouteModePicker value={mode} onChange={changeMode} className="sm:ml-2" />
         )}
+        {config.features.aiPlanner && plan.data && canPlan && (
+          <span className="ml-auto">
+            <AutoPlanButton tripId={tripId} plan={plan.data} dates={dates} timeZone={timeZone} />
+          </span>
+        )}
         <button
           type="button"
           onClick={toggleMap}
           aria-pressed={showMap}
-          className="ml-auto inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-ink hover:bg-surface-muted"
+          className={cn(
+            !(config.features.aiPlanner && plan.data && canPlan) && 'ml-auto',
+            'inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-ink hover:bg-surface-muted',
+          )}
         >
           <MapIcon className="size-4" aria-hidden="true" />
           {showMap ? t('itinerary.map.hide') : t('itinerary.map.show')}

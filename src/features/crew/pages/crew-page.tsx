@@ -31,6 +31,7 @@ import type { Membership, Trip } from '@/features/trips/trips-repository';
 import { formatShortDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { DepartureDialog, InviteDialog } from '../components/crew-dialogs';
+import { RoleGuide, type CrewRole } from '../components/role-guide';
 import { crewError, invitationTarget, isPending, matchesName } from '../crew-model';
 import type { EditPolicy, Invitation } from '../crew-repository';
 import { useCrewWrite, useInvitations, usePolicy } from '../queries';
@@ -399,6 +400,13 @@ export function CrewPage() {
       ? []
       : pending.filter((item) => matchesName(invitationTarget(item) ?? '', search));
 
+  // can_invite is the Owner's and the plan editors' (see TripPermissions).
+  const myRoles: CrewRole[] = [
+    ...(isOwner ? (['owner'] as const) : []),
+    ...(fund.data?.holder_user_id === me ? (['holder'] as const) : []),
+    ...(!isOwner && trip.data.permissions.can_invite ? (['editor'] as const) : []),
+    'member',
+  ];
   const tabs: { id: Tab; label: string; count: number }[] = [
     { id: 'all', label: t('crew.tabs.all'), count: crew.length + pending.length },
     { id: 'members', label: t('crew.tabs.members'), count: crew.length },
@@ -596,6 +604,8 @@ export function CrewPage() {
             )}
 
             {isOwner && !trip.data.archived_at && <PolicyCard trip={trip.data} members={crew} />}
+
+            <RoleGuide mine={myRoles} />
           </aside>
         </div>
       </div>

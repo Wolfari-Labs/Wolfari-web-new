@@ -1,6 +1,6 @@
 import { Link, NavLink, Outlet, useMatch } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { CalendarDays, FlaskConical, Map } from 'lucide-react';
+import { CalendarDays, Compass, FlaskConical, Map } from 'lucide-react';
 import { Logo } from '@/components/brand/logo';
 import { config } from '@/lib/config';
 import { cn } from '@/lib/utils';
@@ -40,6 +40,9 @@ export function AppLayout() {
               {[
                 { to: '/app', label: t('nav.myTrips'), icon: Map },
                 { to: '/app/calendar', label: t('nav.calendar'), icon: CalendarDays },
+                ...(config.features.discover
+                  ? [{ to: '/app/discover', label: t('nav.discover'), icon: Compass }]
+                  : []),
               ].map((item) => (
                 <NavLink
                   key={item.to}

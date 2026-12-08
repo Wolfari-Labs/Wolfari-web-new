@@ -84,6 +84,12 @@ describe('trip overview', () => {
     expect(stats.getByText('Đã chi')).toBeInTheDocument();
 
     expect(await screen.findByRole('region', { name: 'Hành trình đã đi' })).toBeInTheDocument();
+    // Each day's measured weather where the group was, one tile per trip day.
+    const weather = within(await screen.findByRole('list', { name: 'Thời tiết trong chuyến' }));
+    await waitFor(() =>
+      expect(weather.getAllByRole('listitem', { name: /°C · (có|không) mưa$/ })).toHaveLength(4),
+    );
+    expect(screen.getByRole('link', { name: 'Open-Meteo (dữ liệu mô phỏng)' })).toBeVisible();
     expect(await screen.findByRole('link', { name: /Tổng kết chi tiêu/ })).toHaveAttribute(
       'href',
       `/app/trips/${completed?.id}/budget`,

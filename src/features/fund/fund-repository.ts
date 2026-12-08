@@ -4,6 +4,7 @@ import type { components as ExpenseComponents } from '@/lib/api/generated/financ
 import { ApiError, apiRequest } from '@/lib/api/client';
 import { createApiAdvancedRepository, type AdvancedFundRepository } from './advanced-repository';
 import { command, enc, pages } from './finance-command';
+import type { FundAuditEntry, HistoryPage } from './history-model';
 
 export type Fund = FundComponents['schemas']['Fund'];
 export type Destination = FundComponents['schemas']['Destination'];
@@ -52,6 +53,8 @@ export interface FundRepository extends AdvancedFundRepository {
   confirmDestination(fund: Fund, destination: Destination): Promise<void>;
   banks(signal?: AbortSignal): Promise<Bank[]>;
   ledger(fundId: string, signal?: AbortSignal): Promise<LedgerEntry[]>;
+  /** API162: one page of who changed what, newest first; pass `nextCursor` for the next. */
+  history(fundId: string, cursor?: string | null, signal?: AbortSignal): Promise<HistoryPage>;
   expenses(fundId: string, signal?: AbortSignal): Promise<Expense[]>;
   requests(fundId: string, signal?: AbortSignal): Promise<ContributionRequest[]>;
   createExpense(fund: Fund, input: NewExpense, submit: boolean): Promise<void>;
@@ -113,6 +116,13 @@ export function createApiFundRepository(): FundRepository {
       return data.items;
     },
     ledger: (fundId, signal) => pages<LedgerEntry>(`/funds/${enc(fundId)}/transactions`, signal),
+    async history(fundId, cursor, signal) {
+      const { data } = await apiRequest<{ items: FundAuditEntry[]; next_cursor: string | null }>(
+        `/funds/${enc(fundId)}/history`,
+        { query: { limit: 50, cursor }, signal },
+      );
+      return { items: data.items, nextCursor: data.next_cursor };
+    },
     expenses: (fundId, signal) => pages<Expense>(`/funds/${enc(fundId)}/expenses`, signal),
     requests: (fundId, signal) =>
       pages<ContributionRequest>(`/funds/${enc(fundId)}/contribution-requests`, signal),

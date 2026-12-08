@@ -29,11 +29,11 @@ The dev server forwards `/api/*` to `VITE_API_PROXY_TARGET`. The browser always 
 
 ## Environment
 
-| Variable                                                                 | Default                 | Purpose                                                          |
-| ------------------------------------------------------------------------ | ----------------------- | ---------------------------------------------------------------- |
-| `VITE_DATA_MODE`                                                         | `api`                   | `api` uses the Gateway; `mock` uses in-memory sample data        |
-| `VITE_API_PROXY_TARGET`                                                  | `http://127.0.0.1:3000` | Where `npm run dev` / `preview` forward `/api`                   |
-| `VITE_FEATURE_TASKS`, `VITE_FEATURE_AI_PLANNER`, `VITE_FEATURE_DISCOVER` | off (on in mock mode)   | Modules that have no backend yet and only run on local mock data |
+| Variable                                                                                                             | Default                 | Purpose                                                          |
+| -------------------------------------------------------------------------------------------------------------------- | ----------------------- | ---------------------------------------------------------------- |
+| `VITE_DATA_MODE`                                                                                                     | `api`                   | `api` uses the Gateway; `mock` uses in-memory sample data        |
+| `VITE_API_PROXY_TARGET`                                                                                              | `http://127.0.0.1:3000` | Where `npm run dev` / `preview` forward `/api`                   |
+| `VITE_FEATURE_TASKS`, `VITE_FEATURE_AI_PLANNER`, `VITE_FEATURE_DISCOVER`, `VITE_FEATURE_SHARE`, `VITE_FEATURE_ADMIN` | off (on in mock mode)   | Modules that have no backend yet and only run on local mock data |
 
 Everything prefixed `VITE_` is bundled into the browser, so never put secrets in these files. `.env.local` is git-ignored.
 

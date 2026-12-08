@@ -3,6 +3,14 @@ import { fundAdvancedVi } from './fund-advanced.vi';
 import { priceWatchVi } from './price-watch.vi';
 import { tripAccountVi } from './trip-account.vi';
 import { planToolsVi } from './plan-tools.vi';
+import { fundHistoryVi } from './fund-history.vi';
+import { crewRolesVi } from './crew-roles.vi';
+import { prepareVi } from './prepare.vi';
+import { tasksVi } from './tasks.vi';
+import { autoPlanVi } from './auto-plan.vi';
+import { discoverVi } from './discover.vi';
+import { shareVi } from './share.vi';
+import { adminVi } from './admin.vi';
 
 /** Vietnamese is the default language and the source of truth for translation keys. */
 export const vi = {
@@ -421,6 +429,8 @@ export const vi = {
       members: 'Thành viên',
       spent: 'Đã chi',
       journey: 'Hành trình đã đi',
+      weather: 'Thời tiết trong chuyến',
+      weatherNone: 'Chưa có số liệu',
       dayLabel: 'Ngày {{day}}',
       dayEmpty: 'Không ghi lại hoạt động nào.',
       placesTitle: 'Những nơi cả nhóm đã chọn',
@@ -439,7 +449,6 @@ export const vi = {
     },
   },
   workspace: {
-    comingSoon: 'Phần này sẽ có trong giai đoạn tiếp theo.',
     tabs: {
       overview: 'Tổng quan',
       itinerary: 'Lịch trình',
@@ -1134,12 +1143,19 @@ export const vi = {
     summary: '{{range}}C',
     rain: 'khả năng mưa {{percent}}%',
     uv: 'UV {{uv}}',
-    none: 'chưa có dự báo',
     noneShort: 'Chưa có dự báo',
     source: 'Thời tiết:',
     stale: 'bản dự báo cũ, chưa cập nhật được',
     window: 'Dự báo có trong 16 ngày tới.',
-    kind: { rain: 'Nhiều khả năng mưa', cloud: 'Nắng xen mây', sun: 'Trời nắng' },
+    kind: {
+      rain: 'Nhiều khả năng mưa',
+      cloud: 'Nắng xen mây',
+      sun: 'Trời nắng',
+      rained: 'Có mưa',
+      dry: 'Không mưa',
+    },
+    observed: { rained: 'có mưa', dry: 'không mưa' },
+    observedNote: 'Số liệu đo thực tế, không phải dự báo.',
     at: 'Tại {{place}}',
     rainLabel: 'Khả năng mưa',
     uvLabel: 'Chỉ số UV',
@@ -1188,6 +1204,14 @@ export const vi = {
   priceWatch: priceWatchVi,
   tripAccount: tripAccountVi,
   planTools: planToolsVi,
+  fundHistory: fundHistoryVi,
+  crewRoles: crewRolesVi,
+  prepare: prepareVi,
+  tasks: tasksVi,
+  autoPlan: autoPlanVi,
+  discover: discoverVi,
+  share: shareVi,
+  admin: adminVi,
   footer: {
     rights: '© {{year}} Wolfari. Dự án học tập.',
   },

@@ -10,6 +10,7 @@ import {
   type NewLedgerEntry,
 } from './advanced-repository.mock';
 import type { FinancialNote } from './advanced-repository';
+import { mockHistoryPage } from './history.mock';
 
 const BANKS: Bank[] = [
   {
@@ -854,6 +855,9 @@ export function createMockFundRepository(actor = MOCK_USER.id): FundRepository {
     },
     async ledger(fundId) {
       return clone(byFund(fundId).ledger);
+    },
+    async history(fundId, cursor) {
+      return clone(mockHistoryPage(byFund(fundId), cursor));
     },
     async expenses(fundId) {
       return clone(byFund(fundId).expenses);

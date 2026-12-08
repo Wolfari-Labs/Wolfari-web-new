@@ -1,0 +1,45 @@
+/** Public, read-only trip links (behind the `share` flag), Vietnamese. */
+export const shareVi = {
+  section: 'Chia sẻ',
+  menu: 'Chia sẻ công khai',
+  title: 'Liên kết công khai',
+  hint: 'Ai có liên kết đều xem được lịch trình, không cần đăng nhập và không sửa được gì.',
+  sharedTitle: 'Người xem thấy',
+  shared: [
+    'Tên chuyến, ngày đi và số người đi',
+    'Mô tả công khai của chuyến',
+    'Hoạt động từng ngày và địa điểm',
+    'Ghi chú công khai của hoạt động',
+  ],
+  keptTitle: 'Không chia sẻ',
+  kept: [
+    'Quỹ chung, khoản chi và số tiền',
+    'Tên và liên hệ của thành viên',
+    'Ghi chú riêng và mô tả nội bộ',
+    'Hành lý, trang phục và nhắc nhở',
+  ],
+  create: 'Tạo liên kết công khai',
+  created: 'Đã tạo liên kết công khai.',
+  linkLabel: 'Liên kết',
+  updated:
+    'Bản chia sẻ cập nhật ngày {{date}}. Sửa lịch trình xong, nhấn "Cập nhật" để người xem thấy bản mới.',
+  open: 'Mở trang chia sẻ',
+  refresh: 'Cập nhật',
+  refreshed: 'Đã cập nhật bản chia sẻ.',
+  revoke: 'Tắt liên kết',
+  revoked: 'Đã tắt liên kết. Ai mở lại sẽ thấy liên kết không còn hiệu lực.',
+  localOnly:
+    'Bản thử nghiệm: máy chủ chưa hỗ trợ chia sẻ công khai, nên liên kết chỉ mở được trên trình duyệt này.',
+  page: {
+    eyebrow: 'Lịch trình được chia sẻ',
+    travellers_one: '{{count}} người đi',
+    travellers_other: '{{count}} người đi',
+    places: 'Địa điểm trong chuyến',
+    day: 'Ngày {{day}} · {{date}}',
+    freeDay: 'Ngày tự do.',
+    cta: 'Thích lịch trình này? Lên một chuyến tương tự cùng nhóm của bạn.',
+    ctaButton: 'Lên chuyến trên Wolfari',
+    goneTitle: 'Liên kết không còn hiệu lực',
+    goneBody: 'Chủ chuyến đã tắt liên kết này, hoặc địa chỉ không đúng.',
+  },
+};
