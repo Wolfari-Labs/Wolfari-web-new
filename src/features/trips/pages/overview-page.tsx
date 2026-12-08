@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'rea
 import { useTranslation } from 'react-i18next';
 import {
   AlertTriangle,
+  CalendarPlus,
   Backpack,
   CheckCircle2,
   ChevronRight,
@@ -11,6 +12,7 @@ import {
   MailQuestion,
   MapPin,
   Plane,
+  Plus,
   ReceiptText,
   Route,
   Wallet,
@@ -34,7 +36,7 @@ import { usePlan } from '@/features/plan/queries';
 import { isLive, routeOf } from '@/features/price-watch/price-watch-model';
 import { useWatches } from '@/features/price-watch/queries';
 import { useForecasts } from '@/features/weather/queries';
-import { WeatherChip, WeatherCredit } from '@/features/weather/weather-view';
+import { WeatherCard } from '@/features/weather/weather-view';
 import { formatTripRange, formatVnd } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { tripCountdown } from '../dashboard-model';
@@ -148,13 +150,12 @@ function DayPanel({ trip, plan }: { trip: Trip; plan: Plan | undefined }) {
     focus && plan ? (groupByDay(plan, dates, timeZone).days.get(focus.date) ?? []) : [];
   const places = new Map(plan?.selected_locations.map((place) => [place.id, place]) ?? []);
   // Weather at the day's first located place, else the trip's first located place.
-  const point =
+  const located =
     activities
       .map((activity) => places.get(activity.selected_location_id ?? ''))
-      .map((place) => (place ? coordinate(place) : null))
-      .find(Boolean) ??
-    plan?.selected_locations.map(coordinate).find(Boolean) ??
-    null;
+      .find((place) => place && coordinate(place)) ??
+    plan?.selected_locations.find((place) => coordinate(place));
+  const point = located ? coordinate(located) : null;
   const [forecast] = useForecasts(focus ? [{ date: focus.date, point }] : [], timeZone);
   const weather = forecast?.data;
 
@@ -165,20 +166,49 @@ function DayPanel({ trip, plan }: { trip: Trip; plan: Plan | undefined }) {
         month: 'long',
       })}`
     : t('overview.day.ended');
-
-  return (
-    <Panel
-      title={title}
-      icon={Clock3}
-      action={weather?.forecast ? <WeatherChip forecast={weather.forecast} /> : undefined}
+  const openLink = (
+    <Link
+      to="../itinerary"
+      relative="path"
+      className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-primary hover:underline"
     >
-      {!focus ? (
+      {t('overview.day.open')}
+      <ChevronRight className="size-4" aria-hidden="true" />
+    </Link>
+  );
+
+  let body: ReactNode;
+  if (!focus)
+    body = (
+      <>
         <p className="text-sm text-muted-foreground">{t('overview.day.endedBody')}</p>
-      ) : !plan ? (
-        <Skeleton className="h-24 rounded-2xl" />
-      ) : activities.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t('overview.day.empty')}</p>
-      ) : (
+        {openLink}
+      </>
+    );
+  else if (!plan) body = <Skeleton className="h-24 rounded-2xl" />;
+  else if (activities.length === 0)
+    body = (
+      <div className="grid h-full place-items-center gap-3 rounded-2xl border border-dashed border-border px-5 py-6 text-center">
+        <span className="grid size-11 place-items-center rounded-2xl bg-primary-soft text-primary">
+          <CalendarPlus className="size-5" aria-hidden="true" />
+        </span>
+        <div className="grid gap-1">
+          <p className="text-sm font-bold text-ink">{t('overview.day.empty')}</p>
+          <p className="max-w-xs text-sm text-muted-foreground">{t('overview.day.emptyBody')}</p>
+        </div>
+        <Link
+          to="../itinerary"
+          relative="path"
+          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+        >
+          <Plus className="size-4" aria-hidden="true" />
+          {t('overview.day.emptyCta')}
+        </Link>
+      </div>
+    );
+  else
+    body = (
+      <>
         <ol className="grid gap-1">
           {activities.slice(0, DAY_LIMIT).map((activity) => {
             const place = places.get(activity.selected_location_id ?? '');
@@ -209,23 +239,25 @@ function DayPanel({ trip, plan }: { trip: Trip; plan: Plan | undefined }) {
             );
           })}
         </ol>
+        {activities.length > DAY_LIMIT && (
+          <p className="mt-1 px-1 text-xs text-muted-foreground">
+            {t('overview.day.more', { count: activities.length - DAY_LIMIT })}
+          </p>
+        )}
+        {openLink}
+      </>
+    );
+
+  return (
+    <Panel title={title} icon={Clock3}>
+      {weather?.forecast ? (
+        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_15rem]">
+          <div className="min-w-0">{body}</div>
+          <WeatherCard result={{ ...weather, forecast: weather.forecast }} place={located?.name} />
+        </div>
+      ) : (
+        body
       )}
-      {activities.length > DAY_LIMIT && (
-        <p className="mt-1 px-1 text-xs text-muted-foreground">
-          {t('overview.day.more', { count: activities.length - DAY_LIMIT })}
-        </p>
-      )}
-      {weather && (
-        <WeatherCredit credits={weather.credits} stale={weather.stale} className="mt-3" />
-      )}
-      <Link
-        to="../itinerary"
-        relative="path"
-        className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-primary hover:underline"
-      >
-        {t('overview.day.open')}
-        <ChevronRight className="size-4" aria-hidden="true" />
-      </Link>
     </Panel>
   );
 }
@@ -437,7 +469,7 @@ export function OverviewPage() {
   const countdown = tripCountdown(current);
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto grid max-w-[1200px] gap-5 p-4 sm:p-6">
+      <div className="mx-auto grid max-w-[1440px] gap-5 p-4 sm:p-6">
         {created && (
           <TripWelcome
             trip={current}
@@ -458,7 +490,7 @@ export function OverviewPage() {
             {formatTripRange(current.start_at, current.end_at, current.timezone, i18n.language)}
           </p>
         </div>
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="grid gap-5">
             <Todos trip={current} />
             <DayPanel trip={current} plan={plan.data} />
