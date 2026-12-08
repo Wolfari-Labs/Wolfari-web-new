@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
@@ -15,40 +15,54 @@ import {
   Plus,
   ReceiptText,
   Route,
+  Users,
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
 import { useRepositories } from '@/app/repositories';
-import { Skeleton } from '@/components/ui/card';
+import { Avatar } from '@/components/ui/avatar';
+import { Badge, Skeleton } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/states';
-import { useFund } from '@/features/fund/queries';
+import { useExpenses, useFund } from '@/features/fund/queries';
 import { formatPlanDay } from '@/features/plan/format';
 import {
   activityDate,
+  buildStops,
   coordinate,
   groupByDay,
   localDate,
   localTime,
   tripDates,
+  type Stop,
 } from '@/features/plan/itinerary-model';
+import { TripMap } from '@/features/plan/components/trip-map';
 import type { Plan } from '@/features/plan/plan-repository';
 import { usePlan } from '@/features/plan/queries';
 import { isLive, routeOf } from '@/features/price-watch/price-watch-model';
 import { useWatches } from '@/features/price-watch/queries';
 import { useForecasts } from '@/features/weather/queries';
 import { WeatherCard } from '@/features/weather/weather-view';
-import { formatTripRange, formatVnd } from '@/lib/format';
+import {
+  formatCompactVnd,
+  formatShortDate,
+  formatTripRange,
+  formatVnd,
+  tripDayCount,
+} from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { tripCountdown } from '../dashboard-model';
+import { Cover } from '../components/trip-card';
 import { TripWelcome } from '../components/trip-welcome';
 import { readCreated } from '../create-trip-followups';
-import { useTrip } from '../queries';
+import { useTrip, useTripMembers } from '../queries';
 import type { Trip } from '../trips-repository';
 import { useTripTodos, type TodoKind } from '../workspace-badges';
 import type { WorkspaceContext } from './trip-workspace-page';
 
 /** Activities shown for the day before pointing to the full itinerary. */
 const DAY_LIMIT = 5;
+/** Members listed on the recap before the rest are summed up. */
+const CREW_LIMIT = 4;
 
 const TODO_ICONS: Record<TodoKind, LucideIcon> = {
   contribute: HandCoins,
@@ -88,9 +102,10 @@ function Panel({
 }
 
 /** Everything waiting on you, each line opening the place to deal with it. */
-function Todos({ trip }: { trip: Trip }) {
+function Todos({ trip, hideWhenEmpty = false }: { trip: Trip; hideWhenEmpty?: boolean }) {
   const { t, i18n } = useTranslation();
   const todos = useTripTodos(trip);
+  if (hideWhenEmpty && todos.length === 0) return null;
   return (
     <Panel title={t('overview.todos.title')} icon={CheckCircle2}>
       {todos.length === 0 ? (
@@ -267,11 +282,14 @@ function StatusCard({
   to,
   icon: Icon,
   title,
+  meta,
   children,
 }: {
   to: string;
   icon: LucideIcon;
   title: string;
+  /** A short note beside the title, such as a count. */
+  meta?: string;
   children: ReactNode;
 }) {
   return (
@@ -285,6 +303,7 @@ function StatusCard({
           <Icon className="size-4" aria-hidden="true" />
         </span>
         <span className="flex-1">{title}</span>
+        {meta && <span className="text-xs font-semibold text-muted-foreground">{meta}</span>}
         <ChevronRight
           className="size-4 text-muted-foreground group-hover:text-primary"
           aria-hidden="true"
@@ -436,6 +455,404 @@ function PricesSlot({ trip }: { trip: Trip }) {
   return useRepositories().priceWatch ? <PricesCard trip={trip} /> : null;
 }
 
+/** What the group spent: confirmed expenses only, the same ones the fund pays out. */
+function useSpending(trip: Trip) {
+  const fund = useFund(trip.id);
+  const expenses = useExpenses(trip.id, fund.data?.id);
+  const confirmed = (expenses.data ?? []).filter((expense) => expense.status === 'CONFIRMED');
+  return {
+    fund,
+    expenses,
+    count: confirmed.length,
+    total: confirmed.reduce((sum, expense) => sum + BigInt(expense.amount), 0n),
+  };
+}
+
+/** The finished trip's cover with the few numbers that sum it up laid over it. */
+function RecapHero({
+  trip,
+  title,
+  plan,
+}: {
+  trip: Trip;
+  title: string;
+  plan: ReturnType<typeof usePlan>;
+}) {
+  const { t, i18n } = useTranslation();
+  const members = useTripMembers(trip.id);
+  const spending = useSpending(trip);
+  const stats = [
+    {
+      label: t('overview.recap.days'),
+      value: tripDayCount(trip.start_at, trip.end_at, trip.timezone),
+    },
+    { label: t('overview.recap.places'), value: plan.data?.selected_locations.length },
+    { label: t('overview.recap.members'), value: members.data?.length },
+    {
+      label: t('overview.recap.spent'),
+      value:
+        spending.fund.data === null
+          ? '–'
+          : spending.expenses.data && formatCompactVnd(spending.total.toString(), i18n.language),
+    },
+  ];
+  return (
+    <section
+      aria-label={title}
+      className="relative isolate flex min-h-60 flex-col justify-end overflow-hidden rounded-[22px] bg-ink text-white"
+    >
+      <Cover trip={trip} large className="-z-20" />
+      <span
+        aria-hidden="true"
+        className="absolute inset-0 -z-10 bg-gradient-to-t from-black/75 via-black/35 to-black/5"
+      />
+      <div className="grid gap-5 p-5 sm:p-6">
+        <div>
+          <p className="text-sm font-semibold text-white/80">
+            {formatTripRange(trip.start_at, trip.end_at, trip.timezone, i18n.language)}
+          </p>
+          <h2 className="text-3xl font-extrabold tracking-[-0.03em]">{title}</h2>
+        </div>
+        <dl
+          aria-label={t('overview.recap.stats')}
+          className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+        >
+          {stats.map((stat) => (
+            <div
+              key={stat.label}
+              className="rounded-2xl bg-white/15 px-4 py-3 ring-1 ring-white/20 backdrop-blur-md"
+            >
+              <dt className="text-xs font-semibold text-white/75">{stat.label}</dt>
+              <dd className="text-xl font-extrabold tracking-[-0.02em] tabular-nums">
+                {stat.value ?? <Skeleton className="mt-1 h-6 w-12 bg-white/25" />}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </section>
+  );
+}
+
+/** The places the group picked, numbered as on the map; picking one points the map at it. */
+function StopList({
+  stops,
+  dates,
+  activeId,
+  onSelect,
+}: {
+  stops: Stop[];
+  dates: string[];
+  activeId: string | null;
+  onSelect: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <ol className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+      {stops.map((stop) => {
+        const days = stop.dates
+          .map((date) => dates.indexOf(date) + 1)
+          .filter((day) => day > 0)
+          .map((day) => t('overview.recap.dayLabel', { day }))
+          .join(', ');
+        const detail = [days, stop.location.address].filter(Boolean).join(' · ');
+        const active = stop.location.id === activeId;
+        return (
+          <li key={stop.location.id}>
+            <button
+              type="button"
+              aria-pressed={active}
+              onClick={() => onSelect(stop.location.id)}
+              className={cn(
+                'flex min-h-16 w-full items-center gap-3 rounded-2xl border border-border px-3.5 py-3 text-left hover:border-primary/40 hover:bg-surface-muted/60',
+                active && 'border-primary/60 bg-primary-soft/40',
+              )}
+            >
+              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-sm font-extrabold text-white tabular-nums">
+                {stop.number}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-bold text-ink">
+                  {stop.location.name}
+                </span>
+                {detail && (
+                  <span className="block truncate text-xs text-muted-foreground">{detail}</span>
+                )}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Where the group went on a map, the places in order, and day by day what it did. */
+function JourneyPanel({ trip, plan }: { trip: Trip; plan: ReturnType<typeof usePlan> }) {
+  const { t, i18n } = useTranslation();
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const dates = tripDates(trip);
+  const data = plan.data;
+  const days = data ? groupByDay(data, dates, trip.timezone).days : null;
+  const scheduled = days ? [...days.values()].some((list) => list.length > 0) : false;
+  const stops = data ? buildStops(data, trip.timezone) : [];
+  const places = new Map(data?.selected_locations.map((place) => [place.id, place]) ?? []);
+  const select = (id: string) => setActiveId((current) => (current === id ? null : id));
+
+  return (
+    <Panel title={t('overview.recap.journey')} icon={Route}>
+      {plan.isPending ? (
+        <Skeleton className="h-72 rounded-2xl" />
+      ) : plan.isError ? (
+        <p className="text-sm text-muted-foreground">{t('overview.unavailable')}</p>
+      ) : stops.length === 0 && !scheduled ? (
+        <p className="text-sm text-muted-foreground">{t('overview.recap.journeyEmpty')}</p>
+      ) : (
+        <div className="grid gap-5">
+          {stops.some((stop) => stop.coordinate) && (
+            <TripMap
+              className="h-72 rounded-2xl border border-border sm:h-80"
+              stops={stops}
+              route={[]}
+              showRoute={false}
+              activeId={activeId}
+              onSelect={select}
+            />
+          )}
+          {stops.length > 0 && (
+            <div>
+              <p className="mb-2 text-xs font-bold tracking-wide text-muted-foreground uppercase">
+                {t('overview.recap.placesTitle')}
+              </p>
+              <StopList stops={stops} dates={dates} activeId={activeId} onSelect={select} />
+            </div>
+          )}
+          {scheduled && days ? (
+            <ol className="grid">
+              {dates.map((date, index) => {
+                const activities = days.get(date) ?? [];
+                return (
+                  <li
+                    key={date}
+                    className="relative grid grid-cols-[1.25rem_minmax(0,1fr)] gap-3 pb-5 last:pb-0"
+                  >
+                    <span aria-hidden="true" className="relative flex justify-center">
+                      <span className="mt-1 size-2.5 rounded-full bg-primary ring-4 ring-primary-soft" />
+                      {index < dates.length - 1 && (
+                        <span className="absolute top-5 bottom-[-0.25rem] w-px bg-border" />
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-extrabold text-ink">
+                        {t('overview.recap.dayLabel', { day: index + 1 })}
+                        <span className="font-semibold text-muted-foreground">
+                          {' · '}
+                          {formatPlanDay(date, i18n.language, {
+                            weekday: 'long',
+                            day: 'numeric',
+                            month: 'long',
+                          })}
+                        </span>
+                      </p>
+                      {activities.length === 0 ? (
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {t('overview.recap.dayEmpty')}
+                        </p>
+                      ) : (
+                        <ul className="mt-2 grid gap-1.5">
+                          {activities.map((activity) => {
+                            const place = places.get(activity.selected_location_id ?? '');
+                            return (
+                              <li key={activity.id} className="flex items-baseline gap-3 text-sm">
+                                <span className="w-12 shrink-0 text-xs font-bold text-muted-foreground tabular-nums">
+                                  {activity.starts_at
+                                    ? localTime(activity.starts_at, trip.timezone)
+                                    : t('overview.day.anyTime')}
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                  <span className="font-semibold text-ink">{activity.title}</span>
+                                  {place && (
+                                    <span className="text-muted-foreground"> · {place.name}</span>
+                                  )}
+                                </span>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          ) : (
+            <p className="text-sm text-muted-foreground">{t('overview.recap.journeyEmpty')}</p>
+          )}
+        </div>
+      )}
+      <Link
+        to="../itinerary"
+        relative="path"
+        className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-primary hover:underline"
+      >
+        {t('overview.day.open')}
+        <ChevronRight className="size-4" aria-hidden="true" />
+      </Link>
+    </Panel>
+  );
+}
+
+function SpendingCard({ trip }: { trip: Trip }) {
+  const { t, i18n } = useTranslation();
+  const members = useTripMembers(trip.id);
+  const { fund, expenses, count, total } = useSpending(trip);
+  const people = members.data?.length ?? 0;
+  return (
+    <StatusCard to="budget" icon={Wallet} title={t('overview.recap.spending')}>
+      {fund.isPending || (fund.data && expenses.isPending) ? (
+        <Skeleton className="h-16" />
+      ) : fund.isError || expenses.isError ? (
+        t('overview.unavailable')
+      ) : !fund.data ? (
+        t('overview.recap.noFund')
+      ) : (
+        <>
+          <span>{t('overview.recap.total')}</span>
+          <span className={strong}>{formatVnd(total, i18n.language)}</span>
+          <span>{t('overview.recap.expenses', { count })}</span>
+          <span className="mt-2 grid gap-1 border-t border-border pt-3">
+            {people > 1 && (
+              <span className="flex justify-between gap-3">
+                {t('overview.recap.perPerson')}
+                <span className="font-bold text-ink tabular-nums">
+                  {formatVnd(total / BigInt(people), i18n.language)}
+                </span>
+              </span>
+            )}
+            <span className="flex justify-between gap-3">
+              {t('overview.recap.remaining')}
+              <span className="font-bold text-ink tabular-nums">
+                {formatVnd(fund.data.current_balance, i18n.language)}
+              </span>
+            </span>
+          </span>
+        </>
+      )}
+    </StatusCard>
+  );
+}
+
+/** Who came along: each member with what they held on the trip, the owner first. */
+function CrewCard({ trip }: { trip: Trip }) {
+  const { t, i18n } = useTranslation();
+  const members = useTripMembers(trip.id);
+  const fund = useFund(trip.id);
+  const crew = [...(members.data ?? [])].sort(
+    (a, b) => Number(b.role === 'OWNER') - Number(a.role === 'OWNER'),
+  );
+  const shown = crew.slice(0, CREW_LIMIT);
+  return (
+    <StatusCard
+      to="crew"
+      icon={Users}
+      title={t('overview.recap.crew')}
+      meta={crew.length > 0 ? t('workspace.members', { count: crew.length }) : undefined}
+    >
+      {members.isPending ? (
+        <Skeleton className="h-14" />
+      ) : crew.length === 0 ? (
+        t('overview.recap.crewEmpty')
+      ) : (
+        <span className="grid gap-1">
+          {shown.map((member) => {
+            const name = member.display_name ?? '?';
+            const you = member.id === trip.current_membership.id;
+            const badges = [
+              member.role === 'OWNER' && t('crew.badges.owner'),
+              fund.data?.holder_user_id === member.user_id && t('crew.badges.holder'),
+            ].filter((badge): badge is string => Boolean(badge));
+            return (
+              <span
+                key={member.id}
+                className="flex items-center gap-3 rounded-2xl bg-surface-muted/60 px-3 py-2.5"
+              >
+                <Avatar name={name} size="md" className="ring-0" />
+                <span className="grid min-w-0 flex-1 gap-0.5">
+                  <span className="truncate font-bold text-ink">
+                    {name}
+                    {you && (
+                      <span className="font-semibold text-muted-foreground">
+                        {' '}
+                        ({t('crew.badges.you')})
+                      </span>
+                    )}
+                  </span>
+                  <span className="truncate text-xs">
+                    {t('crew.joined', {
+                      date: formatShortDate(member.joined_at, trip.timezone, i18n.language),
+                    })}
+                  </span>
+                </span>
+                {badges.length > 0 && (
+                  <span className="flex shrink-0 flex-col items-end gap-1">
+                    {badges.map((badge) => (
+                      <Badge key={badge} tone="primary" className="px-2 text-[11px]">
+                        {badge}
+                      </Badge>
+                    ))}
+                  </span>
+                )}
+              </span>
+            );
+          })}
+          {crew.length > CREW_LIMIT && (
+            <span className="flex items-center gap-2 px-1 pt-1 text-xs font-semibold">
+              <span className="flex -space-x-2" aria-hidden="true">
+                {crew.slice(CREW_LIMIT, CREW_LIMIT + 4).map((member) => (
+                  <Avatar
+                    key={member.id}
+                    name={member.display_name ?? '?'}
+                    size="sm"
+                    className="size-6 text-[9px]"
+                  />
+                ))}
+              </span>
+              {t('overview.recap.crewMore', { count: crew.length - CREW_LIMIT })}
+            </span>
+          )}
+        </span>
+      )}
+    </StatusCard>
+  );
+}
+
+/** A finished trip looks back: what the group did, spent and who came, not what to prepare. */
+function TripRecap({
+  trip,
+  title,
+  plan,
+}: {
+  trip: Trip;
+  title: string;
+  plan: ReturnType<typeof usePlan>;
+}) {
+  return (
+    <>
+      <RecapHero trip={trip} title={title} plan={plan} />
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="grid gap-5">
+          <Todos trip={trip} hideWhenEmpty />
+          <JourneyPanel trip={trip} plan={plan} />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+          <SpendingCard trip={trip} />
+          <CrewCard trip={trip} />
+        </div>
+      </div>
+    </>
+  );
+}
+
 /**
  * The trip at a glance: how far away it is, what waits on you, the day ahead and a short summary
  * of each section. It adds nothing of its own: every figure is read from the section it links to.
@@ -467,6 +884,20 @@ export function OverviewPage() {
 
   const current = trip.data;
   const countdown = tripCountdown(current);
+  const title =
+    countdown.kind === 'ongoing'
+      ? t('dashboard.dayOf', { day: countdown.day, total: countdown.total })
+      : t(`dashboard.countdown.${countdown.kind}`, {
+          count: 'count' in countdown ? countdown.count : 0,
+        });
+  if (countdown.kind === 'done' || countdown.kind === 'archived')
+    return (
+      <div className="h-full overflow-y-auto">
+        <div className="mx-auto grid max-w-[1440px] gap-5 p-4 sm:p-6">
+          <TripRecap trip={current} title={title} plan={plan} />
+        </div>
+      </div>
+    );
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto grid max-w-[1440px] gap-5 p-4 sm:p-6">
@@ -479,13 +910,7 @@ export function OverviewPage() {
           />
         )}
         <div className="flex flex-wrap items-end gap-x-4 gap-y-1 rounded-[22px] bg-primary-soft/60 px-5 py-4">
-          <h2 className="text-2xl font-extrabold tracking-[-0.03em] text-ink">
-            {countdown.kind === 'ongoing'
-              ? t('dashboard.dayOf', { day: countdown.day, total: countdown.total })
-              : t(`dashboard.countdown.${countdown.kind}`, {
-                  count: 'count' in countdown ? countdown.count : 0,
-                })}
-          </h2>
+          <h2 className="text-2xl font-extrabold tracking-[-0.03em] text-ink">{title}</h2>
           <p className="pb-0.5 text-sm text-muted-foreground">
             {formatTripRange(current.start_at, current.end_at, current.timezone, i18n.language)}
           </p>

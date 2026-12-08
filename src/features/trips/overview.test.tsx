@@ -29,7 +29,7 @@ function renderAt(url: string) {
   return userEvent.setup();
 }
 
-const [first, , , ongoing] = MOCK_TRIPS;
+const [first, , completed, ongoing] = MOCK_TRIPS;
 
 describe('trip overview', () => {
   it('opens first, lists what waits on you and links each to its section', async () => {
@@ -74,5 +74,26 @@ describe('trip overview', () => {
     expect(
       await screen.findByRole('link', { name: /Quỹ chung.*Bạn còn phải góp 2\.000\.000\s₫/ }),
     ).toBeInTheDocument();
+  });
+
+  it('looks back on a finished trip instead of preparing for it', async () => {
+    renderAt(`/app/trips/${completed?.id}/overview`);
+    expect(await screen.findByRole('heading', { level: 2, name: 'Đã hoàn thành' })).toBeVisible();
+    const stats = within(screen.getByLabelText('Chuyến đi trong vài con số'));
+    expect(stats.getByText('Ngày')).toBeInTheDocument();
+    expect(stats.getByText('Đã chi')).toBeInTheDocument();
+
+    expect(await screen.findByRole('region', { name: 'Hành trình đã đi' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: /Tổng kết chi tiêu/ })).toHaveAttribute(
+      'href',
+      `/app/trips/${completed?.id}/budget`,
+    );
+    expect(await screen.findByRole('link', { name: /Đi cùng nhau/ })).toHaveAttribute(
+      'href',
+      `/app/trips/${completed?.id}/crew`,
+    );
+    // Preparation no longer matters once the trip is over.
+    expect(screen.queryByText(/món đã sẵn sàng/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/ngày đã lên kế hoạch/)).not.toBeInTheDocument();
   });
 });
