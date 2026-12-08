@@ -137,17 +137,48 @@ describe('destination marquee', () => {
     expect(track.scrollLeft).toBeLessThan(3);
   });
 
-  it('keeps a deliberate pause after hover ends and pauses while focus remains inside the strip', () => {
-    const { result } = connectTrack();
-    act(() => result.current.interactionProps.onMouseEnter());
+  it('pauses while hovered and resumes from the same position when the mouse leaves', () => {
+    const { result, track } = connectTrack();
+    const hoverView = render(<div {...result.current.interactionProps} />);
+    const region = hoverView.container.firstElementChild!;
+
+    step(0);
+    step(50);
+    expect(track.scrollLeft).toBe(1);
+
+    fireEvent.mouseEnter(region);
+    expect(result.current.paused).toBe(false);
     expect(frames.size).toBe(0);
+    step(100);
+    expect(track.scrollLeft).toBe(1);
+
+    fireEvent.mouseLeave(region);
+    expect(frames.size).toBe(1);
+    step(100_000);
+    expect(track.scrollLeft).toBe(1);
+    step(100_050);
+    expect(track.scrollLeft).toBe(2);
+
+    fireEvent.mouseEnter(region);
     act(() => result.current.togglePaused());
-    act(() => result.current.interactionProps.onMouseLeave());
+    fireEvent.mouseLeave(region);
     expect(result.current.paused).toBe(true);
     expect(frames.size).toBe(0);
 
+    fireEvent.mouseEnter(region);
     act(() => result.current.togglePaused());
+    expect(result.current.paused).toBe(false);
+    expect(frames.size).toBe(0);
+
+    fireEvent.mouseLeave(region);
     expect(frames.size).toBe(1);
+    step(200_000);
+    step(200_050);
+    expect(track.scrollLeft).toBe(3);
+  });
+
+  it('pauses while focus remains inside the strip', () => {
+    const { result } = connectTrack();
     const focusView = render(
       <div {...result.current.interactionProps}>
         <button type="button">Inside strip</button>

@@ -47,7 +47,7 @@ function useDayFormats(language: string) {
 
 function SideCard({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="rounded-[22px] border border-border bg-surface p-5">
+    <section className="min-w-0 rounded-[22px] border border-border bg-surface p-5">
       <h3 className="mb-3 text-[11px] font-extrabold tracking-[0.14em] text-muted-foreground uppercase">
         {title}
       </h3>
@@ -126,7 +126,7 @@ export function TripCalendar({ trips }: { trips: Trip[] }) {
   return (
     <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
       <aside
-        className="grid w-full shrink-0 gap-4 lg:sticky lg:top-24 lg:w-[300px]"
+        className="grid w-full min-w-0 shrink-0 grid-cols-1 gap-4 lg:sticky lg:top-24 lg:w-[300px]"
         aria-label={t('dashboard.calendar.title')}
       >
         <SideCard title={t('dashboard.calendar.year')}>
@@ -218,26 +218,29 @@ export function TripCalendar({ trips }: { trips: Trip[] }) {
                 for (let day = block.first; day <= block.last; day = addDays(day, 1))
                   if (byDay.has(day)) covered = true;
                 return (
-                  <li key={block.first} className="flex items-center gap-3">
+                  <li
+                    key={block.first}
+                    className="grid min-w-0 grid-cols-[2.5rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2"
+                  >
                     <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-danger-soft text-xs leading-none font-extrabold text-danger">
                       {utc(block.first).getUTCDate()}/{utc(block.first).getUTCMonth() + 1}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-bold text-ink">{name}</p>
+                      <p className="text-sm font-bold break-words text-ink">{name}</p>
                       <p className="text-xs text-muted-foreground">
                         {formats.short.formatRange(utc(block.from), utc(block.to))} ·{' '}
                         {t('dashboard.calendar.daysOff', { count: dayCount(block.from, block.to) })}
                       </p>
                     </div>
                     {covered ? (
-                      <span className="shrink-0 text-xs font-semibold text-success">
+                      <span className="col-start-2 text-xs font-semibold text-success">
                         {t('dashboard.calendar.covered')}
                       </span>
                     ) : (
                       <Button
                         size="sm"
                         variant="outline"
-                        className="shrink-0"
+                        className="col-start-2 justify-self-start"
                         aria-label={t('dashboard.calendar.planHolidayLabel', { name })}
                         onClick={() => setPicked({ first: block.from, last: block.to })}
                       >

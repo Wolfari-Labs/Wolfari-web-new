@@ -10,9 +10,8 @@ import { createMockFundRepository } from '@/features/fund/fund-repository.mock';
 import { createMockPlanRepository } from '@/features/plan/plan-repository.mock';
 import { createMockTripsRepository, MOCK_TRIPS } from './trips-repository.mock';
 
-function renderAt(url: string) {
+function renderAt(url: string, trips = createMockTripsRepository()) {
   window.history.pushState({}, '', url);
-  const trips = createMockTripsRepository();
   render(
     <App
       repositories={{
@@ -51,6 +50,15 @@ describe('trip workspace shell', () => {
       await within(nav).findByRole('link', { name: /Thành viên.*2 việc cần bạn xử lý/ }),
     ).toBeInTheDocument();
 
+    // Back to the trip list from the header breadcrumb.
+    const header = screen.getByRole('banner');
+    expect(within(header).getByRole('link', { name: 'Chuyến đi' })).toHaveAttribute('href', '/app');
+    // The Owner changes the trip's dates (and so its days) straight from the date chip.
+    await user.click(within(header).getByRole('button', { name: /Đổi ngày đi/ }));
+    expect(await screen.findByRole('dialog', { name: 'Cài đặt chuyến đi' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+
+    // The sidebar folds from its own toggle, next to the logo.
     await user.click(within(nav).getByRole('button', { name: 'Thu gọn' }));
     expect(within(nav).getByRole('button', { name: 'Mở rộng' })).toHaveAttribute(
       'aria-expanded',
@@ -71,19 +79,26 @@ describe('trip workspace shell', () => {
     ).toBeInTheDocument();
   });
 
-  it('renames the trip from trip settings', async () => {
-    const user = renderAt(`/app/trips/${first?.id}/itinerary`);
+  it('updates the trip name and formatted budget from trip settings', async () => {
+    const trips = createMockTripsRepository();
+    const user = renderAt(`/app/trips/${first?.id}/itinerary`, trips);
     await user.click(await screen.findByRole('button', { name: 'Thêm tuỳ chọn cho chuyến đi' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Cài đặt chuyến đi' }));
     const dialog = await screen.findByRole('dialog', { name: 'Cài đặt chuyến đi' });
     const name = within(dialog).getByLabelText('Tên chuyến đi');
     await user.clear(name);
     await user.type(name, 'Đà Nẵng mùa đông');
+    const budget = within(dialog).getByLabelText('Ngân sách dự kiến (VND, không bắt buộc)');
+    expect(budget).toHaveValue('15.000.000');
+    await user.clear(budget);
+    await user.type(budget, '25000000abc');
+    expect(budget).toHaveValue('25.000.000');
     await user.click(within(dialog).getByRole('button', { name: 'Lưu' }));
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Đà Nẵng mùa đông' }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Cài đặt chuyến đi' })).not.toBeInTheDocument();
+    expect((await trips.get(first!.id)).budget_amount).toBe('25000000');
   });
 
   it('lists the crew and invites by email from trip settings', async () => {

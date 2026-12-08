@@ -7,12 +7,14 @@ import {
   Check,
   ChevronDown,
   ChevronLeft,
+  ChevronRight,
   ChevronsLeft,
   ChevronsRight,
   Compass,
   LayoutDashboard,
   ListChecks,
   Route,
+  Pencil,
   Plane,
   Settings,
   Shirt,
@@ -43,9 +45,10 @@ import { config, type MockOnlyFeature } from '@/lib/config';
 import { formatTripRange } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { ArchivedTripNotice } from '../components/trip-lifecycle';
+import { LiveDot } from '../components/trip-card';
 import { TripMenu } from '../components/trip-menu';
 import { TripSettingsDialog } from '../components/trip-settings-dialog';
-import type { TripSettingsSection } from '../trip-settings-sections';
+import { settingsSections, type TripSettingsSection } from '../trip-settings-sections';
 import { useWorkspaceBadges } from '../workspace-badges';
 import { useTrip, useTripList, useTripMembers } from '../queries';
 import type { Trip } from '../trips-repository';
@@ -109,6 +112,13 @@ function Ring({ share }: { share: number }) {
   );
 }
 
+const LIFECYCLE_TONE = {
+  UPCOMING: 'primary',
+  ONGOING: 'accent',
+  COMPLETED: 'neutral',
+  ARCHIVED: 'neutral',
+} as const satisfies Record<Trip['lifecycle'], string>;
+
 const chip =
   'inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-border bg-surface px-3.5 text-[13px] font-semibold text-ink';
 
@@ -171,20 +181,36 @@ function TripHeader({
     : null;
   const crew = members.data ?? [];
   const canInvite = trip.permissions.can_invite && !trip.archived_at;
+  const canEditDates = settingsSections(trip).includes('details');
+  const range = formatTripRange(trip.start_at, trip.end_at, trip.timezone, i18n.language);
 
   return (
     <header className="flex flex-wrap items-center gap-x-3 gap-y-2.5 border-b border-border bg-surface px-4 py-3 sm:px-6 lg:col-start-2 lg:row-start-1 lg:min-h-16">
       <div className="flex min-w-0 flex-1 items-center gap-2">
-        <span
+        {/* Breadcrumb back to the trip list: a word on wide screens, an arrow on phones. */}
+        <Link
+          to="/app"
+          aria-label={t('workspace.allTrips')}
+          title={t('workspace.allTrips')}
+          className="-ml-2 grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-surface-muted hover:text-foreground sm:hidden"
+        >
+          <ChevronLeft className="size-5" aria-hidden="true" />
+        </Link>
+        <Link
+          to="/app"
+          className="hidden shrink-0 rounded-lg px-1 text-sm font-semibold text-muted-foreground hover:text-foreground hover:underline sm:inline"
+        >
+          {t('workspace.breadcrumb')}
+        </Link>
+        <ChevronRight
           aria-hidden="true"
-          className={cn(
-            'size-2 shrink-0 rounded-full',
-            trip.lifecycle === 'ONGOING' ? 'bg-accent' : 'bg-primary',
-          )}
+          className="hidden size-4 shrink-0 text-muted-foreground/60 sm:block"
         />
         <h1 className="truncate text-lg font-extrabold tracking-[-0.02em] text-ink">{trip.name}</h1>
         <TripSwitcher trip={trip} />
-        <Badge tone="primary" className="hidden sm:inline-flex">
+        {/* Only a trip under way gets the pulsing dot; the rest just name their state. */}
+        <Badge tone={LIFECYCLE_TONE[trip.lifecycle]} className="hidden sm:inline-flex">
+          {trip.lifecycle === 'ONGOING' && <LiveDot className="mr-0.5" />}
           {t(`trips.lifecycle.${trip.lifecycle}`)}
         </Badge>
       </div>
@@ -204,11 +230,27 @@ function TripHeader({
             {t('workspace.members', { count: crew.length })}
           </Link>
         )}
-        <span className={chip}>
-          <CalendarDays className="size-4 text-muted-foreground" aria-hidden="true" />
-          {formatTripRange(trip.start_at, trip.end_at, trip.timezone, i18n.language)}
-        </span>
-        {planned !== null && (
+        {canEditDates ? (
+          // The dates decide the itinerary's days: change them in the trip's details.
+          <button
+            type="button"
+            onClick={() => onSettings('details')}
+            title={t('workspace.changeDates')}
+            aria-label={`${range} · ${t('workspace.changeDates')}`}
+            className={cn(chip, 'hover:border-primary/40 hover:bg-surface-muted')}
+          >
+            <CalendarDays className="size-4 text-muted-foreground" aria-hidden="true" />
+            {range}
+            <Pencil className="size-3 text-muted-foreground" aria-hidden="true" />
+          </button>
+        ) : (
+          <span className={chip}>
+            <CalendarDays className="size-4 text-muted-foreground" aria-hidden="true" />
+            {range}
+          </span>
+        )}
+        {/* Planning progress means nothing once the trip is over. */}
+        {planned !== null && trip.lifecycle !== 'COMPLETED' && trip.lifecycle !== 'ARCHIVED' && (
           <span className={chip}>
             <Ring share={planned / dates.length} />
             {t('workspace.daysPlanned', { planned, total: dates.length })}
@@ -250,6 +292,7 @@ function Sidebar({
   const badges = useWorkspaceBadges(trip);
   const tabs = visibleTabs();
   const isOwner = trip?.current_membership.role === 'OWNER';
+  const collapseLabel = t(collapsed ? 'workspace.expand' : 'workspace.collapse');
 
   return (
     <nav
@@ -260,26 +303,35 @@ function Sidebar({
         collapsed ? 'lg:w-[4.5rem] lg:px-2' : 'lg:w-60 lg:px-3',
       )}
     >
-      <Link
-        to="/app"
-        aria-label={t('nav.myTrips')}
-        className={cn('mb-3 hidden rounded-lg px-2 py-1.5 lg:block', collapsed && 'px-1')}
-      >
-        <Logo compact={collapsed} />
-      </Link>
-      <Link
-        to="/app"
-        title={collapsed ? t('workspace.allTrips') : undefined}
+      {/* Logo and the toggle that folds this sidebar, side by side; stacked once folded. */}
+      <div
         className={cn(
-          'flex shrink-0 items-center gap-2 rounded-xl px-2 py-1.5 text-muted-foreground hover:bg-surface-muted hover:text-foreground lg:mb-2 lg:border-b lg:border-border lg:pb-3',
-          collapsed && 'lg:justify-center',
+          'mb-2 hidden items-center gap-1 lg:flex',
+          collapsed ? 'flex-col' : 'justify-between',
         )}
       >
-        <ChevronLeft className="size-4 shrink-0" aria-hidden="true" />
-        <span className={cn('text-[13px] font-semibold', collapsed && 'lg:sr-only')}>
-          {t('workspace.allTrips')}
-        </span>
-      </Link>
+        <Link
+          to="/app"
+          aria-label={t('nav.myTrips')}
+          className={cn('rounded-lg px-2 py-1.5', collapsed && 'px-1')}
+        >
+          <Logo compact={collapsed} />
+        </Link>
+        <button
+          type="button"
+          aria-expanded={!collapsed}
+          aria-label={collapseLabel}
+          title={collapseLabel}
+          onClick={() => onCollapse(!collapsed)}
+          className="grid size-9 shrink-0 place-items-center rounded-xl text-muted-foreground hover:bg-surface-muted hover:text-foreground"
+        >
+          {collapsed ? (
+            <ChevronsRight className="size-[18px]" aria-hidden="true" />
+          ) : (
+            <ChevronsLeft className="size-[18px]" aria-hidden="true" />
+          )}
+        </button>
+      </div>
       {GROUPS.map((group) => {
         const items = tabs.filter((tab) => tab.group === group);
         if (items.length === 0) return null;
@@ -363,25 +415,6 @@ function Sidebar({
             <span className={cn(collapsed && 'sr-only')}>{t('workspace.settings.open')}</span>
           </button>
         )}
-        <button
-          type="button"
-          aria-expanded={!collapsed}
-          title={collapsed ? t('workspace.expand') : undefined}
-          onClick={() => onCollapse(!collapsed)}
-          className={cn(
-            'flex min-h-10 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-muted-foreground hover:bg-surface-muted hover:text-foreground',
-            collapsed && 'justify-center px-0',
-          )}
-        >
-          {collapsed ? (
-            <ChevronsRight className="size-[18px]" aria-hidden="true" />
-          ) : (
-            <ChevronsLeft className="size-[18px]" aria-hidden="true" />
-          )}
-          <span className={cn(collapsed && 'sr-only')}>
-            {collapsed ? t('workspace.expand') : t('workspace.collapse')}
-          </span>
-        </button>
       </div>
     </nav>
   );

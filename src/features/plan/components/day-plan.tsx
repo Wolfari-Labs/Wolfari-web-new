@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   DndContext,
@@ -266,6 +266,12 @@ function ActivityRow({
   );
 }
 
+/** Asks a day to open its "add" form for a place, e.g. from "Schedule" on the route list. */
+export interface AddRequest {
+  date: string;
+  locationId: string;
+}
+
 function AddActivity({
   tripId,
   date,
@@ -274,9 +280,14 @@ function AddActivity({
   tripEndsAt,
   position,
   activities,
+  request,
+  onRequestHandled,
 }: {
   tripId: string;
   date: string;
+  /** Opens the form with this place already picked, then is handed back as done. */
+  request?: AddRequest | null;
+  onRequestHandled?: () => void;
   /** Every activity in the Plan, to warn about a clash before saving. */
   activities: Activity[];
   stops: Stop[];
@@ -291,6 +302,21 @@ function AddActivity({
   const [title, setTitle] = useState('');
   const [time, setTime] = useState('');
   const [stopId, setStopId] = useState('');
+  const form = useRef<HTMLFormElement>(null);
+
+  // A new request opens the form with its place picked (adjusted while rendering, not in an effect).
+  const [seen, setSeen] = useState<AddRequest | null>(null);
+  if (request && request !== seen) {
+    setSeen(request);
+    setStopId(request.locationId);
+    setOpen(true);
+  }
+  // The form a request opened is already rendered: bring it into view, then hand it back.
+  useEffect(() => {
+    if (!request) return;
+    form.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    onRequestHandled?.();
+  }, [request, onRequestHandled]);
 
   // A timed activity gets a one-hour slot (never past the trip's end); a day-only one keeps
   // just its calendar date.
@@ -339,6 +365,7 @@ function AddActivity({
 
   return (
     <form
+      ref={form}
       onSubmit={submit}
       aria-label={t('itinerary.days.addTo', { day: date })}
       className="mt-2 grid gap-2 rounded-2xl border border-border bg-surface-muted/60 p-3"
@@ -509,9 +536,14 @@ export function DayPlan({
   onActivate,
   conflicts = [],
   mode = 'DRIVING',
+  addRequest = null,
+  onAddRequestHandled,
 }: {
   tripId: string;
   tripEndsAt: string;
+  /** A place to plan on a given day: that day's add form opens with it picked. */
+  addRequest?: AddRequest | null;
+  onAddRequestHandled?: () => void;
   conflicts?: PlanConflict[];
   plan: Plan;
   stops: Stop[];
@@ -865,6 +897,8 @@ export function DayPlan({
                   tripEndsAt={tripEndsAt}
                   position={plan.activities.length}
                   activities={plan.activities}
+                  request={addRequest?.date === date ? addRequest : null}
+                  onRequestHandled={onAddRequestHandled}
                 />
               )}
             </DayDrop>

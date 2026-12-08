@@ -37,6 +37,7 @@ import { cn } from '@/lib/utils';
 import { useTripMembers, useTripSettings } from '../queries';
 import { settingsSections, type TripSettingsSection } from '../trip-settings-sections';
 import type { Trip, TripChange } from '../trips-repository';
+import { BudgetInput } from './budget-input';
 import { PlanPdfExport } from './plan-pdf-export';
 import { Cover as CoverImage } from './trip-card';
 import { TripManagement } from './trip-lifecycle';
@@ -255,17 +256,7 @@ function Details({ trip, onDone }: { trip: Trip; onDone: () => void }) {
               )}
             </div>
             <Field label={t('trips.form.budget')}>
-              {(control) => (
-                <Input
-                  {...control}
-                  inputMode="numeric"
-                  placeholder="15.000.000"
-                  value={budget}
-                  onChange={(event) =>
-                    setBudget(event.target.value.replace(/\D/g, '').slice(0, 12))
-                  }
-                />
-              )}
+              {(control) => <BudgetInput {...control} value={budget} onChange={setBudget} />}
             </Field>
             <Field label={t('trips.form.notes')}>
               {(control) => (

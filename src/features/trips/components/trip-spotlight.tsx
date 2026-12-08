@@ -23,6 +23,18 @@ const placeTones = [
   'bg-sun-soft text-sun-soft-foreground',
 ];
 
+/**
+ * Half-circle bites out of the ticket's left and right edges, at mid-height: on phones that is
+ * the dashed line between its two rows, so the notches and the perforation meet.
+ */
+const NOTCH = 12;
+const TICKET_NOTCHES = ['left', 'right']
+  .map(
+    (side) =>
+      `radial-gradient(circle at ${side} center, transparent ${NOTCH}px, #000 ${NOTCH + 0.5}px) ${side} / 50.5% 100% no-repeat`,
+  )
+  .join(', ');
+
 /** One column of the ticket: a small label over a figure and its caption. */
 function TicketCell({
   label,
@@ -168,16 +180,11 @@ export function TripSpotlight({ trip, className }: { trip: Trip; className?: str
             </p>
           )}
 
-          <div className="relative mt-6 rounded-[22px] border border-white/60 bg-white/78 shadow-[0_8px_32px_rgba(0,0,0,0.18)] backdrop-blur-xl dark:border-white/10 dark:bg-surface/80">
-            {/* Ticket notches */}
-            <span
-              aria-hidden="true"
-              className="absolute top-1/2 -left-1.5 size-3 -translate-y-1/2 rounded-full bg-black/45"
-            />
-            <span
-              aria-hidden="true"
-              className="absolute top-1/2 -right-1.5 size-3 -translate-y-1/2 rounded-full bg-black/45"
-            />
+          {/* Ticket notches are cut out of the card, so the cover shows through them. */}
+          <div
+            style={{ mask: TICKET_NOTCHES, WebkitMask: TICKET_NOTCHES }}
+            className="relative mt-6 rounded-[22px] border border-white/60 bg-white/78 backdrop-blur-xl dark:border-white/10 dark:bg-surface/80"
+          >
             <dl className="grid grid-cols-2 md:grid-cols-[1fr_1.35fr_1fr_1fr]">
               <TicketCell
                 label={t('dashboard.buddies')}
