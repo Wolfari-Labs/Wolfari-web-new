@@ -7,7 +7,9 @@ import { useDresscodeCopy, type DresscodeCopy } from './dresscode-copy';
 import { normalizeHex } from './dresscode-model';
 import { MediaPicker } from './reference-media';
 import { OutfitSuggestions } from './outfit-suggestions';
+import { ColorSuggestions } from './color-suggestions';
 import { dresscodeDomainError, scopeChangeText } from './dresscode-errors';
+import { cn } from '@/lib/utils';
 import type {
   Attribute,
   Decision,
@@ -28,50 +30,49 @@ type EditableOption = {
   label: string;
   value: Rule;
   media_ids?: string[];
-  description?: string | null;
 };
 const newOption = (attribute: Attribute): EditableOption => ({
   key: crypto.randomUUID(),
   label: '',
   value:
     attribute === 'COLOR'
-      ? { mode: 'FIXED', primary_color: { name_vi: '', hex: '#6F4BA3' } }
+      ? { mode: 'FIXED', primary_color: { name_vi: 'Tím', hex: '#6F4BA3' } }
       : { mode: 'RECOMMENDED', name: '', accepted_variants: [] },
 });
 
 function OptionFields({
-  attribute,
   option,
   index,
+  poll,
   copy,
   onChange,
   onRemove,
   repository,
   state,
-  scope,
   onBusy,
 }: {
-  attribute: Attribute;
   option: EditableOption;
   index: number;
+  poll: boolean;
   copy: DresscodeCopy;
   onChange: (option: EditableOption) => void;
   onRemove: (() => void) | undefined;
   repository: DresscodeRepository;
   state: Workflow;
-  scope: Scope;
   onBusy: (busy: boolean) => void;
 }) {
-  const update = (value: Rule) => onChange({ ...option, value });
-  const modes =
-    attribute === 'COLOR'
-      ? (['FIXED', 'FREE', 'INHERIT'] as const)
-      : (['REQUIRED', 'RECOMMENDED', 'FREE', 'INHERIT'] as const);
+  const update = (value: Rule) =>
+    onChange({
+      ...option,
+      value,
+      label: 'name' in value ? value.name : copy.modes[value.mode],
+    });
+  const modes = ['REQUIRED', 'RECOMMENDED', 'FREE', 'INHERIT'] as const;
   return (
     <div className="grid gap-3 rounded-xl bg-surface-muted p-3">
       <div className="flex items-center gap-2">
         <strong className="flex-1 text-sm">
-          {copy.option} {index + 1}
+          {poll ? `${copy.option} ${index + 1}` : copy.garment}
         </strong>
         {onRemove && (
           <Button
@@ -84,84 +85,30 @@ function OptionFields({
           </Button>
         )}
       </div>
-      <Field label={attribute === 'COLOR' ? copy.color : copy.garment}>
-        {(control) => (
-          <select
-            {...control}
-            className={selectClass}
-            value={option.value.mode}
-            onChange={(event) => {
-              const mode = event.target.value as Rule['mode'];
-              if (mode === 'FIXED')
-                update({ mode, primary_color: { name_vi: '', hex: '#6F4BA3' } });
-              else if (mode === 'REQUIRED' || mode === 'RECOMMENDED')
-                update({ mode, name: '', accepted_variants: [] });
-              else update({ mode });
-            }}
-          >
-            {modes.map((mode) => (
-              <option key={mode} value={mode}>
-                {copy.modes[mode]}
-              </option>
-            ))}
-          </select>
-        )}
-      </Field>
-      {option.value.mode === 'FIXED' &&
-        (() => {
-          const value = option.value;
-          return (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label={copy.colorName}>
-                {(control) => (
-                  <Input
-                    {...control}
-                    maxLength={80}
-                    value={value.primary_color.name_vi}
-                    onChange={(event) =>
-                      update({
-                        ...value,
-                        primary_color: { ...value.primary_color, name_vi: event.target.value },
-                      })
+      <div role="group" aria-label={copy.garment} className="flex flex-wrap gap-2">
+        {modes.map((mode) => (
+          <Button
+            key={mode}
+            variant={option.value.mode === mode ? 'secondary' : 'outline'}
+            size="sm"
+            aria-pressed={option.value.mode === mode}
+            onClick={() =>
+              update(
+                mode === 'REQUIRED' || mode === 'RECOMMENDED'
+                  ? {
+                      mode,
+                      name: 'name' in option.value ? option.value.name : '',
+                      accepted_variants:
+                        'accepted_variants' in option.value ? option.value.accepted_variants : [],
                     }
-                  />
-                )}
-              </Field>
-              <Field label={copy.hex}>
-                {(control) => (
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="color"
-                      aria-label={copy.color}
-                      value={normalizeHex(value.primary_color.hex) ?? '#6F4BA3'}
-                      onChange={(event) =>
-                        update({
-                          ...value,
-                          primary_color: {
-                            ...value.primary_color,
-                            hex: event.target.value.toUpperCase(),
-                          },
-                        })
-                      }
-                      className="size-11 shrink-0 cursor-pointer rounded-md border border-input"
-                    />
-                    <Input
-                      {...control}
-                      maxLength={7}
-                      value={value.primary_color.hex}
-                      onChange={(event) =>
-                        update({
-                          ...value,
-                          primary_color: { ...value.primary_color, hex: event.target.value },
-                        })
-                      }
-                    />
-                  </div>
-                )}
-              </Field>
-            </div>
-          );
-        })()}
+                  : { mode },
+              )
+            }
+          >
+            {copy.modes[mode]}
+          </Button>
+        ))}
+      </div>
       {(option.value.mode === 'REQUIRED' || option.value.mode === 'RECOMMENDED') &&
         (() => {
           const value = option.value;
@@ -177,58 +124,34 @@ function OptionFields({
                   />
                 )}
               </Field>
-              <Field label={copy.variants}>
-                {(control) => (
-                  <Textarea
-                    {...control}
-                    rows={2}
-                    value={value.accepted_variants.join('\n')}
-                    onChange={(event) =>
-                      update({ ...value, accepted_variants: event.target.value.split('\n') })
-                    }
-                  />
-                )}
-              </Field>
+              <details>
+                <summary className="cursor-pointer text-sm text-muted-foreground">
+                  {copy.variants}
+                </summary>
+                <Field label={copy.variants}>
+                  {(control) => (
+                    <Textarea
+                      {...control}
+                      rows={2}
+                      value={value.accepted_variants.join('\n')}
+                      onChange={(event) =>
+                        update({ ...value, accepted_variants: event.target.value.split('\n') })
+                      }
+                    />
+                  )}
+                </Field>
+              </details>
+              <MediaPicker
+                repository={repository}
+                tripId={state.trip_id}
+                version={state.plan_version}
+                mediaIds={option.media_ids ?? []}
+                onChange={(media_ids) => onChange({ ...option, media_ids })}
+                onBusy={onBusy}
+              />
             </>
           );
         })()}
-      <Field label={copy.description}>
-        {(control) => (
-          <Textarea
-            {...control}
-            rows={2}
-            maxLength={1000}
-            value={option.description ?? ''}
-            onChange={(event) => onChange({ ...option, description: event.target.value })}
-          />
-        )}
-      </Field>
-      {attribute === 'GARMENT' && (
-        <OutfitSuggestions
-          repository={repository}
-          tripId={state.trip_id}
-          scope={scope}
-          onPick={(idea) =>
-            onChange({
-              ...option,
-              value: {
-                mode: 'RECOMMENDED',
-                name: idea.name,
-                accepted_variants: idea.accepted_variants ?? [],
-              },
-              media_ids: idea.media_ids ?? option.media_ids,
-            })
-          }
-        />
-      )}
-      <MediaPicker
-        repository={repository}
-        tripId={state.trip_id}
-        version={state.plan_version}
-        mediaIds={option.media_ids ?? []}
-        onChange={(media_ids) => onChange({ ...option, media_ids })}
-        onBusy={onBusy}
-      />
     </div>
   );
 }
@@ -237,6 +160,7 @@ export function DresscodeEditor({
   state,
   repository,
   initial,
+  initialFinish,
   base,
   busy,
   canDismiss = !busy,
@@ -247,6 +171,7 @@ export function DresscodeEditor({
   state: Workflow;
   repository: DresscodeRepository;
   initial?: Proposal;
+  initialFinish?: 'direct' | 'poll';
   base?: Decision;
   busy: boolean;
   canDismiss?: boolean;
@@ -258,6 +183,16 @@ export function DresscodeEditor({
   const id = useId();
   const [title, setTitle] = useState(initial?.title ?? '');
   const [instruction, setInstruction] = useState(initial?.instruction ?? '');
+  const [finish, setFinish] = useState<'direct' | 'poll'>(
+    () =>
+      initialFinish ??
+      (!state.permissions.can_confirm ||
+      initial?.rounds.length ||
+      initial?.questions.some((question) => question.options.length > 1) ||
+      Object.values(base?.origins ?? {}).includes('POLL')
+        ? 'poll'
+        : 'direct'),
+  );
   const [scope, setScope] = useState<Scope>({
     scope_type: initial?.scope_type ?? 'TRIP',
     plan_date: initial?.plan_date ?? dates[0] ?? '',
@@ -270,14 +205,17 @@ export function DresscodeEditor({
     initial?.required_attributes ?? ['COLOR'],
   );
   const [options, setOptions] = useState<Record<Attribute, EditableOption[]>>(() => ({
-    COLOR: initial?.questions
-      .find((q) => q.attribute === 'COLOR')
-      ?.options.map((o) => ({ ...o, key: o.id })) ?? [newOption('COLOR')],
+    COLOR:
+      initial?.questions
+        .find((q) => q.attribute === 'COLOR')
+        ?.options.map((o) => ({ ...o, key: o.id })) ??
+      (finish === 'poll' ? [] : [newOption('COLOR')]),
     GARMENT: initial?.questions
       .find((q) => q.attribute === 'GARMENT')
       ?.options.map((o) => ({ ...o, key: o.id })) ?? [newOption('GARMENT')],
   }));
   const [duration, setDuration] = useState(24);
+  const [customColor, setCustomColor] = useState('#6F4BA3');
   const [error, setError] = useState('');
   const [preview, setPreview] = useState<Awaited<
     ReturnType<DresscodeRepository['preview']>
@@ -293,6 +231,52 @@ export function DresscodeEditor({
         : activity.plan_date === scope.plan_date &&
           (scope.scope_type !== 'SESSION' || activity.session === scope.session)),
   );
+  const optionKey = (value: Rule) =>
+    value.mode === 'FIXED'
+      ? normalizeHex(value.primary_color.hex)
+      : 'name' in value
+        ? value.name.trim().toLocaleLowerCase()
+        : value.mode;
+  function pick(attribute: Attribute, value: Rule, label: string, mediaIds?: string[]) {
+    if (
+      finish === 'poll' &&
+      options[attribute].length >= 10 &&
+      !options[attribute].some((option) => optionKey(option.value) === optionKey(value))
+    ) {
+      setError(copy.maxOptions);
+      return;
+    }
+    setError('');
+    setOptions((previous) => {
+      const next: EditableOption = {
+        ...newOption(attribute),
+        value,
+        label,
+        media_ids: mediaIds ?? [],
+      };
+      if (finish === 'direct') return { ...previous, [attribute]: [next] };
+      const existing = previous[attribute].find(
+        (option) => optionKey(option.value) === optionKey(value),
+      );
+      const selected = existing
+        ? previous[attribute].filter((option) => option !== existing)
+        : [
+            ...previous[attribute].filter(
+              (option) => !('name' in option.value) || option.value.name.trim(),
+            ),
+            next,
+          ].slice(0, 10);
+      return { ...previous, [attribute]: selected };
+    });
+  }
+  function changeFinish(next: 'direct' | 'poll') {
+    setFinish(next);
+    if (next === 'direct')
+      setOptions((previous) => ({
+        COLOR: previous.COLOR.slice(0, 1),
+        GARMENT: previous.GARMENT.slice(0, 1),
+      }));
+  }
   function input(): DraftInput | null {
     if (
       !title.trim() ||
@@ -305,6 +289,7 @@ export function DresscodeEditor({
       return null;
     const questions: DraftInput['questions'] = [];
     for (const attribute of attributes) {
+      if (!options[attribute].length) return null;
       const list: DraftInput['questions'][number]['options'] = [];
       for (const option of options[attribute]) {
         let value = option.value;
@@ -335,8 +320,11 @@ export function DresscodeEditor({
           ...(option.id ? { id: option.id } : {}),
           label,
           value,
-          ...(option.media_ids ? { media_ids: option.media_ids } : {}),
-          description: option.description?.trim() || null,
+          ...(attribute === 'GARMENT' &&
+          (value.mode === 'REQUIRED' || value.mode === 'RECOMMENDED') &&
+          option.media_ids
+            ? { media_ids: option.media_ids }
+            : {}),
         });
       }
       questions.push({ attribute, options: list });
@@ -402,7 +390,15 @@ export function DresscodeEditor({
       }}
     >
       <DialogContent
-        title={base ? copy.change : initial ? copy.edit : copy.add}
+        title={
+          base
+            ? copy.change
+            : initial
+              ? copy.edit
+              : finish === 'direct'
+                ? copy.addDirect
+                : copy.createPoll
+        }
         className="sm:w-[min(94vw,44rem)]"
       >
         <form
@@ -413,6 +409,30 @@ export function DresscodeEditor({
           className="grid gap-4"
         >
           <fieldset disabled={busy || previewBusy || mediaBusy} className="grid min-w-0 gap-4">
+            <div className="grid gap-2 rounded-xl bg-surface-muted p-3">
+              <div role="group" aria-label={copy.createMode} className="flex flex-wrap gap-2">
+                {state.permissions.can_confirm && (
+                  <Button
+                    variant={finish === 'direct' ? 'secondary' : 'ghost'}
+                    aria-pressed={finish === 'direct'}
+                    disabled={requiresVote}
+                    onClick={() => changeFinish('direct')}
+                  >
+                    {copy.addDirect}
+                  </Button>
+                )}
+                <Button
+                  variant={finish === 'poll' ? 'secondary' : 'ghost'}
+                  aria-pressed={finish === 'poll'}
+                  onClick={() => changeFinish('poll')}
+                >
+                  {copy.poll}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {finish === 'direct' ? copy.directHint : copy.pollHint}
+              </p>
+            </div>
             <Field label={copy.name}>
               {(control) => (
                 <Input
@@ -424,92 +444,91 @@ export function DresscodeEditor({
                 />
               )}
             </Field>
-            <Field label={copy.scope}>
-              {(control) => (
-                <select
-                  {...control}
-                  className={selectClass}
-                  disabled={Boolean(base)}
-                  value={scope.scope_type}
-                  onChange={(event) =>
-                    setScope({
-                      ...scope,
-                      scope_type: event.target.value as Scope['scope_type'],
-                      activity_ids: [],
-                      selection_mode: 'ALL',
-                    })
-                  }
-                >
-                  {Object.entries(copy.scopes).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Field>
-            {(scope.scope_type === 'DAY' || scope.scope_type === 'SESSION') && (
-              <Field label={copy.day}>
-                {(control) => (
-                  <select
-                    {...control}
-                    className={selectClass}
-                    value={scope.plan_date ?? ''}
-                    onChange={(event) =>
-                      setScope({ ...scope, plan_date: event.target.value, activity_ids: [] })
-                    }
-                  >
-                    {dates.map((day) => (
-                      <option key={day} value={day}>
-                        {day}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </Field>
-            )}
-            {scope.scope_type === 'SESSION' && (
-              <Field label={copy.session}>
-                {(control) => (
-                  <select
-                    {...control}
-                    className={selectClass}
-                    value={scope.session ?? 'MORNING'}
-                    onChange={(event) =>
+            <fieldset>
+              <legend className="mb-2 text-sm font-semibold">{copy.scope}</legend>
+              <div className="flex flex-wrap gap-2">
+                {Object.entries(copy.scopes).map(([value, label]) => (
+                  <Button
+                    key={value}
+                    size="sm"
+                    variant={scope.scope_type === value ? 'secondary' : 'outline'}
+                    aria-pressed={scope.scope_type === value}
+                    disabled={Boolean(base)}
+                    onClick={() =>
                       setScope({
                         ...scope,
-                        session: event.target.value as Scope['session'],
+                        scope_type: value as Scope['scope_type'],
                         activity_ids: [],
+                        selection_mode: 'ALL',
                       })
                     }
                   >
-                    {Object.entries(copy.sessions).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </Field>
+                    {label}
+                  </Button>
+                ))}
+              </div>
+            </fieldset>
+            {(scope.scope_type === 'DAY' || scope.scope_type === 'SESSION') && (
+              <fieldset>
+                <legend className="mb-2 text-sm font-semibold">{copy.day}</legend>
+                <div className="flex max-h-40 flex-wrap gap-2 overflow-y-auto">
+                  {dates.map((day) => (
+                    <Button
+                      key={day}
+                      size="sm"
+                      variant={scope.plan_date === day ? 'secondary' : 'outline'}
+                      aria-pressed={scope.plan_date === day}
+                      onClick={() => setScope({ ...scope, plan_date: day, activity_ids: [] })}
+                    >
+                      {day}
+                    </Button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+            {scope.scope_type === 'SESSION' && (
+              <fieldset>
+                <legend className="mb-2 text-sm font-semibold">{copy.session}</legend>
+                <div className="flex flex-wrap gap-2">
+                  {Object.entries(copy.sessions).map(([value, label]) => (
+                    <Button
+                      key={value}
+                      size="sm"
+                      variant={scope.session === value ? 'secondary' : 'outline'}
+                      aria-pressed={scope.session === value}
+                      onClick={() =>
+                        setScope({ ...scope, session: value as Scope['session'], activity_ids: [] })
+                      }
+                    >
+                      {label}
+                    </Button>
+                  ))}
+                </div>
+              </fieldset>
             )}
             {scope.scope_type === 'ACTIVITY' && (
-              <Field label={copy.activity}>
-                {(control) => (
-                  <select
-                    {...control}
-                    className={selectClass}
-                    value={scope.target_id ?? ''}
-                    onChange={(event) => setScope({ ...scope, target_id: event.target.value })}
-                  >
-                    <option value="">{copy.chooseActivity}</option>
-                    {state.activities.map((activity) => (
-                      <option key={activity.id} value={activity.id}>
-                        {activity.plan_date} · {activity.title}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </Field>
+              <fieldset>
+                <legend className="mb-2 text-sm font-semibold">{copy.chooseActivity}</legend>
+                <div className="grid max-h-52 gap-2 overflow-y-auto sm:grid-cols-2">
+                  {state.activities.map((activity) => (
+                    <button
+                      type="button"
+                      key={activity.id}
+                      aria-pressed={scope.target_id === activity.id}
+                      className={cn(
+                        'grid min-h-12 gap-1 rounded-xl border p-3 text-left text-sm focus-visible:ring-3 focus-visible:ring-ring/25 focus-visible:outline-none',
+                        scope.target_id === activity.id
+                          ? 'border-primary bg-primary-soft text-primary-soft-foreground'
+                          : 'border-border bg-surface hover:bg-surface-muted',
+                      )}
+                      onClick={() => setScope({ ...scope, target_id: activity.id })}
+                    >
+                      <strong>{activity.title}</strong>
+                      <span className="text-xs text-muted-foreground">{activity.plan_date}</span>
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
             )}
             {scope.scope_type !== 'ACTIVITY' && (
               <>
@@ -571,58 +590,205 @@ export function DresscodeEditor({
                   />
                   {attribute === 'COLOR' ? copy.askColor : copy.askGarment}
                 </label>
-                {attributes.includes(attribute) && (
-                  <>
-                    {options[attribute].map((option, index) => (
-                      <OptionFields
-                        key={option.key}
-                        option={option}
-                        index={index}
-                        attribute={attribute}
-                        copy={copy}
+                {attributes.includes(attribute) &&
+                  (attribute === 'COLOR' ? (
+                    <div className="grid gap-3 rounded-xl border border-border p-3">
+                      <ColorSuggestions
                         repository={repository}
-                        state={state}
+                        tripId={state.trip_id}
                         scope={scope}
-                        onBusy={setMediaBusy}
-                        onChange={(next) =>
-                          setOptions({
-                            ...options,
-                            [attribute]: options[attribute].map((old) =>
-                              old.key === next.key ? next : old,
-                            ),
-                          })
-                        }
-                        onRemove={
-                          options[attribute].length > 1
-                            ? () =>
-                                setOptions({
-                                  ...options,
-                                  [attribute]: options[attribute].filter(
-                                    (old) => old.key !== option.key,
-                                  ),
-                                })
-                            : undefined
+                        selectedHexes={options.COLOR.flatMap((option) =>
+                          option.value.mode === 'FIXED' ? [option.value.primary_color.hex] : [],
+                        )}
+                        onPick={(color) =>
+                          pick('COLOR', { mode: 'FIXED', primary_color: color }, color.name_vi)
                         }
                       />
-                    ))}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={options[attribute].length >= 10}
-                      onClick={() =>
-                        setOptions({
-                          ...options,
-                          [attribute]: [...options[attribute], newOption(attribute)],
-                        })
-                      }
-                    >
-                      <Plus aria-hidden="true" />
-                      {copy.addOption}
-                    </Button>
-                  </>
-                )}
+                      <div
+                        className="flex flex-wrap items-center gap-2"
+                        role="group"
+                        aria-label={copy.color}
+                      >
+                        {(['FREE', 'INHERIT'] as const).map((mode) => (
+                          <Button
+                            key={mode}
+                            size="sm"
+                            variant={
+                              options.COLOR.some((option) => option.value.mode === mode)
+                                ? 'secondary'
+                                : 'outline'
+                            }
+                            aria-pressed={options.COLOR.some(
+                              (option) => option.value.mode === mode,
+                            )}
+                            onClick={() => pick('COLOR', { mode }, copy.modes[mode])}
+                          >
+                            {copy.modes[mode]}
+                          </Button>
+                        ))}
+                        <label className="inline-flex min-h-10 items-center gap-2 text-sm">
+                          {copy.customColor}
+                          <input
+                            type="color"
+                            aria-label={copy.customColor}
+                            value={customColor}
+                            className="size-9 cursor-pointer rounded border border-input"
+                            onChange={(event) => setCustomColor(event.target.value.toUpperCase())}
+                          />
+                        </label>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            pick(
+                              'COLOR',
+                              {
+                                mode: 'FIXED',
+                                primary_color: { name_vi: customColor, hex: customColor },
+                              },
+                              customColor,
+                            )
+                          }
+                        >
+                          {copy.addCustomColor}
+                        </Button>
+                      </div>
+                      {options.COLOR.length > 0 && (
+                        <div className="flex flex-wrap gap-2" aria-label={copy.selectedColors}>
+                          {options.COLOR.map((option, index) => (
+                            <span
+                              key={option.key}
+                              className="inline-flex items-center gap-2 rounded-lg bg-primary-soft px-3 py-2 text-sm"
+                            >
+                              {option.value.mode === 'FIXED' && (
+                                <span
+                                  className="size-5 rounded-full border border-border"
+                                  style={{ backgroundColor: option.value.primary_color.hex }}
+                                  aria-hidden="true"
+                                />
+                              )}
+                              {option.label ||
+                                (option.value.mode === 'FIXED'
+                                  ? option.value.primary_color.name_vi
+                                  : copy.modes[option.value.mode])}
+                              {finish === 'poll' && (
+                                <button
+                                  type="button"
+                                  aria-label={`${copy.removeOption} ${copy.color} ${index + 1}`}
+                                  className="grid size-7 place-items-center rounded-full hover:bg-surface"
+                                  onClick={() =>
+                                    setOptions((previous) => ({
+                                      ...previous,
+                                      COLOR: previous.COLOR.filter((old) => old.key !== option.key),
+                                    }))
+                                  }
+                                >
+                                  <Trash2 className="size-3.5" aria-hidden="true" />
+                                </button>
+                              )}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      <p className="text-xs text-muted-foreground">
+                        {finish === 'poll' ? copy.colorPollHint : copy.colorDirectHint}
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      <OutfitSuggestions
+                        repository={repository}
+                        tripId={state.trip_id}
+                        scope={scope}
+                        selectedNames={options.GARMENT.flatMap((option) =>
+                          'name' in option.value ? [option.value.name] : [],
+                        )}
+                        onPick={(idea) =>
+                          pick(
+                            'GARMENT',
+                            {
+                              mode: 'RECOMMENDED',
+                              name: idea.name,
+                              accepted_variants: idea.accepted_variants ?? [],
+                            },
+                            idea.name,
+                            idea.media_ids,
+                          )
+                        }
+                      />
+                      {options.GARMENT.map((option, index) => (
+                        <OptionFields
+                          key={option.key}
+                          option={option}
+                          index={index}
+                          poll={finish === 'poll'}
+                          copy={copy}
+                          repository={repository}
+                          state={state}
+                          onBusy={setMediaBusy}
+                          onChange={(next) =>
+                            setOptions({
+                              ...options,
+                              GARMENT: options.GARMENT.map((old) =>
+                                old.key === next.key ? next : old,
+                              ),
+                            })
+                          }
+                          onRemove={
+                            finish === 'poll' && options.GARMENT.length > 1
+                              ? () =>
+                                  setOptions({
+                                    ...options,
+                                    GARMENT: options.GARMENT.filter(
+                                      (old) => old.key !== option.key,
+                                    ),
+                                  })
+                              : undefined
+                          }
+                        />
+                      ))}
+                      {finish === 'poll' && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={options.GARMENT.length >= 10}
+                          onClick={() =>
+                            setOptions({
+                              ...options,
+                              GARMENT: [...options.GARMENT, newOption('GARMENT')],
+                            })
+                          }
+                        >
+                          <Plus aria-hidden="true" />
+                          {copy.addOption}
+                        </Button>
+                      )}
+                    </>
+                  ))}
               </section>
             ))}
+            {finish === 'poll' && (
+              <fieldset>
+                <legend className="mb-2 text-sm font-semibold">{copy.duration}</legend>
+                <div className="flex flex-wrap gap-2" role="group" aria-label={copy.duration}>
+                  {[
+                    [1, copy.hour],
+                    [24, copy.dayDuration],
+                    [72, copy.threeDays],
+                  ].map(([hours, label]) => (
+                    <Button
+                      key={hours}
+                      size="sm"
+                      variant={duration === hours ? 'secondary' : 'outline'}
+                      aria-pressed={duration === hours}
+                      onClick={() => setDuration(Number(hours))}
+                    >
+                      {label}
+                    </Button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
             <Field label={copy.instruction}>
               {(control) => (
                 <Textarea
@@ -674,20 +840,6 @@ export function DresscodeEditor({
                 </ul>
               </div>
             )}
-            <Field label={copy.duration}>
-              {(control) => (
-                <select
-                  {...control}
-                  className={selectClass}
-                  value={duration}
-                  onChange={(event) => setDuration(Number(event.target.value))}
-                >
-                  <option value={1}>{copy.hour}</option>
-                  <option value={24}>{copy.dayDuration}</option>
-                  <option value={72}>{copy.threeDays}</option>
-                </select>
-              )}
-            </Field>
           </fieldset>
           {error && (
             <p role="alert" className="text-sm text-danger">
@@ -707,7 +859,7 @@ export function DresscodeEditor({
             <Button type="submit" variant="outline" loading={busy} disabled={mediaBusy}>
               {copy.saveDraft}
             </Button>
-            {state.permissions.can_confirm && (
+            {finish === 'direct' && state.permissions.can_confirm && (
               <Button
                 variant="outline"
                 disabled={busy || mediaBusy || !freshPreview || requiresVote}
@@ -716,12 +868,14 @@ export function DresscodeEditor({
                 {copy.saveNow}
               </Button>
             )}
-            <Button
-              disabled={busy || mediaBusy || !freshPreview}
-              onClick={() => void submit('poll')}
-            >
-              {copy.createPoll}
-            </Button>
+            {finish === 'poll' && (
+              <Button
+                disabled={busy || mediaBusy || !freshPreview}
+                onClick={() => void submit('poll')}
+              >
+                {copy.createPoll}
+              </Button>
+            )}
           </div>
         </form>
       </DialogContent>

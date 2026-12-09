@@ -73,7 +73,7 @@ function state(extra: Partial<Proposal> = {}, owner = true): Workflow {
   };
 }
 
-function setup(value: Workflow) {
+function setup(value: Workflow, overrides: Partial<DresscodeRepository> = {}) {
   const repository: DresscodeRepository = {
     get: vi.fn(async () => value),
     preview: vi.fn(async () => ({
@@ -83,6 +83,7 @@ function setup(value: Workflow) {
       plan_version: 1,
     })),
     execute: vi.fn(async () => ({ plan_version: 2 })),
+    ...overrides,
   };
   render(
     <QueryClientProvider
@@ -103,6 +104,151 @@ function setup(value: Workflow) {
 }
 
 describe('dress code workspace', () => {
+  it('shows separate direct and poll actions to the owner', async () => {
+    setup(state());
+    expect(await screen.findByRole('button', { name: 'Thêm trực tiếp' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Tạo bình chọn' })).toBeVisible();
+  });
+
+  it('saves a previewed direct choice then confirms the server-assigned option without opening a poll', async () => {
+    let current = state();
+    current.proposals = [];
+    current.decisions = [
+      {
+        id: 'historical-decision',
+        proposal_id: 'old-proposal',
+        scope_key: 'TRIP',
+        scope_version: 4,
+        active: false,
+        values: { COLOR: { mode: 'FREE' } },
+        origins: { COLOR: 'DIRECT' },
+      },
+    ];
+    const get = vi.fn(async () => current);
+    const execute = vi.fn<DresscodeRepository['execute']>(async (_tripId, version, command) => {
+      if (command.kind === 'save') {
+        expect(version).toBe(1);
+        current = {
+          ...current,
+          plan_version: 7,
+          proposals: [
+            {
+              ...state({ status: 'DRAFT', rounds: [] }).proposals[0]!,
+              ...command.input,
+              id: 'server-proposal',
+              scope_key: 'TRIP',
+              questions: command.input.questions.map((question) => ({
+                ...question,
+                options: question.options.map((option) => ({
+                  ...option,
+                  id: 'server-color-option',
+                })),
+              })),
+            },
+          ],
+        };
+        return { plan_version: 7, proposal_id: 'server-proposal' };
+      }
+      if (command.kind === 'decide') {
+        current = {
+          ...current,
+          plan_version: 8,
+          proposals: current.proposals.map((proposal) => ({ ...proposal, status: 'CONFIRMED' })),
+        };
+        return { plan_version: 8, proposal_id: 'server-proposal' };
+      }
+      throw Error(`Unexpected direct-creation command: ${command.kind}`);
+    });
+    const { user, repository } = setup(current, { get, execute });
+    await user.click(await screen.findByRole('button', { name: 'Thêm trực tiếp' }));
+    const dialog = screen.getByRole('dialog', { name: 'Thêm trực tiếp' });
+    await user.type(within(dialog).getByLabelText('Tên Dresscode'), 'Màu áo nhóm');
+    await user.click(within(dialog).getByRole('button', { name: 'Trắng #FFFFFF' }));
+    const confirm = within(dialog).getByRole('button', { name: 'Lưu ngay' });
+    expect(confirm).toBeDisabled();
+    expect(execute).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Xem trước quy ước' }));
+    await waitFor(() => expect(confirm).toBeEnabled());
+    expect(repository.preview).toHaveBeenCalledWith(
+      MOCK_TRIPS[0]!.id,
+      expect.objectContaining({
+        title: 'Màu áo nhóm',
+        questions: [
+          {
+            attribute: 'COLOR',
+            options: [
+              {
+                label: 'Trắng',
+                value: { mode: 'FIXED', primary_color: { name_vi: 'Trắng', hex: '#FFFFFF' } },
+              },
+            ],
+          },
+        ],
+      }),
+      1,
+    );
+    await user.click(confirm);
+    await waitFor(() => expect(execute).toHaveBeenCalledTimes(2));
+    expect(execute.mock.calls.map((call) => call[2].kind)).toEqual(['save', 'decide']);
+    expect(execute).toHaveBeenNthCalledWith(
+      2,
+      MOCK_TRIPS[0]!.id,
+      7,
+      {
+        kind: 'decide',
+        proposal_id: 'server-proposal',
+        direct: true,
+        selections: { COLOR: 'server-color-option' },
+        expected_scope_version: 4,
+      },
+      expect.any(String),
+    );
+    const saveOrder = execute.mock.invocationCallOrder[0]!;
+    const decideOrder = execute.mock.invocationCallOrder[1]!;
+    expect(vi.mocked(repository.preview).mock.invocationCallOrder[0]).toBeLessThan(saveOrder);
+    expect(
+      get.mock.invocationCallOrder.some((order) => order > saveOrder && order < decideOrder),
+    ).toBe(true);
+  });
+
+  it('opens a poll with immediately visible selectable colour swatches', async () => {
+    const current = state();
+    current.proposals = [];
+    const { user, repository } = setup(current);
+    await user.click(await screen.findByRole('button', { name: 'Tạo bình chọn' }));
+    const dialog = screen.getByRole('dialog', { name: 'Tạo bình chọn' });
+    const mode = within(dialog).getByRole('group', { name: 'Cách tạo Dresscode' });
+    expect(within(mode).getByRole('button', { name: 'Bình chọn' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    const white = within(dialog).getByRole('button', { name: 'Trắng #FFFFFF' });
+    const purple = within(dialog).getByRole('button', { name: 'Tím #6F4BA3' });
+    expect(white).toBeVisible();
+    expect(purple).toBeVisible();
+    expect(white).toHaveAttribute('aria-pressed', 'false');
+    await user.click(white);
+    await user.click(purple);
+    expect(white).toHaveAttribute('aria-pressed', 'true');
+    expect(purple).toHaveAttribute('aria-pressed', 'true');
+    expect(within(dialog).getAllByRole('button', { name: /^Bỏ phương án Màu/ })).toHaveLength(2);
+    expect(within(dialog).queryByRole('img')).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Lưu ngay' })).not.toBeInTheDocument();
+    expect(repository.execute).not.toHaveBeenCalled();
+  });
+
+  it('offers a poll but no direct creation action to a non-owner editor', async () => {
+    const { user } = setup(state({}, false));
+    await screen.findByRole('button', { name: 'Tạo bình chọn' });
+    expect(screen.queryByRole('button', { name: 'Thêm trực tiếp' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Tạo bình chọn' }));
+    const dialog = screen.getByRole('dialog', { name: 'Tạo bình chọn' });
+    expect(
+      within(dialog).queryByRole('button', { name: 'Thêm trực tiếp' }),
+    ).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Lưu ngay' })).not.toBeInTheDocument();
+  });
+
   it('leaves a 100% poll open and only the owner explicitly confirms both winners', async () => {
     const { user, repository } = setup(state({ can_confirm: true }));
     await user.click(await screen.findByRole('button', { name: /^Đại Nội/ }));
@@ -260,7 +406,7 @@ describe('dress code workspace', () => {
     );
   });
 
-  it('accepts a member outfit description before the first vote and preserves the rule name', async () => {
+  it('omits the member description field and sends only the garment rule and variants', async () => {
     const current = state({}, false);
     current.permissions.can_edit = false;
     current.proposals[0]!.rounds[0]!.tally = {};
@@ -270,23 +416,30 @@ describe('dress code workspace', () => {
     await user.click(screen.getByRole('button', { name: 'Đề xuất trang phục bằng ảnh' }));
     const dialog = screen.getByRole('dialog', { name: 'Đề xuất trang phục bằng ảnh' });
     await user.type(within(dialog).getByLabelText('Tên kiểu trang phục'), 'Áo dài');
+    expect(
+      within(dialog).queryByLabelText('Mô tả phương án (không bắt buộc)'),
+    ).not.toBeInTheDocument();
     await user.type(
-      within(dialog).getByLabelText('Mô tả phương án (không bắt buộc)'),
-      'Áo dài cách tân cũng phù hợp',
+      within(dialog).getByLabelText('Biến thể được chấp nhận (mỗi dòng một kiểu)'),
+      'Áo dài cách tân',
     );
     await user.click(within(dialog).getByRole('button', { name: 'Gửi phương án' }));
     await waitFor(() =>
       expect(repository.execute).toHaveBeenCalledWith(
         MOCK_TRIPS[0]!.id,
         1,
-        expect.objectContaining({
+        {
           kind: 'add-option',
-          description: 'Áo dài cách tân cũng phù hợp',
-          value: { mode: 'RECOMMENDED', name: 'Áo dài', accepted_variants: [] },
-        }),
+          proposal_id: 'p',
+          attribute: 'GARMENT',
+          label: 'Áo dài',
+          media_ids: [],
+          value: { mode: 'RECOMMENDED', name: 'Áo dài', accepted_variants: ['Áo dài cách tân'] },
+        },
         expect.any(String),
       ),
     );
+    expect(vi.mocked(repository.execute).mock.calls[0]?.[2]).not.toHaveProperty('description');
   });
 
   it('keeps the content locked when the original voter leaves and the live tally becomes zero', async () => {

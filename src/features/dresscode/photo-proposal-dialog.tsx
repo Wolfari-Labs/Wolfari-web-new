@@ -3,7 +3,6 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Field, Input, Textarea } from '@/components/ui/input';
 import { useDresscodeCopy } from './dresscode-copy';
-import { selectClass } from './dresscode-editor';
 import { MediaPicker } from './reference-media';
 import type {
   Command,
@@ -34,7 +33,6 @@ export function PhotoProposalDialog({
   const [name, setName] = useState('');
   const [mode, setMode] = useState<GarmentRule['mode']>('RECOMMENDED');
   const [variants, setVariants] = useState('');
-  const [description, setDescription] = useState('');
   const [mediaIds, setMediaIds] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
@@ -73,27 +71,23 @@ export function PhotoProposalDialog({
               label: name.trim() || copy.modes[mode],
               value,
               media_ids: mediaIds,
-              description: description.trim() || null,
             }).then(onClose, () => setError(copy.error));
           }}
         >
           <fieldset disabled={busy || uploading} className="grid gap-3">
-            <Field label={copy.garment}>
-              {(control) => (
-                <select
-                  {...control}
-                  className={selectClass}
-                  value={mode}
-                  onChange={(event) => setMode(event.target.value as GarmentRule['mode'])}
+            <div role="group" aria-label={copy.garment} className="flex flex-wrap gap-2">
+              {(['REQUIRED', 'RECOMMENDED', 'FREE', 'INHERIT'] as const).map((value) => (
+                <Button
+                  key={value}
+                  size="sm"
+                  variant={mode === value ? 'secondary' : 'outline'}
+                  aria-pressed={mode === value}
+                  onClick={() => setMode(value)}
                 >
-                  {(['REQUIRED', 'RECOMMENDED', 'FREE', 'INHERIT'] as const).map((value) => (
-                    <option key={value} value={value}>
-                      {copy.modes[value]}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Field>
+                  {copy.modes[value]}
+                </Button>
+              ))}
+            </div>
             <Field label={copy.outfitName}>
               {(control) => (
                 <Input
@@ -111,17 +105,6 @@ export function PhotoProposalDialog({
                   rows={2}
                   value={variants}
                   onChange={(event) => setVariants(event.target.value)}
-                />
-              )}
-            </Field>
-            <Field label={copy.description}>
-              {(control) => (
-                <Textarea
-                  {...control}
-                  rows={2}
-                  maxLength={1000}
-                  value={description}
-                  onChange={(event) => setDescription(event.target.value)}
                 />
               )}
             </Field>

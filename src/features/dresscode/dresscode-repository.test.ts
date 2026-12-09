@@ -185,6 +185,117 @@ describe('typed dress code transport', () => {
     expect(JSON.parse(init.body as string)).toEqual({ scope_type: 'TRIP' });
   });
 
+  it('requests read-only typed colour choices for exactly the selected scope and normalizes plain swatches', async () => {
+    const fetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          data: {
+            schema_version: 2,
+            status: 'READY',
+            primary_color: {
+              id: 'white',
+              name_vi: ' Trắng ',
+              hex: '#ffffff',
+              image_url: 'ignored',
+            },
+            alternatives: [{ id: 'same-white', name_vi: 'Trắng khác', hex: '#FFFFFF' }],
+            ranking: [
+              { id: 'blue', name_vi: 'Xanh', hex: '#12a' },
+              { id: 'invalid', name_vi: 'Hỏng', hex: 'url(x)' },
+            ],
+          },
+        }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal('fetch', fetch);
+    const result = await createApiDresscodeRepository().recommendations!('trip', {
+      scope_type: 'DAY',
+      plan_date: '2026-12-20',
+      session: 'EVENING',
+      target_id: 'stale',
+      selection_mode: 'SELECTED',
+      activity_ids: ['chosen'],
+    });
+    expect(fetch.mock.calls[0]?.[0]).toBe('/api/v1/trips/trip/dresscode/recommendations');
+    const init = fetch.mock.calls[0]?.[1] as RequestInit;
+    expect(init.method).toBe('POST');
+    expect(new Headers(init.headers).has('Idempotency-Key')).toBe(false);
+    expect(JSON.parse(init.body as string)).toEqual({
+      schema_version: 2,
+      scope_type: 'DAY',
+      plan_date: '2026-12-20',
+      selection_mode: 'SELECTED',
+      activity_ids: ['chosen'],
+    });
+    expect(result.colors).toEqual([
+      {
+        id: 'white',
+        name_vi: 'Trắng',
+        hex: '#FFFFFF',
+        context_label: 'Gợi ý cho 2026-12-20',
+        source: 'DSS',
+      },
+      {
+        id: 'blue',
+        name_vi: 'Xanh',
+        hex: '#1122AA',
+        context_label: 'Gợi ý cho 2026-12-20',
+        source: 'DSS',
+      },
+    ]);
+    expect(result.colors.every((color) => !('image_url' in color) && !('media_ids' in color))).toBe(
+      true,
+    );
+  });
+
+  it.each(['NEED_ACTIVITIES', 'REQUIRE_MANUAL_RESOLUTION'])(
+    'does not invent colours when the typed recommendation status is %s',
+    async (status) => {
+      const fetch = vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            data: {
+              schema_version: 2,
+              status,
+              primary_color: { id: 'unused', name_vi: 'Trắng', hex: '#FFFFFF' },
+            },
+          }),
+          { status: 200 },
+        ),
+      );
+      vi.stubGlobal('fetch', fetch);
+      const result = await createApiDresscodeRepository().recommendations!('trip', {
+        scope_type: 'TRIP',
+        plan_date: '2026-12-20',
+        session: 'MORNING',
+        selection_mode: 'ALL',
+        activity_ids: ['stale'],
+      });
+      expect(result).toEqual({ colors: [], reason: status });
+      const init = fetch.mock.calls[0]?.[1] as RequestInit;
+      expect(JSON.parse(init.body as string)).toEqual({
+        schema_version: 2,
+        scope_type: 'TRIP',
+        selection_mode: 'ALL',
+        activity_ids: [],
+      });
+    },
+  );
+
+  it('omits a new option description when none was supplied', () => {
+    expect(
+      commandRequest('trip', 7, {
+        kind: 'add-option',
+        proposal_id: 'proposal',
+        attribute: 'GARMENT',
+        label: 'Áo dài',
+        value: { mode: 'RECOMMENDED', name: 'Áo dài', accepted_variants: [] },
+        media_ids: [],
+      }).body,
+    ).not.toHaveProperty('description');
+  });
+
   it('keeps option descriptions, image moderation and upload transport separate from rule names', async () => {
     const command = commandRequest('trip', 3, {
       kind: 'add-option',

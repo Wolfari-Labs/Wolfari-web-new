@@ -347,4 +347,113 @@ describe('demo dresscode semantics', () => {
     });
     expect((await test.get()).decisions.filter((decision) => decision.active)).toHaveLength(1);
   });
+
+  it('offers advisory swatches without writes and uses one chosen colour in direct and poll flows', async () => {
+    const test = await setup();
+    const before = await test.get();
+    const recommended = await test.repository.recommendations!(test.trip.id, {
+      scope_type: 'TRIP',
+      selection_mode: 'ALL',
+      activity_ids: [],
+    });
+    expect(recommended.colors.length).toBeGreaterThan(2);
+    expect(
+      recommended.colors.every(
+        (color) => color.source === 'MOCK' && color.context_label === 'Bảng màu tham khảo',
+      ),
+    ).toBe(true);
+    expect((await test.get()).plan_version).toBe(before.plan_version);
+    const first = recommended.colors[0]!;
+    const second = recommended.colors[1]!;
+    const input: DraftInput = {
+      scope_type: 'TRIP',
+      selection_mode: 'ALL',
+      activity_ids: [],
+      title: 'Màu trực tiếp',
+      instruction: 'Một ghi chú chung.',
+      required_attributes: ['COLOR'],
+      questions: [
+        {
+          attribute: 'COLOR',
+          options: [
+            {
+              label: first.name_vi,
+              value: { mode: 'FIXED', primary_color: { name_vi: first.name_vi, hex: first.hex } },
+            },
+          ],
+        },
+      ],
+    };
+    let saved = await test.run({ kind: 'save', input });
+    let state = await test.get();
+    let proposal = state.proposals.find((item) => item.id === saved.proposal_id)!;
+    await test.run({
+      kind: 'decide',
+      proposal_id: proposal.id,
+      direct: true,
+      selections: { COLOR: proposal.questions[0]!.options[0]!.id },
+      expected_scope_version: 0,
+    });
+    state = await test.get();
+    expect(state.decisions.find((decision) => decision.active)).toMatchObject({
+      values: {
+        COLOR: { mode: 'FIXED', primary_color: { name_vi: first.name_vi, hex: first.hex } },
+      },
+      origins: { COLOR: 'DIRECT' },
+    });
+    input.title = 'Màu bình chọn';
+    input.questions[0]!.options.push({
+      label: second.name_vi,
+      value: { mode: 'FIXED', primary_color: { name_vi: second.name_vi, hex: second.hex } },
+    });
+    saved = await test.run({ kind: 'save', input });
+    state = await test.get();
+    proposal = state.proposals.find((item) => item.id === saved.proposal_id)!;
+    await test.run({
+      kind: 'open',
+      proposal_id: proposal.id,
+      attributes: ['COLOR'],
+      closes_at: new Date(Date.now() + 60_000).toISOString(),
+    });
+    state = await test.get();
+    const round = state.proposals.find((item) => item.id === proposal.id)!.rounds[0]!;
+    const chosen = proposal.questions[0]!.options[1]!.id;
+    await test.run({
+      kind: 'vote',
+      poll_id: round.id,
+      answers: [{ attribute: 'COLOR', option_id: chosen }],
+    });
+    expect(
+      (await test.get()).decisions.find((decision) => decision.active)?.values.COLOR,
+    ).toMatchObject({ primary_color: { hex: first.hex } });
+    await test.run({
+      kind: 'decide',
+      proposal_id: proposal.id,
+      direct: false,
+      selections: { COLOR: chosen },
+      expected_scope_version: 1,
+    });
+    expect((await test.get()).decisions.find((decision) => decision.active)).toMatchObject({
+      values: {
+        COLOR: { mode: 'FIXED', primary_color: { name_vi: second.name_vi, hex: second.hex } },
+      },
+      origins: { COLOR: 'POLL' },
+    });
+  });
+
+  it('rejects a recommendation subset outside the chosen session', async () => {
+    const test = await setup();
+    const activity = (await test.get()).activities.find(
+      (item) => item.local_hour !== null && item.plan_date !== null,
+    )!;
+    await expect(
+      test.repository.recommendations!(test.trip.id, {
+        scope_type: 'SESSION',
+        plan_date: activity.plan_date,
+        session: activity.session === 'EVENING' ? 'MORNING' : 'EVENING',
+        selection_mode: 'SELECTED',
+        activity_ids: [activity.id],
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
 });

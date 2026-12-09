@@ -2,6 +2,8 @@ import { ApiError } from '@/lib/api/client';
 import { activityDate, localTime } from '@/features/plan/itinerary-model';
 import type { PlanRepository } from '@/features/plan/plan-repository';
 import type { TripsRepository } from '@/features/trips/trips-repository';
+import { COLOR_HEX, type ColorId } from '@/features/plan/dress-ideas';
+import { planToolsVi } from '@/locales/plan-tools.vi';
 import { canEnd, latestRound, leaders, missingAttributes, scopeVersion } from './dresscode-model';
 import type {
   Activity,
@@ -264,6 +266,50 @@ export function createMockDresscodeRepository(
     },
     async library() {
       return { outfits: [], assets: [], reason: 'CATALOG_EMPTY' };
+    },
+    async recommendations(tripId, scope) {
+      const { state } = await load(tripId);
+      if (
+        scope.scope_type === 'ACTIVITY' &&
+        !state.activities.some((activity) => activity.id === scope.target_id)
+      )
+        fail('RESOURCE_NOT_FOUND', 404);
+      if (
+        scope.selection_mode === 'SELECTED' &&
+        scope.scope_type !== 'ACTIVITY' &&
+        (!scope.activity_ids.length ||
+          new Set(scope.activity_ids).size !== scope.activity_ids.length ||
+          scope.activity_ids.some(
+            (id) =>
+              !state.activities.some(
+                (activity) =>
+                  activity.id === id &&
+                  covers({ ...scope, selection_mode: 'ALL', activity_ids: [] }, activity),
+              ),
+          ))
+      )
+        fail('VALIDATION_FAILED', 400);
+      if (!state.activities.some((activity) => covers(scope, activity)))
+        return { colors: [], reason: 'NEED_ACTIVITIES' };
+      const palette: ColorId[] = [
+        'white',
+        'beige',
+        'sky',
+        'navy',
+        'black',
+        'purple',
+        'yellow',
+        'pastel',
+      ];
+      return {
+        colors: palette.map((id) => ({
+          id,
+          name_vi: planToolsVi.ideas.colors[id],
+          hex: COLOR_HEX[id],
+          context_label: 'Bảng màu tham khảo',
+          source: 'MOCK' as const,
+        })),
+      };
     },
     async notices() {
       return { by_activity: [] };

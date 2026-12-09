@@ -532,7 +532,11 @@ export function DresscodeWorkspace({
   const [scopeFilter, setScopeFilter] = useState('ALL');
   const [dateFilter, setDateFilter] = useState('ALL');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [editor, setEditor] = useState<{ initial?: Proposal; base?: Decision } | null>(null);
+  const [editor, setEditor] = useState<{
+    initial?: Proposal;
+    base?: Decision;
+    finish?: 'direct' | 'poll';
+  } | null>(null);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -644,10 +648,22 @@ export function DresscodeWorkspace({
             {copy.title}
           </h2>
           {state.permissions.can_edit && (
-            <Button disabled={locked} onClick={() => setEditor({})}>
-              <Plus aria-hidden="true" />
-              {copy.add}
-            </Button>
+            <>
+              {state.permissions.can_confirm && (
+                <Button disabled={locked} onClick={() => setEditor({ finish: 'direct' })}>
+                  <Plus aria-hidden="true" />
+                  {copy.addDirect}
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                disabled={locked}
+                onClick={() => setEditor({ finish: 'poll' })}
+              >
+                <Plus aria-hidden="true" />
+                {copy.createPoll}
+              </Button>
+            </>
           )}
         </header>
         {!state.permissions.can_confirm && (
@@ -914,6 +930,7 @@ export function DresscodeWorkspace({
             state={state}
             repository={repository}
             initial={editor.initial}
+            initialFinish={editor.finish}
             base={editor.base}
             busy={locked}
             canDismiss={!commands.isPending}

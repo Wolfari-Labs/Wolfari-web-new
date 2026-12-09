@@ -145,6 +145,17 @@ export interface OutfitLibrary {
   assets: unknown[];
   reason?: string;
 }
+export interface ColorSuggestion {
+  id: string;
+  name_vi: string;
+  hex: string;
+  context_label: string;
+  source: 'DSS' | 'MOCK';
+}
+export interface ColorRecommendations {
+  colors: ColorSuggestion[];
+  reason?: string;
+}
 export interface MutationResult {
   plan_version: number;
   id?: string;
@@ -167,6 +178,12 @@ export interface DresscodeRepository {
   uploadMedia?(tripId: string, file: File): Promise<MediaAsset>;
   media?(tripId: string, mediaId: string, signal?: AbortSignal): Promise<Blob>;
   library?(tripId: string, signal?: AbortSignal): Promise<OutfitLibrary>;
+  /** Read-only single-colour choices for the current scope; never confirms or creates a draft. */
+  recommendations?(
+    tripId: string,
+    scope: Scope,
+    signal?: AbortSignal,
+  ): Promise<ColorRecommendations>;
   notices?(tripId: string, scope: Scope, signal?: AbortSignal): Promise<unknown>;
   execute(
     tripId: string,

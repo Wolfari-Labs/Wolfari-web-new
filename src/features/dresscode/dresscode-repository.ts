@@ -1,15 +1,104 @@
 import { ApiError, apiBlob, apiRequest } from '@/lib/api/client';
 import type { components, operations } from '@/lib/api/generated/dresscode';
+import { normalizeHex } from './dresscode-model';
 import type {
+  ColorRecommendations,
+  ColorSuggestion,
   Command,
   DresscodeRepository,
   MediaAsset,
   MutationResult,
   OutfitLibrary,
+  Scope,
   Workflow,
 } from './dresscode-types';
 
 const path = (tripId: string) => `/trips/${encodeURIComponent(tripId)}/dresscode`;
+
+function recommendationScope(scope: Scope): Scope {
+  const selection = {
+    selection_mode: scope.scope_type === 'ACTIVITY' ? ('ALL' as const) : scope.selection_mode,
+    activity_ids:
+      scope.scope_type !== 'ACTIVITY' && scope.selection_mode === 'SELECTED'
+        ? scope.activity_ids
+        : [],
+  };
+  if (scope.scope_type === 'TRIP') return { scope_type: 'TRIP', ...selection };
+  if (scope.scope_type === 'ACTIVITY') {
+    if (!scope.target_id) throw new ApiError({ status: 400, code: 'VALIDATION_FAILED' });
+    return { scope_type: 'ACTIVITY', target_id: scope.target_id, ...selection };
+  }
+  if (!scope.plan_date || (scope.scope_type === 'SESSION' && !scope.session))
+    throw new ApiError({ status: 400, code: 'VALIDATION_FAILED' });
+  return {
+    scope_type: scope.scope_type,
+    plan_date: scope.plan_date,
+    ...(scope.scope_type === 'SESSION' ? { session: scope.session } : {}),
+    ...selection,
+  };
+}
+
+function readColorRecommendations(value: unknown, scope: Scope): ColorRecommendations {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    !('schema_version' in value) ||
+    value.schema_version !== 2
+  )
+    throw new ApiError({ status: 503, code: 'DRESSCODE_V2_UNAVAILABLE' });
+  const result = value as {
+    status?: unknown;
+    primary_color?: unknown;
+    alternatives?: unknown;
+    ranking?: unknown;
+    context_label?: unknown;
+  };
+  if (result.status !== 'READY')
+    return {
+      colors: [],
+      reason: typeof result.status === 'string' ? result.status : 'NO_COLOR_RECOMMENDATIONS',
+    };
+  const candidates = [
+    result.primary_color,
+    ...(Array.isArray(result.alternatives) ? result.alternatives : []),
+    ...(Array.isArray(result.ranking) ? result.ranking : []),
+  ];
+  const context =
+    typeof result.context_label === 'string' && result.context_label.trim()
+      ? result.context_label.trim()
+      : scope.scope_type === 'ACTIVITY'
+        ? 'Gợi ý cho hoạt động đã chọn'
+        : scope.scope_type === 'TRIP'
+          ? 'Gợi ý cho phạm vi chuyến đi'
+          : `Gợi ý cho ${scope.plan_date ?? ''}`;
+  const colors: ColorSuggestion[] = [];
+  const seen = new Set<string>();
+  for (const candidate of candidates) {
+    if (!candidate || typeof candidate !== 'object') continue;
+    const row = candidate as {
+      id?: unknown;
+      name_vi?: unknown;
+      hex?: unknown;
+      context_label?: unknown;
+    };
+    if (typeof row.name_vi !== 'string' || !row.name_vi.trim() || typeof row.hex !== 'string')
+      continue;
+    const hex = normalizeHex(row.hex);
+    if (!hex || seen.has(hex)) continue;
+    seen.add(hex);
+    colors.push({
+      id: typeof row.id === 'string' && row.id ? row.id : hex.slice(1).toLowerCase(),
+      name_vi: row.name_vi.trim(),
+      hex,
+      context_label:
+        typeof row.context_label === 'string' && row.context_label.trim()
+          ? row.context_label.trim()
+          : context,
+      source: 'DSS',
+    });
+  }
+  return colors.length ? { colors } : { colors: [], reason: 'NO_VALID_COLORS' };
+}
 
 /** Refuse old schemas rather than enabling new writes against a legacy backend. */
 export function readWorkflow(value: unknown): Workflow {
@@ -103,7 +192,7 @@ export function commandRequest(tripId: string, version: number, command: Command
           label: command.label,
           value: command.value,
           media_ids: command.media_ids,
-          description: command.description ?? null,
+          ...(command.description !== undefined ? { description: command.description } : {}),
         } satisfies components['schemas']['TypedDresscodeAddOption'],
       };
     case 'media-hide':
@@ -175,6 +264,18 @@ export function createApiDresscodeRepository(): DresscodeRepository {
           signal,
         })
       ).data;
+    },
+    async recommendations(tripId, scope, signal) {
+      const body = {
+        schema_version: 2,
+        ...recommendationScope(scope),
+      } satisfies components['schemas']['TypedColorSuggestionsInput'];
+      const result = await apiRequest<unknown>(`${path(tripId)}/recommendations`, {
+        method: 'POST',
+        body,
+        signal,
+      });
+      return readColorRecommendations(result.data, scope);
     },
     async notices(tripId, scope, signal) {
       const subset =

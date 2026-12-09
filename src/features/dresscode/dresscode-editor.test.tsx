@@ -1,12 +1,21 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api/client';
-import { DresscodeEditor } from './dresscode-editor';
-import type { Decision, DresscodeRepository, Proposal, Workflow } from './dresscode-types';
+import { DresscodeEditor, type Finish } from './dresscode-editor';
+import type {
+  Decision,
+  DraftInput,
+  DresscodeRepository,
+  Proposal,
+  Workflow,
+} from './dresscode-types';
 
-function setup(withBase = false) {
+function setup(
+  withBase = false,
+  configuration: { fresh?: boolean; finish?: 'direct' | 'poll'; pollOrigin?: boolean } = {},
+) {
   const initial: Proposal = {
     id: 'proposal',
     title: 'Đại Nội',
@@ -53,7 +62,7 @@ function setup(withBase = false) {
       COLOR: initial.questions[0]!.options[0]!.value,
       GARMENT: initial.questions[1]!.options[0]!.value,
     },
-    origins: { COLOR: 'DIRECT', GARMENT: 'DIRECT' },
+    origins: { COLOR: configuration.pollOrigin ? 'POLL' : 'DIRECT', GARMENT: 'DIRECT' },
   };
   const state: Workflow = {
     schema_version: 2,
@@ -86,7 +95,21 @@ function setup(withBase = false) {
       warnings: [],
       plan_version: 7,
     })),
+    recommendations: vi.fn(async () => ({
+      colors: [
+        {
+          id: 'advisory-white',
+          name_vi: 'Trắng',
+          hex: '#FFFFFF',
+          context_label: 'Theo hoạt động đã chọn',
+          source: 'DSS' as const,
+        },
+      ],
+    })),
   };
+  const onSave = vi.fn<(input: DraftInput, finish: Finish, duration: number) => Promise<void>>(
+    async () => {},
+  );
   render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
@@ -94,16 +117,17 @@ function setup(withBase = false) {
       <DresscodeEditor
         state={state}
         repository={repository}
-        initial={initial}
+        initial={configuration.fresh ? undefined : initial}
+        initialFinish={configuration.finish}
         base={withBase ? base : undefined}
         busy={false}
         dates={['2026-12-20']}
-        onSave={vi.fn()}
+        onSave={onSave}
         onClose={vi.fn()}
       />
     </QueryClientProvider>,
   );
-  return { repository, user: userEvent.setup() };
+  return { repository, onSave, user: userEvent.setup() };
 }
 
 describe('dresscode replacement scope guidance', () => {
@@ -141,5 +165,152 @@ describe('dresscode replacement scope guidance', () => {
       'hãy đưa các nội dung sau vào đề xuất: Trang phục',
     );
     expect(screen.getByRole('alert')).toHaveTextContent('Hoặc giữ nguyên nhóm hoạt động');
+  });
+});
+
+describe('dresscode creation choices', () => {
+  it('chooses a single colour directly with buttons and no image or option description controls', async () => {
+    const { user, repository, onSave } = setup(false, { fresh: true, finish: 'direct' });
+    await user.type(screen.getByLabelText('Tên Dresscode'), 'Màu cả nhóm');
+    await user.click(await screen.findByRole('button', { name: 'Trắng #FFFFFF' }));
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.queryByText('Thêm ảnh')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Mô tả phương án/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Thời gian bình chọn')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tạo bình chọn' })).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Ghi chú chung (không bắt buộc)'), 'Chuẩn bị trước');
+    await user.click(screen.getByRole('button', { name: 'Xem trước quy ước' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Lưu ngay' })).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'Lưu ngay' }));
+    expect(repository.recommendations).toHaveBeenCalled();
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        instruction: 'Chuẩn bị trước',
+        questions: [
+          {
+            attribute: 'COLOR',
+            options: [
+              {
+                label: 'Trắng',
+                value: { mode: 'FIXED', primary_color: { name_vi: 'Trắng', hex: '#FFFFFF' } },
+              },
+            ],
+          },
+        ],
+      }),
+      'direct',
+      24,
+    );
+  });
+
+  it('creates a poll with two colour buttons and one shared note', async () => {
+    const { user, onSave } = setup(false, { fresh: true, finish: 'poll' });
+    await user.type(screen.getByLabelText('Tên Dresscode'), 'Chọn màu');
+    await user.click(await screen.findByRole('button', { name: 'Trắng #FFFFFF' }));
+    await user.click(screen.getByRole('button', { name: /^Tím #/ }));
+    expect(screen.getAllByLabelText('Ghi chú chung (không bắt buộc)')).toHaveLength(1);
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.queryByText('Thêm ảnh')).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Ghi chú chung (không bắt buộc)'), 'Chọn một màu nhé');
+    await user.click(screen.getByRole('button', { name: 'Xem trước quy ước' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Tạo bình chọn' })).toBeEnabled(),
+    );
+    await user.click(screen.getByRole('button', { name: 'Tạo bình chọn' }));
+    const [input, finish] = onSave.mock.calls[0] ?? [];
+    expect(finish).toBe('poll');
+    expect(input).toMatchObject({
+      instruction: 'Chọn một màu nhé',
+      questions: [
+        {
+          attribute: 'COLOR',
+          options: [
+            { value: { mode: 'FIXED', primary_color: { hex: '#FFFFFF' } } },
+            { value: { mode: 'FIXED', primary_color: { name_vi: 'Tím' } } },
+          ],
+        },
+      ],
+    });
+    expect(JSON.stringify(input)).not.toContain('description');
+    expect(JSON.stringify(input)).not.toContain('media_ids');
+  });
+
+  it('offers outfit boxes in direct and poll modes and lets the owner edit the chosen template', async () => {
+    const { user, onSave } = setup(false, { fresh: true, finish: 'direct' });
+    await user.type(screen.getByLabelText('Tên Dresscode'), 'Trang phục Hội An');
+    await user.click(screen.getByRole('checkbox', { name: 'Thay đổi màu' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Thay đổi trang phục' }));
+    await user.click(screen.getByRole('button', { name: 'Áo dài' }));
+    expect(screen.getByLabelText('Tên kiểu trang phục')).toHaveValue('Áo dài');
+    expect(screen.getByRole('button', { name: 'Khuyến khích' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await user.clear(screen.getByLabelText('Tên kiểu trang phục'));
+    await user.type(screen.getByLabelText('Tên kiểu trang phục'), 'Áo dài cách tân');
+    await user.click(screen.getByRole('button', { name: 'Bình chọn' }));
+    await user.click(screen.getByRole('button', { name: 'Sơ mi' }));
+    expect(screen.getAllByLabelText('Tên kiểu trang phục')).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: 'Thêm trực tiếp' }));
+    expect(screen.getAllByLabelText('Tên kiểu trang phục')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Xem trước quy ước' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Lưu ngay' })).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'Lưu ngay' }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        questions: [
+          {
+            attribute: 'GARMENT',
+            options: [
+              expect.objectContaining({
+                label: 'Áo dài cách tân',
+                value: expect.objectContaining({ name: 'Áo dài cách tân', mode: 'RECOMMENDED' }),
+              }),
+            ],
+          },
+        ],
+      }),
+      'direct',
+      24,
+    );
+  });
+
+  it('adds a custom colour only after the explicit colour choice button', async () => {
+    const { user, onSave } = setup(false, { fresh: true, finish: 'poll' });
+    await user.type(screen.getByLabelText('Tên Dresscode'), 'Màu riêng');
+    fireEvent.change(screen.getByLabelText('Màu khác'), { target: { value: '#112233' } });
+    fireEvent.change(screen.getByLabelText('Màu khác'), { target: { value: '#123456' } });
+    expect(screen.queryByLabelText('Màu đã chọn')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Chọn màu này' }));
+    await user.click(await screen.findByRole('button', { name: 'Trắng #FFFFFF' }));
+    await user.click(screen.getByRole('button', { name: 'Xem trước quy ước' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Tạo bình chọn' })).toBeEnabled(),
+    );
+    await user.click(screen.getByRole('button', { name: 'Tạo bình chọn' }));
+    const serialized = JSON.stringify(onSave.mock.calls[0]);
+    expect(serialized).toContain('#123456');
+    expect(serialized).not.toContain('#112233');
+  });
+
+  it('keeps a rule confirmed by voting in the poll flow', async () => {
+    setup(true, { pollOrigin: true });
+    expect(screen.getByRole('button', { name: 'Thêm trực tiếp' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Lưu ngay' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tạo bình chọn' })).toBeInTheDocument();
+  });
+
+  it('explains the option limit and keeps existing choices when another colour is added', async () => {
+    const { user } = setup(false, { fresh: true, finish: 'poll' });
+    for (let index = 1; index <= 10; index++) {
+      fireEvent.change(screen.getByLabelText('Màu khác'), {
+        target: { value: `#${String(index).padStart(6, '0')}` },
+      });
+      await user.click(screen.getByRole('button', { name: 'Chọn màu này' }));
+    }
+    expect(screen.getAllByRole('button', { name: /^Bỏ phương án Màu/ })).toHaveLength(10);
+    await user.click(await screen.findByRole('button', { name: 'Trắng #FFFFFF' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Tối đa 10 phương án');
+    expect(screen.getAllByRole('button', { name: /^Bỏ phương án Màu/ })).toHaveLength(10);
   });
 });
