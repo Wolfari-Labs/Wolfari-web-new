@@ -24,6 +24,8 @@ import { activityDate, byTimeThenPosition, localTime, tripDates } from '../itine
 import { pill, pillState } from '../map-model';
 import type { DressCode, DressScope } from '../plan-repository';
 import { isVersionConflict, useDeleteDressCode, usePlan } from '../queries';
+import { useRepositories } from '@/app/repositories';
+import { DresscodeWorkspace } from '@/features/dresscode/dresscode-workspace';
 
 type Filter = 'ALL' | DressScope;
 const FILTERS: Filter[] = ['ALL', 'TRIP', 'DAY', 'ACTIVITY'];
@@ -154,6 +156,21 @@ function LookCard({
  * fill the form, and the server can suggest dress codes for planned activities.
  */
 export function DressCodePage() {
+  const { dresscode } = useRepositories();
+  const { tripId = '' } = useParams();
+  const trip = useTrip(tripId);
+  if (dresscode && trip.data)
+    return (
+      <DresscodeWorkspace
+        repository={dresscode}
+        trip={trip.data}
+        fallback={<LegacyDressCodePage readOnly />}
+      />
+    );
+  return <LegacyDressCodePage />;
+}
+
+function LegacyDressCodePage({ readOnly = false }: { readOnly?: boolean }) {
   const { t, i18n } = useTranslation();
   const { tripId = '' } = useParams();
   const trip = useTrip(tripId);
@@ -179,7 +196,7 @@ export function DressCodePage() {
   const timeZone = trip.data.timezone;
   const dates = tripDates(trip.data);
   const writer = plan.data.capabilities.dress_codes_write;
-  const canEdit = plan.data.permissions.can_edit && writer;
+  const canEdit = !readOnly && plan.data.permissions.can_edit && writer;
   const activities = new Map(plan.data.activities.map((activity) => [activity.id, activity]));
   const all = plan.data.dress_codes;
   const shown = all.filter((dress) => filter === 'ALL' || dress.scope_type === filter);

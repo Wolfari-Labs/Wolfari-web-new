@@ -1,0 +1,182 @@
+export const ATTRIBUTES = ['COLOR', 'GARMENT'] as const;
+export type Attribute = (typeof ATTRIBUTES)[number];
+export type ColorRule =
+  { mode: 'FIXED'; primary_color: { name_vi: string; hex: string } } | { mode: 'FREE' | 'INHERIT' };
+export type GarmentRule =
+  | { mode: 'REQUIRED' | 'RECOMMENDED'; name: string; accepted_variants: string[] }
+  | { mode: 'FREE' | 'INHERIT' };
+export type Rule = ColorRule | GarmentRule;
+export interface Scope {
+  scope_type: 'TRIP' | 'DAY' | 'SESSION' | 'ACTIVITY';
+  target_id?: string | null;
+  plan_date?: string | null;
+  session?: 'MORNING' | 'AFTERNOON' | 'EVENING' | null;
+  selection_mode: 'ALL' | 'SELECTED';
+  activity_ids: string[];
+}
+export interface Option {
+  id: string;
+  label: string;
+  value: Rule;
+  media_ids?: string[];
+  description?: string | null;
+}
+export interface Question {
+  attribute: Attribute;
+  options: Option[];
+}
+export interface Tally {
+  counts: Record<string, number>;
+  total_votes: number;
+  winning_option_ids: string[];
+  tied?: boolean;
+}
+export interface ReadyResult extends Tally {
+  option_id?: string;
+  poll_id?: string;
+  cutoff_at?: string;
+}
+export interface Round {
+  id: string;
+  status: 'OPEN' | 'CLOSED' | 'CANCELLED';
+  attributes: Attribute[];
+  closes_at: string;
+  eligible_voter_count: number;
+  completed_member_count: number;
+  eligible?: boolean;
+  my_answers: Partial<Record<Attribute, string>>;
+  tally: Partial<Record<Attribute, Tally>>;
+  questions?: Question[];
+}
+export interface Proposal extends Scope {
+  id: string;
+  title: string;
+  instruction?: string | null;
+  scope_key: string;
+  required_attributes: Attribute[];
+  version: number;
+  status: 'DRAFT' | 'VOTING' | 'CLOSED' | 'CONFIRMED' | 'CANCELLED';
+  questions: Question[];
+  rounds: Round[];
+  ready_results: Partial<Record<Attribute, ReadyResult>>;
+  base_decision_id?: string | null;
+  can_confirm?: boolean;
+  cannot_confirm_reason?: string | null;
+  requires_revote?: boolean;
+  content_locked?: boolean;
+}
+export interface Decision {
+  id: string;
+  proposal_id: string;
+  scope_key: string;
+  scope_version: number;
+  active: boolean;
+  values: Partial<Record<Attribute, Rule>>;
+  origins: Partial<Record<Attribute, 'DIRECT' | 'POLL'>>;
+}
+export interface Activity {
+  id: string;
+  title: string;
+  plan_date: string | null;
+  local_hour: number | null;
+  session: Scope['session'];
+}
+export interface EffectiveAttribute {
+  mode?: string;
+  rule?: Rule | null;
+  source?: unknown;
+}
+export interface Workflow {
+  schema_version: 2;
+  trip_id: string;
+  plan_version: number;
+  export_revision: number;
+  permissions: { can_edit: boolean; can_confirm: boolean; can_vote: boolean };
+  activities: Activity[];
+  proposals: Proposal[];
+  decisions: Decision[];
+  effective_by_activity: Record<
+    string,
+    { color?: EffectiveAttribute; garment?: EffectiveAttribute }
+  >;
+  legacy: unknown[];
+}
+export interface DraftInput extends Scope {
+  title: string;
+  instruction: string | null;
+  required_attributes: Attribute[];
+  questions: {
+    attribute: Attribute;
+    options: {
+      id?: string;
+      label: string;
+      value: Rule;
+      media_ids?: string[];
+      description?: string | null;
+    }[];
+  }[];
+  base_decision_id?: string | null;
+}
+export type Command =
+  | { kind: 'save'; proposalId?: string; input: DraftInput; expected_version?: number }
+  | { kind: 'open'; proposal_id: string; attributes: Attribute[]; closes_at: string }
+  | { kind: 'vote'; poll_id: string; answers: { attribute: Attribute; option_id: string }[] }
+  | {
+      kind: 'decide';
+      proposal_id: string;
+      selections: Partial<Record<Attribute, string>>;
+      direct: boolean;
+      expected_scope_version: number;
+    }
+  | { kind: 'cancel'; proposal_id: string }
+  | {
+      kind: 'add-option';
+      proposal_id: string;
+      attribute: Attribute;
+      label: string;
+      value: Rule;
+      media_ids: string[];
+      description?: string | null;
+    }
+  | { kind: 'media-hide'; media_id: string; reason: string }
+  | { kind: 'media-report'; media_id: string; reason: string };
+export interface MediaAsset {
+  image_id: string;
+  media_id: string;
+  mime_type: string;
+  size_bytes: number;
+}
+export interface OutfitLibrary {
+  outfits: { id: string; name: string; accepted_variants?: string[]; media_ids?: string[] }[];
+  assets: unknown[];
+  reason?: string;
+}
+export interface MutationResult {
+  plan_version: number;
+  id?: string;
+  proposal_id?: string;
+  [key: string]: unknown;
+}
+export interface DresscodeRepository {
+  get(tripId: string, signal?: AbortSignal): Promise<Workflow>;
+  preview(
+    tripId: string,
+    input: DraftInput,
+    signal?: AbortSignal,
+  ): Promise<{
+    affected_activity_ids: string[];
+    requires_revote_attributes: Attribute[];
+    warnings: unknown[];
+    plan_version: number;
+  }>;
+  uploadMedia?(tripId: string, file: File): Promise<MediaAsset>;
+  media?(tripId: string, mediaId: string, signal?: AbortSignal): Promise<Blob>;
+  library?(tripId: string, signal?: AbortSignal): Promise<OutfitLibrary>;
+  notices?(tripId: string, scope: Scope, signal?: AbortSignal): Promise<unknown>;
+  execute(
+    tripId: string,
+    version: number,
+    command: Command,
+    requestId: string,
+  ): Promise<MutationResult>;
+}

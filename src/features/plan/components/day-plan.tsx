@@ -69,6 +69,13 @@ import { WeatherChip, WeatherCredit } from '@/features/weather/weather-view';
 import { ActivityEditor } from './activity-editor';
 import { OrderSuggestionPanel } from './order-suggestion';
 import { ReorderConfirm } from './reorder-confirm';
+import { useRepositories } from '@/app/repositories';
+import { useTrip } from '@/features/trips/queries';
+import { useDresscode, dresscodeKeys } from '@/features/dresscode/dresscode-queries';
+import {
+  ActivityDresscodePanel,
+  EffectiveDresscodeChip,
+} from '@/features/dresscode/activity-dresscode';
 
 /** Errors as a toast; a version conflict has its own notice above the plan. */
 function useFailure() {
@@ -97,6 +104,7 @@ function ActivityRow({
   onEdit,
   container,
   draggable,
+  dresscode,
 }: {
   tripId: string;
   activity: Activity;
@@ -118,6 +126,7 @@ function ActivityRow({
   moving: boolean;
   onMove: (offset: -1 | 1) => void;
   onEdit: () => void;
+  dresscode?: ReactNode;
 }) {
   const { t } = useTranslation();
   const toggle = useToggleActivity(tripId);
@@ -207,6 +216,7 @@ function ActivityRow({
             {activity.description}
           </span>
         )}
+        {dresscode}
         {warnings.map((warning) => (
           <span
             key={warning}
@@ -564,6 +574,21 @@ export function DayPlan({
   const moveDay = useMoveActivityToDay(tripId);
   const { conflicted } = usePlanWriteConflict(tripId);
   const queryClient = useQueryClient();
+  const { dresscode: dresscodeRepository } = useRepositories();
+  const trip = useTrip(tripId);
+  const dresscode = useDresscode(
+    dresscodeRepository,
+    tripId,
+    trip.data?.current_membership.user_id ?? '',
+  );
+  const [dresscodeActivity, setDresscodeActivity] = useState<string | null>(null);
+  const previousPlanVersion = useRef(plan.plan_version);
+  useEffect(() => {
+    if (previousPlanVersion.current !== plan.plan_version) {
+      previousPlanVersion.current = plan.plan_version;
+      void queryClient.invalidateQueries({ queryKey: dresscodeKeys.trip(tripId) });
+    }
+  }, [plan.plan_version, queryClient, tripId]);
   const failed = useFailure();
   const [dragId, setDragId] = useState<string | null>(null);
   const saving = reorder.isPending || moveDay.isPending;
@@ -766,6 +791,15 @@ export function DayPlan({
           onEdit={() => setEditing(activity.id)}
           container={container}
           draggable={canEdit && !saving && !conflicted && editing === null}
+          dresscode={
+            dresscode.data && (
+              <EffectiveDresscodeChip
+                state={dresscode.data}
+                activityId={activity.id}
+                onOpen={() => setDresscodeActivity(activity.id)}
+              />
+            )
+          }
         />
       ),
     );
@@ -939,6 +973,14 @@ export function DayPlan({
         onConfirm={() => pending && save(pending)}
         onCancel={() => setPending(null)}
       />
+      {dresscodeActivity && dresscode.data && dresscodeRepository && (
+        <ActivityDresscodePanel
+          state={dresscode.data}
+          activityId={dresscodeActivity}
+          repository={dresscodeRepository}
+          onClose={() => setDresscodeActivity(null)}
+        />
+      )}
     </DndContext>
   );
 }
