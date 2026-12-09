@@ -3,7 +3,7 @@ import { createMockPlanRepository } from '@/features/plan/plan-repository.mock';
 import { MOCK_TRIPS } from '@/features/trips/trips-repository.mock';
 import type { Membership, Trip } from '@/features/trips/trips-repository';
 import { createMockDresscodeRepository } from './dresscode-repository.mock';
-import type { Command, DraftInput, Workflow } from './dresscode-types';
+import type { Attribute, Command, DraftInput, Rule, Workflow } from './dresscode-types';
 
 afterEach(() => vi.restoreAllMocks());
 const draft = (both = false): DraftInput => ({
@@ -26,7 +26,13 @@ const draft = (both = false): DraftInput => ({
                   primary_color: { name_vi: 'Tím', hex: '#6F4BA3' },
                 },
               },
-              { label: 'Tự do', value: { mode: 'FREE' as const } },
+              {
+                label: 'Trắng',
+                value: {
+                  mode: 'FIXED' as const,
+                  primary_color: { name_vi: 'Trắng', hex: '#FFFFFF' },
+                },
+              },
             ],
           },
         ]
@@ -36,9 +42,9 @@ const draft = (both = false): DraftInput => ({
       options: [
         {
           label: 'Áo dài',
-          value: { mode: 'RECOMMENDED', name: 'Áo dài', accepted_variants: ['Cách tân'] },
+          value: { mode: 'REQUIRED', name: 'Áo dài', accepted_variants: ['Cách tân'] },
         },
-        { label: 'Tự do', value: { mode: 'FREE' } },
+        { label: 'Sơ mi', value: { mode: 'REQUIRED', name: 'Sơ mi', accepted_variants: [] } },
       ],
     },
   ],
@@ -75,6 +81,130 @@ const firstOptions = (state: Workflow) =>
   );
 
 describe('demo dresscode semantics', () => {
+  it.each<{ attribute: Attribute; value: Rule; reason: string }>([
+    { attribute: 'COLOR', value: { mode: 'FREE' }, reason: 'POLL_COLOR_MUST_BE_FIXED' },
+    { attribute: 'COLOR', value: { mode: 'INHERIT' }, reason: 'POLL_COLOR_MUST_BE_FIXED' },
+    {
+      attribute: 'GARMENT',
+      value: { mode: 'RECOMMENDED', name: 'Áo nhóm', accepted_variants: [] },
+      reason: 'POLL_GARMENT_MUST_BE_REQUIRED',
+    },
+    { attribute: 'GARMENT', value: { mode: 'FREE' }, reason: 'POLL_GARMENT_MUST_BE_REQUIRED' },
+    { attribute: 'GARMENT', value: { mode: 'INHERIT' }, reason: 'POLL_GARMENT_MUST_BE_REQUIRED' },
+  ])(
+    'rejects $attribute $value.mode when publishing or adding a new poll option',
+    async ({ attribute, value, reason }) => {
+      const test = await setup();
+      const input = draft(true);
+      input.questions.find((question) => question.attribute === attribute)!.options[0]!.value =
+        value;
+      const saved = await test.run({ kind: 'save', input });
+      const before = await test.get();
+      const error = { code: 'VALIDATION_FAILED', status: 400, details: { reason } };
+      await expect(
+        test.run({
+          kind: 'open',
+          proposal_id: saved.proposal_id!,
+          attributes: ['COLOR', 'GARMENT'],
+          closes_at: new Date(Date.now() + 60_000).toISOString(),
+        }),
+      ).rejects.toMatchObject(error);
+      expect(await test.get()).toEqual(before);
+      const proposal = before.proposals[0]!;
+      await test.run({
+        kind: 'save',
+        proposalId: proposal.id,
+        expected_version: proposal.version,
+        input: draft(true),
+      });
+      await test.run({
+        kind: 'open',
+        proposal_id: proposal.id,
+        attributes: ['COLOR', 'GARMENT'],
+        closes_at: new Date(Date.now() + 60_000).toISOString(),
+      });
+      const opened = await test.get();
+      await expect(
+        test.run({
+          kind: 'add-option',
+          proposal_id: proposal.id,
+          attribute,
+          label: 'Phương án mới',
+          value,
+          media_ids: [],
+        }),
+      ).rejects.toMatchObject(error);
+      expect(await test.get()).toEqual(opened);
+    },
+  );
+
+  it.each<Rule>([
+    { mode: 'FREE' },
+    { mode: 'INHERIT' },
+    { mode: 'RECOMMENDED', name: 'Áo nhóm', accepted_variants: ['Áo polo'] },
+  ])('keeps direct $mode garments available and unchanged by poll restrictions', async (value) => {
+    const test = await setup();
+    const input = draft();
+    input.questions[0]!.options = [{ label: 'Quy ước trực tiếp', value }];
+    const saved = await test.run({ kind: 'save', input });
+    const state = await test.get();
+    const proposal = state.proposals[0]!;
+    await test.run({
+      kind: 'decide',
+      proposal_id: saved.proposal_id!,
+      direct: true,
+      selections: { GARMENT: proposal.questions[0]!.options[0]!.id },
+      expected_scope_version: 0,
+    });
+    const confirmed = await test.get();
+    expect(confirmed.decisions[0]).toMatchObject({
+      values: { GARMENT: value },
+      origins: { GARMENT: 'DIRECT' },
+    });
+    expect(confirmed.proposals[0]!.questions[0]!.options[0]!.value).toEqual(value);
+  });
+
+  it('publishes named required garments without variants and accepts the same member contribution', async () => {
+    const test = await setup();
+    const input = draft();
+    input.questions[0]!.options = [
+      { label: 'Áo dài', value: { mode: 'REQUIRED', name: 'Áo dài' } },
+      { label: 'Sơ mi', value: { mode: 'REQUIRED', name: 'Sơ mi' } },
+    ];
+    const saved = await test.run({ kind: 'save', input });
+    await test.run({
+      kind: 'open',
+      proposal_id: saved.proposal_id!,
+      attributes: ['GARMENT'],
+      closes_at: new Date(Date.now() + 60_000).toISOString(),
+    });
+    const member: Membership = {
+      ...test.members[0]!,
+      id: 'member-2',
+      user_id: 'user-2',
+      role: 'MEMBER',
+    };
+    test.members.push(member);
+    test.actor(member, false);
+    await test.run({
+      kind: 'add-option',
+      proposal_id: saved.proposal_id!,
+      attribute: 'GARMENT',
+      label: 'Áo nhóm',
+      value: { mode: 'REQUIRED', name: 'Áo nhóm' },
+      media_ids: [],
+    });
+    const current = await test.get();
+    const proposal = current.proposals[0]!;
+    const garment = { mode: 'REQUIRED', name: 'Áo nhóm', accepted_variants: [] };
+    expect(proposal.questions[0]!.options[2]!.value).toEqual(garment);
+    expect(proposal.rounds[0]!.questions?.[0]!.options[2]!.value).toEqual(garment);
+    expect(input.questions[0]!.options[0]!.value).toEqual({
+      mode: 'REQUIRED',
+      name: 'Áo dài',
+    });
+  });
+
   it('uses current roles, lets a member propose before voting, and never unlocks after a voter leaves', async () => {
     const test = await setup();
     const proposal = await test.create();
@@ -91,7 +221,7 @@ describe('demo dresscode semantics', () => {
       proposal_id: proposal.id,
       attribute: 'GARMENT',
       label: 'Cách tân',
-      value: { mode: 'RECOMMENDED', name: 'Cách tân', accepted_variants: [] },
+      value: { mode: 'REQUIRED', name: 'Cách tân', accepted_variants: [] },
       media_ids: [asset.media_id],
       description: 'Có ảnh tham khảo',
     });

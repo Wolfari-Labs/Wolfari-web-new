@@ -31,14 +31,19 @@ type EditableOption = {
   value: Rule;
   media_ids?: string[];
 };
-const newOption = (attribute: Attribute): EditableOption => ({
+const newOption = (attribute: Attribute, poll = false): EditableOption => ({
   key: crypto.randomUUID(),
   label: '',
   value:
     attribute === 'COLOR'
       ? { mode: 'FIXED', primary_color: { name_vi: 'Tím', hex: '#6F4BA3' } }
-      : { mode: 'RECOMMENDED', name: '', accepted_variants: [] },
+      : { mode: poll ? 'REQUIRED' : 'RECOMMENDED', name: '' },
 });
+
+function pollGarment(option: EditableOption): EditableOption {
+  const name = 'name' in option.value ? option.value.name : '';
+  return { ...option, label: name, value: { mode: 'REQUIRED', name } };
+}
 
 function OptionFields({
   option,
@@ -85,30 +90,30 @@ function OptionFields({
           </Button>
         )}
       </div>
-      <div role="group" aria-label={copy.garment} className="flex flex-wrap gap-2">
-        {modes.map((mode) => (
-          <Button
-            key={mode}
-            variant={option.value.mode === mode ? 'secondary' : 'outline'}
-            size="sm"
-            aria-pressed={option.value.mode === mode}
-            onClick={() =>
-              update(
-                mode === 'REQUIRED' || mode === 'RECOMMENDED'
-                  ? {
-                      mode,
-                      name: 'name' in option.value ? option.value.name : '',
-                      accepted_variants:
-                        'accepted_variants' in option.value ? option.value.accepted_variants : [],
-                    }
-                  : { mode },
-              )
-            }
-          >
-            {copy.modes[mode]}
-          </Button>
-        ))}
-      </div>
+      {!poll && (
+        <div role="group" aria-label={copy.garment} className="flex flex-wrap gap-2">
+          {modes.map((mode) => (
+            <Button
+              key={mode}
+              variant={option.value.mode === mode ? 'secondary' : 'outline'}
+              size="sm"
+              aria-pressed={option.value.mode === mode}
+              onClick={() =>
+                update(
+                  mode === 'REQUIRED' || mode === 'RECOMMENDED'
+                    ? {
+                        mode,
+                        name: 'name' in option.value ? option.value.name : '',
+                      }
+                    : { mode },
+                )
+              }
+            >
+              {copy.modes[mode]}
+            </Button>
+          ))}
+        </div>
+      )}
       {(option.value.mode === 'REQUIRED' || option.value.mode === 'RECOMMENDED') &&
         (() => {
           const value = option.value;
@@ -124,23 +129,6 @@ function OptionFields({
                   />
                 )}
               </Field>
-              <details>
-                <summary className="cursor-pointer text-sm text-muted-foreground">
-                  {copy.variants}
-                </summary>
-                <Field label={copy.variants}>
-                  {(control) => (
-                    <Textarea
-                      {...control}
-                      rows={2}
-                      value={value.accepted_variants.join('\n')}
-                      onChange={(event) =>
-                        update({ ...value, accepted_variants: event.target.value.split('\n') })
-                      }
-                    />
-                  )}
-                </Field>
-              </details>
               <MediaPicker
                 repository={repository}
                 tripId={state.trip_id}
@@ -208,11 +196,14 @@ export function DresscodeEditor({
     COLOR:
       initial?.questions
         .find((q) => q.attribute === 'COLOR')
-        ?.options.map((o) => ({ ...o, key: o.id })) ??
-      (finish === 'poll' ? [] : [newOption('COLOR')]),
+        ?.options.filter((o) => finish === 'direct' || o.value.mode === 'FIXED')
+        .map((o) => ({ ...o, key: o.id })) ?? (finish === 'poll' ? [] : [newOption('COLOR')]),
     GARMENT: initial?.questions
       .find((q) => q.attribute === 'GARMENT')
-      ?.options.map((o) => ({ ...o, key: o.id })) ?? [newOption('GARMENT')],
+      ?.options.map((o) => {
+        const option = { ...o, key: o.id };
+        return finish === 'poll' ? pollGarment(option) : option;
+      }) ?? [newOption('GARMENT', finish === 'poll')],
   }));
   const [duration, setDuration] = useState(24);
   const [customColor, setCustomColor] = useState('#6F4BA3');
@@ -249,7 +240,7 @@ export function DresscodeEditor({
     setError('');
     setOptions((previous) => {
       const next: EditableOption = {
-        ...newOption(attribute),
+        ...newOption(attribute, finish === 'poll'),
         value,
         label,
         media_ids: mediaIds ?? [],
@@ -271,11 +262,19 @@ export function DresscodeEditor({
   }
   function changeFinish(next: 'direct' | 'poll') {
     setFinish(next);
-    if (next === 'direct')
-      setOptions((previous) => ({
-        COLOR: previous.COLOR.slice(0, 1),
-        GARMENT: previous.GARMENT.slice(0, 1),
-      }));
+    setOptions((previous) =>
+      next === 'direct'
+        ? {
+            COLOR: previous.COLOR.slice(0, 1),
+            GARMENT: previous.GARMENT.length
+              ? previous.GARMENT.slice(0, 1)
+              : [newOption('GARMENT')],
+          }
+        : {
+            COLOR: previous.COLOR.filter((option) => option.value.mode === 'FIXED'),
+            GARMENT: previous.GARMENT.map(pollGarment),
+          },
+    );
   }
   function input(): DraftInput | null {
     if (
@@ -301,12 +300,16 @@ export function DresscodeEditor({
             primary_color: { name_vi: value.primary_color.name_vi.trim() || hex, hex },
           };
         }
+        if (
+          finish === 'poll' &&
+          (attribute === 'COLOR' ? value.mode !== 'FIXED' : value.mode !== 'REQUIRED')
+        )
+          return null;
         if (value.mode === 'REQUIRED' || value.mode === 'RECOMMENDED') {
           if (!value.name.trim()) return null;
           value = {
-            ...value,
+            mode: value.mode,
             name: value.name.trim(),
-            accepted_variants: value.accepted_variants.map((v) => v.trim()).filter(Boolean),
           };
         }
         const label =
@@ -609,23 +612,24 @@ export function DresscodeEditor({
                         role="group"
                         aria-label={copy.color}
                       >
-                        {(['FREE', 'INHERIT'] as const).map((mode) => (
-                          <Button
-                            key={mode}
-                            size="sm"
-                            variant={
-                              options.COLOR.some((option) => option.value.mode === mode)
-                                ? 'secondary'
-                                : 'outline'
-                            }
-                            aria-pressed={options.COLOR.some(
-                              (option) => option.value.mode === mode,
-                            )}
-                            onClick={() => pick('COLOR', { mode }, copy.modes[mode])}
-                          >
-                            {copy.modes[mode]}
-                          </Button>
-                        ))}
+                        {finish === 'direct' &&
+                          (['FREE', 'INHERIT'] as const).map((mode) => (
+                            <Button
+                              key={mode}
+                              size="sm"
+                              variant={
+                                options.COLOR.some((option) => option.value.mode === mode)
+                                  ? 'secondary'
+                                  : 'outline'
+                              }
+                              aria-pressed={options.COLOR.some(
+                                (option) => option.value.mode === mode,
+                              )}
+                              onClick={() => pick('COLOR', { mode }, copy.modes[mode])}
+                            >
+                              {copy.modes[mode]}
+                            </Button>
+                          ))}
                         <label className="inline-flex min-h-10 items-center gap-2 text-sm">
                           {copy.customColor}
                           <input
@@ -700,6 +704,7 @@ export function DresscodeEditor({
                         repository={repository}
                         tripId={state.trip_id}
                         scope={scope}
+                        poll={finish === 'poll'}
                         selectedNames={options.GARMENT.flatMap((option) =>
                           'name' in option.value ? [option.value.name] : [],
                         )}
@@ -707,9 +712,8 @@ export function DresscodeEditor({
                           pick(
                             'GARMENT',
                             {
-                              mode: 'RECOMMENDED',
+                              mode: finish === 'poll' ? 'REQUIRED' : 'RECOMMENDED',
                               name: idea.name,
-                              accepted_variants: idea.accepted_variants ?? [],
                             },
                             idea.name,
                             idea.media_ids,
@@ -755,7 +759,7 @@ export function DresscodeEditor({
                           onClick={() =>
                             setOptions({
                               ...options,
-                              GARMENT: [...options.GARMENT, newOption('GARMENT')],
+                              GARMENT: [...options.GARMENT, newOption('GARMENT', true)],
                             })
                           }
                         >

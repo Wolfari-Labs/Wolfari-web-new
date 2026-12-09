@@ -333,9 +333,9 @@ export function ProposalDetail({
                             )}
                             {(option.value.mode === 'REQUIRED' ||
                               option.value.mode === 'RECOMMENDED') &&
-                              option.value.accepted_variants.length > 0 && (
+                              (option.value.accepted_variants?.length ?? 0) > 0 && (
                                 <span className="text-xs text-muted-foreground">
-                                  {option.value.accepted_variants.join(' · ')}
+                                  {option.value.accepted_variants?.join(' · ')}
                                 </span>
                               )}
                             {myAnswer === option.id && (

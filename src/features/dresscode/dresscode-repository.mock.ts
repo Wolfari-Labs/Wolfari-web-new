@@ -14,6 +14,7 @@ import type {
   MutationResult,
   Proposal,
   Round,
+  Rule,
   Scope,
   Tally,
   Workflow,
@@ -23,6 +24,17 @@ function fail(code: string, status = 409, details?: unknown): never {
   throw new ApiError({ status, code, details });
 }
 const clone = <T>(value: T): T => structuredClone(value);
+function storedRule(rule: Rule): Rule {
+  return rule.mode === 'REQUIRED' || rule.mode === 'RECOMMENDED'
+    ? { ...clone(rule), accepted_variants: [...(rule.accepted_variants ?? [])] }
+    : clone(rule);
+}
+function assertPollRule(attribute: Attribute, rule: Rule) {
+  if (attribute === 'COLOR' && rule.mode !== 'FIXED')
+    fail('VALIDATION_FAILED', 400, { reason: 'POLL_COLOR_MUST_BE_FIXED' });
+  if (attribute === 'GARMENT' && rule.mode !== 'REQUIRED')
+    fail('VALIDATION_FAILED', 400, { reason: 'POLL_GARMENT_MUST_BE_REQUIRED' });
+}
 function key(scope: Scope) {
   return scope.scope_type === 'TRIP'
     ? 'TRIP'
@@ -360,7 +372,11 @@ export function createMockDresscodeRepository(
           fail('VALIDATION_FAILED', 400);
         const questions = input.questions.map((q) => ({
           attribute: q.attribute,
-          options: q.options.map((o) => ({ ...clone(o), id: o.id ?? crypto.randomUUID() })),
+          options: q.options.map((o) => ({
+            ...clone(o),
+            id: o.id ?? crypto.randomUUID(),
+            value: storedRule(o.value),
+          })),
         }));
         if (questions.some((q) => !q.options.length || q.options.length > 10))
           fail('VALIDATION_FAILED', 400);
@@ -433,6 +449,8 @@ export function createMockDresscodeRepository(
         if (command.kind === 'add-option') {
           if (proposal.content_locked || !['DRAFT', 'VOTING'].includes(proposal.status))
             fail('DRESSCODE_CONTENT_LOCKED');
+          const current = proposal.rounds.find((item) => item.status === 'OPEN');
+          if (current) assertPollRule(command.attribute, command.value);
           const question = proposal.questions.find((item) => item.attribute === command.attribute);
           if (
             !question ||
@@ -448,12 +466,11 @@ export function createMockDresscodeRepository(
           const option = {
             id: crypto.randomUUID(),
             label: command.label,
-            value: clone(command.value),
+            value: storedRule(command.value),
             media_ids: [...command.media_ids],
             description: command.description ?? null,
           };
           question.options.push(option);
-          const current = proposal.rounds.find((item) => item.status === 'OPEN');
           current?.questions
             ?.find((item) => item.attribute === command.attribute)
             ?.options.push(clone(option));
@@ -482,6 +499,8 @@ export function createMockDresscodeRepository(
             command.attributes.includes(q.attribute),
           );
           if (questions.some((q) => q.options.length < 2)) fail('VALIDATION_FAILED', 400);
+          for (const question of questions)
+            for (const option of question.options) assertPollRule(question.attribute, option.value);
           command.attributes.forEach((a) => {
             if (a === 'COLOR') delete proposal.ready_results.COLOR;
             else delete proposal.ready_results.GARMENT;

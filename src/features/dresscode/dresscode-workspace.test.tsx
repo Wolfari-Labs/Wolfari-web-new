@@ -406,7 +406,7 @@ describe('dress code workspace', () => {
     );
   });
 
-  it('omits the member description field and sends only the garment rule and variants', async () => {
+  it('lets a member propose a required outfit without mode, variant or description inputs', async () => {
     const current = state({}, false);
     current.permissions.can_edit = false;
     current.proposals[0]!.rounds[0]!.tally = {};
@@ -419,10 +419,9 @@ describe('dress code workspace', () => {
     expect(
       within(dialog).queryByLabelText('Mô tả phương án (không bắt buộc)'),
     ).not.toBeInTheDocument();
-    await user.type(
-      within(dialog).getByLabelText('Biến thể được chấp nhận (mỗi dòng một kiểu)'),
-      'Áo dài cách tân',
-    );
+    expect(within(dialog).queryByLabelText(/Biến thể được chấp nhận/)).not.toBeInTheDocument();
+    for (const name of ['Bắt buộc', 'Khuyến khích', 'Tự do', 'Theo quy ước chung'])
+      expect(within(dialog).queryByRole('button', { name })).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Gửi phương án' }));
     await waitFor(() =>
       expect(repository.execute).toHaveBeenCalledWith(
@@ -434,12 +433,49 @@ describe('dress code workspace', () => {
           attribute: 'GARMENT',
           label: 'Áo dài',
           media_ids: [],
-          value: { mode: 'RECOMMENDED', name: 'Áo dài', accepted_variants: ['Áo dài cách tân'] },
+          value: { mode: 'REQUIRED', name: 'Áo dài' },
         },
         expect.any(String),
       ),
     );
     expect(vi.mocked(repository.execute).mock.calls[0]?.[2]).not.toHaveProperty('description');
+  });
+
+  it('renders a new outfit poll whose options omit accepted variants', async () => {
+    const current = state();
+    current.proposals[0]!.questions[1]!.options[0]!.value = {
+      mode: 'REQUIRED',
+      name: 'Áo dài',
+    };
+    const { user, repository } = setup(current);
+    await user.click(await screen.findByRole('button', { name: /^Đại Nội/ }));
+    const detail = screen.getByRole('dialog', { name: 'Đại Nội' });
+    expect(within(detail).getByRole('radio', { name: /Áo dài.*Bắt buộc/ })).toBeVisible();
+    expect(within(detail).queryByText('Cách tân')).not.toBeInTheDocument();
+    expect(repository.execute).not.toHaveBeenCalled();
+  });
+
+  it('preserves the mode and variants on an existing read-only outfit ballot', async () => {
+    const current = state({}, false);
+    current.permissions.can_edit = false;
+    current.proposals[0]!.questions[1]!.options[0]!.value = {
+      mode: 'RECOMMENDED',
+      name: 'Áo dài',
+      accepted_variants: ['Áo dài cách tân'],
+    };
+    const { user, repository } = setup(current);
+    await user.click(await screen.findByRole('button', { name: /^Đại Nội/ }));
+    const detail = screen.getByRole('dialog', { name: 'Đại Nội' });
+    expect(
+      within(detail).getByRole('radio', { name: /Áo dài.*Khuyến khích.*Áo dài cách tân/ }),
+    ).toBeVisible();
+    expect(within(detail).queryByText('Bắt buộc')).not.toBeInTheDocument();
+    expect(repository.execute).not.toHaveBeenCalled();
+    expect(current.proposals[0]!.questions[1]!.options[0]!.value).toEqual({
+      mode: 'RECOMMENDED',
+      name: 'Áo dài',
+      accepted_variants: ['Áo dài cách tân'],
+    });
   });
 
   it('keeps the content locked when the original voter leaves and the live tally becomes zero', async () => {

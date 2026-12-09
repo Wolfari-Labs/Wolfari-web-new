@@ -6,7 +6,7 @@ const vi = {
   addDirect: 'Thêm trực tiếp',
   createMode: 'Cách tạo Dresscode',
   directHint: 'Chọn một màu hoặc kiểu trang phục rồi lưu ngay, không cần bình chọn.',
-  pollHint: 'Chọn các phương án để cả nhóm bình chọn. Màu và trang phục được bỏ phiếu riêng.',
+  pollHint: 'Màu và trang phục được bỏ phiếu riêng. Kết quả được chốt sẽ áp dụng bắt buộc.',
   all: 'Tất cả',
   confirmed: 'Đã chốt',
   voting: 'Đang bình chọn',
@@ -153,7 +153,8 @@ const en: typeof vi = {
   addDirect: 'Add directly',
   createMode: 'How to create a dress code',
   directHint: 'Choose one colour or outfit and confirm directly without a poll.',
-  pollHint: 'Choose options for the group to vote on. Colour and outfit are separate questions.',
+  pollHint:
+    'Colour and outfit are separate questions. Confirmed results are required for the group.',
   all: 'All',
   confirmed: 'Confirmed',
   voting: 'Voting',

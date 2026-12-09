@@ -1,16 +1,10 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
-import { Field, Input, Textarea } from '@/components/ui/input';
+import { Field, Input } from '@/components/ui/input';
 import { useDresscodeCopy } from './dresscode-copy';
 import { MediaPicker } from './reference-media';
-import type {
-  Command,
-  DresscodeRepository,
-  GarmentRule,
-  Proposal,
-  Workflow,
-} from './dresscode-types';
+import type { Command, DresscodeRepository, Proposal, Workflow } from './dresscode-types';
 
 export function PhotoProposalDialog({
   proposal,
@@ -31,8 +25,6 @@ export function PhotoProposalDialog({
 }) {
   const { copy } = useDresscodeCopy();
   const [name, setName] = useState('');
-  const [mode, setMode] = useState<GarmentRule['mode']>('RECOMMENDED');
-  const [variants, setVariants] = useState('');
   const [mediaIds, setMediaIds] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
@@ -49,62 +41,29 @@ export function PhotoProposalDialog({
           onSubmit={(event) => {
             event.preventDefault();
             if (busy || uploading) return;
-            if ((mode === 'REQUIRED' || mode === 'RECOMMENDED') && !name.trim()) {
+            if (!name.trim()) {
               setError(copy.invalid);
               return;
             }
-            const value: GarmentRule =
-              mode === 'REQUIRED' || mode === 'RECOMMENDED'
-                ? {
-                    mode,
-                    name: name.trim(),
-                    accepted_variants: variants
-                      .split('\n')
-                      .map((v) => v.trim())
-                      .filter(Boolean),
-                  }
-                : { mode };
             void onSend({
               kind: 'add-option',
               proposal_id: proposal.id,
               attribute: 'GARMENT',
-              label: name.trim() || copy.modes[mode],
-              value,
+              label: name.trim(),
+              value: { mode: 'REQUIRED', name: name.trim() },
               media_ids: mediaIds,
             }).then(onClose, () => setError(copy.error));
           }}
         >
           <fieldset disabled={busy || uploading} className="grid gap-3">
-            <div role="group" aria-label={copy.garment} className="flex flex-wrap gap-2">
-              {(['REQUIRED', 'RECOMMENDED', 'FREE', 'INHERIT'] as const).map((value) => (
-                <Button
-                  key={value}
-                  size="sm"
-                  variant={mode === value ? 'secondary' : 'outline'}
-                  aria-pressed={mode === value}
-                  onClick={() => setMode(value)}
-                >
-                  {copy.modes[value]}
-                </Button>
-              ))}
-            </div>
             <Field label={copy.outfitName}>
               {(control) => (
                 <Input
                   {...control}
                   maxLength={100}
+                  required
                   value={name}
                   onChange={(event) => setName(event.target.value)}
-                />
-              )}
-            </Field>
-            <Field label={copy.variants}>
-              {(control) => (
-                <Textarea
-                  {...control}
-                  rows={2}
-                  value={variants}
-                  onChange={(event) => setVariants(event.target.value)}
                 />
               )}
             </Field>

@@ -38,12 +38,14 @@ export function OutfitSuggestions({
   scope,
   onPick,
   selectedNames = [],
+  poll = false,
 }: {
   repository: DresscodeRepository;
   tripId: string;
   scope: Scope;
   onPick: (idea: OutfitIdea) => void;
   selectedNames?: readonly string[];
+  poll?: boolean;
 }) {
   const { copy, language } = useDresscodeCopy();
   const english = language === 'en';
@@ -121,9 +123,13 @@ export function OutfitSuggestions({
           {english ? 'Quick outfit choices' : 'Chọn nhanh trang phục'}
         </h4>
         <p className="text-xs text-muted-foreground">
-          {english
-            ? 'Choose a template or enter your own outfit, then select how it applies.'
-            : 'Chọn mẫu hoặc nhập kiểu trang phục, rồi chọn mức áp dụng.'}
+          {poll
+            ? english
+              ? 'Choose templates or enter outfits for the group to vote on. The confirmed outfit is required.'
+              : 'Chọn mẫu hoặc nhập kiểu trang phục để cả nhóm bình chọn. Trang phục được chốt sẽ áp dụng bắt buộc.'
+            : english
+              ? 'Choose a template or enter your own outfit, then select how it applies.'
+              : 'Chọn mẫu hoặc nhập kiểu trang phục, rồi chọn mức áp dụng.'}
         </p>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {QUICK_OUTFITS.map((idea, index) =>

@@ -23,13 +23,13 @@ Cập nhật UX ngày 09/12/2026:
 
 - Chủ chuyến có hai nút riêng: **Thêm trực tiếp** và **Tạo bình chọn**. Luồng trực tiếp lưu draft rồi xác nhận một phương án mỗi thuộc tính, không mở poll.
 - Màu được chọn bằng nút có ô màu và tên; không có dropdown hoặc tải ảnh màu. Có bảng màu cơ bản, màu tự chọn và gợi ý theo phạm vi trong cả hai luồng.
-- Trang phục có các ô chọn nhanh, cho chỉnh tên/mức áp dụng/biến thể và dùng ảnh trang phục khi cần. Catalog thật có dữ liệu sẽ hiện thành ô; khi rỗng, vẫn dùng được mẫu nhập nhanh. Không gán đặc trưng hay yêu cầu địa điểm từ tên thành phố.
+- Trang phục có các ô chọn nhanh, cho chỉnh tên và dùng ảnh trang phục khi cần. Luồng trực tiếp cho chọn mức áp dụng; bình chọn mới luôn bắt buộc, không hiện lựa chọn mức áp dụng. Form không còn phần biến thể được chấp nhận. Catalog thật có dữ liệu sẽ hiện thành ô; khi rỗng, vẫn dùng được mẫu nhập nhanh. Không gán đặc trưng hay yêu cầu địa điểm từ tên thành phố.
 - Chỉ còn một ghi chú chung ở cuối form. Các lệnh mới không gửi mô tả từng phương án; dữ liệu lịch sử vẫn đọc được.
 - Gợi ý màu dùng `POST /dresscode/recommendations` với `schema_version: 2`, chỉ đọc, giữ đúng scope/subset và không tạo receipt hay sửa lịch trình. Backend commit `6e87c73`; 64/64 tests liên quan và contract lint/check đạt.
 
-Frontend đã đạt **278/278 tests trên 52 file** với `--maxWorkers=4`, typecheck, full ESLint, production build và mock build. Riêng Dresscode có 59 tests trên 7 file, bao gồm trực tiếp save→decide không open, giao diện chọn màu/trang phục, ghi chú chung và bảo vệ nguồn POLL. Component/repository tests còn bao phủ API requests, mock transitions, media, ballot/decision, session, notices và lỗi version/idempotency. Lần chạy mặc định 50 workers trước đó gây hai timeout ở Finance/Create Trip; lần chạy giới hạn workers qua toàn bộ suite mà không sửa hai tính năng đó.
+Mốc trước thay đổi bình chọn bắt buộc đã đạt **278/278 tests trên 52 file** với `--maxWorkers=4`, typecheck, full ESLint, production build và mock build. Riêng Dresscode có 59 tests trên 7 file, bao gồm trực tiếp save→decide không open, giao diện chọn màu/trang phục, ghi chú chung và bảo vệ nguồn POLL. Component/repository tests còn bao phủ API requests, mock transitions, media, ballot/decision, session, notices và lỗi version/idempotency. Lần chạy mặc định 50 workers trước đó gây hai timeout ở Finance/Create Trip; lần chạy giới hạn workers qua toàn bộ suite mà không sửa hai tính năng đó.
 
-Backend đã đạt **601/601 Vitest tests trên 73 file**, **16/16 migration tests**, service build/typecheck/scoped lint và contract lint/check. Bao phủ domain/resolver, workflow PostgreSQL disposable, DB guards, HTTP Gateway, notifications/synchronization và contract schema. PDF test render bằng PDFKit với font tiếng Việt, trích chữ bằng Poppler và kiểm tra trực quan các trang test.
+Backend ở mốc trước đã đạt **601/601 Vitest tests trên 73 file**, **16/16 migration tests**, service build/typecheck/scoped lint và contract lint/check. Bao phủ domain/resolver, workflow PostgreSQL disposable, DB guards, HTTP Gateway, notifications/synchronization và contract schema. PDF test render bằng PDFKit với font tiếng Việt, trích chữ bằng Poppler và kiểm tra trực quan các trang test.
 
 Lệnh backend cuối:
 
@@ -53,7 +53,15 @@ npm run build:mock
 node scripts/gen-api.mjs --only=dresscode,plan
 ```
 
-Generated Dresscode/Plan dùng backend commit `6e87c730858f668175a9ba584d1944c202161f78` và ghi full SHA trong headers/manifest. Schema hashes được đối chiếu lại sau generate. Backend tests chạy với overlay 32 file local có trước; không gọi working tree backend là sạch hoặc coi overlay đó thuộc commit Dresscode.
+Ở mốc gợi ý màu, generated Dresscode/Plan dùng backend commit `6e87c730858f668175a9ba584d1944c202161f78` và ghi full SHA trong headers/manifest. Schema hashes được đối chiếu lại sau generate. Backend tests chạy với overlay 32 file local có trước; không gọi working tree backend là sạch hoặc coi overlay đó thuộc commit Dresscode.
+
+## Bổ sung: bình chọn bắt buộc, bỏ nhập biến thể — 09/12/2026
+
+Poll mới chỉ cho chọn màu cụ thể và trang phục `REQUIRED`. Editor và dialog góp phương án của thành viên không còn chọn mức áp dụng; form không nhập/gửi biến thể được chấp nhận. Chuyển từ direct FREE/INHERIT sang poll buộc chọn màu hoặc nhập tên trang phục thật; không biến nhãn “Tự do” thành một kiểu đồ. Luồng trực tiếp vẫn cho chọn mức áp dụng. Ballot lịch sử giữ mode và biến thể đã công bố.
+
+API và mock cùng chặn mode không hợp lệ khi công bố poll/góp phương án; request thiếu `accepted_variants` được chuẩn hóa thành `[]`. Generated Dresscode được cập nhật bằng `node scripts/gen-api.mjs --only=dresscode`, dùng backend commit `ac0e219d2adce06b0bf7af550c4bd253d4ce305e` và SHA-256 schema thực trong manifest. Generated Plan giữ nguyên mốc trước.
+
+Kiểm chứng toàn bộ frontend đạt **295/295 tests trên 52 file** với `--maxWorkers=4`; riêng Dresscode **76/76 tests trên 7 file**. Full ESLint, typecheck, production build và mock build đều đạt. Build vẫn có cảnh báo chunk lớn; JSDOM ghi cảnh báo canvas chưa triển khai trong suite, không có test thất bại. Backend tương ứng đạt **632/632 Vitest tests trên 74 file**, **22/22 migration tests**, build Trip và các gate contract. Migration V014 đã được kiểm trên PostgreSQL disposable; chưa áp dụng vào database người dùng. Browser/API thực xuyên hệ thống vẫn thuộc giới hạn bên dưới.
 
 ## Giới hạn còn lại
 
