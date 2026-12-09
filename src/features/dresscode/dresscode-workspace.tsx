@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   CalendarDays,
   Check,
@@ -42,6 +42,7 @@ import {
 } from './dresscode-model';
 import { useDresscode, useDresscodeCommands } from './dresscode-queries';
 import { ReferenceGallery } from './reference-media';
+import { OutfitCard } from './outfit-card';
 import { PhotoProposalDialog } from './photo-proposal-dialog';
 import { dresscodeDomainError } from './dresscode-errors';
 import { normalizeLegacyDresscodes, type LegacyDresscode } from './legacy-dresscodes';
@@ -106,6 +107,31 @@ function savedScopeText(dress: LegacyDresscode, state: Workflow, copy: Dresscode
     .join(' · ');
 }
 
+function navigateOutfits(event: KeyboardEvent<HTMLDivElement>) {
+  const target = event.target;
+  if (!(target instanceof HTMLButtonElement) || target.getAttribute('role') !== 'radio') return;
+  const movement = ['ArrowRight', 'ArrowDown'].includes(event.key)
+    ? 1
+    : ['ArrowLeft', 'ArrowUp'].includes(event.key)
+      ? -1
+      : 0;
+  if (!movement && event.key !== 'Home' && event.key !== 'End') return;
+  const cards = [
+    ...event.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="radio"]'),
+  ].filter((card) => !card.disabled);
+  if (!cards.length) return;
+  event.preventDefault();
+  const index = cards.indexOf(target);
+  const next =
+    event.key === 'Home'
+      ? cards[0]
+      : event.key === 'End'
+        ? cards.at(-1)
+        : cards[(index + movement + cards.length) % cards.length];
+  next?.focus();
+  if (next?.getAttribute('aria-checked') !== 'true') next?.click();
+}
+
 export function ProposalDetail({
   proposal,
   state,
@@ -131,6 +157,7 @@ export function ProposalDetail({
   const [selection, setSelection] = useState<Partial<Record<Attribute, string>>>({});
   const [duration, setDuration] = useState(24);
   const [proposing, setProposing] = useState(false);
+  const [expandedReferences, setExpandedReferences] = useState<Record<string, boolean>>({});
   const round = latestRound(proposal);
   const isDraft = proposal.status === 'DRAFT';
   const active = state.decisions.find((d) => d.active && d.proposal_id === proposal.id);
@@ -168,7 +195,7 @@ export function ProposalDetail({
     state.permissions.can_vote &&
     !finalStatus &&
     !contentLocked &&
-    (isDraft || Boolean(open)) &&
+    (isDraft || Boolean(open && round?.attributes.includes('GARMENT'))) &&
     Boolean(garmentQuestion && garmentQuestion.options.length < 10);
   const showBallot = !finalStatus;
   const canReround =
@@ -183,6 +210,15 @@ export function ProposalDetail({
     const optionId = selection[attribute] ?? round?.my_answers[attribute];
     return optionId ? [{ attribute, option_id: optionId }] : [];
   });
+  const completeBallot = Boolean(
+    round?.attributes.length &&
+    answers.length === round.attributes.length &&
+    answers.every((answer) =>
+      (round.questions ?? proposal.questions)
+        .find((question) => question.attribute === answer.attribute)
+        ?.options.some((option) => option.id === answer.option_id),
+    ),
+  );
   const run = (command: Command) => {
     void onCommand(command).catch(() => undefined);
   };
@@ -315,8 +351,23 @@ export function ProposalDetail({
               const selected =
                 selection[question.attribute] ??
                 (interactive ? myAnswer : selections[question.attribute]);
+              const canSelectResult =
+                Boolean(ready || (round && canEnd(round, now))) &&
+                state.permissions.can_confirm &&
+                !busy;
+              const focusableOptions = question.options.filter(
+                (option) => interactive || (canSelectResult && winnerIds.includes(option.id)),
+              );
+              const focusOptionId = focusableOptions.some((option) => option.id === selected)
+                ? selected
+                : focusableOptions[0]?.id;
               return (
-                <fieldset key={question.attribute} className="grid gap-2">
+                <fieldset
+                  key={question.attribute}
+                  role={question.attribute === 'GARMENT' ? 'radiogroup' : undefined}
+                  aria-label={question.attribute === 'GARMENT' ? copy.garment : undefined}
+                  className="grid gap-2"
+                >
                   <legend className="mb-2 text-sm font-bold">
                     {question.attribute === 'COLOR' ? copy.color : copy.garment}
                     {ready && (
@@ -325,73 +376,174 @@ export function ProposalDetail({
                       </Badge>
                     )}
                   </legend>
-                  {question.options.map((option) => {
-                    const canChooseWinner =
-                      Boolean(ready || (round && canEnd(round, now))) &&
-                      state.permissions.can_confirm &&
-                      winnerIds.includes(option.id) &&
-                      !busy;
-                    const count = (ready ?? tally)?.counts[option.id] ?? 0;
-                    return (
-                      <div key={option.id} className="grid gap-2">
-                        <label
-                          className={cn(
-                            'flex min-h-12 items-start gap-3 rounded-xl border border-border bg-surface px-3 py-2.5 text-sm transition-colors',
-                            selected === option.id
-                              ? 'border-primary/40 bg-primary-soft/40'
-                              : 'hover:bg-surface-muted',
-                          )}
-                        >
-                          <input
-                            type="radio"
-                            name={`ballot-${proposal.id}-${question.attribute}`}
-                            value={option.id}
-                            checked={selected === option.id}
-                            disabled={!interactive && !canChooseWinner}
-                            onChange={() =>
-                              setSelection({ ...selection, [question.attribute]: option.id })
-                            }
-                            className="mt-1"
-                          />
-                          <span className="grid min-w-0 flex-1 gap-1">
-                            <RuleSummary rule={option.value} />
-                            {option.description && (
-                              <span className="text-sm whitespace-pre-wrap text-muted-foreground">
-                                {option.description}
-                              </span>
+                  {question.attribute === 'GARMENT' && (
+                    <p className="text-xs text-muted-foreground">{copy.outfitImageHint}</p>
+                  )}
+                  <div
+                    className={
+                      question.attribute === 'GARMENT'
+                        ? 'grid grid-cols-2 items-start gap-3 sm:grid-cols-3'
+                        : 'grid gap-2'
+                    }
+                    onKeyDown={question.attribute === 'GARMENT' ? navigateOutfits : undefined}
+                  >
+                    {question.options.map((option) => {
+                      const canChooseWinner = canSelectResult && winnerIds.includes(option.id);
+                      const count = (ready ?? tally)?.counts[option.id] ?? 0;
+                      if (question.attribute === 'GARMENT') {
+                        const name =
+                          'name' in option.value
+                            ? option.value.name
+                            : copy.modes[option.value.mode];
+                        const variants =
+                          'name' in option.value ? (option.value.accepted_variants ?? []) : [];
+                        const detailId = `outfit-${proposal.id}-${option.id}`;
+                        return (
+                          <div key={option.id} className="grid min-w-0 gap-2">
+                            <OutfitCard
+                              name={name}
+                              selected={selected === option.id}
+                              onSelect={() =>
+                                setSelection({
+                                  ...selection,
+                                  [question.attribute]: selected === option.id ? '' : option.id,
+                                })
+                              }
+                              repository={repository}
+                              tripId={state.trip_id}
+                              mediaId={option.media_ids?.[0]}
+                              version={state.plan_version}
+                              free={option.value.mode === 'FREE'}
+                              role="radio"
+                              aria-checked={selected === option.id}
+                              aria-label={[
+                                name,
+                                ...('name' in option.value ? [copy.modes[option.value.mode]] : []),
+                                ...variants,
+                              ].join(' ')}
+                              aria-describedby={detailId}
+                              disabled={!interactive && !canChooseWinner}
+                              tabIndex={focusOptionId === option.id ? 0 : -1}
+                              className="w-full"
+                            />
+                            <div
+                              id={detailId}
+                              className="grid gap-1 px-1 text-xs text-muted-foreground"
+                            >
+                              {'name' in option.value && (
+                                <span>{copy.modes[option.value.mode]}</span>
+                              )}
+                              {option.description && (
+                                <p className="whitespace-pre-wrap">{option.description}</p>
+                              )}
+                              {variants.length > 0 && <p>{variants.join(' · ')}</p>}
+                              <div className="flex flex-wrap items-center justify-between gap-1">
+                                {myAnswer === option.id && (
+                                  <span className="inline-flex items-center gap-1 text-primary">
+                                    <Check className="size-3" aria-hidden="true" />
+                                    {copy.voted}
+                                  </span>
+                                )}
+                                {round && (
+                                  <span>
+                                    {count} {copy.votes}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            {Boolean(option.media_ids?.length) && (
+                              <details
+                                className="min-w-0 text-xs text-muted-foreground"
+                                onToggle={(event) => {
+                                  const expanded = event.currentTarget.open;
+                                  setExpandedReferences((previous) => ({
+                                    ...previous,
+                                    [option.id]: expanded,
+                                  }));
+                                }}
+                              >
+                                <summary className="cursor-pointer px-1">
+                                  {copy.images} · {option.media_ids?.length}
+                                </summary>
+                                {expandedReferences[option.id] && (
+                                  <div className="mt-2">
+                                    <ReferenceGallery
+                                      repository={repository}
+                                      tripId={state.trip_id}
+                                      mediaIds={option.media_ids ?? []}
+                                      version={state.plan_version}
+                                      owner={state.permissions.can_confirm}
+                                      disabled={busy}
+                                      onCommand={state.permissions.can_vote ? onCommand : undefined}
+                                    />
+                                  </div>
+                                )}
+                              </details>
                             )}
-                            {(option.value.mode === 'REQUIRED' ||
-                              option.value.mode === 'RECOMMENDED') &&
-                              (option.value.accepted_variants?.length ?? 0) > 0 && (
-                                <span className="text-xs text-muted-foreground">
-                                  {option.value.accepted_variants?.join(' · ')}
+                          </div>
+                        );
+                      }
+                      return (
+                        <div key={option.id} className="grid gap-2">
+                          <label
+                            className={cn(
+                              'flex min-h-12 items-start gap-3 rounded-xl border border-border bg-surface px-3 py-2.5 text-sm transition-colors',
+                              selected === option.id
+                                ? 'border-primary/40 bg-primary-soft/40'
+                                : 'hover:bg-surface-muted',
+                            )}
+                          >
+                            <input
+                              type="radio"
+                              name={`ballot-${proposal.id}-${question.attribute}`}
+                              value={option.id}
+                              checked={selected === option.id}
+                              disabled={!interactive && !canChooseWinner}
+                              onChange={() =>
+                                setSelection({ ...selection, [question.attribute]: option.id })
+                              }
+                              className="mt-1"
+                            />
+                            <span className="grid min-w-0 flex-1 gap-1">
+                              <RuleSummary rule={option.value} />
+                              {option.description && (
+                                <span className="text-sm whitespace-pre-wrap text-muted-foreground">
+                                  {option.description}
                                 </span>
                               )}
-                            {myAnswer === option.id && (
-                              <span className="inline-flex items-center gap-1 text-xs text-primary">
-                                <Check className="size-3" aria-hidden="true" />
-                                {copy.voted}
+                              {(option.value.mode === 'REQUIRED' ||
+                                option.value.mode === 'RECOMMENDED') &&
+                                (option.value.accepted_variants?.length ?? 0) > 0 && (
+                                  <span className="text-xs text-muted-foreground">
+                                    {option.value.accepted_variants?.join(' · ')}
+                                  </span>
+                                )}
+                              {myAnswer === option.id && (
+                                <span className="inline-flex items-center gap-1 text-xs text-primary">
+                                  <Check className="size-3" aria-hidden="true" />
+                                  {copy.voted}
+                                </span>
+                              )}
+                            </span>
+                            {round && (
+                              <span className="shrink-0 text-xs text-muted-foreground">
+                                {count} {copy.votes}
                               </span>
                             )}
-                          </span>
-                          {round && (
-                            <span className="shrink-0 text-xs text-muted-foreground">
-                              {count} {copy.votes}
-                            </span>
-                          )}
-                        </label>
-                        <ReferenceGallery
-                          repository={repository}
-                          tripId={state.trip_id}
-                          mediaIds={option.media_ids ?? []}
-                          version={state.plan_version}
-                          owner={state.permissions.can_confirm}
-                          disabled={busy}
-                          onCommand={state.permissions.can_vote ? onCommand : undefined}
-                        />
-                      </div>
-                    );
-                  })}
+                          </label>
+                          <ReferenceGallery
+                            repository={repository}
+                            tripId={state.trip_id}
+                            mediaIds={option.media_ids ?? []}
+                            version={state.plan_version}
+                            owner={state.permissions.can_confirm}
+                            disabled={busy}
+                            onCommand={state.permissions.can_vote ? onCommand : undefined}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
                   {!isDraft && !open && !winnerIds.length && (
                     <p className="text-xs text-muted-foreground">{copy.noVotes}</p>
                   )}
@@ -418,14 +570,17 @@ export function ProposalDetail({
               {copy.wait}
             </p>
           )}
+          {open && canVote && !completeBallot && (
+            <p className="text-xs text-muted-foreground">{copy.voteAll}</p>
+          )}
           {open && (
             <Button
               size="sm"
               className="min-h-10 rounded-xl"
               loading={busy}
-              disabled={!canVote || !answers.length}
+              disabled={!canVote || !completeBallot}
               onClick={() => {
-                if (round) run({ kind: 'vote', poll_id: round.id, answers });
+                if (round && completeBallot) run({ kind: 'vote', poll_id: round.id, answers });
               }}
             >
               {round?.my_answers && Object.keys(round.my_answers).length
@@ -1091,7 +1246,7 @@ export function DresscodeWorkspace({
           )}
           {selected && !editor && (
             <ProposalDetail
-              key={`${selected.id}:${selected.status}`}
+              key={`${selected.id}:${selected.status}:${latestRound(selected)?.id ?? 'draft'}`}
               proposal={selected}
               state={state}
               repository={repository}

@@ -7,7 +7,11 @@ import type { DresscodeRepository, Scope } from './dresscode-types';
 
 function setup(
   scope: Scope,
-  options: { repository?: Partial<DresscodeRepository>; selectedNames?: string[] } = {},
+  options: {
+    repository?: Partial<DresscodeRepository>;
+    selectedNames?: string[];
+    freeSelected?: boolean;
+  } = {},
 ) {
   const onPick = vi.fn();
   const repository: DresscodeRepository = {
@@ -46,6 +50,7 @@ function setup(
         scope={scope}
         onPick={onPick}
         selectedNames={options.selectedNames}
+        freeSelected={options.freeSelected}
       />
     </QueryClientProvider>,
   );
@@ -66,11 +71,12 @@ describe('grounded activity guidance', () => {
     expect(screen.queryByRole('button', { name: 'Áo dài' })).not.toBeInTheDocument();
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('button', { name: 'Áo dài' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Tự do' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Áo dài' })).not.toBeInTheDocument();
     expect(document.querySelector('details')).toBeNull();
     expect(await screen.findByText('Chọn giày phù hợp cho hoạt động được chọn.')).toBeVisible();
     expect(screen.queryByText('Lưu ý dành riêng cho hoạt động khác.')).not.toBeInTheDocument();
-    expect(screen.getByText(/Chưa có mẫu riêng cho phạm vi này/)).toBeVisible();
+    expect(screen.getByText(/Chưa có gợi ý cho phạm vi này/)).toBeVisible();
     await user.click(toggle);
     expect(screen.queryByRole('button', { name: 'Áo dài' })).not.toBeInTheDocument();
     expect(
@@ -92,31 +98,23 @@ describe('grounded activity guidance', () => {
     expect(
       screen.queryByText('Chọn giày phù hợp cho hoạt động được chọn.'),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Áo nhóm' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Tự do' })).toBeVisible();
   });
 
-  it('picks editable templates without choosing a required/recommended rule', async () => {
+  it('offers a real free-choice option without inserting it automatically or fabricating outfits', async () => {
     const { user, onPick } = setup(
       { scope_type: 'TRIP', selection_mode: 'ALL', activity_ids: [] },
-      { selectedNames: ['Áo dài', 'Sơ mi'] },
+      { freeSelected: true },
     );
+    expect(onPick).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Gợi ý trang phục' }));
-    const aoDai = screen.getByRole('button', { name: 'Áo dài' });
-    expect(aoDai).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Sơ mi' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Áo nhóm' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
-    await user.click(aoDai);
-    expect(onPick).toHaveBeenCalledWith({
-      name: 'Áo dài',
-      accepted_variants: ['Áo dài nam', 'Áo dài nữ', 'Áo dài trung tính'],
-    });
-    expect(onPick.mock.calls[0]?.[0]).not.toHaveProperty('mode');
-    expect(
-      screen.getByText('Chọn mẫu hoặc nhập kiểu trang phục, rồi chọn mức áp dụng.'),
-    ).toBeVisible();
+    const free = screen.getByRole('button', { name: 'Tự do' });
+    expect(free).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: 'Áo dài' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sơ mi' })).not.toBeInTheDocument();
+    expect(onPick).not.toHaveBeenCalled();
+    await user.click(free);
+    expect(onPick).toHaveBeenCalledWith({ mode: 'FREE' });
   });
 
   it('keeps actual library choices selectable with their variants and separates factual notices', async () => {
@@ -139,7 +137,7 @@ describe('grounded activity guidance', () => {
       },
     );
     await user.click(screen.getByRole('button', { name: 'Gợi ý trang phục' }));
-    await screen.findByText('Từ thư viện trang phục');
+    await screen.findByRole('button', { name: 'Sơ mi' });
     expect(screen.getAllByRole('button', { name: 'Sơ mi' })).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: 'Sơ mi' }));
     expect(onPick).toHaveBeenCalledWith({
@@ -147,13 +145,13 @@ describe('grounded activity guidance', () => {
       accepted_variants: ['Sơ mi linen'],
       media_ids: ['curated-photo'],
     });
-    const notices = await screen.findByRole('region', { name: 'Lưu ý theo hoạt động' });
+    const notices = await screen.findByRole('region', { name: 'Lưu ý theo điểm đến' });
     expect(notices).toHaveTextContent('Chọn giày phù hợp cho hoạt động được chọn.');
     expect(notices.querySelector('button')).toBeNull();
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 
-  it('preserves quick/manual choices when both remote sources fail', async () => {
+  it('preserves the free choice and manual fallback when both remote sources fail', async () => {
     const { user } = setup(
       { scope_type: 'TRIP', selection_mode: 'ALL', activity_ids: [] },
       {
@@ -168,8 +166,9 @@ describe('grounded activity guidance', () => {
       },
     );
     await user.click(screen.getByRole('button', { name: 'Gợi ý trang phục' }));
-    expect(await screen.findByText('Chưa tải được lưu ý theo hoạt động.')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Áo dài' })).toBeVisible();
-    expect(screen.getByText(/Chưa có mẫu riêng cho phạm vi này/)).toBeVisible();
+    expect(await screen.findByText('Chưa tải được lưu ý theo điểm đến.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Tự do' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Áo dài' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Chưa có gợi ý cho phạm vi này/)).toBeVisible();
   });
 });

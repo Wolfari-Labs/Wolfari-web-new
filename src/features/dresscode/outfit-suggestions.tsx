@@ -1,35 +1,13 @@
 import { useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Info, Shirt, Sparkles } from 'lucide-react';
+import { Info, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useDresscodeCopy } from './dresscode-copy';
+import { OutfitCard } from './outfit-card';
 import type { DresscodeRepository, Scope } from './dresscode-types';
 
-type OutfitIdea = { name: string; accepted_variants?: string[]; media_ids?: string[] };
-
-/** User-chosen form templates; these never assert suitability for a particular destination. */
-const QUICK_OUTFITS = [
-  { name: 'Áo dài', accepted_variants: ['Áo dài nam', 'Áo dài nữ', 'Áo dài trung tính'] },
-  { name: 'Áo nhóm', accepted_variants: ['Áo thun nhóm', 'Áo polo nhóm'] },
-  { name: 'Sơ mi', accepted_variants: ['Sơ mi dài tay', 'Sơ mi ngắn tay'] },
-  {
-    name: 'Trang phục kín đáo',
-    accepted_variants: ['Áo che vai và quần dài', 'Áo che vai và váy qua gối'],
-  },
-  { name: 'Đồ thể thao', accepted_variants: ['Áo và quần thể thao'] },
-  {
-    name: 'Trang phục dạo phố',
-    accepted_variants: ['Áo thun và quần dài', 'Sơ mi và quần dài', 'Váy dạo phố'],
-  },
-] satisfies OutfitIdea[];
-const ENGLISH_OUTFITS = [
-  'Áo dài',
-  'Group shirts',
-  'Shirts',
-  'Modest clothing',
-  'Sportswear',
-  'Everyday outfits',
-];
+export type OutfitIdea =
+  { name: string; accepted_variants?: string[]; media_ids?: string[] } | { mode: 'FREE' };
 const folded = (value: string) => value.normalize('NFKC').trim().toLocaleLowerCase('vi');
 
 export function OutfitSuggestions({
@@ -38,6 +16,8 @@ export function OutfitSuggestions({
   scope,
   onPick,
   selectedNames = [],
+  freeSelected = false,
+  version = 0,
   poll = false,
 }: {
   repository: DresscodeRepository;
@@ -45,6 +25,8 @@ export function OutfitSuggestions({
   scope: Scope;
   onPick: (idea: OutfitIdea) => void;
   selectedNames?: readonly string[];
+  freeSelected?: boolean;
+  version?: number;
   poll?: boolean;
 }) {
   const { copy, language } = useDresscodeCopy();
@@ -93,27 +75,13 @@ export function OutfitSuggestions({
   }
   const selected = new Set(selectedNames.map(folded));
   const outfits = library.data?.outfits ?? [];
-  const libraryNames = new Set(outfits.map((outfit) => folded(outfit.name)));
-  const pick = (idea: OutfitIdea) => {
+  const pick = (idea: Exclude<OutfitIdea, { mode: 'FREE' }>) => {
     onPick({
       name: idea.name,
       ...(idea.accepted_variants ? { accepted_variants: [...idea.accepted_variants] } : {}),
       ...(idea.media_ids ? { media_ids: [...idea.media_ids] } : {}),
     });
   };
-  const outfitButton = (key: string, idea: OutfitIdea, label = idea.name) => (
-    <Button
-      key={key}
-      variant={selected.has(folded(idea.name)) ? 'secondary' : 'outline'}
-      size="sm"
-      aria-pressed={selected.has(folded(idea.name))}
-      className="h-auto min-h-10 justify-start rounded-xl border-border px-3 py-2.5 text-left text-sm whitespace-normal aria-pressed:border-primary/30"
-      onClick={() => pick(idea)}
-    >
-      <Shirt className="size-4 text-muted-foreground" aria-hidden="true" />
-      <span>{label}</span>
-    </Button>
-  );
   return (
     <div className="grid gap-3 text-sm">
       <Button
@@ -135,38 +103,41 @@ export function OutfitSuggestions({
           >
             <h4 id={heading} className="flex items-center gap-2 text-sm font-semibold text-ink">
               <Sparkles className="size-4" aria-hidden="true" />
-              {english ? 'Quick outfit choices' : 'Chọn nhanh trang phục'}
+              {copy.suggestions}
             </h4>
             <p className="text-xs text-muted-foreground">
               {poll
                 ? english
-                  ? 'Choose templates or enter outfits for the group to vote on. The confirmed outfit is required.'
-                  : 'Chọn mẫu hoặc nhập kiểu trang phục để cả nhóm bình chọn. Trang phục được chốt sẽ áp dụng bắt buộc.'
+                  ? 'Choose an outfit or free choice for the group to vote on. You can also enter an outfit.'
+                  : 'Chọn trang phục hoặc Tự do để nhóm bình chọn. Bạn cũng có thể nhập kiểu trang phục.'
                 : english
-                  ? 'Choose a template or enter your own outfit, then select how it applies.'
-                  : 'Chọn mẫu hoặc nhập kiểu trang phục, rồi chọn mức áp dụng.'}
+                  ? 'Choose an outfit or free choice, or enter your own outfit.'
+                  : 'Chọn trang phục hoặc Tự do, hoặc nhập kiểu trang phục của nhóm.'}
             </p>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {QUICK_OUTFITS.map((idea, index) =>
-                libraryNames.has(folded(idea.name))
-                  ? null
-                  : outfitButton(
-                      `quick-${index}`,
-                      idea,
-                      english ? ENGLISH_OUTFITS[index] : idea.name,
-                    ),
-              )}
+            <p className="text-xs text-muted-foreground">{copy.outfitImageHint}</p>
+            <div aria-label={copy.garment} className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <OutfitCard
+                name={copy.modes.FREE}
+                selected={freeSelected}
+                onSelect={() => onPick({ mode: 'FREE' })}
+                repository={repository}
+                tripId={tripId}
+                version={version}
+                free
+              />
+              {outfits.map((outfit) => (
+                <OutfitCard
+                  key={outfit.id}
+                  name={outfit.name}
+                  selected={selected.has(folded(outfit.name))}
+                  onSelect={() => pick(outfit)}
+                  repository={repository}
+                  tripId={tripId}
+                  mediaId={outfit.media_ids?.[0]}
+                  version={version}
+                />
+              ))}
             </div>
-            {outfits.length > 0 && (
-              <section aria-label={copy.suggestions} className="grid gap-2">
-                <h5 className="text-xs font-semibold text-muted-foreground">
-                  {english ? 'From the outfit library' : 'Từ thư viện trang phục'}
-                </h5>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {outfits.map((outfit) => outfitButton(outfit.id, outfit))}
-                </div>
-              </section>
-            )}
             {library.isFetching && (
               <p role="status" className="text-xs text-muted-foreground">
                 {english ? 'Loading the outfit library…' : 'Đang tải thư viện trang phục…'}
@@ -204,15 +175,15 @@ export function OutfitSuggestions({
               )}
               {notices.isFetching && (
                 <p role="status" className="mt-2 text-muted-foreground">
-                  {english ? 'Loading activity guidance…' : 'Đang tải lưu ý theo hoạt động…'}
+                  {english ? 'Loading destination guidance…' : 'Đang tải lưu ý theo điểm đến…'}
                 </p>
               )}
               {notices.isError && (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <p className="text-muted-foreground">
                     {english
-                      ? 'Activity guidance could not be loaded.'
-                      : 'Chưa tải được lưu ý theo hoạt động.'}
+                      ? 'Destination guidance could not be loaded.'
+                      : 'Chưa tải được lưu ý theo điểm đến.'}
                   </p>
                   <Button
                     variant="ghost"

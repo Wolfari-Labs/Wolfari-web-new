@@ -382,6 +382,178 @@ describe('dress code workspace', () => {
     );
   });
 
+  it('requires both selections and submits colour and outfit in one vote command', async () => {
+    const current = state({}, false);
+    current.proposals[0]!.rounds[0]!.completed_member_count = 0;
+    current.proposals[0]!.rounds[0]!.tally = {};
+    const { user, repository } = setup(current);
+    await user.click(await screen.findByRole('button', { name: /^Đại Nội/ }));
+    const detail = screen.getByRole('dialog', { name: 'Đại Nội' });
+    const submit = within(detail).getByRole('button', { name: 'Lưu phiếu' });
+    expect(submit).toBeDisabled();
+    await user.click(within(detail).getByRole('radio', { name: /Tím/ }));
+    expect(submit).toBeDisabled();
+    expect(repository.execute).not.toHaveBeenCalled();
+    const outfit = within(detail).getByRole('radio', { name: /Áo dài.*Bắt buộc/ });
+    await user.click(outfit);
+    expect(outfit).toHaveAttribute('aria-checked', 'true');
+    expect(within(outfit).getByText('Đã chọn')).toBeInTheDocument();
+    expect(submit).toBeEnabled();
+    await user.click(outfit);
+    expect(outfit).toHaveAttribute('aria-checked', 'false');
+    expect(submit).toBeDisabled();
+    await user.click(outfit);
+    await user.click(submit);
+    await waitFor(() => expect(repository.execute).toHaveBeenCalledTimes(1));
+    expect(repository.execute).toHaveBeenCalledWith(
+      current.trip_id,
+      1,
+      {
+        kind: 'vote',
+        poll_id: 'poll',
+        answers: [
+          { attribute: 'COLOR', option_id: 'purple' },
+          { attribute: 'GARMENT', option_id: 'aodai' },
+        ],
+      },
+      expect.any(String),
+    );
+  });
+
+  it('keeps the existing colour when changing the outfit to free choice', async () => {
+    const current = state({}, false);
+    current.proposals[0]!.questions[1]!.options.push({
+      id: 'free',
+      label: 'Tự do',
+      value: { mode: 'FREE' },
+    });
+    current.proposals[0]!.rounds[0]!.my_answers = { COLOR: 'purple', GARMENT: 'aodai' };
+    const { user, repository } = setup(current);
+    await user.click(await screen.findByRole('button', { name: /^Đại Nội/ }));
+    const detail = screen.getByRole('dialog', { name: 'Đại Nội' });
+    await user.click(within(detail).getByRole('radio', { name: /Tự do/ }));
+    await user.click(within(detail).getByRole('button', { name: 'Đổi phiếu' }));
+    await waitFor(() =>
+      expect(repository.execute).toHaveBeenCalledWith(
+        current.trip_id,
+        1,
+        {
+          kind: 'vote',
+          poll_id: 'poll',
+          answers: [
+            { attribute: 'COLOR', option_id: 'purple' },
+            { attribute: 'GARMENT', option_id: 'free' },
+          ],
+        },
+        expect.any(String),
+      ),
+    );
+  });
+
+  it('requires only the outfit answer in a missing-question round and keeps the ready colour', async () => {
+    const current = state({}, false);
+    const proposal = current.proposals[0]!;
+    proposal.ready_results.COLOR = {
+      counts: { purple: 1 },
+      total_votes: 1,
+      winning_option_ids: ['purple'],
+    };
+    proposal.rounds[0]!.attributes = ['GARMENT'];
+    proposal.rounds[0]!.tally = {};
+    const { user, repository } = setup(current);
+    await user.click(await screen.findByRole('button', { name: /^Đại Nội/ }));
+    const detail = screen.getByRole('dialog', { name: 'Đại Nội' });
+    expect(within(detail).getByRole('radio', { name: /Tím/ })).toBeDisabled();
+    await user.click(within(detail).getByRole('radio', { name: /Áo dài/ }));
+    await user.click(within(detail).getByRole('button', { name: 'Lưu phiếu' }));
+    await waitFor(() =>
+      expect(repository.execute).toHaveBeenCalledWith(
+        current.trip_id,
+        1,
+        {
+          kind: 'vote',
+          poll_id: 'poll',
+          answers: [{ attribute: 'GARMENT', option_id: 'aodai' }],
+        },
+        expect.any(String),
+      ),
+    );
+  });
+
+  it('lets a member complete a historical partial ballot without losing its colour answer', async () => {
+    const current = state({}, false);
+    current.proposals[0]!.rounds[0]!.my_answers = { COLOR: 'purple' };
+    const { user, repository } = setup(current);
+    await user.click(await screen.findByRole('button', { name: /^Đại Nội/ }));
+    const detail = screen.getByRole('dialog', { name: 'Đại Nội' });
+    expect(within(detail).getByRole('button', { name: 'Đổi phiếu' })).toBeDisabled();
+    await user.click(within(detail).getByRole('radio', { name: /Áo dài/ }));
+    await user.click(within(detail).getByRole('button', { name: 'Đổi phiếu' }));
+    await waitFor(() =>
+      expect(repository.execute).toHaveBeenCalledWith(
+        current.trip_id,
+        1,
+        expect.objectContaining({
+          kind: 'vote',
+          answers: [
+            { attribute: 'COLOR', option_id: 'purple' },
+            { attribute: 'GARMENT', option_id: 'aodai' },
+          ],
+        }),
+        expect.any(String),
+      ),
+    );
+  });
+
+  it('supports keyboard selection between outfit cards', async () => {
+    const current = state({}, false);
+    current.proposals[0]!.questions[1]!.options.push({
+      id: 'free',
+      label: 'Tự do',
+      value: { mode: 'FREE' },
+    });
+    const { user } = setup(current);
+    await user.click(await screen.findByRole('button', { name: /^Đại Nội/ }));
+    const group = screen.getByRole('radiogroup', { name: 'Trang phục' });
+    const named = within(group).getByRole('radio', { name: /Áo dài/ });
+    const free = within(group).getByRole('radio', { name: /Tự do/ });
+    await user.click(named);
+    await user.keyboard('{ArrowRight}');
+    expect(free).toHaveFocus();
+    expect(free).toHaveAttribute('aria-checked', 'true');
+    expect(named).toHaveAttribute('aria-checked', 'false');
+    await user.keyboard('{Home}');
+    expect(named).toHaveFocus();
+    expect(named).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('shows a confirmed free outfit alongside the independently chosen colour', async () => {
+    const current = state({ status: 'CONFIRMED' });
+    current.decisions = [
+      {
+        id: 'decision',
+        proposal_id: 'p',
+        scope_key: 'TRIP',
+        scope_version: 1,
+        active: true,
+        values: {
+          COLOR: { mode: 'FIXED', primary_color: { name_vi: 'Tím', hex: '#6F4BA3' } },
+          GARMENT: { mode: 'FREE' },
+        },
+        origins: { COLOR: 'POLL', GARMENT: 'POLL' },
+      },
+    ];
+    const { user, repository } = setup(current);
+    await user.click(await screen.findByRole('button', { name: /^Đại Nội/ }));
+    const detail = screen.getByRole('dialog', { name: 'Đại Nội' });
+    expect(within(detail).getByText('Tím')).toBeVisible();
+    expect(within(detail).getByText('Tự do')).toBeVisible();
+    await user.click(within(detail).getByText('Nguồn quyết định'));
+    expect(within(detail).getAllByText(/Nhóm bình chọn/)).toHaveLength(2);
+    expect(within(detail).queryByRole('button', { name: 'Lưu ngay' })).not.toBeInTheDocument();
+    expect(repository.execute).not.toHaveBeenCalled();
+  });
+
   it('does not expose an owner confirmation action to an editor', async () => {
     const { user } = setup(state({}, false));
     await user.click(await screen.findByRole('button', { name: /^Đại Nội/ }));
@@ -600,6 +772,20 @@ describe('dress code workspace', () => {
     expect(
       screen.getByText('Nội dung đã có phiếu được giữ nguyên. Muốn đổi phải bình chọn lại.'),
     ).toBeInTheDocument();
+  });
+
+  it('hides outfit contributions in an open round that only asks about colour', async () => {
+    const current = state({}, false);
+    const round = current.proposals[0]!.rounds[0]!;
+    round.attributes = ['COLOR'];
+    round.tally = {};
+    round.completed_member_count = 0;
+    const { user } = setup(current);
+    await user.click(await screen.findByRole('button', { name: /^Đại Nội/ }));
+    expect(
+      screen.queryByRole('button', { name: 'Đề xuất trang phục bằng ảnh' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Áo dài/ })).toBeDisabled();
   });
 
   it('allows closing a failed modal and retries the exact unknown command with its original key', async () => {

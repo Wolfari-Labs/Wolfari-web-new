@@ -4,7 +4,7 @@ Ngày 09/12/2026 (Asia/Saigon). Ba tài liệu `DRESSCODE_V1.1_*_PLAN/ROADMAP.md
 
 ## Đầu ra
 
-Backend `feat/dresscode-outfit-suggestions` triển khai schema additive V011–V014, REST `schema_version: 2`, typed rules và resolver dùng chung, draft/poll/atomic decisions, private media, legacy writer guards, Plan/PDF và thông báo. Chi tiết tại `Wolfari-backend/docs/dresscode-v1.1/IMPLEMENTATION_STATUS.md`.
+Backend `feat/dresscode-outfit-suggestions` triển khai schema additive V011–V015, REST `schema_version: 2`, typed rules và resolver dùng chung, draft/poll/atomic decisions, private media, legacy writer guards, Plan/PDF và thông báo. Chi tiết tại `Wolfari-backend/docs/dresscode-v1.1/IMPLEMENTATION_STATUS.md`.
 
 Frontend `feature/dresscode-v1.1` triển khai board/editor/ballot/OWNER confirmation, vòng bổ sung phần thiếu, thay thế có giữ official, private media/moderation, empty/manual library, grounded notices, itinerary chip, manual session controls và API/mock parity. Route và shell hiện có được giữ lại.
 
@@ -80,6 +80,32 @@ Nguồn tham chiếu là giao diện hiện có trong `itinerary-page.tsx`, `day
 Chỉ sửa presentation trong module Dresscode, không đổi stylesheet/global primitives hoặc trang Lịch trình. Giữ nguyên top 3 màu và gợi ý mở bằng nút, bỏ bước xem trước, poll bắt buộc, dữ liệu lịch sử và các guard/version/quyền hiện có.
 
 Kiểm thử hiện có cho Dresscode + Lịch trình đạt **104/104 tests trên 11 file**; full ESLint, typecheck, production build, scoped Prettier và diff check đều đạt. Không thêm test chỉ kiểm class CSS; không chạy lại full suite 306 tests hoặc mock build trong delta chỉ đổi presentation này. Trang mock cổng 5177 trả HTTP 200. Đã thử kiểm tra browser thực bằng computer-use nhưng browser host báo unavailable và không chụp được accessibility state của cửa sổ Chrome; không có screenshot/visual QA PASS cho delta này.
+
+## Bổ sung: thẻ kiểu trang phục và phiếu chung — 09/12/2026
+
+Theo phương án người dùng chốt, màu và kiểu trang phục tiếp tục là hai câu hỏi trong cùng proposal/round, chung điểm đến và phạm vi hiện có; không sinh tổ hợp màu × kiểu dáng hoặc luồng riêng. Giữ cơ chế gợi ý màu/top 3 và các thao tác mở gợi ý theo yêu cầu.
+
+Thẻ kiểu trang phục có tên ở trên, ảnh minh họa ở dưới và dấu chọn ở góc ảnh. Người tạo chọn/bỏ chọn thẻ để đưa phương án vào poll; thành viên chọn/bỏ chọn thẻ trong ballot. Ballot hỗ trợ radio semantics, điều hướng phím mũi tên/Home/End và tab theo lựa chọn. Tên và private image upload thủ công vẫn dùng được. Ảnh được lấy qua repository media có xác thực; ảnh thiếu/ẩn/lỗi dùng placeholder, hủy request cũ và thu hồi Blob URL. Gallery/báo cáo/ẩn ảnh trong ballot nằm ngoài nút chọn và chỉ tải khi mở phần ảnh tham khảo.
+
+`Tự do` luôn có sẵn trong khối chọn trang phục khi mở gợi ý, nhưng chỉ trở thành phương án nếu người tạo chọn. Giá trị là GARMENT `{mode:'FREE'}`, không phải tên trang phục REQUIRED. Backend V015 và mock cùng chấp nhận REQUIRED/FREE cho phương án garment mới; INHERIT/RECOMMENDED không được công bố vào poll mới. FREE thắng vẫn giữ nguồn POLL, dừng kế thừa kiểu trang phục cha và được bảo vệ trước thay đổi trực tiếp. Màu được bình chọn độc lập vẫn áp dụng khi kiểu dáng là FREE.
+
+Nút gửi phiếu chỉ bật khi trả lời đủ các mục trong `round.attributes`. Một lần gửi chứa cả màu và kiểu dáng nếu vòng hỏi cả hai; vòng bổ sung một mục chỉ cần mục đó. Đổi một lựa chọn giữ câu trả lời đã gửi của mục còn lại. Backend/mock kiểm tra đầy đủ trước khi ghi; phiếu từng phần và receipt lịch sử vẫn được giữ, lần gửi mới cần hoàn tất các mục đang hỏi. Kết quả tổng hợp riêng và chốt cùng transaction như luồng hiện có. Nút góp trang phục chỉ xuất hiện khi vòng hiện tại có câu GARMENT hoặc proposal còn là nháp.
+
+Đã bỏ các mẫu gợi ý phong cách phổ thông hardcode. **Mapping điểm đến → kiểu trang phục, catalog thật và bộ ảnh minh họa được chuẩn bị ở lượt tiếp theo**, theo yêu cầu người dùng. Hệ thống hiện chỉ có điểm đến, chưa có hoạt động cụ thể để suy ra bơi/trekking; delta này không thêm quy tắc suy diễn hoặc dữ liệu giả. Khi thư viện rỗng/lỗi, giao diện giữ Tự do và nhập tay/upload. Các thẻ có dữ liệu trong test chỉ là fixtures. Bước nối catalog theo điểm đến chưa được coi là hoàn tất.
+
+Generated Dresscode dùng backend `39f518435bffb0c267407209c54688e558d2e6b8`, với hash schema thực ghi trong `source-manifest.json`. Generated Plan và các module khác giữ nguyên.
+
+Kiểm chứng: full frontend suite **320/320 tests trên 54 file**; sau bổ sung guard góp trang phục cho vòng chỉ hỏi màu và điều hướng thẻ, suite Dresscode cuối đạt **102/102 tests trên 9 file**. Full ESLint và typecheck đạt; thay đổi cuối trong workspace cũng qua scoped ESLint/Prettier và diff check. Production build và mock build đạt. Cảnh báo chunk lớn/canvas JSDOM vẫn như mốc trước. Backend tương ứng đạt **633/633 Vitest tests** và **26/26 migration tests**, Trip build, contract lint/check và REST inventory 190 operations. Browser inventory tiếp tục báo browser host unavailable; không có screenshot hoặc visual QA PASS cho delta này.
+
+```text
+npm run test -- --maxWorkers=4
+npm run test -- --maxWorkers=3 src/features/dresscode
+npm run lint
+npm run typecheck
+npm run build
+npm run build:mock
+node scripts/gen-api.mjs --only=dresscode
+```
 
 ## Giới hạn còn lại
 

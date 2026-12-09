@@ -32,8 +32,8 @@ function storedRule(rule: Rule): Rule {
 function assertPollRule(attribute: Attribute, rule: Rule) {
   if (attribute === 'COLOR' && rule.mode !== 'FIXED')
     fail('VALIDATION_FAILED', 400, { reason: 'POLL_COLOR_MUST_BE_FIXED' });
-  if (attribute === 'GARMENT' && rule.mode !== 'REQUIRED')
-    fail('VALIDATION_FAILED', 400, { reason: 'POLL_GARMENT_MUST_BE_REQUIRED' });
+  if (attribute === 'GARMENT' && rule.mode !== 'REQUIRED' && rule.mode !== 'FREE')
+    fail('VALIDATION_FAILED', 400, { reason: 'POLL_GARMENT_MUST_BE_REQUIRED_OR_FREE' });
 }
 function key(scope: Scope) {
   return scope.scope_type === 'TRIP'
@@ -404,6 +404,15 @@ export function createMockDresscodeRepository(
           Date.parse(round.closes_at) <= Date.now()
         )
           fail('POLL_CLOSED');
+        if (
+          command.answers.length !== round.attributes.length ||
+          new Set(command.answers.map((answer) => answer.attribute)).size !==
+            round.attributes.length ||
+          round.attributes.some(
+            (attribute) => !command.answers.some((answer) => answer.attribute === attribute),
+          )
+        )
+          fail('VALIDATION_FAILED', 400, { reason: 'ALL_ROUND_ANSWERS_REQUIRED' });
         for (const answer of command.answers) {
           if (
             !round.questions

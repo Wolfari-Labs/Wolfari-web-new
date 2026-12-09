@@ -44,6 +44,7 @@ const newOption = (attribute: Attribute, poll = false): EditableOption => ({
 });
 
 function pollGarment(option: EditableOption): EditableOption {
+  if (option.value.mode === 'FREE') return { ...option, value: { mode: 'FREE' } };
   const name = 'name' in option.value ? option.value.name : '';
   return { ...option, label: name, value: { mode: 'REQUIRED', name } };
 }
@@ -118,6 +119,9 @@ function OptionFields({
             </Button>
           ))}
         </div>
+      )}
+      {poll && option.value.mode === 'FREE' && (
+        <p className="text-sm text-muted-foreground">{copy.modes.FREE}</p>
       )}
       {(option.value.mode === 'REQUIRED' || option.value.mode === 'RECOMMENDED') &&
         (() => {
@@ -249,7 +253,15 @@ export function DresscodeEditor({
         label,
         media_ids: mediaIds ?? [],
       };
-      if (finish === 'direct') return { ...previous, [attribute]: [next] };
+      if (finish === 'direct') {
+        const remove =
+          attribute === 'GARMENT' &&
+          previous.GARMENT.some((option) => optionKey(option.value) === optionKey(value));
+        return {
+          ...previous,
+          [attribute]: remove ? [newOption('GARMENT')] : [next],
+        };
+      }
       const existing = previous[attribute].find(
         (option) => optionKey(option.value) === optionKey(value),
       );
@@ -306,7 +318,9 @@ export function DresscodeEditor({
         }
         if (
           finish === 'poll' &&
-          (attribute === 'COLOR' ? value.mode !== 'FIXED' : value.mode !== 'REQUIRED')
+          (attribute === 'COLOR'
+            ? value.mode !== 'FIXED'
+            : value.mode !== 'REQUIRED' && value.mode !== 'FREE')
         )
           return null;
         if (value.mode === 'REQUIRED' || value.mode === 'RECOMMENDED') {
@@ -750,21 +764,27 @@ export function DresscodeEditor({
                         repository={repository}
                         tripId={state.trip_id}
                         scope={scope}
+                        version={state.plan_version}
                         poll={finish === 'poll'}
+                        freeSelected={options.GARMENT.some(
+                          (option) => option.value.mode === 'FREE',
+                        )}
                         selectedNames={options.GARMENT.flatMap((option) =>
                           'name' in option.value ? [option.value.name] : [],
                         )}
-                        onPick={(idea) =>
-                          pick(
-                            'GARMENT',
-                            {
-                              mode: finish === 'poll' ? 'REQUIRED' : 'RECOMMENDED',
-                              name: idea.name,
-                            },
-                            idea.name,
-                            idea.media_ids,
-                          )
-                        }
+                        onPick={(idea) => {
+                          if ('mode' in idea) pick('GARMENT', { mode: 'FREE' }, copy.modes.FREE);
+                          else
+                            pick(
+                              'GARMENT',
+                              {
+                                mode: finish === 'poll' ? 'REQUIRED' : 'RECOMMENDED',
+                                name: idea.name,
+                              },
+                              idea.name,
+                              idea.media_ids,
+                            );
+                        }}
                       />
                       {options.GARMENT.map((option, index) => (
                         <OptionFields

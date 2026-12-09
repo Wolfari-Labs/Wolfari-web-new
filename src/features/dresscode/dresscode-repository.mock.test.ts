@@ -87,10 +87,13 @@ describe('demo dresscode semantics', () => {
     {
       attribute: 'GARMENT',
       value: { mode: 'RECOMMENDED', name: 'Áo nhóm', accepted_variants: [] },
-      reason: 'POLL_GARMENT_MUST_BE_REQUIRED',
+      reason: 'POLL_GARMENT_MUST_BE_REQUIRED_OR_FREE',
     },
-    { attribute: 'GARMENT', value: { mode: 'FREE' }, reason: 'POLL_GARMENT_MUST_BE_REQUIRED' },
-    { attribute: 'GARMENT', value: { mode: 'INHERIT' }, reason: 'POLL_GARMENT_MUST_BE_REQUIRED' },
+    {
+      attribute: 'GARMENT',
+      value: { mode: 'INHERIT' },
+      reason: 'POLL_GARMENT_MUST_BE_REQUIRED_OR_FREE',
+    },
   ])(
     'rejects $attribute $value.mode when publishing or adding a new poll option',
     async ({ attribute, value, reason }) => {
@@ -273,11 +276,14 @@ describe('demo dresscode semantics', () => {
     ]);
   });
 
-  it('preserves a ready colour while reopening only a missing garment and applies both atomically', async () => {
+  it('requires both answers, keeps separate tallies and applies a free outfit with the winning colour', async () => {
     const now = Date.now();
     const time = vi.spyOn(Date, 'now').mockReturnValue(now);
     const test = await setup();
-    const proposal = await test.create(true);
+    const input = draft(true);
+    input.questions[1]!.options[1] = { label: 'Tự do', value: { mode: 'FREE' } };
+    const saved = await test.run({ kind: 'save', input });
+    const proposal = (await test.get()).proposals[0]!;
     await test.run({
       kind: 'open',
       proposal_id: proposal.id,
@@ -286,53 +292,86 @@ describe('demo dresscode semantics', () => {
     });
     let state = await test.get();
     const selections = firstOptions(state);
+    selections.GARMENT = proposal.questions[1]!.options[1]!.id;
+    await expect(
+      test.run({
+        kind: 'vote',
+        poll_id: state.proposals[0]!.rounds[0]!.id,
+        answers: [{ attribute: 'COLOR', option_id: selections.COLOR! }],
+      }),
+    ).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+      details: { reason: 'ALL_ROUND_ANSWERS_REQUIRED' },
+    });
+    expect(await test.get()).toEqual(state);
+    expect(state.proposals[0]!.content_locked).toBe(false);
     await test.run({
       kind: 'vote',
       poll_id: state.proposals[0]!.rounds[0]!.id,
-      answers: [{ attribute: 'COLOR', option_id: selections.COLOR! }],
+      answers: [
+        { attribute: 'COLOR', option_id: selections.COLOR! },
+        { attribute: 'GARMENT', option_id: selections.GARMENT! },
+      ],
     });
+    state = await test.get();
+    expect(state.proposals[0]!.rounds[0]!.tally.COLOR).toMatchObject({
+      counts: { [selections.COLOR!]: 1 },
+      total_votes: 1,
+    });
+    expect(state.proposals[0]!.rounds[0]!.tally.GARMENT).toMatchObject({
+      counts: { [selections.GARMENT!]: 1 },
+      total_votes: 1,
+    });
+    expect(state.proposals[0]!.rounds[0]!.completed_member_count).toBe(1);
+    expect(state.proposals[0]!.rounds[0]!.status).toBe('OPEN');
+    expect(state.decisions).toHaveLength(0);
     time.mockReturnValue(now + 2000);
-    state = await test.get();
-    expect(state.proposals[0]!.ready_results.COLOR).toBeDefined();
-    await expect(
-      test.run({
-        kind: 'decide',
-        proposal_id: proposal.id,
-        direct: false,
-        selections,
-        expected_scope_version: 0,
-      }),
-    ).rejects.toMatchObject({ code: 'MISSING_RESULTS' });
-    expect((await test.get()).decisions).toHaveLength(0);
-    await expect(
-      test.run({
-        kind: 'open',
-        proposal_id: proposal.id,
-        attributes: ['COLOR', 'GARMENT'],
-        closes_at: new Date(now + 10_000).toISOString(),
-      }),
-    ).rejects.toMatchObject({ code: 'MISSING_QUESTION_REQUIRED' });
-    await test.run({
-      kind: 'open',
-      proposal_id: proposal.id,
-      attributes: ['GARMENT'],
-      closes_at: new Date(now + 10_000).toISOString(),
-    });
-    state = await test.get();
-    await test.run({
-      kind: 'vote',
-      poll_id: state.proposals[0]!.rounds.at(-1)!.id,
-      answers: [{ attribute: 'GARMENT', option_id: selections.GARMENT! }],
-    });
-    expect((await test.get()).proposals[0]!.rounds.at(-1)!.status).toBe('OPEN');
     await test.run({
       kind: 'decide',
-      proposal_id: proposal.id,
+      proposal_id: saved.proposal_id!,
       direct: false,
       selections,
       expected_scope_version: 0,
     });
-    expect((await test.get()).decisions[0]!.origins).toEqual({ COLOR: 'POLL', GARMENT: 'POLL' });
+    const confirmed = await test.get();
+    expect(confirmed.decisions[0]!.origins).toEqual({ COLOR: 'POLL', GARMENT: 'POLL' });
+    expect(confirmed.decisions[0]!.values).toEqual({
+      COLOR: proposal.questions[0]!.options[0]!.value,
+      GARMENT: { mode: 'FREE' },
+    });
+    expect(
+      Object.values(confirmed.effective_by_activity).every(
+        (effective) => effective.garment?.rule?.mode === 'FREE',
+      ),
+    ).toBe(true);
+  });
+
+  it('rejects empty, duplicate and invalid answers without changing any votes', async () => {
+    const test = await setup();
+    const proposal = await test.create(true);
+    await test.run({
+      kind: 'open',
+      proposal_id: proposal.id,
+      attributes: ['COLOR', 'GARMENT'],
+      closes_at: new Date(Date.now() + 60_000).toISOString(),
+    });
+    const before = await test.get();
+    const selections = firstOptions(before);
+    const color = { attribute: 'COLOR' as const, option_id: selections.COLOR! };
+    for (const answers of [
+      [],
+      [color, color],
+      [color, { attribute: 'GARMENT' as const, option_id: 'does-not-exist' }],
+    ]) {
+      await expect(
+        test.run({
+          kind: 'vote',
+          poll_id: before.proposals[0]!.rounds[0]!.id,
+          answers,
+        }),
+      ).rejects.toMatchObject({ code: 'VALIDATION_FAILED', status: 400 });
+      expect(await test.get()).toEqual(before);
+    }
   });
 
   it('rejects a direct narrow override of a poll-approved attribute and keeps the previous official rule', async () => {
