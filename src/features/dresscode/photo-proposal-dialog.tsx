@@ -35,7 +35,10 @@ export function PhotoProposalDialog({
         if (!open && canDismiss && !uploading) onClose();
       }}
     >
-      <DialogContent title={copy.proposeOutfit} className="sm:w-[min(94vw,40rem)]">
+      <DialogContent
+        title={copy.proposeOutfit}
+        className="p-4 sm:w-[min(94vw,40rem)] sm:rounded-[20px] sm:p-5 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:tracking-tight"
+      >
         <form
           className="grid gap-4"
           onSubmit={(event) => {
@@ -55,11 +58,18 @@ export function PhotoProposalDialog({
             }).then(onClose, () => setError(copy.error));
           }}
         >
-          <fieldset disabled={busy || uploading} className="grid gap-3">
-            <Field label={copy.outfitName}>
+          <fieldset
+            disabled={busy || uploading}
+            className="grid gap-3 rounded-2xl border border-primary/30 bg-surface-muted/60 p-3"
+          >
+            <Field
+              label={copy.outfitName}
+              className="[&_label]:text-xs [&_label]:text-muted-foreground"
+            >
               {(control) => (
                 <Input
                   {...control}
+                  className="min-h-10 rounded-xl border-border px-3 text-sm text-ink"
                   maxLength={100}
                   required
                   value={name}
@@ -82,11 +92,23 @@ export function PhotoProposalDialog({
               {error}
             </p>
           )}
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" disabled={!canDismiss || uploading} onClick={onClose}>
+          <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="min-h-10 rounded-xl px-3"
+              disabled={!canDismiss || uploading}
+              onClick={onClose}
+            >
               {copy.close}
             </Button>
-            <Button type="submit" loading={busy} disabled={busy || uploading}>
+            <Button
+              type="submit"
+              size="sm"
+              className="min-h-10 rounded-xl px-3"
+              loading={busy}
+              disabled={busy || uploading}
+            >
               {copy.sendProposal}
             </Button>
           </div>

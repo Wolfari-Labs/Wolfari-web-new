@@ -86,6 +86,7 @@ function ReferenceImage({
           <Button
             size="sm"
             variant="ghost"
+            className="min-h-8 rounded-xl px-2.5 text-xs"
             disabled={disabled}
             onClick={() => void moderate('media-report').catch(() => undefined)}
           >
@@ -95,6 +96,7 @@ function ReferenceImage({
             <Button
               size="sm"
               variant="ghost"
+              className="min-h-8 rounded-xl px-2.5 text-xs"
               disabled={disabled || image.error}
               onClick={() => void moderate('media-hide').catch(() => undefined)}
             >
@@ -149,6 +151,7 @@ export function ReferenceGallery({
               <Button
                 variant="ghost"
                 size="sm"
+                className="min-h-8 rounded-xl px-2.5 text-xs"
                 disabled={disabled}
                 onClick={() => onRemove(mediaId)}
               >
@@ -217,7 +220,7 @@ export function MediaPicker({
         onRemove={(mediaId) => onChange(mediaIds.filter((id) => id !== mediaId))}
       />
       {repository.uploadMedia ? (
-        <label className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full border border-input bg-surface px-4 text-sm font-semibold has-[:disabled]:cursor-default has-[:disabled]:opacity-50">
+        <label className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 justify-self-start rounded-xl border border-border bg-surface px-3 text-sm font-semibold text-ink transition-colors focus-within:ring-3 focus-within:ring-ring/25 hover:bg-surface-muted has-[:disabled]:cursor-default has-[:disabled]:opacity-50">
           <ImagePlus className="size-4" aria-hidden="true" />
           {copy.addImages}
           <input

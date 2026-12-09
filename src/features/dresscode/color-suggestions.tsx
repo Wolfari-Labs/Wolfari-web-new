@@ -59,7 +59,7 @@ export function ColorSuggestions({
       size="sm"
       aria-label={`${label} ${color.hex.toUpperCase()}`}
       aria-pressed={selected.has(color.hex.toUpperCase())}
-      className="h-auto min-h-10 justify-start rounded-xl px-2.5 py-2 text-left whitespace-normal"
+      className="h-auto min-h-12 justify-start rounded-xl border-border px-3 py-2.5 text-left whitespace-normal aria-pressed:border-primary/30"
       onClick={() => onPick({ name_vi: color.name_vi, hex: color.hex.toUpperCase() })}
     >
       <span
@@ -68,7 +68,7 @@ export function ColorSuggestions({
         style={{ backgroundColor: color.hex }}
       />
       <span className="min-w-0">
-        <span className="block text-xs font-semibold">{label}</span>
+        <span className="block text-sm font-semibold text-ink">{label}</span>
         {context && (
           <span className="mt-0.5 block text-[11px] font-normal text-muted-foreground">
             {context}
@@ -84,7 +84,7 @@ export function ColorSuggestions({
         size="sm"
         aria-expanded={shown}
         aria-controls={panel}
-        className="justify-self-start"
+        className="min-h-10 justify-self-start rounded-xl border-border px-3"
         onClick={() => setShown((value) => !value)}
       >
         <Palette className="size-4" aria-hidden="true" />
@@ -94,9 +94,9 @@ export function ColorSuggestions({
         <section
           id={panel}
           aria-labelledby={heading}
-          className="grid gap-2 rounded-xl border border-border bg-surface-muted/50 p-3 text-sm"
+          className="grid gap-2 rounded-2xl border border-border bg-surface-muted/60 p-3 text-sm"
         >
-          <h4 id={heading} className="font-semibold">
+          <h4 id={heading} className="text-sm font-semibold text-ink">
             {english ? 'Top 3 suggested colours' : 'Top 3 màu được gợi ý'}
           </h4>
           <p className="text-xs text-muted-foreground">
@@ -144,7 +144,12 @@ export function ColorSuggestions({
                   ? 'Suggestions are unavailable. You can still enter your own colour.'
                   : 'Chưa tải được gợi ý. Bạn vẫn có thể nhập màu riêng.'}
               </p>
-              <Button variant="ghost" size="sm" onClick={() => void recommendations.refetch()}>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="min-h-10 rounded-xl px-3"
+                onClick={() => void recommendations.refetch()}
+              >
                 {copy.refresh}
               </Button>
             </div>

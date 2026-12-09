@@ -22,7 +22,10 @@ import type {
 } from './dresscode-types';
 
 export const selectClass =
-  'min-h-11 w-full rounded-md border border-input bg-surface px-3 text-base text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/25';
+  'h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm text-ink focus-visible:border-primary focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/25 disabled:opacity-50';
+const choiceClass = 'min-h-10 rounded-xl border-border px-3 text-sm';
+const controlClass = 'min-h-10 rounded-xl border-border px-3 text-sm text-ink';
+const fieldClass = '[&_label]:text-xs [&_label]:text-muted-foreground';
 export type Finish = 'draft' | 'direct' | 'poll';
 type EditableOption = {
   key: string;
@@ -74,7 +77,7 @@ function OptionFields({
     });
   const modes = ['REQUIRED', 'RECOMMENDED', 'FREE', 'INHERIT'] as const;
   return (
-    <div className="grid gap-3 rounded-xl bg-surface-muted p-3">
+    <div className="grid gap-3 rounded-2xl border border-border bg-surface-muted/60 p-3">
       <div className="flex items-center gap-2">
         <strong className="flex-1 text-sm">
           {poll ? `${copy.option} ${index + 1}` : copy.garment}
@@ -83,6 +86,7 @@ function OptionFields({
           <Button
             variant="ghost"
             size="icon"
+            className="size-8 rounded-full text-muted-foreground hover:bg-surface"
             aria-label={`${copy.removeOption} ${index + 1}`}
             onClick={onRemove}
           >
@@ -97,6 +101,7 @@ function OptionFields({
               key={mode}
               variant={option.value.mode === mode ? 'secondary' : 'outline'}
               size="sm"
+              className={choiceClass}
               aria-pressed={option.value.mode === mode}
               onClick={() =>
                 update(
@@ -119,10 +124,11 @@ function OptionFields({
           const value = option.value;
           return (
             <>
-              <Field label={copy.outfitName}>
+              <Field label={copy.outfitName} className={fieldClass}>
                 {(control) => (
                   <Input
                     {...control}
+                    className={controlClass}
                     maxLength={100}
                     value={value.name}
                     onChange={(event) => update({ ...value, name: event.target.value })}
@@ -415,7 +421,7 @@ export function DresscodeEditor({
                 ? copy.addDirect
                 : copy.createPoll
         }
-        className="sm:w-[min(94vw,44rem)]"
+        className="p-4 sm:w-[min(94vw,44rem)] sm:rounded-[20px] sm:p-5 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:tracking-tight"
       >
         <form
           onSubmit={(event: FormEvent) => {
@@ -425,11 +431,12 @@ export function DresscodeEditor({
           className="grid gap-4"
         >
           <fieldset disabled={busy || submitting || mediaBusy} className="grid min-w-0 gap-4">
-            <div className="grid gap-2 rounded-xl bg-surface-muted p-3">
-              <div role="group" aria-label={copy.createMode} className="flex flex-wrap gap-2">
+            <div className="grid gap-2 rounded-2xl border border-border bg-surface-muted/60 p-1">
+              <div role="group" aria-label={copy.createMode} className="flex flex-wrap gap-1">
                 {state.permissions.can_confirm && (
                   <Button
                     variant={finish === 'direct' ? 'secondary' : 'ghost'}
+                    className={choiceClass}
                     aria-pressed={finish === 'direct'}
                     disabled={requiresVote}
                     onClick={() => changeFinish('direct')}
@@ -439,20 +446,22 @@ export function DresscodeEditor({
                 )}
                 <Button
                   variant={finish === 'poll' ? 'secondary' : 'ghost'}
+                  className={choiceClass}
                   aria-pressed={finish === 'poll'}
                   onClick={() => changeFinish('poll')}
                 >
                   {copy.poll}
                 </Button>
               </div>
-              <p className="text-xs text-muted-foreground">
+              <p className="px-2 pb-2 text-xs leading-relaxed text-muted-foreground">
                 {finish === 'direct' ? copy.directHint : copy.pollHint}
               </p>
             </div>
-            <Field label={copy.name}>
+            <Field label={copy.name} className={fieldClass}>
               {(control) => (
                 <Input
                   {...control}
+                  className={controlClass}
                   required
                   maxLength={100}
                   value={title}
@@ -461,12 +470,15 @@ export function DresscodeEditor({
               )}
             </Field>
             <fieldset>
-              <legend className="mb-2 text-sm font-semibold">{copy.scope}</legend>
+              <legend className="mb-1.5 text-xs font-semibold text-muted-foreground">
+                {copy.scope}
+              </legend>
               <div className="flex flex-wrap gap-2">
                 {Object.entries(copy.scopes).map(([value, label]) => (
                   <Button
                     key={value}
                     size="sm"
+                    className={choiceClass}
                     variant={scope.scope_type === value ? 'secondary' : 'outline'}
                     aria-pressed={scope.scope_type === value}
                     disabled={Boolean(base)}
@@ -486,12 +498,15 @@ export function DresscodeEditor({
             </fieldset>
             {(scope.scope_type === 'DAY' || scope.scope_type === 'SESSION') && (
               <fieldset>
-                <legend className="mb-2 text-sm font-semibold">{copy.day}</legend>
+                <legend className="mb-1.5 text-xs font-semibold text-muted-foreground">
+                  {copy.day}
+                </legend>
                 <div className="flex max-h-40 flex-wrap gap-2 overflow-y-auto">
                   {dates.map((day) => (
                     <Button
                       key={day}
                       size="sm"
+                      className={choiceClass}
                       variant={scope.plan_date === day ? 'secondary' : 'outline'}
                       aria-pressed={scope.plan_date === day}
                       onClick={() => setScope({ ...scope, plan_date: day, activity_ids: [] })}
@@ -504,12 +519,15 @@ export function DresscodeEditor({
             )}
             {scope.scope_type === 'SESSION' && (
               <fieldset>
-                <legend className="mb-2 text-sm font-semibold">{copy.session}</legend>
+                <legend className="mb-1.5 text-xs font-semibold text-muted-foreground">
+                  {copy.session}
+                </legend>
                 <div className="flex flex-wrap gap-2">
                   {Object.entries(copy.sessions).map(([value, label]) => (
                     <Button
                       key={value}
                       size="sm"
+                      className={choiceClass}
                       variant={scope.session === value ? 'secondary' : 'outline'}
                       aria-pressed={scope.session === value}
                       onClick={() =>
@@ -524,7 +542,9 @@ export function DresscodeEditor({
             )}
             {scope.scope_type === 'ACTIVITY' && (
               <fieldset>
-                <legend className="mb-2 text-sm font-semibold">{copy.chooseActivity}</legend>
+                <legend className="mb-1.5 text-xs font-semibold text-muted-foreground">
+                  {copy.chooseActivity}
+                </legend>
                 <div className="grid max-h-52 gap-2 overflow-y-auto sm:grid-cols-2">
                   {state.activities.map((activity) => (
                     <button
@@ -532,9 +552,9 @@ export function DresscodeEditor({
                       key={activity.id}
                       aria-pressed={scope.target_id === activity.id}
                       className={cn(
-                        'grid min-h-12 gap-1 rounded-xl border p-3 text-left text-sm focus-visible:ring-3 focus-visible:ring-ring/25 focus-visible:outline-none',
+                        'grid min-h-12 gap-1 rounded-xl border px-3 py-2.5 text-left text-sm focus-visible:ring-3 focus-visible:ring-ring/25 focus-visible:outline-none',
                         scope.target_id === activity.id
-                          ? 'border-primary bg-primary-soft text-primary-soft-foreground'
+                          ? 'border-primary/30 bg-primary-soft text-primary-soft-foreground'
                           : 'border-border bg-surface hover:bg-surface-muted',
                       )}
                       onClick={() => setScope({ ...scope, target_id: activity.id })}
@@ -548,9 +568,10 @@ export function DresscodeEditor({
             )}
             {scope.scope_type !== 'ACTIVITY' && (
               <>
-                <label className="flex min-h-11 items-center gap-2 text-sm">
+                <label className="flex min-h-10 items-center gap-2 text-sm text-ink">
                   <input
                     type="checkbox"
+                    className="size-4 shrink-0 accent-primary"
                     checked={scope.selection_mode === 'SELECTED'}
                     onChange={(event) =>
                       setScope({
@@ -562,12 +583,15 @@ export function DresscodeEditor({
                   {copy.selected}
                 </label>
                 {scope.selection_mode === 'SELECTED' && (
-                  <fieldset className="grid max-h-44 gap-1 overflow-y-auto rounded-xl bg-surface-muted p-3">
-                    <legend className="text-sm">{copy.affected}</legend>
+                  <fieldset className="grid max-h-44 gap-1 overflow-y-auto rounded-xl border border-border bg-surface-muted/60 p-3">
+                    <legend className="text-xs font-semibold text-muted-foreground">
+                      {copy.affected}
+                    </legend>
                     {activities.map((activity) => (
                       <label key={activity.id} className="flex min-h-10 items-center gap-2 text-sm">
                         <input
                           type="checkbox"
+                          className="size-4 shrink-0 accent-primary"
                           checked={scope.activity_ids.includes(activity.id)}
                           onChange={(event) =>
                             setScope({
@@ -587,14 +611,21 @@ export function DresscodeEditor({
               </>
             )}
             {(['COLOR', 'GARMENT'] as const).map((attribute) => (
-              <section key={attribute} className="grid gap-3">
+              <section
+                key={attribute}
+                className={cn(
+                  'grid gap-3 rounded-2xl border bg-surface p-3',
+                  attributes.includes(attribute) ? 'border-primary/30' : 'border-border',
+                )}
+              >
                 <label
                   htmlFor={`${id}-${attribute}`}
-                  className="flex min-h-11 items-center gap-2 font-semibold"
+                  className="flex min-h-8 items-center gap-2 text-sm font-semibold text-ink"
                 >
                   <input
                     id={`${id}-${attribute}`}
                     type="checkbox"
+                    className="size-4 shrink-0 accent-primary"
                     checked={attributes.includes(attribute)}
                     onChange={(event) =>
                       setAttributes(
@@ -608,7 +639,7 @@ export function DresscodeEditor({
                 </label>
                 {attributes.includes(attribute) &&
                   (attribute === 'COLOR' ? (
-                    <div className="grid gap-3 rounded-xl border border-border p-3">
+                    <div className="grid gap-3 border-t border-border pt-3">
                       <ColorSuggestions
                         repository={repository}
                         tripId={state.trip_id}
@@ -630,6 +661,7 @@ export function DresscodeEditor({
                             <Button
                               key={mode}
                               size="sm"
+                              className={choiceClass}
                               variant={
                                 options.COLOR.some((option) => option.value.mode === mode)
                                   ? 'secondary'
@@ -649,13 +681,14 @@ export function DresscodeEditor({
                             type="color"
                             aria-label={copy.customColor}
                             value={customColor}
-                            className="size-9 cursor-pointer rounded border border-input"
+                            className="size-9 cursor-pointer rounded-lg border border-border"
                             onChange={(event) => setCustomColor(event.target.value.toUpperCase())}
                           />
                         </label>
                         <Button
                           size="sm"
                           variant="outline"
+                          className={choiceClass}
                           onClick={() =>
                             pick(
                               'COLOR',
@@ -768,6 +801,7 @@ export function DresscodeEditor({
                         <Button
                           variant="outline"
                           size="sm"
+                          className={choiceClass}
                           disabled={options.GARMENT.length >= 10}
                           onClick={() =>
                             setOptions({
@@ -786,7 +820,9 @@ export function DresscodeEditor({
             ))}
             {finish === 'poll' && (
               <fieldset>
-                <legend className="mb-2 text-sm font-semibold">{copy.duration}</legend>
+                <legend className="mb-1.5 text-xs font-semibold text-muted-foreground">
+                  {copy.duration}
+                </legend>
                 <div className="flex flex-wrap gap-2" role="group" aria-label={copy.duration}>
                   {[
                     [1, copy.hour],
@@ -796,6 +832,7 @@ export function DresscodeEditor({
                     <Button
                       key={hours}
                       size="sm"
+                      className={choiceClass}
                       variant={duration === hours ? 'secondary' : 'outline'}
                       aria-pressed={duration === hours}
                       onClick={() => setDuration(Number(hours))}
@@ -806,10 +843,11 @@ export function DresscodeEditor({
                 </div>
               </fieldset>
             )}
-            <Field label={copy.instruction}>
+            <Field label={copy.instruction} className={fieldClass}>
               {(control) => (
                 <Textarea
                   {...control}
+                  className={`${controlClass} min-h-20 py-2`}
                   maxLength={10000}
                   rows={2}
                   value={instruction}
@@ -828,9 +866,11 @@ export function DresscodeEditor({
               {scopeChangeText(missingScopeAttributes, copy)}
             </p>
           )}
-          <div className="flex flex-wrap justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
             <Button
               variant="ghost"
+              size="sm"
+              className={choiceClass}
               disabled={!canDismiss || mediaBusy || submitting}
               onClick={onClose}
             >
@@ -839,6 +879,8 @@ export function DresscodeEditor({
             <Button
               type="submit"
               variant="outline"
+              size="sm"
+              className={choiceClass}
               loading={submissionFinish === 'draft'}
               disabled={busy || submitting || mediaBusy}
             >
@@ -846,7 +888,8 @@ export function DresscodeEditor({
             </Button>
             {finish === 'direct' && state.permissions.can_confirm && (
               <Button
-                variant="outline"
+                size="sm"
+                className={choiceClass}
                 loading={submissionFinish === 'direct'}
                 disabled={
                   busy ||
@@ -863,6 +906,8 @@ export function DresscodeEditor({
             )}
             {finish === 'poll' && (
               <Button
+                size="sm"
+                className={choiceClass}
                 loading={submissionFinish === 'poll'}
                 disabled={
                   busy || submitting || mediaBusy || !current || missingScopeAttributes.length > 0

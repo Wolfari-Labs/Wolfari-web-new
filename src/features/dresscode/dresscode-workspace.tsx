@@ -1,5 +1,16 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Check, Clock3, Lock, MoreHorizontal, Palette, Plus, Shirt } from 'lucide-react';
+import {
+  CalendarDays,
+  Check,
+  Clock3,
+  Lock,
+  MoreHorizontal,
+  Palette,
+  Plus,
+  Search,
+  Shirt,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge, Skeleton } from '@/components/ui/card';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -197,7 +208,7 @@ export function ProposalDetail({
       <DialogContent
         title={proposal.title}
         description={scopeText(proposal, state, copy)}
-        className="sm:w-[min(94vw,44rem)]"
+        className="p-4 sm:w-[min(94vw,44rem)] sm:rounded-[20px] sm:p-5"
       >
         <div className="grid gap-4">
           <div className="flex flex-wrap items-center gap-2">
@@ -208,7 +219,7 @@ export function ProposalDetail({
             <p className="text-sm whitespace-pre-wrap">{proposal.instruction}</p>
           )}
           {!active && base && (
-            <div className="grid gap-2 rounded-xl bg-info-soft p-3 text-sm">
+            <div className="grid gap-2 rounded-2xl border border-primary/20 bg-primary-soft/40 p-3 text-sm">
               <strong>{copy.effective}</strong>
               <RuleSummary rule={base.values.COLOR} />
               <RuleSummary rule={base.values.GARMENT} />
@@ -268,7 +279,7 @@ export function ProposalDetail({
             </section>
           )}
           {round && showBallot && (
-            <div className="grid gap-1 rounded-xl bg-surface-muted p-3 text-sm">
+            <div className="grid gap-1 rounded-2xl border border-border bg-surface-muted/60 p-3 text-xs text-muted-foreground">
               <p className="flex items-center gap-2">
                 <Clock3 className="size-4" aria-hidden="true" />
                 <time dateTime={round.closes_at}>
@@ -325,8 +336,10 @@ export function ProposalDetail({
                       <div key={option.id} className="grid gap-2">
                         <label
                           className={cn(
-                            'flex min-h-14 items-start gap-3 rounded-xl border border-border p-3 text-sm',
-                            selected === option.id && 'border-primary bg-primary-soft/40',
+                            'flex min-h-12 items-start gap-3 rounded-xl border border-border bg-surface px-3 py-2.5 text-sm transition-colors',
+                            selected === option.id
+                              ? 'border-primary/40 bg-primary-soft/40'
+                              : 'hover:bg-surface-muted',
                           )}
                         >
                           <input
@@ -407,6 +420,8 @@ export function ProposalDetail({
           )}
           {open && (
             <Button
+              size="sm"
+              className="min-h-10 rounded-xl"
               loading={busy}
               disabled={!canVote || !answers.length}
               onClick={() => {
@@ -423,7 +438,7 @@ export function ProposalDetail({
           )}
           {state.permissions.can_edit && !finalStatus && (isDraft || canReround) && (
             <div className="flex flex-wrap items-end gap-2">
-              <label className="grid flex-1 gap-1 text-sm">
+              <label className="grid flex-1 gap-1 text-xs font-semibold text-muted-foreground">
                 {copy.duration}
                 <select
                   className={selectClass}
@@ -437,6 +452,8 @@ export function ProposalDetail({
                 </select>
               </label>
               <Button
+                size="sm"
+                className="min-h-10 rounded-xl"
                 variant="outline"
                 disabled={busy || (isDraft && proposal.questions.some((q) => q.options.length < 2))}
                 onClick={() =>
@@ -458,6 +475,8 @@ export function ProposalDetail({
           )}
           {state.permissions.can_confirm && showBallot && (
             <Button
+              size="sm"
+              className="min-h-10 rounded-xl"
               loading={busy}
               disabled={!canConfirm}
               onClick={() =>
@@ -498,19 +517,33 @@ export function ProposalDetail({
               </ol>
             </details>
           )}
-          <div className="flex flex-wrap justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
             {state.permissions.can_edit && isDraft && (
-              <Button variant="outline" disabled={busy} onClick={onEdit}>
+              <Button
+                size="sm"
+                className="rounded-xl"
+                variant="outline"
+                disabled={busy}
+                onClick={onEdit}
+              >
                 {copy.edit}
               </Button>
             )}
             {active && state.permissions.can_edit && (
-              <Button variant="outline" disabled={busy} onClick={onEdit}>
+              <Button
+                size="sm"
+                className="rounded-xl"
+                variant="outline"
+                disabled={busy}
+                onClick={onEdit}
+              >
                 {copy.change}
               </Button>
             )}
             {state.permissions.can_edit && !finalStatus && (
               <Button
+                size="sm"
+                className="rounded-xl"
                 variant="ghost"
                 disabled={busy}
                 onClick={() => {
@@ -521,7 +554,13 @@ export function ProposalDetail({
                 {copy.cancelProposal}
               </Button>
             )}
-            <Button variant="ghost" disabled={!canDismiss} onClick={onClose}>
+            <Button
+              size="sm"
+              className="rounded-xl"
+              variant="ghost"
+              disabled={!canDismiss}
+              onClick={onClose}
+            >
               {copy.close}
             </Button>
           </div>
@@ -675,376 +714,419 @@ export function DresscodeWorkspace({
           ? copy.forbidden
           : copy.error));
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto grid max-w-[1200px] gap-5 p-4 sm:p-6 lg:p-8">
-        <header className="flex flex-wrap items-center gap-3">
-          <h2 className="flex-1 text-[32px] font-extrabold tracking-[-0.03em] text-ink">
-            {copy.title}
-          </h2>
-          {state.permissions.can_edit && (
-            <>
-              {state.permissions.can_confirm && (
-                <Button disabled={locked} onClick={() => setEditor({ finish: 'direct' })}>
-                  <Plus aria-hidden="true" />
-                  {copy.addDirect}
-                </Button>
-              )}
-              <Button
-                variant="outline"
-                disabled={locked}
-                onClick={() => setEditor({ finish: 'poll' })}
-              >
-                <Plus aria-hidden="true" />
-                {copy.createPoll}
-              </Button>
-            </>
-          )}
-        </header>
-        {!state.permissions.can_confirm && (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Lock className="size-4" aria-hidden="true" />
-            {copy.readOnly}
-          </p>
-        )}
-        {(error || query.isError) && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center gap-2 rounded-xl bg-warning-soft p-3 text-sm text-warning"
-          >
-            <span className="flex-1">{query.isError ? copy.conflict : errorCopy}</span>
-            <Button size="sm" variant="outline" onClick={() => void query.refetch()}>
-              {copy.refresh}
-            </Button>
-            {commands.unknown && (
+    <div className="flex h-full min-h-0 flex-col bg-surface">
+      <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-4 py-2.5 sm:px-5">
+        <h2 className="flex min-h-10 flex-1 items-center gap-2 text-sm font-semibold text-ink">
+          <Shirt className="size-4 text-primary" aria-hidden="true" />
+          {copy.title}
+        </h2>
+        {state.permissions.can_edit && (
+          <>
+            {state.permissions.can_confirm && (
               <Button
                 size="sm"
-                disabled={commands.isPending}
-                onClick={() => void commands.retry().catch(() => undefined)}
+                className="min-h-10 rounded-xl px-4"
+                disabled={locked}
+                onClick={() => setEditor({ finish: 'direct' })}
               >
-                {copy.retryCommand}
+                <Plus aria-hidden="true" />
+                {copy.addDirect}
               </Button>
             )}
-          </div>
+            <Button
+              size="sm"
+              className="min-h-10 rounded-xl px-4"
+              variant="outline"
+              disabled={locked}
+              onClick={() => setEditor({ finish: 'poll' })}
+            >
+              <Plus aria-hidden="true" />
+              {copy.createPoll}
+            </Button>
+          </>
         )}
-        {state.permissions.can_edit && state.activities.length > 0 && (
-          <details className="rounded-xl border border-border bg-surface p-4">
-            <summary className="cursor-pointer text-sm font-semibold">
-              {copy.sessionAssignment}
-            </summary>
-            <p className="mt-2 text-xs text-muted-foreground">{copy.sessionAssignmentHint}</p>
-            <ul className="mt-3 grid max-h-80 gap-3 overflow-y-auto">
-              {state.activities.map((activity) => (
-                <li
-                  key={activity.id}
-                  className="grid gap-2 sm:grid-cols-[1fr_12rem] sm:items-center"
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="grid gap-4 p-4 sm:p-5">
+          {!state.permissions.can_confirm && (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Lock className="size-4" aria-hidden="true" />
+              {copy.readOnly}
+            </p>
+          )}
+          {(error || query.isError) && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center gap-2 rounded-xl bg-warning-soft p-3 text-sm text-warning"
+            >
+              <span className="flex-1">{query.isError ? copy.conflict : errorCopy}</span>
+              <Button size="sm" variant="outline" onClick={() => void query.refetch()}>
+                {copy.refresh}
+              </Button>
+              {commands.unknown && (
+                <Button
+                  size="sm"
+                  disabled={commands.isPending}
+                  onClick={() => void commands.retry().catch(() => undefined)}
                 >
-                  <label htmlFor={`activity-session-${activity.id}`} className="grid gap-1 text-sm">
-                    <strong>{activity.title}</strong>
-                    <span className="text-xs text-muted-foreground">
-                      {activity.plan_date} ·{' '}
-                      {activity.session ? copy.sessions[activity.session] : copy.noSession}
-                    </span>
-                  </label>
-                  <select
-                    id={`activity-session-${activity.id}`}
-                    className={selectClass}
-                    disabled={locked}
-                    value={activity.manual_session ?? ''}
-                    onChange={(event) => {
-                      void run({
-                        kind: 'set-session',
-                        activity_id: activity.id,
-                        session:
-                          event.target.value === ''
-                            ? null
-                            : (event.target.value as NonNullable<typeof activity.manual_session>),
-                      }).catch(() => undefined);
-                    }}
+                  {copy.retryCommand}
+                </Button>
+              )}
+            </div>
+          )}
+          {state.permissions.can_edit && state.activities.length > 0 && (
+            <details className="rounded-[20px] border border-border bg-surface-muted/40 px-4 py-3">
+              <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">
+                {copy.sessionAssignment}
+              </summary>
+              <p className="mt-2 text-xs text-muted-foreground">{copy.sessionAssignmentHint}</p>
+              <ul className="mt-3 grid max-h-80 gap-3 overflow-y-auto">
+                {state.activities.map((activity) => (
+                  <li
+                    key={activity.id}
+                    className="grid gap-2 rounded-xl px-2 py-1.5 hover:bg-surface sm:grid-cols-[1fr_12rem] sm:items-center"
                   >
-                    <option value="">{copy.automaticSession}</option>
-                    {Object.entries(copy.sessions).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
+                    <label
+                      htmlFor={`activity-session-${activity.id}`}
+                      className="grid gap-1 text-sm font-semibold text-ink"
+                    >
+                      <strong>{activity.title}</strong>
+                      <span className="text-xs text-muted-foreground">
+                        {activity.plan_date} ·{' '}
+                        {activity.session ? copy.sessions[activity.session] : copy.noSession}
+                      </span>
+                    </label>
+                    <select
+                      id={`activity-session-${activity.id}`}
+                      className={selectClass}
+                      disabled={locked}
+                      value={activity.manual_session ?? ''}
+                      onChange={(event) => {
+                        void run({
+                          kind: 'set-session',
+                          activity_id: activity.id,
+                          session:
+                            event.target.value === ''
+                              ? null
+                              : (event.target.value as NonNullable<typeof activity.manual_session>),
+                        }).catch(() => undefined);
+                      }}
+                    >
+                      <option value="">{copy.automaticSession}</option>
+                      {Object.entries(copy.sessions).map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          <div
+            className="flex flex-wrap items-center gap-1 border-b border-border pb-3"
+            role="group"
+            aria-label={copy.title}
+          >
+            {[
+              ['ALL', copy.all],
+              ['CONFIRMED', copy.confirmed],
+              ['VOTING', copy.voting],
+              ['DRAFT', copy.draft],
+              ['CLOSED', copy.closed],
+            ].map(([value = 'ALL', label]) => (
+              <Button
+                key={value}
+                size="sm"
+                className="min-h-10 rounded-xl px-4"
+                variant={filter === value ? 'secondary' : 'ghost'}
+                aria-pressed={filter === value}
+                onClick={() => setFilter(value)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+          {state.proposals.some(
+            (proposal) =>
+              proposal.base_decision_id && ['DRAFT', 'VOTING', 'CLOSED'].includes(proposal.status),
+          ) && (
+            <p className="text-sm text-info">
+              {copy.pendingCount}:{' '}
+              {
+                state.proposals.filter(
+                  (proposal) =>
+                    proposal.base_decision_id &&
+                    ['DRAFT', 'VOTING', 'CLOSED'].includes(proposal.status),
+                ).length
+              }
+            </p>
+          )}
+          <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)]">
+            <label className="relative min-w-0">
+              <span className="sr-only">{copy.scope}</span>
+              <SlidersHorizontal
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <select
+                className={cn(selectClass, 'pl-9')}
+                value={scopeFilter}
+                onChange={(event) => setScopeFilter(event.target.value)}
+              >
+                <option value="ALL">{copy.all}</option>
+                {Object.entries(copy.scopes).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="relative min-w-0">
+              <span className="sr-only">{copy.day}</span>
+              <CalendarDays
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <select
+                className={cn(selectClass, 'pl-9')}
+                value={dateFilter}
+                onChange={(event) => setDateFilter(event.target.value)}
+              >
+                <option value="ALL">
+                  {copy.all} · {copy.day}
+                </option>
+                {tripDates(trip).map((date) => (
+                  <option key={date} value={date}>
+                    {date}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="relative min-w-0">
+              <span className="sr-only">{copy.search}</span>
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder={copy.search}
+                className={cn(selectClass, 'pl-9')}
+              />
+            </label>
+          </div>
+          {!visible.length && !visibleSaved.length ? (
+            <EmptyState
+              icon={<Shirt className="size-7" aria-hidden="true" />}
+              title={copy.empty}
+              body={copy.emptyBody}
+            />
+          ) : (
+            <ul
+              className="grid gap-1 rounded-[20px] border border-border bg-surface p-3 shadow-[0_1px_2px_rgb(var(--shadow-color)/0.04)]"
+              aria-label={copy.title}
+            >
+              {visible.map((proposal) => {
+                const decision = state.decisions.find(
+                  (d) => d.active && d.proposal_id === proposal.id,
+                );
+                const round = latestRound(proposal);
+                return (
+                  <li
+                    key={proposal.id}
+                    className="group flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl px-3 py-2.5 transition-colors hover:bg-surface-muted"
+                  >
+                    <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-primary-soft text-primary-soft-foreground">
+                      <Shirt className="size-4" aria-hidden="true" />
+                    </span>
+                    <button
+                      className="grid min-w-32 flex-1 gap-0.5 rounded-md text-left focus-visible:ring-3 focus-visible:ring-ring/25 focus-visible:outline-none"
+                      onClick={() => setSelectedId(proposal.id)}
+                    >
+                      <strong className="text-sm font-semibold text-ink">{proposal.title}</strong>
+                      <span className="text-xs text-muted-foreground">
+                        {scopeText(proposal, state, copy)}
+                      </span>
+                    </button>
+                    <div className="grid min-w-32 gap-1 text-xs text-muted-foreground">
+                      {decision ? (
+                        <>
+                          <RuleSummary rule={decision.values.COLOR} />
+                          <RuleSummary rule={decision.values.GARMENT} />
+                        </>
+                      ) : (
+                        proposal.questions.map((question) => (
+                          <span key={question.attribute} className="text-xs text-muted-foreground">
+                            {question.attribute === 'COLOR' ? copy.color : copy.garment} ·{' '}
+                            {question.options.length} {copy.option.toLowerCase()}
+                          </span>
+                        ))
+                      )}
+                    </div>
+                    <div className="grid min-w-28 gap-1">
+                      <Badge
+                        tone={
+                          decision ? 'success' : proposal.status === 'VOTING' ? 'sun' : 'neutral'
+                        }
+                      >
+                        {statusText(proposal, copy)}
+                      </Badge>
+                      {round?.status === 'OPEN' && (
+                        <span className="text-xs text-muted-foreground">
+                          {round.completed_member_count}/{round.eligible_voter_count}{' '}
+                          {copy.progress}
+                        </span>
+                      )}
+                      {proposal.base_decision_id && !decision && (
+                        <span className="text-xs text-info">{copy.replacement}</span>
+                      )}
+                    </div>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          size="icon"
+                          className="size-8"
+                          variant="ghost"
+                          aria-label={`${copy.details}: ${proposal.title}`}
+                        >
+                          <MoreHorizontal aria-hidden="true" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onSelect={() => setSelectedId(proposal.id)}>
+                          {copy.details}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </li>
+                );
+              })}
+              {visibleSaved.map((dress) => (
+                <li
+                  key={`saved-${dress.id}`}
+                  className="group flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl px-3 py-2.5 transition-colors hover:bg-surface-muted"
+                >
+                  <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-primary-soft text-primary-soft-foreground">
+                    <Shirt className="size-4" aria-hidden="true" />
+                  </span>
+                  <button
+                    className="grid min-w-32 flex-1 gap-0.5 rounded-md text-left focus-visible:ring-3 focus-visible:ring-ring/25 focus-visible:outline-none"
+                    onClick={() => setSelectedSavedId(dress.id)}
+                  >
+                    <strong className="text-sm font-semibold text-ink">{dress.title}</strong>
+                    <span className="text-xs text-muted-foreground">
+                      {savedScopeText(dress, state, copy)}
+                    </span>
+                  </button>
+                  <p className="min-w-32 flex-1 text-xs whitespace-pre-wrap text-muted-foreground">
+                    {dress.description ?? dress.public_description}
+                  </p>
+                  <Badge tone="success">{copy.active}</Badge>
+                  <Button
+                    size="icon"
+                    className="size-8"
+                    variant="ghost"
+                    aria-label={`${copy.details}: ${dress.title}`}
+                    onClick={() => setSelectedSavedId(dress.id)}
+                  >
+                    <MoreHorizontal aria-hidden="true" />
+                  </Button>
                 </li>
               ))}
             </ul>
-          </details>
-        )}
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label={copy.title}>
-          {[
-            ['ALL', copy.all],
-            ['CONFIRMED', copy.confirmed],
-            ['VOTING', copy.voting],
-            ['DRAFT', copy.draft],
-            ['CLOSED', copy.closed],
-          ].map(([value = 'ALL', label]) => (
-            <Button
-              key={value}
-              size="sm"
-              variant={filter === value ? 'secondary' : 'ghost'}
-              aria-pressed={filter === value}
-              onClick={() => setFilter(value)}
+          )}
+          {selectedSaved && (
+            <Dialog
+              open
+              onOpenChange={(open) => {
+                if (!open) setSelectedSavedId(null);
+              }}
             >
-              {label}
-            </Button>
-          ))}
-        </div>
-        {state.proposals.some(
-          (proposal) =>
-            proposal.base_decision_id && ['DRAFT', 'VOTING', 'CLOSED'].includes(proposal.status),
-        ) && (
-          <p className="text-sm text-info">
-            {copy.pendingCount}:{' '}
-            {
-              state.proposals.filter(
-                (proposal) =>
-                  proposal.base_decision_id &&
-                  ['DRAFT', 'VOTING', 'CLOSED'].includes(proposal.status),
-              ).length
-            }
-          </p>
-        )}
-        <div className="flex flex-wrap gap-2">
-          <label className="min-w-40 flex-1">
-            <span className="sr-only">{copy.scope}</span>
-            <select
-              className={selectClass}
-              value={scopeFilter}
-              onChange={(event) => setScopeFilter(event.target.value)}
-            >
-              <option value="ALL">{copy.all}</option>
-              {Object.entries(copy.scopes).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="min-w-40 flex-1">
-            <span className="sr-only">{copy.day}</span>
-            <select
-              className={selectClass}
-              value={dateFilter}
-              onChange={(event) => setDateFilter(event.target.value)}
-            >
-              <option value="ALL">
-                {copy.all} · {copy.day}
-              </option>
-              {tripDates(trip).map((date) => (
-                <option key={date} value={date}>
-                  {date}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="min-w-48 flex-1">
-            <span className="sr-only">{copy.search}</span>
-            <input
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder={copy.search}
-              className={selectClass}
-            />
-          </label>
-        </div>
-        {!visible.length && !visibleSaved.length ? (
-          <EmptyState
-            icon={<Shirt className="size-7" aria-hidden="true" />}
-            title={copy.empty}
-            body={copy.emptyBody}
-          />
-        ) : (
-          <ul
-            className="divide-y divide-border rounded-2xl bg-surface shadow-card"
-            aria-label={copy.title}
-          >
-            {visible.map((proposal) => {
-              const decision = state.decisions.find(
-                (d) => d.active && d.proposal_id === proposal.id,
-              );
-              const round = latestRound(proposal);
-              return (
-                <li key={proposal.id} className="flex flex-wrap items-center gap-3 p-4 sm:p-5">
-                  <Shirt className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <button
-                    className="grid min-w-40 flex-1 gap-1 text-left"
-                    onClick={() => setSelectedId(proposal.id)}
-                  >
-                    <strong className="text-sm text-ink">{proposal.title}</strong>
-                    <span className="text-xs text-muted-foreground">
-                      {scopeText(proposal, state, copy)}
-                    </span>
-                  </button>
-                  <div className="grid min-w-36 gap-1 text-sm">
-                    {decision ? (
-                      <>
-                        <RuleSummary rule={decision.values.COLOR} />
-                        <RuleSummary rule={decision.values.GARMENT} />
-                      </>
-                    ) : (
-                      proposal.questions.map((question) => (
-                        <span key={question.attribute} className="text-xs text-muted-foreground">
-                          {question.attribute === 'COLOR' ? copy.color : copy.garment} ·{' '}
-                          {question.options.length} {copy.option.toLowerCase()}
-                        </span>
-                      ))
-                    )}
-                  </div>
-                  <div className="grid min-w-28 gap-1">
-                    <Badge
-                      tone={decision ? 'success' : proposal.status === 'VOTING' ? 'sun' : 'neutral'}
-                    >
-                      {statusText(proposal, copy)}
-                    </Badge>
-                    {round?.status === 'OPEN' && (
-                      <span className="text-xs text-muted-foreground">
-                        {round.completed_member_count}/{round.eligible_voter_count} {copy.progress}
-                      </span>
-                    )}
-                    {proposal.base_decision_id && !decision && (
-                      <span className="text-xs text-info">{copy.replacement}</span>
-                    )}
-                  </div>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        aria-label={`${copy.details}: ${proposal.title}`}
-                      >
-                        <MoreHorizontal aria-hidden="true" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onSelect={() => setSelectedId(proposal.id)}>
-                        {copy.details}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </li>
-              );
-            })}
-            {visibleSaved.map((dress) => (
-              <li
-                key={`saved-${dress.id}`}
-                className="flex flex-wrap items-center gap-3 p-4 sm:p-5"
+              <DialogContent
+                title={selectedSaved.title}
+                description={savedScopeText(selectedSaved, state, copy)}
+                className="p-4 sm:w-[min(94vw,44rem)] sm:rounded-[20px] sm:p-5"
               >
-                <Shirt className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <button
-                  className="grid min-w-40 flex-1 gap-1 text-left"
-                  onClick={() => setSelectedSavedId(dress.id)}
-                >
-                  <strong className="text-sm text-ink">{dress.title}</strong>
-                  <span className="text-xs text-muted-foreground">
-                    {savedScopeText(dress, state, copy)}
-                  </span>
-                </button>
-                <p className="min-w-36 flex-1 text-sm whitespace-pre-wrap text-muted-foreground">
-                  {dress.description ?? dress.public_description}
-                </p>
-                <Badge tone="success">{copy.active}</Badge>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  aria-label={`${copy.details}: ${dress.title}`}
-                  onClick={() => setSelectedSavedId(dress.id)}
-                >
-                  <MoreHorizontal aria-hidden="true" />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {selectedSaved && (
-          <Dialog
-            open
-            onOpenChange={(open) => {
-              if (!open) setSelectedSavedId(null);
-            }}
-          >
-            <DialogContent
-              title={selectedSaved.title}
-              description={savedScopeText(selectedSaved, state, copy)}
-              className="sm:w-[min(94vw,44rem)]"
-            >
-              <div className="grid gap-4 text-sm">
-                <Badge tone="success" className="justify-self-start">
-                  {copy.active}
-                </Badge>
-                {selectedSaved.description && (
-                  <p className="whitespace-pre-wrap">{selectedSaved.description}</p>
-                )}
-                {selectedSaved.public_description &&
-                  selectedSaved.public_description !== selectedSaved.description && (
-                    <p className="whitespace-pre-wrap">{selectedSaved.public_description}</p>
+                <div className="grid gap-4 text-sm">
+                  <Badge tone="success" className="justify-self-start">
+                    {copy.active}
+                  </Badge>
+                  {selectedSaved.description && (
+                    <p className="whitespace-pre-wrap">{selectedSaved.description}</p>
                   )}
-                {selectedSaved.reference_image_available && (
-                  <DressImage
-                    tripId={trip.id}
-                    dressCode={{
-                      id: selectedSaved.id,
-                      label: selectedSaved.title,
-                      plan_version: state.plan_version,
-                      reference_image_available: true,
-                    }}
-                  />
-                )}
-                <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Lock className="size-4 shrink-0" aria-hidden="true" />
-                  {copy.savedReadOnly}
-                </p>
-                <Button
-                  variant="ghost"
-                  className="justify-self-end"
-                  onClick={() => setSelectedSavedId(null)}
-                >
-                  {copy.close}
-                </Button>
-              </div>
-            </DialogContent>
-          </Dialog>
-        )}
-        {selected && !editor && (
-          <ProposalDetail
-            key={`${selected.id}:${selected.status}`}
-            proposal={selected}
-            state={state}
-            repository={repository}
-            now={now}
-            busy={locked}
-            canDismiss={!commands.isPending}
-            onCommand={run}
-            onClose={() => setSelectedId(null)}
-            onEdit={() => {
-              setSelectedId(null);
-              setEditor({
-                initial: selected,
-                ...(selected.status === 'CONFIRMED'
-                  ? { base: effectiveDecision(state, selected) }
-                  : {}),
-              });
-            }}
-          />
-        )}
-        {editor && (
-          <DresscodeEditor
-            key={editor.initial?.id ?? 'new'}
-            state={state}
-            repository={repository}
-            initial={editor.initial}
-            initialFinish={editor.finish}
-            base={editor.base}
-            busy={locked}
-            canDismiss={!commands.isPending}
-            dates={tripDates(trip)}
-            onSave={save}
-            onClose={() => setEditor(null)}
-          />
-        )}
+                  {selectedSaved.public_description &&
+                    selectedSaved.public_description !== selectedSaved.description && (
+                      <p className="whitespace-pre-wrap">{selectedSaved.public_description}</p>
+                    )}
+                  {selectedSaved.reference_image_available && (
+                    <DressImage
+                      tripId={trip.id}
+                      dressCode={{
+                        id: selectedSaved.id,
+                        label: selectedSaved.title,
+                        plan_version: state.plan_version,
+                        reference_image_available: true,
+                      }}
+                    />
+                  )}
+                  <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <Lock className="size-4 shrink-0" aria-hidden="true" />
+                    {copy.savedReadOnly}
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="justify-self-end rounded-xl"
+                    onClick={() => setSelectedSavedId(null)}
+                  >
+                    {copy.close}
+                  </Button>
+                </div>
+              </DialogContent>
+            </Dialog>
+          )}
+          {selected && !editor && (
+            <ProposalDetail
+              key={`${selected.id}:${selected.status}`}
+              proposal={selected}
+              state={state}
+              repository={repository}
+              now={now}
+              busy={locked}
+              canDismiss={!commands.isPending}
+              onCommand={run}
+              onClose={() => setSelectedId(null)}
+              onEdit={() => {
+                setSelectedId(null);
+                setEditor({
+                  initial: selected,
+                  ...(selected.status === 'CONFIRMED'
+                    ? { base: effectiveDecision(state, selected) }
+                    : {}),
+                });
+              }}
+            />
+          )}
+          {editor && (
+            <DresscodeEditor
+              key={editor.initial?.id ?? 'new'}
+              state={state}
+              repository={repository}
+              initial={editor.initial}
+              initialFinish={editor.finish}
+              base={editor.base}
+              busy={locked}
+              canDismiss={!commands.isPending}
+              dates={tripDates(trip)}
+              onSave={save}
+              onClose={() => setEditor(null)}
+            />
+          )}
+        </div>
       </div>
     </div>
   );

@@ -73,6 +73,14 @@ Dresscode đã lưu trước đây hiện cùng danh sách với nháp/bình ch�
 
 Kiểm chứng cuối: **306/306 tests trên 53 file**, trong đó Dresscode có **87 tests trên 8 file**; full ESLint, typecheck, production build và mock build đều đạt. Bao phủ lazy fetch, top 3 theo ranking, chọn/đóng/mở gợi ý, lưu một thao tác, version/POLL guards, chống gửi lặp và danh sách/bộ lọc/chi tiết legacy. HTTP trang mock cổng 5177 trả 200; đây chưa phải browser QA trực quan hoặc API/backend thật. Không sửa backend, dependency hoặc database trong delta này. Cảnh báo canvas JSDOM và chunk lớn vẫn như mốc trước.
 
+## Đồng bộ phong cách với Lịch trình — 09/12/2026
+
+Nguồn tham chiếu là giao diện hiện có trong `itinerary-page.tsx`, `day-plan.tsx` và `activity-editor.tsx`. Dresscode dùng cùng khung flex có thanh công cụ nền surface/viền dưới; bỏ tiêu đề 32px và khoảng đệm lớn. Nút/bộ lọc/control cao 40px, bo 12px; thẻ bo 20px, viền border và bóng rất nhẹ; dòng nội dung gọn có hover surface-muted. Form, chi tiết bình chọn, gợi ý và upload ảnh dùng cùng nhãn chữ nhỏ, nền surface-muted/60 và trạng thái chọn primary-soft.
+
+Chỉ sửa presentation trong module Dresscode, không đổi stylesheet/global primitives hoặc trang Lịch trình. Giữ nguyên top 3 màu và gợi ý mở bằng nút, bỏ bước xem trước, poll bắt buộc, dữ liệu lịch sử và các guard/version/quyền hiện có.
+
+Kiểm thử hiện có cho Dresscode + Lịch trình đạt **104/104 tests trên 11 file**; full ESLint, typecheck, production build, scoped Prettier và diff check đều đạt. Không thêm test chỉ kiểm class CSS; không chạy lại full suite 306 tests hoặc mock build trong delta chỉ đổi presentation này. Trang mock cổng 5177 trả HTTP 200. Đã thử kiểm tra browser thực bằng computer-use nhưng browser host báo unavailable và không chụp được accessibility state của cửa sổ Chrome; không có screenshot/visual QA PASS cho delta này.
+
 ## Giới hạn còn lại
 
 BE-18/FE-10 chưa phải gate phát hành hoàn chỉnh. Browser smoke bị công cụ dừng vì không xác minh được URL cửa sổ Edge; browser host cũng không khả dụng. Chưa có browser/API thực xuyên Gateway–gRPC–Travel–Automation–storage, device push hay kiểm tra mọi breakpoint/dark/light/zoom.

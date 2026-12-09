@@ -107,7 +107,7 @@ export function OutfitSuggestions({
       variant={selected.has(folded(idea.name)) ? 'secondary' : 'outline'}
       size="sm"
       aria-pressed={selected.has(folded(idea.name))}
-      className="h-auto min-h-10 justify-start rounded-xl px-3 py-2 text-left whitespace-normal"
+      className="h-auto min-h-10 justify-start rounded-xl border-border px-3 py-2.5 text-left text-sm whitespace-normal aria-pressed:border-primary/30"
       onClick={() => pick(idea)}
     >
       <Shirt className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -121,7 +121,7 @@ export function OutfitSuggestions({
         size="sm"
         aria-expanded={shown}
         aria-controls={panel}
-        className="justify-self-start"
+        className="min-h-10 justify-self-start rounded-xl border-border px-3"
         onClick={() => setShown((value) => !value)}
       >
         <Sparkles className="size-4" aria-hidden="true" />
@@ -131,9 +131,9 @@ export function OutfitSuggestions({
         <div id={panel} className="grid gap-3">
           <section
             aria-labelledby={heading}
-            className="grid gap-2 rounded-xl border border-border bg-surface-muted/50 p-3"
+            className="grid gap-2 rounded-2xl border border-border bg-surface-muted/60 p-3"
           >
-            <h4 id={heading} className="flex items-center gap-2 font-semibold">
+            <h4 id={heading} className="flex items-center gap-2 text-sm font-semibold text-ink">
               <Sparkles className="size-4" aria-hidden="true" />
               {english ? 'Quick outfit choices' : 'Chọn nhanh trang phục'}
             </h4>
@@ -179,7 +179,7 @@ export function OutfitSuggestions({
               <Button
                 variant="ghost"
                 size="sm"
-                className="justify-self-start"
+                className="min-h-10 justify-self-start rounded-xl px-3"
                 onClick={() => void library.refetch()}
               >
                 {copy.refresh}
@@ -189,7 +189,7 @@ export function OutfitSuggestions({
           {(messages.size > 0 || notices.isFetching || notices.isError) && (
             <section
               aria-labelledby={noticesHeading}
-              className="rounded-xl border border-border p-3 text-xs"
+              className="rounded-2xl border border-border bg-surface p-3 text-xs"
             >
               <h4 id={noticesHeading} className="flex items-center gap-2 font-semibold">
                 <Info className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -214,7 +214,12 @@ export function OutfitSuggestions({
                       ? 'Activity guidance could not be loaded.'
                       : 'Chưa tải được lưu ý theo hoạt động.'}
                   </p>
-                  <Button variant="ghost" size="sm" onClick={() => void notices.refetch()}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="min-h-10 rounded-xl px-3"
+                    onClick={() => void notices.refetch()}
+                  >
                     {copy.refresh}
                   </Button>
                 </div>
