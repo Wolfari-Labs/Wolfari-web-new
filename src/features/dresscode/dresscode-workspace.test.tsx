@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import { MOCK_TRIPS } from '@/features/trips/trips-repository.mock';
+import { tripDates } from '@/features/plan/itinerary-model';
 import { DresscodeWorkspace } from './dresscode-workspace';
 import type { DresscodeRepository, Proposal, Workflow } from './dresscode-types';
 
@@ -83,6 +84,31 @@ function setup(value: Workflow, overrides: Partial<DresscodeRepository> = {}) {
       plan_version: 1,
     })),
     execute: vi.fn(async () => ({ plan_version: 2 })),
+    recommendations: vi.fn(async () => ({
+      colors: [
+        {
+          id: 'white',
+          name_vi: 'Trắng',
+          hex: '#FFFFFF',
+          context_label: 'Gợi ý theo phạm vi',
+          source: 'MOCK' as const,
+        },
+        {
+          id: 'purple',
+          name_vi: 'Tím',
+          hex: '#6F4BA3',
+          context_label: 'Gợi ý theo phạm vi',
+          source: 'MOCK' as const,
+        },
+        {
+          id: 'navy',
+          name_vi: 'Xanh navy',
+          hex: '#203864',
+          context_label: 'Gợi ý theo phạm vi',
+          source: 'MOCK' as const,
+        },
+      ],
+    })),
     ...overrides,
   };
   render(
@@ -110,7 +136,86 @@ describe('dress code workspace', () => {
     expect(screen.getByRole('button', { name: 'Tạo bình chọn' })).toBeVisible();
   });
 
-  it('saves a previewed direct choice then confirms the server-assigned option without opening a poll', async () => {
+  it('shows saved dress codes in the same list without an extra active-rules section', async () => {
+    const current = state();
+    current.proposals = [];
+    const description = 'Tím #6F4BA3 và trắng #FFFFFF\nÁo nhóm, chuẩn bị trước chuyến đi.';
+    current.legacy = [
+      { id: 'saved-look', label: 'Áo nhóm cả chuyến', description, scope_type: 'TRIP' },
+    ];
+    const { user, repository } = setup(current);
+    const list = await screen.findByRole('list', { name: 'Trang phục' });
+    expect(within(list).getByRole('button', { name: /^Áo nhóm cả chuyến/ })).toBeVisible();
+    expect(within(list).getByText('Đang áp dụng')).toBeVisible();
+    expect(screen.queryByText('Chưa có Dresscode')).not.toBeInTheDocument();
+    expect(screen.queryByText('Legacy rules')).not.toBeInTheDocument();
+    expect(screen.queryByText('Quy ước đang áp dụng')).not.toBeInTheDocument();
+    await user.click(within(list).getByRole('button', { name: /^Áo nhóm cả chuyến/ }));
+    const detail = screen.getByRole('dialog', { name: 'Áo nhóm cả chuyến' });
+    expect(within(detail).getByText(/Tím #6F4BA3 và trắng #FFFFFF/).textContent).toBe(description);
+    expect(within(detail).getByText('Dresscode đã lưu này hiện chỉ có thể xem.')).toBeVisible();
+    expect(within(detail).queryByRole('button', { name: 'Lưu ngay' })).not.toBeInTheDocument();
+    expect(repository.execute).not.toHaveBeenCalled();
+    await user.click(within(detail).getAllByRole('button', { name: 'Đóng' }).at(-1)!);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('filters saved and new dress codes together by status', async () => {
+    const current = state();
+    current.legacy = [{ id: 'saved', label: 'Áo nhóm đã lưu', scope_type: 'TRIP' }];
+    const { user } = setup(current);
+    const list = await screen.findByRole('list', { name: 'Trang phục' });
+    expect(within(list).getByRole('button', { name: /^Đại Nội/ })).toBeVisible();
+    expect(within(list).getByRole('button', { name: /^Áo nhóm đã lưu/ })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Đang bình chọn' }));
+    expect(screen.queryByRole('button', { name: /^Áo nhóm đã lưu/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Đại Nội/ })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Đã chốt' }));
+    expect(screen.getByRole('button', { name: /^Áo nhóm đã lưu/ })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^Đại Nội/ })).not.toBeInTheDocument();
+  });
+
+  it('uses the same scope, date and search filters for saved activity dress codes', async () => {
+    const current = state();
+    const dates = tripDates(MOCK_TRIPS[0]!);
+    current.activities = [
+      {
+        id: 'second-visit',
+        title: 'Lần ghé buổi tối',
+        plan_date: dates[0]!,
+        local_hour: 19,
+        session: 'EVENING',
+        manual_session: null,
+        session_source: 'AUTO',
+      },
+    ];
+    current.legacy = [
+      {
+        id: 'saved',
+        label: 'Áo nhóm đã lưu',
+        scope_type: 'ACTIVITY',
+        activity_id: 'second-visit',
+        description: 'Quần tối màu',
+        public_description: 'Mang giày thoải mái',
+      },
+      { id: 'other', label: 'Áo sơ mi cả chuyến', scope_type: 'TRIP' },
+    ];
+    const { user } = setup(current);
+    await screen.findByRole('button', { name: /^Áo nhóm đã lưu/ });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Phạm vi' }), 'ACTIVITY');
+    expect(screen.queryByRole('button', { name: /^Áo sơ mi cả chuyến/ })).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole('list', { name: 'Trang phục' })).getByText('Lần ghé buổi tối'),
+    ).toBeVisible();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Ngày' }), dates[0]!);
+    expect(screen.getByRole('button', { name: /^Áo nhóm đã lưu/ })).toBeVisible();
+    await user.type(screen.getByRole('searchbox'), 'giày thoải mái');
+    expect(screen.getByRole('button', { name: /^Áo nhóm đã lưu/ })).toBeVisible();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Ngày' }), dates[1]!);
+    expect(screen.queryByRole('button', { name: /^Áo nhóm đã lưu/ })).not.toBeInTheDocument();
+  });
+
+  it('saves a direct choice in one action then confirms the server-assigned option without opening a poll', async () => {
     let current = state();
     current.proposals = [];
     current.decisions = [
@@ -163,12 +268,16 @@ describe('dress code workspace', () => {
     await user.click(await screen.findByRole('button', { name: 'Thêm trực tiếp' }));
     const dialog = screen.getByRole('dialog', { name: 'Thêm trực tiếp' });
     await user.type(within(dialog).getByLabelText('Tên Dresscode'), 'Màu áo nhóm');
-    await user.click(within(dialog).getByRole('button', { name: 'Trắng #FFFFFF' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Gợi ý màu' }));
+    await user.click(await within(dialog).findByRole('button', { name: 'Trắng #FFFFFF' }));
     const confirm = within(dialog).getByRole('button', { name: 'Lưu ngay' });
-    expect(confirm).toBeDisabled();
+    expect(confirm).toBeEnabled();
     expect(execute).not.toHaveBeenCalled();
-    await user.click(within(dialog).getByRole('button', { name: 'Xem trước quy ước' }));
-    await waitFor(() => expect(confirm).toBeEnabled());
+    expect(
+      within(dialog).queryByRole('button', { name: 'Xem trước quy ước' }),
+    ).not.toBeInTheDocument();
+    await user.click(confirm);
+    await waitFor(() => expect(execute).toHaveBeenCalledTimes(2));
     expect(repository.preview).toHaveBeenCalledWith(
       MOCK_TRIPS[0]!.id,
       expect.objectContaining({
@@ -187,8 +296,6 @@ describe('dress code workspace', () => {
       }),
       1,
     );
-    await user.click(confirm);
-    await waitFor(() => expect(execute).toHaveBeenCalledTimes(2));
     expect(execute.mock.calls.map((call) => call[2].kind)).toEqual(['save', 'decide']);
     expect(execute).toHaveBeenNthCalledWith(
       2,
@@ -211,7 +318,7 @@ describe('dress code workspace', () => {
     ).toBe(true);
   });
 
-  it('opens a poll with immediately visible selectable colour swatches', async () => {
+  it('shows suggested swatches only after opening colour suggestions in a poll', async () => {
     const current = state();
     current.proposals = [];
     const { user, repository } = setup(current);
@@ -222,7 +329,10 @@ describe('dress code workspace', () => {
       'aria-pressed',
       'true',
     );
-    const white = within(dialog).getByRole('button', { name: 'Trắng #FFFFFF' });
+    expect(within(dialog).queryByRole('button', { name: 'Trắng #FFFFFF' })).not.toBeInTheDocument();
+    expect(repository.recommendations).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Gợi ý màu' }));
+    const white = await within(dialog).findByRole('button', { name: 'Trắng #FFFFFF' });
     const purple = within(dialog).getByRole('button', { name: 'Tím #6F4BA3' });
     expect(white).toBeVisible();
     expect(purple).toBeVisible();

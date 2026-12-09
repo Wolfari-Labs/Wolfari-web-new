@@ -54,24 +54,39 @@ function setup(
 
 describe('grounded activity guidance', () => {
   it('renders notices only for the selected activities and preserves the empty-library explanation', async () => {
-    setup({
+    const { user, repository } = setup({
       scope_type: 'TRIP',
       selection_mode: 'SELECTED',
       activity_ids: ['chosen'],
     });
+    const toggle = screen.getByRole('button', { name: 'Gợi ý trang phục' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(repository.library).not.toHaveBeenCalled();
+    expect(repository.notices).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Áo dài' })).not.toBeInTheDocument();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('button', { name: 'Áo dài' })).toBeVisible();
     expect(document.querySelector('details')).toBeNull();
     expect(await screen.findByText('Chọn giày phù hợp cho hoạt động được chọn.')).toBeVisible();
     expect(screen.queryByText('Lưu ý dành riêng cho hoạt động khác.')).not.toBeInTheDocument();
     expect(screen.getByText(/Chưa có mẫu riêng cho phạm vi này/)).toBeVisible();
+    await user.click(toggle);
+    expect(screen.queryByRole('button', { name: 'Áo dài' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('Chọn giày phù hợp cho hoạt động được chọn.'),
+    ).not.toBeInTheDocument();
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('waits for a nonempty selection before requesting subset notices', async () => {
-    const { repository } = setup({
+    const { repository, user } = setup({
       scope_type: 'TRIP',
       selection_mode: 'SELECTED',
       activity_ids: [],
     });
+    expect(repository.library).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Gợi ý trang phục' }));
     await waitFor(() => expect(repository.library).toHaveBeenCalled());
     expect(repository.notices).not.toHaveBeenCalled();
     expect(
@@ -85,6 +100,7 @@ describe('grounded activity guidance', () => {
       { scope_type: 'TRIP', selection_mode: 'ALL', activity_ids: [] },
       { selectedNames: ['Áo dài', 'Sơ mi'] },
     );
+    await user.click(screen.getByRole('button', { name: 'Gợi ý trang phục' }));
     const aoDai = screen.getByRole('button', { name: 'Áo dài' });
     expect(aoDai).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Sơ mi' })).toHaveAttribute('aria-pressed', 'true');
@@ -122,6 +138,7 @@ describe('grounded activity guidance', () => {
         },
       },
     );
+    await user.click(screen.getByRole('button', { name: 'Gợi ý trang phục' }));
     await screen.findByText('Từ thư viện trang phục');
     expect(screen.getAllByRole('button', { name: 'Sơ mi' })).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: 'Sơ mi' }));
@@ -137,7 +154,7 @@ describe('grounded activity guidance', () => {
   });
 
   it('preserves quick/manual choices when both remote sources fail', async () => {
-    setup(
+    const { user } = setup(
       { scope_type: 'TRIP', selection_mode: 'ALL', activity_ids: [] },
       {
         repository: {
@@ -150,6 +167,7 @@ describe('grounded activity guidance', () => {
         },
       },
     );
+    await user.click(screen.getByRole('button', { name: 'Gợi ý trang phục' }));
     expect(await screen.findByText('Chưa tải được lưu ý theo hoạt động.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Áo dài' })).toBeVisible();
     expect(screen.getByText(/Chưa có mẫu riêng cho phạm vi này/)).toBeVisible();

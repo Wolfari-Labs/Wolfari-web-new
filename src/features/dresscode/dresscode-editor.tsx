@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -208,11 +208,9 @@ export function DresscodeEditor({
   const [duration, setDuration] = useState(24);
   const [customColor, setCustomColor] = useState('#6F4BA3');
   const [error, setError] = useState('');
-  const [preview, setPreview] = useState<Awaited<
-    ReturnType<DresscodeRepository['preview']>
-  > | null>(null);
-  const [previewKey, setPreviewKey] = useState('');
-  const [previewBusy, setPreviewBusy] = useState(false);
+  const [submissionFinish, setSubmissionFinish] = useState<Finish | null>(null);
+  const submitting = submissionFinish !== null;
+  const submittingRef = useRef(false);
   const [mediaBusy, setMediaBusy] = useState(false);
   const activities = state.activities.filter(
     (activity) =>
@@ -363,12 +361,11 @@ export function DresscodeEditor({
           (attribute) => base.values[attribute] && !attributes.includes(attribute),
         )
       : [];
-  const fingerprint = JSON.stringify(current);
-  const freshPreview = previewKey === fingerprint && preview?.plan_version === state.plan_version;
-  const requiresVote =
-    Boolean(base && attributes.some((attribute) => base.origins[attribute] === 'POLL')) ||
-    Boolean(freshPreview && preview?.requires_revote_attributes.length);
+  const requiresVote = Boolean(
+    base && attributes.some((attribute) => base.origins[attribute] === 'POLL'),
+  );
   async function submit(finish: Finish) {
+    if (busy || mediaBusy || submittingRef.current) return;
     const value = input();
     if (!value) return setError(copy.invalid);
     if (missingScopeAttributes.length)
@@ -377,19 +374,35 @@ export function DresscodeEditor({
       return setError(copy.pollOptions);
     if (finish === 'direct' && value.questions.some((q) => q.options.length !== 1))
       return setError(copy.directOne);
-    if (finish !== 'draft' && !freshPreview) return setError(copy.previewRequired);
+    if (finish === 'direct' && requiresVote) return setError(copy.locked);
     setError('');
+    submittingRef.current = true;
+    setSubmissionFinish(finish);
     try {
+      if (finish !== 'draft') {
+        const validation = await repository.preview(state.trip_id, value, state.plan_version);
+        if (validation.plan_version !== state.plan_version) {
+          setError(copy.conflict);
+          return;
+        }
+        if (finish === 'direct' && validation.requires_revote_attributes.length) {
+          setError(copy.locked);
+          return;
+        }
+      }
       await onSave(value, finish, duration);
     } catch (error) {
       setError(dresscodeDomainError(error, copy) ?? copy.error);
+    } finally {
+      submittingRef.current = false;
+      setSubmissionFinish(null);
     }
   }
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && canDismiss && !mediaBusy) onClose();
+        if (!open && canDismiss && !mediaBusy && !submittingRef.current) onClose();
       }}
     >
       <DialogContent
@@ -411,7 +424,7 @@ export function DresscodeEditor({
           }}
           className="grid gap-4"
         >
-          <fieldset disabled={busy || previewBusy || mediaBusy} className="grid min-w-0 gap-4">
+          <fieldset disabled={busy || submitting || mediaBusy} className="grid min-w-0 gap-4">
             <div className="grid gap-2 rounded-xl bg-surface-muted p-3">
               <div role="group" aria-label={copy.createMode} className="flex flex-wrap gap-2">
                 {state.permissions.can_confirm && (
@@ -804,46 +817,6 @@ export function DresscodeEditor({
                 />
               )}
             </Field>
-            <Button
-              variant="outline"
-              loading={previewBusy}
-              disabled={!current || missingScopeAttributes.length > 0}
-              onClick={async () => {
-                if (!current) return;
-                setPreviewBusy(true);
-                setError('');
-                try {
-                  const result = await repository.preview(
-                    state.trip_id,
-                    current,
-                    state.plan_version,
-                  );
-                  setPreview(result);
-                  setPreviewKey(fingerprint);
-                } catch (error) {
-                  setError(dresscodeDomainError(error, copy) ?? copy.error);
-                } finally {
-                  setPreviewBusy(false);
-                }
-              }}
-            >
-              {copy.preview}
-            </Button>
-            {freshPreview && preview && (
-              <div role="status" className="grid gap-1 rounded-xl bg-info-soft p-3 text-sm">
-                <strong>
-                  {copy.affected}: {preview.affected_activity_ids.length}
-                </strong>
-                {requiresVote && <p>{copy.locked}</p>}
-                <ul>
-                  {preview.affected_activity_ids.map((activityId) => (
-                    <li key={activityId}>
-                      {state.activities.find((a) => a.id === activityId)?.title ?? activityId}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
           </fieldset>
           {error && (
             <p role="alert" className="text-sm text-danger">
@@ -855,18 +828,34 @@ export function DresscodeEditor({
               {scopeChangeText(missingScopeAttributes, copy)}
             </p>
           )}
-          <p className="text-xs text-muted-foreground">{copy.previewRequired}</p>
           <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="ghost" disabled={!canDismiss || mediaBusy} onClick={onClose}>
+            <Button
+              variant="ghost"
+              disabled={!canDismiss || mediaBusy || submitting}
+              onClick={onClose}
+            >
               {copy.close}
             </Button>
-            <Button type="submit" variant="outline" loading={busy} disabled={mediaBusy}>
+            <Button
+              type="submit"
+              variant="outline"
+              loading={submissionFinish === 'draft'}
+              disabled={busy || submitting || mediaBusy}
+            >
               {copy.saveDraft}
             </Button>
             {finish === 'direct' && state.permissions.can_confirm && (
               <Button
                 variant="outline"
-                disabled={busy || mediaBusy || !freshPreview || requiresVote}
+                loading={submissionFinish === 'direct'}
+                disabled={
+                  busy ||
+                  submitting ||
+                  mediaBusy ||
+                  !current ||
+                  missingScopeAttributes.length > 0 ||
+                  requiresVote
+                }
                 onClick={() => void submit('direct')}
               >
                 {copy.saveNow}
@@ -874,7 +863,10 @@ export function DresscodeEditor({
             )}
             {finish === 'poll' && (
               <Button
-                disabled={busy || mediaBusy || !freshPreview}
+                loading={submissionFinish === 'poll'}
+                disabled={
+                  busy || submitting || mediaBusy || !current || missingScopeAttributes.length > 0
+                }
                 onClick={() => void submit('poll')}
               >
                 {copy.createPoll}

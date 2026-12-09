@@ -13,6 +13,7 @@ import { EmptyState } from '@/components/ui/states';
 import { isApiError } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { tripDates } from '@/features/plan/itinerary-model';
+import { DressImage } from '@/features/plan/components/dress-image';
 import type { Trip } from '@/features/trips/trips-repository';
 import { useDresscodeCopy, type DresscodeCopy } from './dresscode-copy';
 import { DresscodeEditor, selectClass, type Finish } from './dresscode-editor';
@@ -32,6 +33,7 @@ import { useDresscode, useDresscodeCommands } from './dresscode-queries';
 import { ReferenceGallery } from './reference-media';
 import { PhotoProposalDialog } from './photo-proposal-dialog';
 import { dresscodeDomainError } from './dresscode-errors';
+import { normalizeLegacyDresscodes, type LegacyDresscode } from './legacy-dresscodes';
 import type {
   Attribute,
   Command,
@@ -77,6 +79,20 @@ function statusText(proposal: Proposal, copy: DresscodeCopy) {
     CONFIRMED: copy.confirmed,
     CANCELLED: copy.cancelled,
   }[proposal.status];
+}
+
+function savedScopeText(dress: LegacyDresscode, state: Workflow, copy: DresscodeCopy) {
+  if (dress.scope_type === 'ACTIVITY')
+    return (
+      state.activities.find((activity) => activity.id === dress.target_id)?.title ?? copy.activity
+    );
+  return [
+    copy.scopes[dress.scope_type],
+    dress.plan_date,
+    dress.session ? copy.sessions[dress.session] : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 export function ProposalDetail({
@@ -532,6 +548,7 @@ export function DresscodeWorkspace({
   const [scopeFilter, setScopeFilter] = useState('ALL');
   const [dateFilter, setDateFilter] = useState('ALL');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedSavedId, setSelectedSavedId] = useState<string | null>(null);
   const [editor, setEditor] = useState<{
     initial?: Proposal;
     base?: Decision;
@@ -564,6 +581,8 @@ export function DresscodeWorkspace({
       </>
     );
   const selected = state.proposals.find((p) => p.id === selectedId);
+  const saved = normalizeLegacyDresscodes(state.legacy);
+  const selectedSaved = saved.find((dress) => dress.id === selectedSavedId);
   const visible = state.proposals.filter(
     (proposal) =>
       (filter === 'ALL' || proposal.status === filter) &&
@@ -576,6 +595,21 @@ export function DresscodeWorkspace({
           )) ||
         proposal.scope_type === 'TRIP') &&
       `${proposal.title} ${scopeText(proposal, state, copy)}`
+        .toLocaleLowerCase()
+        .includes(search.toLocaleLowerCase()),
+  );
+  const visibleSaved = saved.filter(
+    (dress) =>
+      (filter === 'ALL' || filter === 'CONFIRMED') &&
+      (scopeFilter === 'ALL' || dress.scope_type === scopeFilter) &&
+      (dateFilter === 'ALL' ||
+        dress.plan_date === dateFilter ||
+        (dress.scope_type === 'ACTIVITY' &&
+          state.activities.some(
+            (activity) => activity.id === dress.target_id && activity.plan_date === dateFilter,
+          )) ||
+        dress.scope_type === 'TRIP') &&
+      `${dress.title} ${dress.description ?? ''} ${dress.public_description ?? ''} ${savedScopeText(dress, state, copy)}`
         .toLocaleLowerCase()
         .includes(search.toLocaleLowerCase()),
   );
@@ -817,7 +851,7 @@ export function DresscodeWorkspace({
             />
           </label>
         </div>
-        {!visible.length ? (
+        {!visible.length && !visibleSaved.length ? (
           <EmptyState
             icon={<Shirt className="size-7" aria-hidden="true" />}
             title={copy.empty}
@@ -894,13 +928,85 @@ export function DresscodeWorkspace({
                 </li>
               );
             })}
+            {visibleSaved.map((dress) => (
+              <li
+                key={`saved-${dress.id}`}
+                className="flex flex-wrap items-center gap-3 p-4 sm:p-5"
+              >
+                <Shirt className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <button
+                  className="grid min-w-40 flex-1 gap-1 text-left"
+                  onClick={() => setSelectedSavedId(dress.id)}
+                >
+                  <strong className="text-sm text-ink">{dress.title}</strong>
+                  <span className="text-xs text-muted-foreground">
+                    {savedScopeText(dress, state, copy)}
+                  </span>
+                </button>
+                <p className="min-w-36 flex-1 text-sm whitespace-pre-wrap text-muted-foreground">
+                  {dress.description ?? dress.public_description}
+                </p>
+                <Badge tone="success">{copy.active}</Badge>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label={`${copy.details}: ${dress.title}`}
+                  onClick={() => setSelectedSavedId(dress.id)}
+                >
+                  <MoreHorizontal aria-hidden="true" />
+                </Button>
+              </li>
+            ))}
           </ul>
         )}
-        {state.legacy.length > 0 && (
-          <details>
-            <summary className="cursor-pointer text-sm font-semibold">{copy.effective}</summary>
-            {fallback}
-          </details>
+        {selectedSaved && (
+          <Dialog
+            open
+            onOpenChange={(open) => {
+              if (!open) setSelectedSavedId(null);
+            }}
+          >
+            <DialogContent
+              title={selectedSaved.title}
+              description={savedScopeText(selectedSaved, state, copy)}
+              className="sm:w-[min(94vw,44rem)]"
+            >
+              <div className="grid gap-4 text-sm">
+                <Badge tone="success" className="justify-self-start">
+                  {copy.active}
+                </Badge>
+                {selectedSaved.description && (
+                  <p className="whitespace-pre-wrap">{selectedSaved.description}</p>
+                )}
+                {selectedSaved.public_description &&
+                  selectedSaved.public_description !== selectedSaved.description && (
+                    <p className="whitespace-pre-wrap">{selectedSaved.public_description}</p>
+                  )}
+                {selectedSaved.reference_image_available && (
+                  <DressImage
+                    tripId={trip.id}
+                    dressCode={{
+                      id: selectedSaved.id,
+                      label: selectedSaved.title,
+                      plan_version: state.plan_version,
+                      reference_image_available: true,
+                    }}
+                  />
+                )}
+                <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <Lock className="size-4 shrink-0" aria-hidden="true" />
+                  {copy.savedReadOnly}
+                </p>
+                <Button
+                  variant="ghost"
+                  className="justify-self-end"
+                  onClick={() => setSelectedSavedId(null)}
+                >
+                  {copy.close}
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
         )}
         {selected && !editor && (
           <ProposalDetail

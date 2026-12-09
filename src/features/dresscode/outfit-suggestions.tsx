@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Info, Shirt, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -50,6 +50,8 @@ export function OutfitSuggestions({
   const { copy, language } = useDresscodeCopy();
   const english = language === 'en';
   const heading = useId();
+  const panel = useId();
+  const [shown, setShown] = useState(false);
   const noticesHeading = useId();
   const scopeKey = JSON.stringify(scope);
   const scopeReady =
@@ -66,7 +68,7 @@ export function OutfitSuggestions({
       if (!repository.library) throw new Error('Dresscode library unavailable');
       return repository.library(tripId, signal);
     },
-    enabled: Boolean(repository.library),
+    enabled: shown && Boolean(repository.library),
     staleTime: 60_000,
     retry: false,
   });
@@ -76,7 +78,7 @@ export function OutfitSuggestions({
       if (!repository.notices) throw new Error('Dresscode guidance unavailable');
       return repository.notices(tripId, scope, signal);
     },
-    enabled: Boolean(repository.notices) && scopeReady,
+    enabled: shown && Boolean(repository.notices) && scopeReady,
     retry: false,
   });
   const data = notices.data as
@@ -114,93 +116,112 @@ export function OutfitSuggestions({
   );
   return (
     <div className="grid gap-3 text-sm">
-      <section
-        aria-labelledby={heading}
-        className="grid gap-2 rounded-xl border border-border bg-surface-muted/50 p-3"
+      <Button
+        variant="outline"
+        size="sm"
+        aria-expanded={shown}
+        aria-controls={panel}
+        className="justify-self-start"
+        onClick={() => setShown((value) => !value)}
       >
-        <h4 id={heading} className="flex items-center gap-2 font-semibold">
-          <Sparkles className="size-4" aria-hidden="true" />
-          {english ? 'Quick outfit choices' : 'Chọn nhanh trang phục'}
-        </h4>
-        <p className="text-xs text-muted-foreground">
-          {poll
-            ? english
-              ? 'Choose templates or enter outfits for the group to vote on. The confirmed outfit is required.'
-              : 'Chọn mẫu hoặc nhập kiểu trang phục để cả nhóm bình chọn. Trang phục được chốt sẽ áp dụng bắt buộc.'
-            : english
-              ? 'Choose a template or enter your own outfit, then select how it applies.'
-              : 'Chọn mẫu hoặc nhập kiểu trang phục, rồi chọn mức áp dụng.'}
-        </p>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {QUICK_OUTFITS.map((idea, index) =>
-            libraryNames.has(folded(idea.name))
-              ? null
-              : outfitButton(`quick-${index}`, idea, english ? ENGLISH_OUTFITS[index] : idea.name),
-          )}
-        </div>
-        {outfits.length > 0 && (
-          <section aria-label={copy.suggestions} className="grid gap-2">
-            <h5 className="text-xs font-semibold text-muted-foreground">
-              {english ? 'From the outfit library' : 'Từ thư viện trang phục'}
-            </h5>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {outfits.map((outfit) => outfitButton(outfit.id, outfit))}
-            </div>
-          </section>
-        )}
-        {library.isFetching && (
-          <p role="status" className="text-xs text-muted-foreground">
-            {english ? 'Loading the outfit library…' : 'Đang tải thư viện trang phục…'}
-          </p>
-        )}
-        {!library.isFetching && !outfits.length && (
-          <p className="text-xs text-muted-foreground">{copy.noSuggestions}</p>
-        )}
-        {library.isError && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="justify-self-start"
-            onClick={() => void library.refetch()}
+        <Sparkles className="size-4" aria-hidden="true" />
+        {english ? 'Outfit suggestions' : 'Gợi ý trang phục'}
+      </Button>
+      {shown && (
+        <div id={panel} className="grid gap-3">
+          <section
+            aria-labelledby={heading}
+            className="grid gap-2 rounded-xl border border-border bg-surface-muted/50 p-3"
           >
-            {copy.refresh}
-          </Button>
-        )}
-      </section>
-      {(messages.size > 0 || notices.isFetching || notices.isError) && (
-        <section
-          aria-labelledby={noticesHeading}
-          className="rounded-xl border border-border p-3 text-xs"
-        >
-          <h4 id={noticesHeading} className="flex items-center gap-2 font-semibold">
-            <Info className="size-4 text-muted-foreground" aria-hidden="true" />
-            {copy.notices}
-          </h4>
-          {messages.size > 0 && (
-            <ul className="mt-2 grid list-disc gap-1 pl-4 text-muted-foreground">
-              {[...messages].map(([key, message]) => (
-                <li key={key}>{message}</li>
-              ))}
-            </ul>
-          )}
-          {notices.isFetching && (
-            <p role="status" className="mt-2 text-muted-foreground">
-              {english ? 'Loading activity guidance…' : 'Đang tải lưu ý theo hoạt động…'}
+            <h4 id={heading} className="flex items-center gap-2 font-semibold">
+              <Sparkles className="size-4" aria-hidden="true" />
+              {english ? 'Quick outfit choices' : 'Chọn nhanh trang phục'}
+            </h4>
+            <p className="text-xs text-muted-foreground">
+              {poll
+                ? english
+                  ? 'Choose templates or enter outfits for the group to vote on. The confirmed outfit is required.'
+                  : 'Chọn mẫu hoặc nhập kiểu trang phục để cả nhóm bình chọn. Trang phục được chốt sẽ áp dụng bắt buộc.'
+                : english
+                  ? 'Choose a template or enter your own outfit, then select how it applies.'
+                  : 'Chọn mẫu hoặc nhập kiểu trang phục, rồi chọn mức áp dụng.'}
             </p>
-          )}
-          {notices.isError && (
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <p className="text-muted-foreground">
-                {english
-                  ? 'Activity guidance could not be loaded.'
-                  : 'Chưa tải được lưu ý theo hoạt động.'}
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {QUICK_OUTFITS.map((idea, index) =>
+                libraryNames.has(folded(idea.name))
+                  ? null
+                  : outfitButton(
+                      `quick-${index}`,
+                      idea,
+                      english ? ENGLISH_OUTFITS[index] : idea.name,
+                    ),
+              )}
+            </div>
+            {outfits.length > 0 && (
+              <section aria-label={copy.suggestions} className="grid gap-2">
+                <h5 className="text-xs font-semibold text-muted-foreground">
+                  {english ? 'From the outfit library' : 'Từ thư viện trang phục'}
+                </h5>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {outfits.map((outfit) => outfitButton(outfit.id, outfit))}
+                </div>
+              </section>
+            )}
+            {library.isFetching && (
+              <p role="status" className="text-xs text-muted-foreground">
+                {english ? 'Loading the outfit library…' : 'Đang tải thư viện trang phục…'}
               </p>
-              <Button variant="ghost" size="sm" onClick={() => void notices.refetch()}>
+            )}
+            {!library.isFetching && !outfits.length && (
+              <p className="text-xs text-muted-foreground">{copy.noSuggestions}</p>
+            )}
+            {library.isError && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="justify-self-start"
+                onClick={() => void library.refetch()}
+              >
                 {copy.refresh}
               </Button>
-            </div>
+            )}
+          </section>
+          {(messages.size > 0 || notices.isFetching || notices.isError) && (
+            <section
+              aria-labelledby={noticesHeading}
+              className="rounded-xl border border-border p-3 text-xs"
+            >
+              <h4 id={noticesHeading} className="flex items-center gap-2 font-semibold">
+                <Info className="size-4 text-muted-foreground" aria-hidden="true" />
+                {copy.notices}
+              </h4>
+              {messages.size > 0 && (
+                <ul className="mt-2 grid list-disc gap-1 pl-4 text-muted-foreground">
+                  {[...messages].map(([key, message]) => (
+                    <li key={key}>{message}</li>
+                  ))}
+                </ul>
+              )}
+              {notices.isFetching && (
+                <p role="status" className="mt-2 text-muted-foreground">
+                  {english ? 'Loading activity guidance…' : 'Đang tải lưu ý theo hoạt động…'}
+                </p>
+              )}
+              {notices.isError && (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <p className="text-muted-foreground">
+                    {english
+                      ? 'Activity guidance could not be loaded.'
+                      : 'Chưa tải được lưu ý theo hoạt động.'}
+                  </p>
+                  <Button variant="ghost" size="sm" onClick={() => void notices.refetch()}>
+                    {copy.refresh}
+                  </Button>
+                </div>
+              )}
+            </section>
           )}
-        </section>
+        </div>
       )}
     </div>
   );

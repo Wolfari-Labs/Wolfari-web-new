@@ -4,7 +4,7 @@ Ngày 09/12/2026 (Asia/Saigon). Ba tài liệu `DRESSCODE_V1.1_*_PLAN/ROADMAP.md
 
 ## Đầu ra
 
-Backend `feat/dresscode-outfit-suggestions` triển khai schema additive V011–V013, REST `schema_version: 2`, typed rules và resolver dùng chung, draft/poll/atomic decisions, private media, legacy writer guards, Plan/PDF và thông báo. Chi tiết tại `Wolfari-backend/docs/dresscode-v1.1/IMPLEMENTATION_STATUS.md`.
+Backend `feat/dresscode-outfit-suggestions` triển khai schema additive V011–V014, REST `schema_version: 2`, typed rules và resolver dùng chung, draft/poll/atomic decisions, private media, legacy writer guards, Plan/PDF và thông báo. Chi tiết tại `Wolfari-backend/docs/dresscode-v1.1/IMPLEMENTATION_STATUS.md`.
 
 Frontend `feature/dresscode-v1.1` triển khai board/editor/ballot/OWNER confirmation, vòng bổ sung phần thiếu, thay thế có giữ official, private media/moderation, empty/manual library, grounded notices, itinerary chip, manual session controls và API/mock parity. Route và shell hiện có được giữ lại.
 
@@ -22,8 +22,8 @@ Các điểm được bảo vệ bằng kiểm thử:
 Cập nhật UX ngày 09/12/2026:
 
 - Chủ chuyến có hai nút riêng: **Thêm trực tiếp** và **Tạo bình chọn**. Luồng trực tiếp lưu draft rồi xác nhận một phương án mỗi thuộc tính, không mở poll.
-- Màu được chọn bằng nút có ô màu và tên; không có dropdown hoặc tải ảnh màu. Có bảng màu cơ bản, màu tự chọn và gợi ý theo phạm vi trong cả hai luồng.
-- Trang phục có các ô chọn nhanh, cho chỉnh tên và dùng ảnh trang phục khi cần. Luồng trực tiếp cho chọn mức áp dụng; bình chọn mới luôn bắt buộc, không hiện lựa chọn mức áp dụng. Form không còn phần biến thể được chấp nhận. Catalog thật có dữ liệu sẽ hiện thành ô; khi rỗng, vẫn dùng được mẫu nhập nhanh. Không gán đặc trưng hay yêu cầu địa điểm từ tên thành phố.
+- Màu được chọn bằng nút có ô màu và tên; không có dropdown hoặc tải ảnh màu. Nút **Gợi ý màu** mới mở/tải top 3 màu theo kết quả xếp hạng; không hiện thêm bảng màu cơ bản. Màu tự chọn vẫn dùng được trong cả hai luồng.
+- Nút **Gợi ý trang phục** mới mở các ô chọn nhanh/thư viện và tải lưu ý theo hoạt động; vẫn cho nhập tên và dùng ảnh trang phục khi cần. Luồng trực tiếp cho chọn mức áp dụng; bình chọn mới luôn bắt buộc, không hiện lựa chọn mức áp dụng. Form không còn phần biến thể được chấp nhận. Catalog thật có dữ liệu sẽ hiện thành ô; khi rỗng, vẫn dùng được mẫu nhập nhanh. Không gán đặc trưng hay yêu cầu địa điểm từ tên thành phố.
 - Chỉ còn một ghi chú chung ở cuối form. Các lệnh mới không gửi mô tả từng phương án; dữ liệu lịch sử vẫn đọc được.
 - Gợi ý màu dùng `POST /dresscode/recommendations` với `schema_version: 2`, chỉ đọc, giữ đúng scope/subset và không tạo receipt hay sửa lịch trình. Backend commit `6e87c73`; 64/64 tests liên quan và contract lint/check đạt.
 
@@ -62,6 +62,16 @@ Poll mới chỉ cho chọn màu cụ thể và trang phục `REQUIRED`. Editor 
 API và mock cùng chặn mode không hợp lệ khi công bố poll/góp phương án; request thiếu `accepted_variants` được chuẩn hóa thành `[]`. Generated Dresscode được cập nhật bằng `node scripts/gen-api.mjs --only=dresscode`, dùng backend commit `ac0e219d2adce06b0bf7af550c4bd253d4ce305e` và SHA-256 schema thực trong manifest. Generated Plan giữ nguyên mốc trước.
 
 Kiểm chứng toàn bộ frontend đạt **295/295 tests trên 52 file** với `--maxWorkers=4`; riêng Dresscode **76/76 tests trên 7 file**. Full ESLint, typecheck, production build và mock build đều đạt. Build vẫn có cảnh báo chunk lớn; JSDOM ghi cảnh báo canvas chưa triển khai trong suite, không có test thất bại. Backend tương ứng đạt **632/632 Vitest tests trên 74 file**, **22/22 migration tests**, build Trip và các gate contract. Migration V014 đã được kiểm trên PostgreSQL disposable; chưa áp dụng vào database người dùng. Browser/API thực xuyên hệ thống vẫn thuộc giới hạn bên dưới.
+
+## Bổ sung: gợi ý theo thao tác và danh sách thống nhất — 09/12/2026
+
+Gợi ý màu/trang phục mặc định đóng, chưa gọi API. Khi nhấn nút tương ứng mới mở và tải; có thể đóng/mở lại. Màu chỉ hiện 3 kết quả hợp lệ, không trùng, theo đúng thứ tự backend; không thay thuật toán xếp hạng hay tự thêm bảng màu mẫu. Không có kết quả hoặc lỗi vẫn cho nhập màu/trang phục thủ công.
+
+Đã bỏ nút, khối kết quả và yêu cầu người dùng **Xem trước quy ước**. **Lưu ngay / Tạo bình chọn** là thao tác trực tiếp; kiểm tra version/nguồn POLL/phạm vi chạy khi gửi. Nội dung đã được nhóm bình chọn tiếp tục bắt buộc theo kết quả được chốt; không mở đường sửa trực tiếp. Form khóa khi đang gửi để tránh lưu lặp.
+
+Dresscode đã lưu trước đây hiện cùng danh sách với nháp/bình chọn/đã chốt và dùng chung bộ lọc trạng thái, phạm vi, ngày, tìm kiếm. Không còn khối riêng **Quy ước đang áp dụng** bọc trang cũ. Chi tiết giữ nguyên tên, nội dung nhiều màu và ảnh riêng tư; bản cũ vẫn chỉ đọc. Không tự chuyển văn bản cũ thành typed rule, không suy diễn nguồn xác nhận. Fallback cũ chỉ dùng khi workflow nâng cấp chưa tải được.
+
+Kiểm chứng cuối: **306/306 tests trên 53 file**, trong đó Dresscode có **87 tests trên 8 file**; full ESLint, typecheck, production build và mock build đều đạt. Bao phủ lazy fetch, top 3 theo ranking, chọn/đóng/mở gợi ý, lưu một thao tác, version/POLL guards, chống gửi lặp và danh sách/bộ lọc/chi tiết legacy. HTTP trang mock cổng 5177 trả 200; đây chưa phải browser QA trực quan hoặc API/backend thật. Không sửa backend, dependency hoặc database trong delta này. Cảnh báo canvas JSDOM và chunk lớn vẫn như mốc trước.
 
 ## Giới hạn còn lại
 

@@ -51,19 +51,8 @@ function setup({
   };
 }
 
-describe('compact colour suggestion swatches', () => {
-  it('always offers a named basic palette without photographs or a collapsed menu', async () => {
-    const { container, user, onPick } = setup();
-    const palette = screen.getByRole('group', { name: 'Bảng màu cơ bản' });
-    expect(palette.querySelectorAll('button')).toHaveLength(8);
-    expect(container.querySelector('details')).toBeNull();
-    expect(screen.queryByRole('img')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Trắng #FFFFFF' }));
-    expect(onPick).toHaveBeenCalledWith({ name_vi: 'Trắng', hex: '#FFFFFF' });
-    expect(screen.getByText(/hoặc nhập màu riêng/)).toBeVisible();
-  });
-
-  it('renders actual recommendation labels/context, accepts multi-selection and strips metadata on pick', async () => {
+describe('on-demand colour suggestion swatches', () => {
+  it('requests and displays suggestions only after opening the colour suggestion button', async () => {
     const recommendations = vi.fn<NonNullable<DresscodeRepository['recommendations']>>(
       async () => ({
         colors: [
@@ -95,6 +84,13 @@ describe('compact colour suggestion swatches', () => {
       recommendations,
       selectedHexes: ['#FFFFFF', '#123abc'],
     });
+    const toggle = screen.getByRole('button', { name: 'Gợi ý màu' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(recommendations).not.toHaveBeenCalled();
+    expect(screen.queryByRole('group', { name: 'Màu được gợi ý' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Bảng màu cơ bản' })).not.toBeInTheDocument();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
     const blue = await screen.findByRole('button', { name: 'Xanh biển #123ABC' });
     expect(blue).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Trắng ngà #FFFFFF' })).toHaveAttribute(
@@ -108,17 +104,52 @@ describe('compact colour suggestion swatches', () => {
     expect(onPick).toHaveBeenCalledWith({ name_vi: 'Xanh biển', hex: '#123ABC' });
     expect(onPick.mock.calls[0]?.[0]).not.toHaveProperty('source');
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    await user.click(toggle);
+    expect(screen.queryByRole('button', { name: 'Xanh biển #123ABC' })).not.toBeInTheDocument();
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggle);
+    expect(screen.getByRole('button', { name: 'Xanh biển #123ABC' })).toBeVisible();
+    expect(recommendations).toHaveBeenCalledTimes(1);
   });
 
-  it('waits for a valid selected scope and retains basic choices while it is incomplete', async () => {
+  it('shows only the first three distinct valid colours in the ranking order', async () => {
+    const colors = [
+      { id: 'invalid', name_vi: 'Lỗi', hex: '#GGGGGG' },
+      { id: 'one', name_vi: 'Hạng một', hex: '#ABCDEF' },
+      { id: 'duplicate', name_vi: 'Trùng màu', hex: '#abcdef' },
+      { id: 'no-name', name_vi: ' ', hex: '#112233' },
+      { id: 'two', name_vi: 'Hạng hai', hex: '#123456' },
+      { id: 'three', name_vi: 'Hạng ba', hex: '#654321' },
+      { id: 'four', name_vi: 'Hạng bốn', hex: '#FFFFFF' },
+    ].map((color) => ({
+      ...color,
+      context_label: 'Xếp hạng theo phạm vi',
+      source: 'DSS' as const,
+    }));
+    const { user } = setup({
+      recommendations: vi.fn(async () => ({ colors })),
+    });
+    await user.click(screen.getByRole('button', { name: 'Gợi ý màu' }));
+    const suggestions = await screen.findByRole('group', { name: 'Màu được gợi ý' });
+    expect(
+      [...suggestions.querySelectorAll('button')].map((button) =>
+        button.getAttribute('aria-label'),
+      ),
+    ).toEqual(['Hạng một #ABCDEF', 'Hạng hai #123456', 'Hạng ba #654321']);
+    expect(screen.queryByRole('button', { name: 'Hạng bốn #FFFFFF' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Bảng màu cơ bản' })).not.toBeInTheDocument();
+  });
+
+  it('waits for both an explicit request and a valid selected scope', async () => {
     const recommendations = vi.fn<NonNullable<DresscodeRepository['recommendations']>>(
       async () => ({ colors: [] }),
     );
-    const { rerenderScope } = setup({
+    const { user, rerenderScope } = setup({
       scope: { ...all, selection_mode: 'SELECTED', activity_ids: [] },
       recommendations,
     });
-    expect(screen.getByRole('button', { name: 'Tím #6F4BA3' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Gợi ý màu' }));
+    expect(screen.getByText('Chọn phạm vi và hoạt động để xem màu gợi ý.')).toBeVisible();
     expect(recommendations).not.toHaveBeenCalled();
     const selected: Scope = { ...all, selection_mode: 'SELECTED', activity_ids: ['chosen'] };
     rerenderScope(selected);
@@ -127,18 +158,28 @@ describe('compact colour suggestion swatches', () => {
     );
   });
 
-  it('keeps the palette usable on empty or failed recommendations and can retry', async () => {
+  it('offers retry and manual-colour guidance without substituting a basic palette', async () => {
     const recommendations = vi
       .fn<NonNullable<DresscodeRepository['recommendations']>>()
       .mockRejectedValueOnce(Error('Unavailable'))
       .mockResolvedValue({ colors: [], reason: 'NO_DATA' });
-    const { user, onPick } = setup({ recommendations });
+    const { user } = setup({ recommendations });
+    await user.click(screen.getByRole('button', { name: 'Gợi ý màu' }));
     expect(await screen.findByText(/Chưa tải được gợi ý/)).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'Kem #F5ECD7' }));
-    expect(onPick).toHaveBeenCalledWith({ name_vi: 'Kem', hex: '#F5ECD7' });
+    expect(screen.getByText(/Bạn vẫn có thể nhập màu riêng/)).toBeVisible();
+    expect(screen.queryByRole('group', { name: 'Bảng màu cơ bản' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Tải lại' }));
     await waitFor(() => expect(recommendations).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByText(/Chưa tải được gợi ý/)).not.toBeInTheDocument());
-    expect(screen.getByRole('group', { name: 'Bảng màu cơ bản' })).toBeVisible();
+    expect(screen.getByText(/Chưa có màu gợi ý cho phạm vi này/)).toBeVisible();
+    expect(screen.queryByRole('group', { name: 'Màu được gợi ý' })).not.toBeInTheDocument();
+  });
+
+  it('provides a truthful empty state after opening when recommendations are unavailable', async () => {
+    const { user } = setup();
+    expect(screen.queryByText(/Chưa có màu gợi ý/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Gợi ý màu' }));
+    expect(screen.getByText(/Chưa có màu gợi ý cho phạm vi này/)).toBeVisible();
+    expect(screen.queryByRole('group')).not.toBeInTheDocument();
   });
 });
