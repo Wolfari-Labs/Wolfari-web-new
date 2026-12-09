@@ -246,4 +246,105 @@ describe('demo dresscode semantics', () => {
     ).rejects.toMatchObject({ code: 'REVOTE_REQUIRED' });
     expect((await test.get()).decisions.filter((item) => item.active)).toHaveLength(1);
   });
+
+  it('recomputes session coverage after an override and restores automatic timing when cleared', async () => {
+    const test = await setup();
+    const activity = (await test.get()).activities.find(
+      (item) => item.local_hour !== null && item.plan_date !== null,
+    )!;
+    const input = draft();
+    input.scope_type = 'SESSION';
+    input.plan_date = activity.plan_date;
+    input.session = activity.session;
+    input.questions[0]!.options = [input.questions[0]!.options[0]!];
+    const saved = await test.run({ kind: 'save', input });
+    let current = await test.get();
+    const proposal = current.proposals.find((item) => item.id === saved.proposal_id)!;
+    await test.run({
+      kind: 'decide',
+      proposal_id: proposal.id,
+      direct: true,
+      selections: { GARMENT: proposal.questions[0]!.options[0]!.id },
+      expected_scope_version: 0,
+    });
+    expect((await test.get()).effective_by_activity[activity.id]?.garment?.rule).toMatchObject({
+      name: 'Áo dài',
+    });
+    const assigned = activity.session === 'EVENING' ? 'MORNING' : 'EVENING';
+    await test.run({ kind: 'set-session', activity_id: activity.id, session: assigned });
+    current = await test.get();
+    expect(current.activities.find((item) => item.id === activity.id)).toMatchObject({
+      session: assigned,
+      manual_session: assigned,
+      session_source: 'MANUAL',
+    });
+    expect(current.effective_by_activity[activity.id]?.garment).toBeUndefined();
+    await test.run({ kind: 'set-session', activity_id: activity.id, session: null });
+    current = await test.get();
+    expect(current.activities.find((item) => item.id === activity.id)).toMatchObject({
+      session: activity.session,
+      manual_session: null,
+      session_source: 'AUTO',
+    });
+    expect(current.effective_by_activity[activity.id]?.garment?.rule).toMatchObject({
+      name: 'Áo dài',
+    });
+    const member: Membership = {
+      ...test.members[0]!,
+      id: 'member-2',
+      user_id: 'user-2',
+      role: 'MEMBER',
+    };
+    test.members.push(member);
+    test.actor(member, false);
+    await expect(
+      test.run({ kind: 'set-session', activity_id: activity.id, session: 'AFTERNOON' }),
+    ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+  });
+
+  it('rejects a garment-only selection change that would silently alter the official colour coverage', async () => {
+    const test = await setup();
+    const proposal = await test.create(true);
+    await test.run({
+      kind: 'open',
+      proposal_id: proposal.id,
+      attributes: ['COLOR', 'GARMENT'],
+      closes_at: new Date(Date.now() + 60_000).toISOString(),
+    });
+    let state = await test.get();
+    const selections = firstOptions(state);
+    await test.run({
+      kind: 'vote',
+      poll_id: state.proposals[0]!.rounds[0]!.id,
+      answers: [
+        { attribute: 'COLOR', option_id: selections.COLOR! },
+        { attribute: 'GARMENT', option_id: selections.GARMENT! },
+      ],
+    });
+    await test.run({
+      kind: 'decide',
+      proposal_id: proposal.id,
+      direct: false,
+      selections,
+      expected_scope_version: 0,
+    });
+    state = await test.get();
+    const input = draft();
+    input.selection_mode = 'SELECTED';
+    input.activity_ids = [state.activities[0]!.id];
+    const conflict = {
+      code: 'STATE_CONFLICT',
+      details: { reason: 'SCOPE_CHANGE_REQUIRES_ATTRIBUTES', missing_attributes: ['COLOR'] },
+    };
+    await expect(
+      test.repository.preview(test.trip.id, input, state.plan_version),
+    ).rejects.toMatchObject(conflict);
+    await expect(test.run({ kind: 'save', input })).rejects.toMatchObject(conflict);
+    input.selection_mode = 'ALL';
+    input.activity_ids = [];
+    await expect(test.run({ kind: 'save', input })).resolves.toMatchObject({
+      proposal_id: expect.any(String),
+    });
+    expect((await test.get()).decisions.filter((decision) => decision.active)).toHaveLength(1);
+  });
 });

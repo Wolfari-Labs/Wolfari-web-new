@@ -1,10 +1,9 @@
+import type { components } from '@/lib/api/generated/dresscode';
+
 export const ATTRIBUTES = ['COLOR', 'GARMENT'] as const;
-export type Attribute = (typeof ATTRIBUTES)[number];
-export type ColorRule =
-  { mode: 'FIXED'; primary_color: { name_vi: string; hex: string } } | { mode: 'FREE' | 'INHERIT' };
-export type GarmentRule =
-  | { mode: 'REQUIRED' | 'RECOMMENDED'; name: string; accepted_variants: string[] }
-  | { mode: 'FREE' | 'INHERIT' };
+export type Attribute = components['schemas']['TypedDresscodeQuestion']['attribute'];
+export type ColorRule = components['schemas']['TypedDresscodeColor'];
+export type GarmentRule = components['schemas']['TypedDresscodeGarment'];
 export type Rule = ColorRule | GarmentRule;
 export interface Scope {
   scope_type: 'TRIP' | 'DAY' | 'SESSION' | 'ACTIVITY';
@@ -62,7 +61,7 @@ export interface Proposal extends Scope {
   base_decision_id?: string | null;
   can_confirm?: boolean;
   cannot_confirm_reason?: string | null;
-  requires_revote?: boolean;
+  requires_revote_attributes?: components['schemas']['TypedDresscodeProposal']['requires_revote_attributes'];
   content_locked?: boolean;
 }
 export interface Decision {
@@ -72,15 +71,9 @@ export interface Decision {
   scope_version: number;
   active: boolean;
   values: Partial<Record<Attribute, Rule>>;
-  origins: Partial<Record<Attribute, 'DIRECT' | 'POLL'>>;
+  origins: components['schemas']['TypedDresscodeDecisionRecord']['origins'];
 }
-export interface Activity {
-  id: string;
-  title: string;
-  plan_date: string | null;
-  local_hour: number | null;
-  session: Scope['session'];
-}
+export type Activity = components['schemas']['TypedDresscodeActivity'];
 export interface EffectiveAttribute {
   mode?: string;
   rule?: Rule | null;
@@ -139,7 +132,8 @@ export type Command =
       description?: string | null;
     }
   | { kind: 'media-hide'; media_id: string; reason: string }
-  | { kind: 'media-report'; media_id: string; reason: string };
+  | { kind: 'media-report'; media_id: string; reason: string }
+  | { kind: 'set-session'; activity_id: string; session: Activity['manual_session'] };
 export interface MediaAsset {
   image_id: string;
   media_id: string;
@@ -162,6 +156,7 @@ export interface DresscodeRepository {
   preview(
     tripId: string,
     input: DraftInput,
+    expectedPlanVersion: number,
     signal?: AbortSignal,
   ): Promise<{
     affected_activity_ids: string[];

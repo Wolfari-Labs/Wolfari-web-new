@@ -7,6 +7,7 @@ import { useDresscodeCopy, type DresscodeCopy } from './dresscode-copy';
 import { normalizeHex } from './dresscode-model';
 import { MediaPicker } from './reference-media';
 import { OutfitSuggestions } from './outfit-suggestions';
+import { dresscodeDomainError, scopeChangeText } from './dresscode-errors';
 import type {
   Attribute,
   Decision,
@@ -342,6 +343,7 @@ export function DresscodeEditor({
     }
     return {
       ...scope,
+      activity_ids: scope.selection_mode === 'ALL' ? [] : scope.activity_ids,
       ...(scope.scope_type === 'TRIP' || scope.scope_type === 'ACTIVITY'
         ? { plan_date: null, session: null }
         : {}),
@@ -356,6 +358,20 @@ export function DresscodeEditor({
     };
   }
   const current = input();
+  const selectionChanged = Boolean(
+    base &&
+    initial &&
+    current &&
+    (current.selection_mode !== initial.selection_mode ||
+      JSON.stringify([...current.activity_ids].sort()) !==
+        JSON.stringify([...initial.activity_ids].sort())),
+  );
+  const missingScopeAttributes =
+    selectionChanged && base
+      ? (['COLOR', 'GARMENT'] as const).filter(
+          (attribute) => base.values[attribute] && !attributes.includes(attribute),
+        )
+      : [];
   const fingerprint = JSON.stringify(current);
   const freshPreview = previewKey === fingerprint && preview?.plan_version === state.plan_version;
   const requiresVote =
@@ -364,6 +380,8 @@ export function DresscodeEditor({
   async function submit(finish: Finish) {
     const value = input();
     if (!value) return setError(copy.invalid);
+    if (missingScopeAttributes.length)
+      return setError(scopeChangeText(missingScopeAttributes, copy));
     if (finish === 'poll' && value.questions.some((q) => q.options.length < 2))
       return setError(copy.pollOptions);
     if (finish === 'direct' && value.questions.some((q) => q.options.length !== 1))
@@ -372,8 +390,8 @@ export function DresscodeEditor({
     setError('');
     try {
       await onSave(value, finish, duration);
-    } catch {
-      setError(copy.error);
+    } catch (error) {
+      setError(dresscodeDomainError(error, copy) ?? copy.error);
     }
   }
   return (
@@ -619,17 +637,21 @@ export function DresscodeEditor({
             <Button
               variant="outline"
               loading={previewBusy}
-              disabled={!current}
+              disabled={!current || missingScopeAttributes.length > 0}
               onClick={async () => {
                 if (!current) return;
                 setPreviewBusy(true);
                 setError('');
                 try {
-                  const result = await repository.preview(state.trip_id, current);
+                  const result = await repository.preview(
+                    state.trip_id,
+                    current,
+                    state.plan_version,
+                  );
                   setPreview(result);
                   setPreviewKey(fingerprint);
-                } catch {
-                  setError(copy.error);
+                } catch (error) {
+                  setError(dresscodeDomainError(error, copy) ?? copy.error);
                 } finally {
                   setPreviewBusy(false);
                 }
@@ -670,6 +692,11 @@ export function DresscodeEditor({
           {error && (
             <p role="alert" className="text-sm text-danger">
               {error}
+            </p>
+          )}
+          {missingScopeAttributes.length > 0 && (
+            <p role="status" className="rounded-xl bg-warning-soft p-3 text-sm text-warning">
+              {scopeChangeText(missingScopeAttributes, copy)}
             </p>
           )}
           <p className="text-xs text-muted-foreground">{copy.previewRequired}</p>

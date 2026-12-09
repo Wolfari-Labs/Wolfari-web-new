@@ -1,5 +1,7 @@
 # WOLFARI — KẾ HOẠCH FRONTEND DRESSCODE V1.1
 
+> Snapshot kế hoạch. Tiến độ và bằng chứng triển khai hiện tại: [Implementation status](IMPLEMENTATION_STATUS.md).
+
 **Ngày lập:** 09/12/2026\
 **Repository đích:** `Wolfari-web-new`\
 **Nhánh triển khai:** `feature/dresscode-v1.1`\

@@ -1,5 +1,7 @@
 # Wolfari Dresscode V1.1 — Kế hoạch Backend
 
+> Snapshot kế hoạch. Tiến độ và bằng chứng triển khai hiện tại: [Implementation status](IMPLEMENTATION_STATUS.md).
+
 **Ngày lập:** 09/12/2026, múi giờ Asia/Saigon.\
 **Loại tài liệu:** Kế hoạch triển khai; chưa phải mã nguồn hoặc bằng chứng nghiệm thu.\
 **Tên đợt công việc:** V1.1 theo yêu cầu đặt tên tài liệu.\

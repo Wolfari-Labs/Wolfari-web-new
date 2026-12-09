@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { commandRequest, createApiDresscodeRepository, readWorkflow } from './dresscode-repository';
-import type { DraftInput } from './dresscode-types';
+import type { DraftInput, Scope } from './dresscode-types';
 
 afterEach(() => vi.unstubAllGlobals());
 const draft: DraftInput = {
@@ -81,6 +81,108 @@ describe('typed dress code transport', () => {
       selections: { COLOR: 'purple', GARMENT: 'aodai' },
       expected_scope_version: 1,
     });
+  });
+
+  it('sends the current plan version in a schema-compatible preview request', async () => {
+    const fetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          data: {
+            affected_activity_ids: [],
+            requires_revote_attributes: ['GARMENT'],
+            warnings: [],
+            plan_version: 7,
+          },
+        }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal('fetch', fetch);
+    const result = await createApiDresscodeRepository().preview('trip', draft, 7);
+    const init = fetch.mock.calls[0]?.[1] as RequestInit;
+    expect(JSON.parse(init.body as string)).toEqual({
+      schema_version: 2,
+      expected_plan_version: 7,
+      ...draft,
+    });
+    expect(result.requires_revote_attributes).toEqual(['GARMENT']);
+  });
+
+  it('assigns exactly one manual session or clears the override using the typed PUT command', () => {
+    expect(
+      commandRequest('trip', 7, {
+        kind: 'set-session',
+        activity_id: 'activity',
+        session: 'EVENING',
+      }),
+    ).toEqual({
+      path: '/trips/trip/dresscode/activities/activity/session',
+      method: 'PUT',
+      body: { schema_version: 2, expected_plan_version: 7, session: 'EVENING' },
+    });
+    expect(
+      commandRequest('trip', 8, { kind: 'set-session', activity_id: 'activity', session: null })
+        .body,
+    ).toEqual({
+      schema_version: 2,
+      expected_plan_version: 8,
+      session: null,
+    });
+  });
+
+  it.each([
+    { scope_type: 'TRIP', expected: { scope_type: 'TRIP', activity_ids: ['chosen'] } },
+    {
+      scope_type: 'DAY',
+      expected: { scope_type: 'DAY', plan_date: '2026-12-20', activity_ids: ['chosen'] },
+    },
+    {
+      scope_type: 'SESSION',
+      expected: {
+        scope_type: 'SESSION',
+        plan_date: '2026-12-20',
+        session: 'MORNING',
+        activity_ids: ['chosen'],
+      },
+    },
+    { scope_type: 'ACTIVITY', expected: { scope_type: 'ACTIVITY', target_id: 'activity' } },
+  ] as const)(
+    'requests grounded notices only for the canonical $scope_type scope and selected subset',
+    async ({ scope_type, expected }) => {
+      const fetch = vi
+        .fn()
+        .mockResolvedValue(
+          new Response(JSON.stringify({ data: { by_activity: [] } }), { status: 200 }),
+        );
+      vi.stubGlobal('fetch', fetch);
+      const scope: Scope = {
+        scope_type,
+        plan_date: '2026-12-20',
+        session: 'MORNING',
+        target_id: 'activity',
+        selection_mode: 'SELECTED',
+        activity_ids: ['chosen'],
+      };
+      await createApiDresscodeRepository().notices!('trip', scope);
+      const init = fetch.mock.calls[0]?.[1] as RequestInit;
+      expect(JSON.parse(init.body as string)).toEqual(expected);
+    },
+  );
+
+  it('omits stale selected IDs when requesting notices for every activity', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ data: { by_activity: [] } }), { status: 200 }),
+      );
+    vi.stubGlobal('fetch', fetch);
+    await createApiDresscodeRepository().notices!('trip', {
+      scope_type: 'TRIP',
+      selection_mode: 'ALL',
+      activity_ids: ['stale'],
+    });
+    const init = fetch.mock.calls[0]?.[1] as RequestInit;
+    expect(JSON.parse(init.body as string)).toEqual({ scope_type: 'TRIP' });
   });
 
   it('keeps option descriptions, image moderation and upload transport separate from rule names', async () => {

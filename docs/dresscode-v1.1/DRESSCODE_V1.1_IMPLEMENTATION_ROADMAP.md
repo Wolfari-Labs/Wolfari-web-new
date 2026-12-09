@@ -1,5 +1,7 @@
 # Wolfari Dresscode V1.1 — Roadmap triển khai BE–FE
 
+> Snapshot kế hoạch. Tiến độ và bằng chứng triển khai hiện tại: [Implementation status](IMPLEMENTATION_STATUS.md).
+
 **Ngày lập:** 09/12/2026, Asia/Saigon.\
 **Trạng thái:** Đã khảo sát và lập kế hoạch; các giai đoạn lập trình bên dưới chưa thực hiện.\
 **Cơ sở nghiệp vụ:** [writing-block.md](../../../writing-block.md) **v1.3** và các quyết định bổ sung trong phiên làm việc. Giữ tên tài liệu/nhánh V1.1 theo yêu cầu; không quay về các luật cũ của v1.0.\

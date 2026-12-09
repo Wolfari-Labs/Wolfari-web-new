@@ -25,11 +25,13 @@ import {
   resultFor,
   scopeVersion,
   scopeText,
+  originText,
   validSelection,
 } from './dresscode-model';
 import { useDresscode, useDresscodeCommands } from './dresscode-queries';
 import { ReferenceGallery } from './reference-media';
 import { PhotoProposalDialog } from './photo-proposal-dialog';
+import { dresscodeDomainError } from './dresscode-errors';
 import type {
   Attribute,
   Command,
@@ -119,7 +121,7 @@ export function ProposalDetail({
     }),
   ) as Partial<Record<Attribute, string>>;
   const directProtected =
-    proposal.requires_revote ||
+    Boolean(proposal.requires_revote_attributes?.length) ||
     proposal.required_attributes.some((attribute) => base?.origins[attribute] === 'POLL');
   const canConfirm =
     state.permissions.can_confirm &&
@@ -243,7 +245,7 @@ export function ProposalDetail({
                 {proposal.required_attributes.map((attribute) => (
                   <p key={attribute}>
                     {attribute === 'COLOR' ? copy.color : copy.garment}:{' '}
-                    {active.origins[attribute] === 'POLL' ? copy.byPoll : copy.direct}
+                    {originText(active.origins[attribute], copy)}
                   </p>
                 ))}
               </details>
@@ -628,11 +630,12 @@ export function DresscodeWorkspace({
   const error = commands.error;
   const errorCopy = commands.unknown
     ? copy.unknown
-    : isApiError(error) && error.status === 409
-      ? copy.conflict
-      : isApiError(error) && error.status === 403
-        ? copy.forbidden
-        : copy.error;
+    : (dresscodeDomainError(error, copy) ??
+      (isApiError(error) && error.status === 409
+        ? copy.conflict
+        : isApiError(error) && error.status === 403
+          ? copy.forbidden
+          : copy.error));
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto grid max-w-[1200px] gap-5 p-4 sm:p-6 lg:p-8">
@@ -672,6 +675,53 @@ export function DresscodeWorkspace({
               </Button>
             )}
           </div>
+        )}
+        {state.permissions.can_edit && state.activities.length > 0 && (
+          <details className="rounded-xl border border-border bg-surface p-4">
+            <summary className="cursor-pointer text-sm font-semibold">
+              {copy.sessionAssignment}
+            </summary>
+            <p className="mt-2 text-xs text-muted-foreground">{copy.sessionAssignmentHint}</p>
+            <ul className="mt-3 grid max-h-80 gap-3 overflow-y-auto">
+              {state.activities.map((activity) => (
+                <li
+                  key={activity.id}
+                  className="grid gap-2 sm:grid-cols-[1fr_12rem] sm:items-center"
+                >
+                  <label htmlFor={`activity-session-${activity.id}`} className="grid gap-1 text-sm">
+                    <strong>{activity.title}</strong>
+                    <span className="text-xs text-muted-foreground">
+                      {activity.plan_date} ·{' '}
+                      {activity.session ? copy.sessions[activity.session] : copy.noSession}
+                    </span>
+                  </label>
+                  <select
+                    id={`activity-session-${activity.id}`}
+                    className={selectClass}
+                    disabled={locked}
+                    value={activity.manual_session ?? ''}
+                    onChange={(event) => {
+                      void run({
+                        kind: 'set-session',
+                        activity_id: activity.id,
+                        session:
+                          event.target.value === ''
+                            ? null
+                            : (event.target.value as NonNullable<typeof activity.manual_session>),
+                      }).catch(() => undefined);
+                    }}
+                  >
+                    <option value="">{copy.automaticSession}</option>
+                    {Object.entries(copy.sessions).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label={copy.title}>
           {[

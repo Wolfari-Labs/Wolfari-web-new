@@ -1,5 +1,8 @@
-Types generated from Wolfari-backend `docs/api` (ref a1fa74d).
+Types generated from Wolfari-backend `docs/api`.
 
+Per-module source hashes and ref labels are recorded in `source-manifest.json`. Modules without a manifest entry retain their earlier generated header. A ref label does not pin filesystem content.
+
+- `dresscode`
 - `finance-bank-transfers`
 - `finance-closures`
 - `finance-contributions`
@@ -16,8 +19,8 @@ Types generated from Wolfari-backend `docs/api` (ref a1fa74d).
 - `mobile-completion`
 - `notification`
 - `places`
-- `plan-items`
 - `plan`
+- `plan-items`
 - `poi-images`
 - `price-watch`
 - `qr-sandbox`

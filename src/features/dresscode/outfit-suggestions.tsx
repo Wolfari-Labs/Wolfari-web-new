@@ -35,6 +35,10 @@ export function OutfitSuggestions({
     },
     enabled:
       Boolean(repository.notices) &&
+      (scope.scope_type === 'ACTIVITY' ||
+        scope.selection_mode !== 'SELECTED' ||
+        scope.activity_ids.length > 0) &&
+      (scope.scope_type !== 'SESSION' || Boolean(scope.session)) &&
       (scope.scope_type === 'TRIP' || scope.scope_type === 'ACTIVITY'
         ? Boolean(scope.scope_type === 'TRIP' || scope.target_id)
         : Boolean(scope.plan_date)),

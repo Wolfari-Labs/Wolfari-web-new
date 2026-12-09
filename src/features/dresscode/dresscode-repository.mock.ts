@@ -2,7 +2,7 @@ import { ApiError } from '@/lib/api/client';
 import { activityDate, localTime } from '@/features/plan/itinerary-model';
 import type { PlanRepository } from '@/features/plan/plan-repository';
 import type { TripsRepository } from '@/features/trips/trips-repository';
-import { canEnd, leaders, missingAttributes, scopeVersion } from './dresscode-model';
+import { canEnd, latestRound, leaders, missingAttributes, scopeVersion } from './dresscode-model';
 import type {
   Activity,
   Attribute,
@@ -17,8 +17,8 @@ import type {
   Workflow,
 } from './dresscode-types';
 
-function fail(code: string, status = 409): never {
-  throw new ApiError({ status, code });
+function fail(code: string, status = 409, details?: unknown): never {
+  throw new ApiError({ status, code, details });
 }
 const clone = <T>(value: T): T => structuredClone(value);
 function key(scope: Scope) {
@@ -40,6 +40,38 @@ function covers(scope: Scope, activity: Activity) {
     (scope.scope_type !== 'SESSION' || scope.session === activity.session)
   );
 }
+function protectedAttributes(state: Workflow, input: Scope & { required_attributes: Attribute[] }) {
+  const affected = state.activities.filter((activity) => covers(input, activity));
+  return input.required_attributes.filter((attribute) =>
+    state.decisions.some((decision) => {
+      if (!decision.active || decision.origins[attribute] !== 'POLL') return false;
+      if (decision.scope_key === key(input)) return true;
+      const proposal = state.proposals.find((item) => item.id === decision.proposal_id);
+      return proposal && affected.some((activity) => covers(proposal, activity));
+    }),
+  );
+}
+function assertReplacementSelection(
+  state: Workflow,
+  input: Scope & { required_attributes: Attribute[] },
+) {
+  const active = state.decisions.find(
+    (decision) => decision.active && decision.scope_key === key(input),
+  );
+  const prior = state.proposals.find((proposal) => proposal.id === active?.proposal_id);
+  if (!active || !prior) return;
+  const selection = (scope: Scope) =>
+    JSON.stringify({ mode: scope.selection_mode, ids: [...scope.activity_ids].sort() });
+  if (selection(prior) === selection(input)) return;
+  const missing = (['COLOR', 'GARMENT'] as const).filter(
+    (attribute) => active.values[attribute] && !input.required_attributes.includes(attribute),
+  );
+  if (missing.length)
+    fail('STATE_CONFLICT', 409, {
+      reason: 'SCOPE_CHANGE_REQUIRES_ATTRIBUTES',
+      missing_attributes: missing,
+    });
+}
 
 /**
  * An in-memory demo source reading the same trip members and Plan as the rest of the app.
@@ -53,6 +85,7 @@ export function createMockDresscodeRepository(
   const votes = new Map<string, Map<string, Partial<Record<Attribute, string>>>>();
   const receipts = new Map<string, { intent: string; result: MutationResult }>();
   const lastPlanVersions = new Map<string, number>();
+  const manualSessions = new Map<string, Activity['manual_session']>();
   const media = new Map<string, { tripId: string; file: File; hidden: boolean }>();
   const moderation: {
     tripId: string;
@@ -98,12 +131,17 @@ export function createMockDresscodeRepository(
       const hour = activity.starts_at
         ? Number(localTime(activity.starts_at, trip.timezone).slice(0, 2))
         : null;
+      const manual = manualSessions.get(`${tripId}:${activity.id}`) ?? null;
       return {
         id: activity.id,
         title: activity.title,
         plan_date: activityDate(activity, trip.timezone),
         local_hour: hour,
-        session: hour === null ? null : hour < 12 ? 'MORNING' : hour < 18 ? 'AFTERNOON' : 'EVENING',
+        session:
+          manual ??
+          (hour === null ? null : hour < 12 ? 'MORNING' : hour < 18 ? 'AFTERNOON' : 'EVENING'),
+        manual_session: manual,
+        session_source: manual === null ? 'AUTO' : 'MANUAL',
       };
     });
     for (const proposal of state.proposals) {
@@ -162,6 +200,17 @@ export function createMockDresscodeRepository(
       }
       state.effective_by_activity[activity.id] = effective;
     }
+    for (const proposal of state.proposals) {
+      proposal.requires_revote_attributes = protectedAttributes(state, proposal);
+      proposal.content_locked = Boolean(proposal.content_locked);
+      const round = latestRound(proposal);
+      proposal.can_confirm =
+        state.permissions.can_confirm &&
+        !['CONFIRMED', 'CANCELLED'].includes(proposal.status) &&
+        (round
+          ? canEnd(round) && missingAttributes(proposal).length === 0
+          : proposal.requires_revote_attributes.length === 0);
+    }
     return { state, memberId };
   }
   function freeze(proposal: Proposal, round: Round, cutoff: string) {
@@ -179,21 +228,11 @@ export function createMockDresscodeRepository(
   }
   async function preview(tripId: string, input: DraftInput) {
     const { state } = await load(tripId);
+    assertReplacementSelection(state, input);
     const affected = state.activities.filter((a) => covers(input, a));
-    const protectedAttributes = input.required_attributes.filter((attribute) =>
-      state.decisions.some(
-        (d) =>
-          d.active &&
-          d.origins[attribute] === 'POLL' &&
-          affected.some((activity) => {
-            const proposal = state.proposals.find((p) => p.id === d.proposal_id);
-            return proposal && covers(proposal, activity);
-          }),
-      ),
-    );
     return {
       affected_activity_ids: affected.map((a) => a.id),
-      requires_revote_attributes: protectedAttributes,
+      requires_revote_attributes: protectedAttributes(state, input),
       warnings: [],
       plan_version: state.plan_version,
     };
@@ -260,6 +299,7 @@ export function createMockDresscodeRepository(
         )
           fail('VERSION_CONFLICT');
         const input = command.input;
+        assertReplacementSelection(state, input);
         const scopeKey = key(input);
         if (
           state.proposals.some(
@@ -318,6 +358,16 @@ export function createMockDresscodeRepository(
         votes.set(round.id, ledger);
         proposalId = proposal.id;
         proposal.content_locked = true;
+      } else if (command.kind === 'set-session') {
+        if (!state.activities.some((activity) => activity.id === command.activity_id))
+          fail('RESOURCE_NOT_FOUND', 404);
+        if (
+          command.session !== null &&
+          !['MORNING', 'AFTERNOON', 'EVENING'].includes(command.session)
+        )
+          fail('VALIDATION_FAILED', 400);
+        if (command.session === null) manualSessions.delete(`${tripId}:${command.activity_id}`);
+        else manualSessions.set(`${tripId}:${command.activity_id}`, command.session);
       } else if (command.kind === 'media-hide' || command.kind === 'media-report') {
         const asset = media.get(command.media_id);
         if (!asset || asset.tripId !== tripId) fail('RESOURCE_NOT_FOUND', 404);
@@ -405,6 +455,7 @@ export function createMockDresscodeRepository(
           votes.set(round.id, new Map());
           proposal.status = 'VOTING';
         } else if (command.kind === 'decide') {
+          assertReplacementSelection(state, proposal);
           if (command.expected_scope_version !== scopeVersion(state, proposal.scope_key))
             fail('VERSION_CONFLICT');
           if (command.direct) {

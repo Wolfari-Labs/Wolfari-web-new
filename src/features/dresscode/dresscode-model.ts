@@ -24,6 +24,10 @@ export function scopeText(proposal: Proposal, state: Workflow, copy: DresscodeCo
     .join(' · ');
 }
 
+export function originText(origin: Decision['origins'][Attribute], copy: DresscodeCopy) {
+  return origin === 'POLL' ? copy.byPoll : origin === 'DIRECT' ? copy.direct : copy.legacySource;
+}
+
 export function latestRound(proposal: Proposal): Round | undefined {
   return [...proposal.rounds].reverse().find((round) => round.status !== 'CANCELLED');
 }

@@ -1,0 +1,68 @@
+# Dresscode V1.1 — trạng thái triển khai
+
+Ngày 09/12/2026 (Asia/Saigon). Ba tài liệu `DRESSCODE_V1.1_*_PLAN/ROADMAP.md` là snapshot của bước lập kế hoạch. File này ghi tiến độ thực thi; không thay các quyết định nghiệp vụ đã chốt.
+
+## Đầu ra
+
+Backend `feat/dresscode-outfit-suggestions` triển khai schema additive V011–V013, REST `schema_version: 2`, typed rules và resolver dùng chung, draft/poll/atomic decisions, private media, legacy writer guards, Plan/PDF và thông báo. Chi tiết tại `Wolfari-backend/docs/dresscode-v1.1/IMPLEMENTATION_STATUS.md`.
+
+Frontend `feature/dresscode-v1.1` triển khai board/editor/ballot/OWNER confirmation, vòng bổ sung phần thiếu, thay thế có giữ official, private media/moderation, empty/manual library, grounded notices, itinerary chip, manual session controls và API/mock parity. Route và shell hiện có được giữ lại.
+
+Các điểm được bảo vệ bằng kiểm thử:
+
+- Một màu chính, garment riêng; FREE khác INHERIT/UNSET.
+- Chỉ OWNER xác nhận; hết hạn hoặc mọi người hiện tại hoàn tất tất cả câu hỏi; không tự đóng khi đủ 100%; chỉ top/tied winners.
+- First vote khóa cả round vĩnh viễn; membership OPEN và frozen cutoff CLOSED khác nhau.
+- Đề xuất hai thuộc tính chờ đủ và áp dụng atomic; không trực tiếp điền phần thiếu hay áp dụng riêng ready result.
+- Nguồn POLL không bị sửa qua scope con, scope rỗng, legacy/PlanItems/Apply hay đổi shared subset trong proposal chỉ một thuộc tính.
+- No-op gán buổi không tăng revision; thay lịch chỉ thông báo khi effective rule/source thay đổi.
+
+## Kiểm chứng
+
+Frontend đã đạt **255/255 tests trên 51 file** với `--maxWorkers=4`, typecheck, full ESLint, production build và mock build. Component/repository tests bao phủ API requests, mock transitions, media, ballot/decision, session, notices và lỗi version/idempotency. Lần chạy mặc định 50 workers gây hai timeout ở Finance/Create Trip; lần chạy giới hạn workers qua toàn bộ suite mà không sửa hai tính năng đó.
+
+Backend đã đạt **601/601 Vitest tests trên 73 file**, **16/16 migration tests**, service build/typecheck/scoped lint và contract lint/check. Bao phủ domain/resolver, workflow PostgreSQL disposable, DB guards, HTTP Gateway, notifications/synchronization và contract schema. PDF test render bằng PDFKit với font tiếng Việt, trích chữ bằng Poppler và kiểm tra trực quan các trang test.
+
+Lệnh backend cuối:
+
+```text
+corepack pnpm exec vitest run apps/trip-workspace-service apps/api-gateway packages/contracts apps/automation-service/src/dresscode-notification scripts/foundation.test.ts --maxWorkers=3
+node --test scripts/dresscode-v11-migration.test.mjs scripts/dresscode-v11-replacement-migration.test.mjs
+corepack pnpm --filter @wolfari/trip-workspace-service --filter @wolfari/api-gateway build
+node scripts/rest-contracts.mjs
+node scripts/contracts.mjs lint
+node scripts/contracts.mjs check
+```
+
+Lệnh frontend cuối:
+
+```text
+npm run lint
+npm run typecheck
+npm run test -- --maxWorkers=4
+npm run build
+npm run build:mock
+node scripts/gen-api.mjs --only=dresscode,plan
+```
+
+Generated Dresscode/Plan dùng backend commit `be09999` và ghi full SHA trong headers/manifest. Schema hashes được đối chiếu lại sau generate. Backend tests chạy với overlay 32 file local có trước; không gọi working tree backend là sạch hoặc coi overlay đó thuộc commit Dresscode.
+
+## Giới hạn còn lại
+
+BE-18/FE-10 chưa phải gate phát hành hoàn chỉnh. Browser smoke bị công cụ dừng vì không xác minh được URL cửa sổ Edge; browser host cũng không khả dụng. Chưa có browser/API thực xuyên Gateway–gRPC–Travel–Automation–storage, device push hay kiểm tra mọi breakpoint/dark/light/zoom.
+
+PostgreSQL tests cách ly; storage dùng mock. Không migrate DB thật, deploy, push, merge hoặc sửa dữ liệu người dùng. Rollout vẫn cần staging rehearsal, legacy report và môi trường storage/notification thực.
+
+Outfit library rỗng là fallback hợp lệ theo plan; không tự tạo manifest ảnh thiếu nguồn/quyền sử dụng. Backend nhánh hiện tại chưa có `/plan/conflicts`; chỉ giữ hai component schemas có nguồn lịch sử để không phá client có sẵn, không quảng bá endpoint runtime chưa có.
+
+API generation đọc filesystem backend. `source-manifest.json` ghi SHA-256 thực của từng schema và ref label; label không tự pin Git content. Các module chưa regenerate giữ header cũ. Generator hỗ trợ `--only=dresscode,plan` để giữ nguyên module khác.
+
+## Commits và bảo toàn
+
+- `3aec25b`: snapshot kế hoạch.
+- Backend `1a5f7e6`: typed domain/resolver và schema nền.
+- Backend `be09999`: workflow, migration V012/V013, media, Plan/PDF, notifications và legacy guards.
+- Frontend `ebe5643`: workspace UI nền.
+- Các mốc integration/correctness tiếp theo được ghi bằng `git log` trên hai nhánh hiện tại.
+
+32 file backend có trước được kiểm SHA-256; thay đổi Finance/Automation được giữ riêng. `runtime-inventory.json` stage riêng delta Dresscode, không gom thay đổi Finance. Không dùng reset/stash/checkout để làm sạch workspace.

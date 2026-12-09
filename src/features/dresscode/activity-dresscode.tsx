@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { useDresscodeCopy } from './dresscode-copy';
 import { RuleSummary } from './dresscode-workspace';
-import { scopeText } from './dresscode-model';
+import { originText, scopeText } from './dresscode-model';
 import { ReferenceGallery } from './reference-media';
 import type {
   Activity,
@@ -150,9 +150,10 @@ export function ActivityDresscodePanel({
                   {proposal && (
                     <p className="text-xs text-muted-foreground">
                       {copy.sourceScope}: {scopeText(proposal, state, copy)} ·{' '}
-                      {decision?.origins[attribute === 'color' ? 'COLOR' : 'GARMENT'] === 'POLL'
-                        ? copy.byPoll
-                        : copy.direct}
+                      {originText(
+                        decision?.origins[attribute === 'color' ? 'COLOR' : 'GARMENT'],
+                        copy,
+                      )}
                     </p>
                   )}
                 </div>

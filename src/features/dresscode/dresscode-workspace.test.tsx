@@ -143,6 +143,95 @@ describe('dress code workspace', () => {
     expect(repository.execute).not.toHaveBeenCalled();
   });
 
+  it('uses the API attribute list to block direct confirmation of a protected draft', async () => {
+    const { user, repository } = setup(
+      state({
+        status: 'DRAFT',
+        rounds: [],
+        can_confirm: true,
+        requires_revote_attributes: ['GARMENT'],
+      }),
+    );
+    await user.click(await screen.findByRole('button', { name: /^Đại Nội/ }));
+    for (const option of screen.getAllByRole('radio')) await user.click(option);
+    expect(screen.getByRole('button', { name: 'Lưu ngay' })).toBeDisabled();
+    expect(repository.execute).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['AUTO', null, 'EVENING', 'EVENING'],
+    ['MANUAL', 'EVENING', '', null],
+  ] as const)(
+    'lets an editor change an activity from %s session assignment',
+    async (source, manual, selected, expected) => {
+      const current = state();
+      current.activities = [
+        {
+          id: 'activity',
+          title: 'Đại Nội buổi sáng',
+          plan_date: '2026-12-20',
+          local_hour: 9,
+          session: manual ?? 'MORNING',
+          manual_session: manual,
+          session_source: source,
+        },
+      ];
+      const { user, repository } = setup(current);
+      await user.click(await screen.findByText('Sắp buổi cho hoạt động'));
+      await user.selectOptions(
+        screen.getByRole('combobox', { name: /Đại Nội buổi sáng/ }),
+        selected,
+      );
+      await waitFor(() =>
+        expect(repository.execute).toHaveBeenCalledWith(
+          MOCK_TRIPS[0]!.id,
+          1,
+          { kind: 'set-session', activity_id: 'activity', session: expected },
+          expect.any(String),
+        ),
+      );
+    },
+  );
+
+  it('does not expose session assignment controls to a member without edit permission', async () => {
+    const current = state({}, false);
+    current.permissions.can_edit = false;
+    current.activities = [
+      {
+        id: 'activity',
+        title: 'Đại Nội buổi sáng',
+        plan_date: '2026-12-20',
+        local_hour: 9,
+        session: 'MORNING',
+        manual_session: null,
+        session_source: 'AUTO',
+      },
+    ];
+    setup(current);
+    await screen.findByRole('button', { name: /^Đại Nội/ });
+    expect(screen.queryByText('Sắp buổi cho hoạt động')).not.toBeInTheDocument();
+  });
+
+  it('labels unknown legacy provenance without presenting it as a direct owner decision', async () => {
+    const current = state({ status: 'CONFIRMED', rounds: [] });
+    current.decisions = [
+      {
+        id: 'decision',
+        proposal_id: 'p',
+        active: true,
+        scope_key: 'TRIP',
+        scope_version: 1,
+        values: { GARMENT: { mode: 'FREE' } },
+        origins: { GARMENT: 'LEGACY_UNKNOWN' },
+      },
+    ];
+    const { user } = setup(current);
+    await user.click(await screen.findByRole('button', { name: /^Đại Nội/ }));
+    await user.click(screen.getByText('Nguồn quyết định'));
+    expect(screen.getAllByText(/Nguồn cũ chưa được xác minh/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Chốt trực tiếp/)).not.toBeInTheDocument();
+  });
+
   it('keeps the colour result pending and opens only the missing outfit question', async () => {
     const current = state();
     const proposal = current.proposals[0]!;
