@@ -351,7 +351,7 @@ describe('Dresscode board', () => {
       expect(tile).toBeVisible();
       expect(screen.getByRole('searchbox', { name: 'Tìm trang phục' })).toBeVisible();
       const title = status === 'CANCELLED' ? names.missing : names.visit;
-      const action = status === 'CANCELLED' ? 'Xóa Dresscode' : 'Hiện lại';
+      const action = status === 'CANCELLED' ? 'Xóa trang phục' : 'Hiện lại';
       if (populated) {
         expect(within(list).getByRole('button', { name: rowName(title) })).toBeVisible();
         await user.click(screen.getByRole('button', { name: `Thao tác trang phục: ${title}` }));
@@ -590,8 +590,8 @@ describe('Dresscode board', () => {
     });
     expect(card).not.toContainElement(actions);
     await user.click(actions);
-    expect(screen.queryByRole('menuitem', { name: 'Xóa Dresscode' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('menuitem', { name: 'Hủy Dresscode' }));
+    expect(screen.queryByRole('menuitem', { name: 'Xóa trang phục' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'Hủy trang phục' }));
     expect(onCancel).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ key: 'proposal:day-rule' }),
       actions,
@@ -615,7 +615,7 @@ describe('Dresscode board', () => {
         name: `Thao tác trang phục: ${names.missing}`,
       });
       await user.click(trigger);
-      await user.click(screen.getByRole('menuitem', { name: 'Xóa Dresscode' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Xóa trang phục' }));
       expect(onDelete).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ key: 'proposal:gone-rule', status: 'CANCELLED' }),
         trigger,
@@ -655,8 +655,12 @@ describe('Dresscode board', () => {
     const { user, onOpen, onCancel, onDelete, repository } = setup();
     const actions = screen.getByRole('button', { name: `Thao tác trang phục: ${title}` });
     await user.click(actions);
-    expect(screen.queryByRole('menuitem', { name: 'Xóa Dresscode' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('menuitem', { name: 'Hủy Dresscode' }));
+    expect(screen.queryByRole('menuitem', { name: 'Xóa trang phục' })).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole('menuitem', {
+        name: status === 'VOTING' || status === 'CLOSED' ? 'Hủy cuộc bình chọn' : 'Hủy trang phục',
+      }),
+    );
     expect(onCancel).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         title,
@@ -972,7 +976,11 @@ describe('Dresscode board', () => {
       [names.session, 'proposal:session-rule'],
     ]) {
       await user.click(screen.getByRole('button', { name: `Thao tác trang phục: ${title}` }));
-      await user.click(screen.getByRole('menuitem', { name: 'Hủy Dresscode' }));
+      await user.click(
+        screen.getByRole('menuitem', {
+          name: title === names.session ? 'Hủy cuộc bình chọn' : 'Hủy trang phục',
+        }),
+      );
       expect(onCancel).toHaveBeenLastCalledWith(
         expect.objectContaining({ key }),
         expect.any(HTMLButtonElement),
@@ -1050,7 +1058,7 @@ describe('Dresscode board', () => {
     await selectStatus(user, 'CANCELLED');
     expect(screen.getByRole('button', { name: rowName(names.visit) })).toBeVisible();
     await user.click(screen.getByRole('button', { name: `Thao tác trang phục: ${names.visit}` }));
-    expect(screen.getByRole('menuitem', { name: 'Xóa Dresscode' })).toBeVisible();
+    expect(screen.getByRole('menuitem', { name: 'Xóa trang phục' })).toBeVisible();
   });
 
   it.each(['Danh sách', 'Theo lịch trình'])(
@@ -1158,7 +1166,7 @@ describe('Dresscode board', () => {
     expect(screen.getByRole('button', { name: rowName(names.missing) })).toBeVisible();
     await user.click(screen.getByRole('button', { name: `Thao tác trang phục: ${names.missing}` }));
     expect(screen.getByRole('menuitem', { name: 'Hiện lại' })).toBeVisible();
-    expect(screen.getByRole('menuitem', { name: 'Xóa Dresscode' })).toBeVisible();
+    expect(screen.getByRole('menuitem', { name: 'Xóa trang phục' })).toBeVisible();
     expect(repository.execute).not.toHaveBeenCalled();
   });
 
@@ -1181,8 +1189,10 @@ describe('Dresscode board', () => {
         screen.getByRole('button', { name: `Thao tác trang phục: ${names.missing}` }),
       );
       expect(screen.getByRole('menuitem', { name: 'Hiện lại' })).toBeVisible();
-      expect(screen.getByRole('menuitem', { name: 'Xóa Dresscode' })).toBeVisible();
-      expect(screen.queryByRole('menuitem', { name: 'Hủy Dresscode' })).not.toBeInTheDocument();
+      expect(screen.getByRole('menuitem', { name: 'Xóa trang phục' })).toBeVisible();
+      expect(
+        screen.queryByRole('menuitem', { name: /^Hủy (trang phục|cuộc bình chọn)$/ }),
+      ).not.toBeInTheDocument();
       await user.keyboard('{Escape}');
       await selectStatus(user, 'ALL');
       expect(
@@ -1202,7 +1212,7 @@ describe('Dresscode board', () => {
     expect(screen.queryByRole('button', { name: /^Thêm trang phục riêng:/ })).toBeNull();
     await user.click(screen.getByRole('button', { name: `Thao tác trang phục: ${names.day}` }));
     expect(screen.getByRole('menuitem', { name: 'Xem chi tiết' })).toBeVisible();
-    expect(screen.queryByRole('menuitem', { name: 'Xóa Dresscode' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Xóa trang phục' })).toBeNull();
     await user.click(screen.getByRole('menuitem', { name: 'Ẩn trang phục' }));
     expect(screen.queryByRole('button', { name: rowName(names.day) })).not.toBeInTheDocument();
     await selectStatus(user, 'HIDDEN');
@@ -1213,7 +1223,7 @@ describe('Dresscode board', () => {
     await selectStatus(user, 'CANCELLED');
     await user.click(screen.getByRole('button', { name: `Thao tác trang phục: ${names.missing}` }));
     expect(screen.getByRole('menuitem', { name: 'Xem chi tiết' })).toBeVisible();
-    expect(screen.queryByRole('menuitem', { name: 'Xóa Dresscode' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Xóa trang phục' })).not.toBeInTheDocument();
     expect(current).toEqual(before);
     expect(repository.execute).not.toHaveBeenCalled();
   });
@@ -1225,7 +1235,7 @@ describe('Dresscode board', () => {
       screen.getByRole('button', { name: 'Thêm trang phục riêng: Quán cà phê ven hồ' }),
     ).toBeDisabled();
     await user.click(screen.getByRole('button', { name: `Thao tác trang phục: ${names.day}` }));
-    expect(screen.getByRole('menuitem', { name: 'Hủy Dresscode' })).toHaveAttribute(
+    expect(screen.getByRole('menuitem', { name: 'Hủy trang phục' })).toHaveAttribute(
       'aria-disabled',
       'true',
     );
@@ -1235,14 +1245,14 @@ describe('Dresscode board', () => {
     );
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: `Thao tác trang phục: ${names.session}` }));
-    expect(screen.getByRole('menuitem', { name: 'Hủy Dresscode' })).toHaveAttribute(
+    expect(screen.getByRole('menuitem', { name: 'Hủy cuộc bình chọn' })).toHaveAttribute(
       'aria-disabled',
       'true',
     );
     await user.keyboard('{Escape}');
     await selectStatus(user, 'CANCELLED');
     await user.click(screen.getByRole('button', { name: `Thao tác trang phục: ${names.missing}` }));
-    expect(screen.getByRole('menuitem', { name: 'Xóa Dresscode' })).toHaveAttribute(
+    expect(screen.getByRole('menuitem', { name: 'Xóa trang phục' })).toHaveAttribute(
       'aria-disabled',
       'true',
     );

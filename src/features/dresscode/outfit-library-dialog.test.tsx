@@ -44,6 +44,11 @@ describe('outfit library search', () => {
     await user.clear(search);
     await user.type(search, 'Linen Casual');
     await user.click(dialog.getByRole('button', { name: displayName }));
+    const preview = within(screen.getByRole('dialog', { name: 'Chi tiết mẫu trang phục' }));
+    expect(preview.getByRole('heading', { name: displayName })).toBeVisible();
+    expect(onPick).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    await user.click(preview.getByRole('button', { name: 'Dùng mẫu này' }));
     expect(onPick).toHaveBeenCalledExactlyOnceWith(outfit);
     expect(onClose).toHaveBeenCalledExactlyOnceWith();
     expect(outfit.name).toBe('Linen Casual');

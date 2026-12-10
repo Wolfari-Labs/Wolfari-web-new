@@ -392,8 +392,7 @@ export const DRESSCODE_V13_IMAGE_SUPPLEMENTS: readonly (OutfitReferenceImage & {
   {
     style_id: 'streetwear_phom_rong',
     url: 'https://voguecultures.co.uk/wp-content/uploads/2026/10/streetwear-clothing.png',
-    source_url:
-      'https://voguecultures.co.uk/wp-content/uploads/2026/10/streetwear-clothing.png',
+    source_url: 'https://voguecultures.co.uk/wp-content/uploads/2026/10/streetwear-clothing.png',
     attribution: 'Vogue Cultures',
     usage_status: 'REFERENCE_ONLY',
     review_status: 'source_supplied_pending_review',

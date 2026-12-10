@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { DresscodeEmptyState } from './dresscode-empty-state';
@@ -86,19 +86,29 @@ describe('first Dresscode page', () => {
     expect(screen.getByText('Chọn phạm vi để Wolfari gợi ý phong cách phù hợp.')).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Mẫu nổi bật' })).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Khám phá thêm' })).toBeVisible();
-    await screen.findByRole('heading', { name: outfitDisplayName(bestOutfit.name) });
+    await screen.findAllByRole('heading', { name: outfitDisplayName(bestOutfit.name) });
     expect(
-      screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent),
+      screen
+        .getAllByRole('heading', { level: 3 })
+        .slice(0, 3)
+        .map((heading) => heading.textContent),
+    ).toEqual([bestOutfit, secondOutfit, outfit].map((entry) => outfitDisplayName(entry.name)));
+    const library = screen.getByRole('region', { name: 'Các mẫu trong thư viện' });
+    expect(
+      within(library)
+        .getAllByRole('heading', { level: 3 })
+        .map((heading) => heading.textContent),
     ).toEqual(
-      [bestOutfit, secondOutfit, outfit, ...exploreOutfits].map((entry) =>
+      [outfit, bestOutfit, secondOutfit, ...exploreOutfits].map((entry) =>
         outfitDisplayName(entry.name),
       ),
     );
     expect(
       screen.queryByRole('heading', { name: outfitDisplayName('Polo casual') }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText('Cho cả chuyến đi')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Khám phá thư viện mẫu' })).toBeVisible();
+    expect(library).toHaveAttribute('aria-roledescription', 'băng chuyền');
+    expect(screen.getByRole('button', { name: 'Mẫu trước' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Mẫu tiếp theo' })).toBeVisible();
     const recommend = screen.getByRole('button', { name: 'Nhận gợi ý' });
     await user.click(recommend);
     expect(onRecommend).toHaveBeenCalledExactlyOnceWith(recommend);
@@ -107,9 +117,11 @@ describe('first Dresscode page', () => {
   it('passes the actual recommended record and its primary colour and display title to creation', async () => {
     const { repository, onCreate, onRecommend, user } = setup();
     const name = outfitDisplayName(outfit.name);
-    const sample = await screen.findByRole('button', { name: `Xem mẫu ${name}` });
-    await user.click(sample);
-    const preview = screen.getByRole('dialog', { name });
+    const [sample] = await screen.findAllByRole('button', { name: `Xem mẫu ${name}` });
+    expect(sample).toBeDefined();
+    await user.click(sample!);
+    const preview = screen.getByRole('dialog', { name: 'Chi tiết mẫu trang phục' });
+    expect(within(preview).getByRole('heading', { name })).toBeVisible();
     await user.click(await within(preview).findByRole('button', { name: 'Dùng mẫu này' }));
     expect(onCreate).toHaveBeenCalledExactlyOnceWith(
       sample,
@@ -127,24 +139,14 @@ describe('first Dresscode page', () => {
     expect(onRecommend).not.toHaveBeenCalled();
   });
 
-  it('keeps library save toggles and previews local without creating a draft', async () => {
+  it('keeps carousel previews local without creating a draft', async () => {
     const { onCreate, onRecommend, repository, user } = setup();
     const name = outfitDisplayName(exploreOutfits[2]!.name);
-    const save = await screen.findByRole('button', { name: `Lưu mẫu ${name}` });
-    expect(save).toHaveAttribute('aria-pressed', 'false');
-    await user.click(save);
-    expect(screen.getByRole('button', { name: `Bỏ lưu mẫu ${name}` })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await user.click(screen.getByRole('button', { name: `Bỏ lưu mẫu ${name}` }));
-    expect(screen.getByRole('button', { name: `Lưu mẫu ${name}` })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
-    const sample = screen.getByRole('button', { name: `Xem mẫu ${name}` });
+    const library = await screen.findByRole('region', { name: 'Các mẫu trong thư viện' });
+    const sample = within(library).getByRole('button', { name: `Xem mẫu ${name}` });
     await user.click(sample);
-    const preview = screen.getByRole('dialog', { name });
+    const preview = screen.getByRole('dialog', { name: 'Chi tiết mẫu trang phục' });
+    expect(within(preview).getByRole('heading', { name })).toBeVisible();
     expect(within(preview).getByRole('button', { name: 'Dùng mẫu này' })).toBeVisible();
     expect(within(preview).getByText(/Xám đậm/)).toBeVisible();
     expect(onRecommend).not.toHaveBeenCalled();
@@ -155,17 +157,16 @@ describe('first Dresscode page', () => {
   it('lets a read-only member explore the real catalogue without offering creation', async () => {
     const { user, onCreate, onRecommend } = setup(false);
     expect(screen.queryByRole('button', { name: 'Nhận gợi ý' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Khám phá thư viện mẫu' }));
-    const library = screen.getByRole('dialog', { name: 'Thư viện kiểu trang phục' });
+    const library = await screen.findByRole('region', { name: 'Các mẫu trong thư viện' });
     await user.click(
-      await within(library).findByRole('button', { name: outfitDisplayName(outfit.name) }),
+      within(library).getByRole('button', {
+        name: `Xem mẫu ${outfitDisplayName(outfit.name)}`,
+      }),
     );
-    await waitFor(() =>
-      expect(
-        screen.queryByRole('dialog', { name: 'Thư viện kiểu trang phục' }),
-      ).not.toBeInTheDocument(),
-    );
-    expect(screen.getByRole('dialog', { name: outfitDisplayName(outfit.name) })).toBeVisible();
+    const preview = screen.getByRole('dialog', { name: 'Chi tiết mẫu trang phục' });
+    expect(
+      within(preview).getByRole('heading', { name: outfitDisplayName(outfit.name) }),
+    ).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Dùng mẫu này' })).not.toBeInTheDocument();
     expect(onCreate).not.toHaveBeenCalled();
     expect(onRecommend).not.toHaveBeenCalled();

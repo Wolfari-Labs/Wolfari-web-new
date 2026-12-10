@@ -459,6 +459,10 @@ describe('editor reference library when ranking is unavailable', () => {
     expect(within(dialog).queryByText(/Áo cardigan với chân váy mềm/)).not.toBeInTheDocument();
     expect(within(dialog).queryByRole('img')).not.toBeInTheDocument();
     await user.click(style);
+    const preview = screen.getByRole('dialog', { name: 'Chi tiết mẫu trang phục' });
+    expect(within(preview).getByRole('heading', { name: 'Cảm hứng múa ba lê' })).toBeVisible();
+    expect(onPick).not.toHaveBeenCalled();
+    await user.click(within(preview).getByRole('button', { name: 'Dùng mẫu này' }));
     expect(onPick).toHaveBeenCalledExactlyOnceWith({
       outfit_id: 'balletcore',
       name: 'Balletcore',
@@ -528,6 +532,10 @@ describe('editor reference library when ranking is unavailable', () => {
     expect(screen.queryByText(reviewedReference.review_notes)).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Điều kiện sử dụng ảnh' })).not.toBeInTheDocument();
     await user.click(card);
+    const preview = screen.getByRole('dialog', { name: 'Chi tiết mẫu trang phục' });
+    expect(within(preview).getByRole('img')).toHaveAttribute('src', reference.url);
+    expect(onPick).not.toHaveBeenCalled();
+    await user.click(within(preview).getByRole('button', { name: 'Dùng mẫu này' }));
     expect(onPick).toHaveBeenCalledExactlyOnceWith({
       outfit_id: 'linen_casual',
       name: 'Linen Casual',
@@ -581,6 +589,10 @@ describe('editor reference library when ranking is unavailable', () => {
       within(dialog).queryByRole('link', { name: 'Điều kiện sử dụng ảnh' }),
     ).not.toBeInTheDocument();
     await user.click(card);
+    const preview = screen.getByRole('dialog', { name: 'Chi tiết mẫu trang phục' });
+    expect(within(preview).getByRole('heading', { name: 'Áo ngũ thân Huế' })).toBeVisible();
+    expect(onPick).not.toHaveBeenCalled();
+    await user.click(within(preview).getByRole('button', { name: 'Dùng mẫu này' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(onPick).toHaveBeenCalledExactlyOnceWith({
       outfit_id: 'ngu_than_hue',
@@ -614,6 +626,11 @@ describe('editor reference library when ranking is unavailable', () => {
     await user.click(
       within(screen.getByRole('dialog', { name: 'Thư viện kiểu trang phục' })).getByRole('button', {
         name: 'Vải lanh thoải mái',
+      }),
+    );
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'Chi tiết mẫu trang phục' })).getByRole('button', {
+        name: 'Dùng mẫu này',
       }),
     );
     expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ outfit_id: 'linen_casual' }));

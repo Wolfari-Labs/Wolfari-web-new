@@ -76,8 +76,7 @@ export function useOutfitLibrary(
             scope.scope_type === 'ACTIVITY' ? Number(b.discovery) - Number(a.discovery) : 0;
           if (specialFirst) return specialFirst;
           const casualFirst =
-            Number(b.outfit.id === 'casual_nang_dong') -
-            Number(a.outfit.id === 'casual_nang_dong');
+            Number(b.outfit.id === 'casual_nang_dong') - Number(a.outfit.id === 'casual_nang_dong');
           if (casualFirst) return casualFirst;
           const left = score(a.outfit.score);
           const right = score(b.outfit.score);

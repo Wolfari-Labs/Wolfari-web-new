@@ -133,9 +133,7 @@ function proposalInput(input: DraftInput): DraftInput {
     instruction: input.instruction,
     required_attributes: input.required_attributes,
     questions: input.questions,
-    ...(input.base_decision_id !== undefined
-      ? { base_decision_id: input.base_decision_id }
-      : {}),
+    ...(input.base_decision_id !== undefined ? { base_decision_id: input.base_decision_id } : {}),
   };
 }
 

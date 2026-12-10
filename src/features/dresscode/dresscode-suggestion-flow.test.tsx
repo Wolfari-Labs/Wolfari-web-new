@@ -115,7 +115,7 @@ describe('suggestion-first dresscode creation', () => {
     expect(repository.execute).not.toHaveBeenCalled();
   });
 
-  it('requests the chosen scope and shows three scored style and colour pairs before continuing', async () => {
+  it('requests the chosen scope and shows three style and colour pairs before continuing', async () => {
     vi.mocked(loadDresscodeSuggestions).mockResolvedValue({ looks });
     const { user, repository, onChoose } = setup();
     await user.click(screen.getByRole('button', { name: 'Cả buổi' }));
@@ -139,9 +139,9 @@ describe('suggestion-first dresscode creation', () => {
       expect.any(AbortSignal),
     );
     expect(screen.getAllByRole('button', { name: /^Chọn / })).toHaveLength(3);
-    expect(screen.getByText('91/100')).toBeVisible();
-    expect(screen.getByText('87/100')).toBeVisible();
-    expect(screen.getByText('81/100')).toBeVisible();
+    expect(screen.queryByText('91/100')).not.toBeInTheDocument();
+    expect(screen.queryByText('87/100')).not.toBeInTheDocument();
+    expect(screen.queryByText('81/100')).not.toBeInTheDocument();
     expect(screen.getByText('Be cát')).toBeVisible();
     expect(screen.getByText('Xanh biển')).toBeVisible();
     expect(screen.getAllByAltText('')[0]).toHaveClass('object-cover');

@@ -1124,9 +1124,7 @@ describe('demo dresscode semantics', () => {
           attributes: ['GARMENT'],
           closes_at: new Date(Date.now() + 60_000).toISOString(),
         });
-        const published = (await test.get()).proposals.find(
-          (proposal) => proposal.id === own.id,
-        )!;
+        const published = (await test.get()).proposals.find((proposal) => proposal.id === own.id)!;
         await test.run({
           kind: 'vote',
           poll_id: published.rounds[0]!.id,

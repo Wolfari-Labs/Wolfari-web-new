@@ -3,11 +3,13 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { format, resolveConfig } from 'prettier';
 
 const root = resolve(import.meta.dirname, '..');
 const backend = resolve(root, process.env.WOLFARI_BACKEND_DIR ?? '../Wolfari-backend');
 const source = resolve(backend, 'apps/trip-workspace-service/src/dresscode');
 const destination = resolve(root, 'src/features/dresscode/generated');
+const prettierConfig = await resolveConfig(resolve(root, 'package.json'));
 const files = [
   'concept-catalog-data.ts',
   'concept-ranking.ts',
@@ -32,11 +34,13 @@ if (!check) await mkdir(destination, { recursive: true });
 for (const file of files) {
   const code = (await readFile(resolve(source, file), 'utf8')).replace(/\r\n/g, '\n');
   const sha = createHash('sha256').update(code).digest('hex');
-  const expected =
-    `// Generated from Wolfari-backend/apps/trip-workspace-service/src/dresscode/${file}.\n` +
-    `// Normalized source SHA-256: ${sha}. Do not edit; run node scripts/sync-dresscode-concepts.mjs.\n` +
-    code;
   const target = resolve(destination, file);
+  const expected = await format(
+    `// Generated from Wolfari-backend/apps/trip-workspace-service/src/dresscode/${file}.\n` +
+      `// Normalized source SHA-256: ${sha}. Do not edit; run node scripts/sync-dresscode-concepts.mjs.\n` +
+      code,
+    { ...prettierConfig, filepath: target },
+  );
   if (check) {
     const actual = (await readFile(target, 'utf8')).replace(/\r\n/g, '\n');
     if (actual !== expected) throw new Error(`DRESSCODE_CONCEPT_MIRROR_DRIFT: ${file}`);

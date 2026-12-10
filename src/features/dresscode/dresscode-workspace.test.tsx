@@ -517,7 +517,7 @@ describe('dress code workspace', () => {
 
   it.each([
     ['Xem chi tiết', 'Đại Nội', 'dialog'],
-    ['Hủy Dresscode', 'Hủy Dresscode này?', 'alertdialog'],
+    ['Hủy cuộc bình chọn', 'Hủy cuộc bình chọn này?', 'alertdialog'],
   ])('returns keyboard focus to the action menu after closing %s', async (action, title, role) => {
     const { user } = setup(state());
     await user.click(await screen.findByRole('button', { name: 'Theo lịch trình' }));
@@ -1002,6 +1002,8 @@ describe('dress code workspace', () => {
     async (status) => {
       const current = state({ status, ...(status === 'DRAFT' ? { rounds: [] } : {}) });
       const poll = status === 'VOTING' || status === 'CLOSED';
+      const cancelAction = poll ? 'Hủy cuộc bình chọn' : 'Hủy trang phục';
+      const cancelTitle = poll ? 'Hủy cuộc bình chọn này?' : 'Hủy trang phục này?';
       if (status === 'CONFIRMED')
         current.decisions = [
           {
@@ -1027,28 +1029,32 @@ describe('dress code workspace', () => {
       });
       await user.click(await screen.findByRole('button', { name: 'Theo lịch trình' }));
       await user.click(screen.getByRole('button', { name: 'Thao tác trang phục: Đại Nội' }));
-      expect(screen.queryByRole('menuitem', { name: 'Xóa Dresscode' })).not.toBeInTheDocument();
-      await user.click(screen.getByRole('menuitem', { name: 'Hủy Dresscode' }));
-      const dialog = screen.getByRole('alertdialog', { name: 'Hủy Dresscode này?' });
+      expect(screen.queryByRole('menuitem', { name: 'Xóa trang phục' })).not.toBeInTheDocument();
+      await user.click(screen.getByRole('menuitem', { name: cancelAction }));
+      const dialog = screen.getByRole('alertdialog', { name: cancelTitle });
       expect(within(dialog).getByText('Đại Nội', { exact: true })).toBeVisible();
-      if (poll)
+      if (status === 'VOTING')
         expect(dialog).toHaveAccessibleDescription(expect.stringContaining('dừng nhận phiếu'));
+      else if (status === 'CLOSED')
+        expect(dialog).toHaveAccessibleDescription(
+          expect.stringContaining('không thể chốt kết quả'),
+        );
       else if (status === 'CONFIRMED')
         expect(dialog).toHaveAccessibleDescription(expect.stringContaining('ngừng áp dụng'));
       expect(dialog).toHaveAccessibleDescription(expect.stringContaining('Đã hủy'));
       expect(dialog).toHaveAccessibleDescription(expect.stringContaining('Bộ lọc → Đã hủy'));
       expect(repository.execute).not.toHaveBeenCalled();
-      const confirm = within(dialog).getByRole('button', { name: 'Hủy Dresscode' });
+      const confirm = within(dialog).getByRole('button', { name: cancelAction });
       await user.click(confirm);
       expect(confirm).toBeDisabled();
       expect(within(dialog).getAllByRole('button', { name: 'Đóng' }).at(-1)).toBeDisabled();
       expect(
         within(dialog).getByRole('button', {
-          name: poll ? 'Giữ cuộc bình chọn' : 'Giữ Dresscode',
+          name: poll ? 'Giữ cuộc bình chọn' : 'Giữ trang phục',
         }),
       ).toBeDisabled();
       await user.keyboard('{Escape}');
-      expect(screen.getByRole('alertdialog', { name: 'Hủy Dresscode này?' })).toBe(dialog);
+      expect(screen.getByRole('alertdialog', { name: cancelTitle })).toBe(dialog);
       expect(repository.execute).toHaveBeenCalledWith(
         MOCK_TRIPS[0]!.id,
         1,
@@ -1057,9 +1063,7 @@ describe('dress code workspace', () => {
       );
       resolveCancel();
       await waitFor(() =>
-        expect(
-          screen.queryByRole('alertdialog', { name: 'Hủy Dresscode này?' }),
-        ).not.toBeInTheDocument(),
+        expect(screen.queryByRole('alertdialog', { name: cancelTitle })).not.toBeInTheDocument(),
       );
       expect(
         screen.queryByRole('button', { name: 'Thao tác trang phục: Đại Nội' }),
@@ -1101,11 +1105,12 @@ describe('dress code workspace', () => {
       name: 'Thao tác trang phục: Bình chọn đã hủy',
     });
     await user.click(trigger);
-    await user.click(screen.getByRole('menuitem', { name: 'Xóa Dresscode' }));
-    const dialog = screen.getByRole('dialog', { name: 'Xóa Dresscode' });
+    await user.click(screen.getByRole('menuitem', { name: 'Xóa trang phục' }));
+    const dialog = screen.getByRole('dialog', { name: 'Xóa trang phục này?' });
     expect(
       within(dialog).getByText(
-        'Dresscode đã hủy sẽ được xóa khỏi danh sách của cả nhóm. Lịch sử và phiếu bình chọn vẫn được lưu.',
+        'Trang phục đã hủy sẽ được xóa khỏi danh sách của cả nhóm, kể cả trong Bộ lọc → Đã hủy. Bạn và các thành viên sẽ không thể mở lại chi tiết trang phục này từ danh sách sau khi xóa.',
+        { selector: 'p' },
       ),
     ).toBeVisible();
     expect(repository.execute).not.toHaveBeenCalled();
@@ -1113,7 +1118,7 @@ describe('dress code workspace', () => {
     await user.click(confirm);
     expect(confirm).toBeDisabled();
     await user.keyboard('{Escape}');
-    expect(screen.getByRole('dialog', { name: 'Xóa Dresscode' })).toBe(dialog);
+    expect(screen.getByRole('dialog', { name: 'Xóa trang phục này?' })).toBe(dialog);
     expect(repository.execute).toHaveBeenCalledExactlyOnceWith(
       current.trip_id,
       1,
@@ -1122,7 +1127,7 @@ describe('dress code workspace', () => {
     );
     finishDelete();
     await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: 'Xóa Dresscode' })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('dialog', { name: 'Xóa trang phục này?' })).not.toBeInTheDocument(),
     );
     expect(
       screen.queryByRole('button', { name: 'Thao tác trang phục: Bình chọn đã hủy' }),
@@ -1159,21 +1164,21 @@ describe('dress code workspace', () => {
         await user.click(
           await screen.findByRole('button', { name: 'Thao tác trang phục: Đại Nội' }),
         );
-        expect(screen.queryByRole('menuitem', { name: 'Xóa Dresscode' })).not.toBeInTheDocument();
-        await user.click(screen.getByRole('menuitem', { name: 'Hủy Dresscode' }));
+        expect(screen.queryByRole('menuitem', { name: 'Xóa trang phục' })).not.toBeInTheDocument();
+        await user.click(screen.getByRole('menuitem', { name: 'Hủy trang phục' }));
       } else {
         await user.click(await screen.findByRole('button', { name: /^Đại Nội/ }));
         const detail = screen.getByRole('dialog', { name: 'Đại Nội' });
         expect(
-          within(detail).queryByRole('button', { name: 'Xóa Dresscode' }),
+          within(detail).queryByRole('button', { name: 'Xóa trang phục' }),
         ).not.toBeInTheDocument();
-        await user.click(within(detail).getByRole('button', { name: 'Hủy Dresscode' }));
+        await user.click(within(detail).getByRole('button', { name: 'Hủy trang phục' }));
       }
-      const cancelReview = screen.getByRole('alertdialog', { name: 'Hủy Dresscode này?' });
+      const cancelReview = screen.getByRole('alertdialog', { name: 'Hủy trang phục này?' });
       expect(cancelReview).toHaveAccessibleDescription(expect.stringContaining('ngừng áp dụng'));
       expect(cancelReview).toHaveAccessibleDescription(expect.stringContaining('Bộ lọc → Đã hủy'));
       expect(repository.execute).not.toHaveBeenCalled();
-      await user.click(within(cancelReview).getByRole('button', { name: 'Hủy Dresscode' }));
+      await user.click(within(cancelReview).getByRole('button', { name: 'Hủy trang phục' }));
       await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
       expect(repository.execute).toHaveBeenCalledExactlyOnceWith(
         current.trip_id,
@@ -1188,7 +1193,7 @@ describe('dress code workspace', () => {
       if (detail) {
         expect(within(detail).getByText('Đã hủy', { exact: true })).toBeVisible();
         expect(
-          within(detail).queryByRole('button', { name: 'Hủy Dresscode' }),
+          within(detail).queryByRole('button', { name: 'Hủy trang phục' }),
         ).not.toBeInTheDocument();
         await user.click(within(detail).getAllByRole('button', { name: 'Đóng' }).at(-1)!);
       }
@@ -1202,13 +1207,17 @@ describe('dress code workspace', () => {
       await user.click(screen.getByRole('button', { name: 'Bộ lọc' }));
       await user.click(screen.getByRole('menuitemradio', { name: 'Đã hủy' }));
       await user.click(screen.getByRole('button', { name: 'Thao tác trang phục: Đại Nội' }));
-      expect(screen.queryByRole('menuitem', { name: 'Hủy Dresscode' })).not.toBeInTheDocument();
-      await user.click(screen.getByRole('menuitem', { name: 'Xóa Dresscode' }));
-      const deleteReview = screen.getByRole('dialog', { name: 'Xóa Dresscode' });
+      expect(
+        screen.queryByRole('menuitem', { name: /^Hủy (trang phục|cuộc bình chọn)$/ }),
+      ).not.toBeInTheDocument();
+      await user.click(screen.getByRole('menuitem', { name: 'Xóa trang phục' }));
+      const deleteReview = screen.getByRole('dialog', { name: 'Xóa trang phục này?' });
       expect(repository.execute).toHaveBeenCalledTimes(1);
       await user.click(within(deleteReview).getByRole('button', { name: 'Xóa' }));
       await waitFor(() =>
-        expect(screen.queryByRole('dialog', { name: 'Xóa Dresscode' })).not.toBeInTheDocument(),
+        expect(
+          screen.queryByRole('dialog', { name: 'Xóa trang phục này?' }),
+        ).not.toBeInTheDocument(),
       );
       expect(repository.execute).toHaveBeenCalledTimes(2);
       expect(repository.execute).toHaveBeenLastCalledWith(
@@ -1227,6 +1236,8 @@ describe('dress code workspace', () => {
     'keeps a failed %s card action open and displays the error inside it',
     async (status) => {
       const cancelling = status !== 'CANCELLED';
+      const cancelAction = status === 'VOTING' ? 'Hủy cuộc bình chọn' : 'Hủy trang phục';
+      const cancelTitle = status === 'VOTING' ? 'Hủy cuộc bình chọn này?' : 'Hủy trang phục này?';
       const { user, repository } = setup(
         status === 'VOTING'
           ? state()
@@ -1246,13 +1257,13 @@ describe('dress code workspace', () => {
       }
       await user.click(screen.getByRole('button', { name: 'Thao tác trang phục: Đại Nội' }));
       await user.click(
-        screen.getByRole('menuitem', { name: cancelling ? 'Hủy Dresscode' : 'Xóa Dresscode' }),
+        screen.getByRole('menuitem', { name: cancelling ? cancelAction : 'Xóa trang phục' }),
       );
       const dialog = screen.getByRole(cancelling ? 'alertdialog' : 'dialog', {
-        name: cancelling ? 'Hủy Dresscode này?' : 'Xóa Dresscode',
+        name: cancelling ? cancelTitle : 'Xóa trang phục này?',
       });
       const confirm = within(dialog).getByRole('button', {
-        name: cancelling ? 'Hủy Dresscode' : 'Xóa',
+        name: cancelling ? cancelAction : 'Xóa',
       });
       await user.click(confirm);
       expect(await within(dialog).findByRole('alert')).toHaveTextContent(
@@ -1278,12 +1289,13 @@ describe('dress code workspace', () => {
         await user.click(await screen.findByRole('button', { name: /^Đại Nội/ }));
         const detail = screen.getByRole('dialog', { name: 'Đại Nội' });
         await user.click(within(detail).getByRole('radio', { name: 'Áo dài · Tím' }));
-        const trigger = within(detail).getByRole('button', { name: 'Hủy Dresscode' });
+        const trigger = within(detail).getByRole('button', { name: 'Hủy cuộc bình chọn' });
         await user.click(trigger);
-        const review = screen.getByRole('alertdialog', { name: 'Hủy Dresscode này?' });
+        const review = screen.getByRole('alertdialog', { name: 'Hủy cuộc bình chọn này?' });
         expect(review).toHaveAccessibleDescription(expect.stringContaining('dừng nhận phiếu'));
-        expect(review).toHaveAccessibleDescription(
-          expect.stringContaining('Dresscode đang áp dụng khác vẫn được giữ nguyên'),
+        expect(review).toHaveAccessibleDescription(expect.stringContaining('Bộ lọc → Đã hủy'));
+        expect(review).not.toHaveAccessibleDescription(
+          expect.stringContaining('Trang phục đang áp dụng vẫn được giữ nguyên.'),
         );
         const keep = within(review).getByRole('button', { name: 'Giữ cuộc bình chọn' });
         await waitFor(() => expect(keep).toHaveFocus());
@@ -1320,15 +1332,15 @@ describe('dress code workspace', () => {
       }),
     });
     await user.click(await screen.findByRole('button', { name: /^Đại Nội/ }));
-    await user.click(screen.getByRole('button', { name: 'Hủy Dresscode' }));
-    const review = screen.getByRole('alertdialog', { name: 'Hủy Dresscode này?' });
-    const confirm = within(review).getByRole('button', { name: 'Hủy Dresscode' });
+    await user.click(screen.getByRole('button', { name: 'Hủy cuộc bình chọn' }));
+    const review = screen.getByRole('alertdialog', { name: 'Hủy cuộc bình chọn này?' });
+    const confirm = within(review).getByRole('button', { name: 'Hủy cuộc bình chọn' });
     await user.click(confirm);
     expect(confirm).toBeDisabled();
     expect(within(review).getByRole('button', { name: 'Giữ cuộc bình chọn' })).toBeDisabled();
     expect(within(review).getByRole('button', { name: 'Đóng' })).toBeDisabled();
     await user.keyboard('{Escape}');
-    expect(screen.getByRole('alertdialog', { name: 'Hủy Dresscode này?' })).toBe(review);
+    expect(screen.getByRole('alertdialog', { name: 'Hủy cuộc bình chọn này?' })).toBe(review);
     await user.click(confirm);
     expect(repository.execute).toHaveBeenCalledExactlyOnceWith(
       current.trip_id,
@@ -1352,15 +1364,15 @@ describe('dress code workspace', () => {
       });
     const { user } = setup(current, { execute });
     await user.click(await screen.findByRole('button', { name: /^Đại Nội/ }));
-    await user.click(screen.getByRole('button', { name: 'Hủy Dresscode' }));
-    const review = screen.getByRole('alertdialog', { name: 'Hủy Dresscode này?' });
-    await user.click(within(review).getByRole('button', { name: 'Hủy Dresscode' }));
+    await user.click(screen.getByRole('button', { name: 'Hủy cuộc bình chọn' }));
+    const review = screen.getByRole('alertdialog', { name: 'Hủy cuộc bình chọn này?' });
+    await user.click(within(review).getByRole('button', { name: 'Hủy cuộc bình chọn' }));
     expect(await within(review).findByRole('alert')).toHaveTextContent(
       'Bạn không còn quyền thực hiện thao tác này.',
     );
     expect(execute).toHaveBeenCalledOnce();
     expect(within(review).getByRole('button', { name: 'Giữ cuộc bình chọn' })).toBeEnabled();
-    const retry = within(review).getByRole('button', { name: 'Hủy Dresscode' });
+    const retry = within(review).getByRole('button', { name: 'Hủy cuộc bình chọn' });
     expect(retry).toBeEnabled();
     await user.click(retry);
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
@@ -1685,7 +1697,7 @@ describe('dress code workspace', () => {
     function expectNoChanges(detail: HTMLElement) {
       expect(
         within(detail).queryByRole('button', {
-          name: /^(Lưu phiếu|Đổi phiếu|Chốt kết quả|Lưu ngay|Tạo bình chọn|Mở vòng bình chọn mới|Bình chọn lại phần còn thiếu|Hủy Dresscode|Sửa bản nháp|Đề xuất thay đổi|Thêm phương án hoàn chỉnh|Đề xuất trang phục bằng ảnh)$/,
+          name: /^(Lưu phiếu|Đổi phiếu|Chốt kết quả|Lưu ngay|Tạo bình chọn|Mở vòng bình chọn mới|Bình chọn lại phần còn thiếu|Hủy cuộc bình chọn|Hủy trang phục|Sửa bản nháp|Đề xuất thay đổi|Thêm phương án hoàn chỉnh|Đề xuất trang phục bằng ảnh)$/,
         }),
       ).not.toBeInTheDocument();
     }
@@ -1947,7 +1959,7 @@ describe('dress code workspace', () => {
         const hidden = await openDetail(user);
         expect(presentation(hidden)).toEqual(originalPresentation);
         if (status === 'VOTING') {
-          expect(within(hidden).getByRole('button', { name: 'Đã bình chọn' })).toBeDisabled();
+          expect(within(hidden).getByRole('button', { name: 'Đổi phiếu' })).toBeDisabled();
           await user.click(within(hidden).getByRole('radio', { name: 'Áo dài · Trắng' }));
           expect(within(hidden).getByRole('button', { name: 'Đổi phiếu' })).toBeEnabled();
         } else if (status === 'CONFIRMED')
@@ -2662,7 +2674,9 @@ describe('dress code workspace', () => {
     const conditions = detail.getByLabelText('Điều kiện để chốt kết quả');
     await user.hover(conditions);
     const hint = await screen.findByRole('tooltip');
-    expect(hint).toHaveTextContent('Chờ hết hạn hoặc tất cả thành viên đủ điều kiện bỏ phiếu.');
+    expect(hint).toHaveTextContent(
+      'Chờ cuộc bình chọn kết thúc hoặc tất cả thành viên đều tham gia bình chọn.',
+    );
     expect(hint).not.toHaveTextContent('Cần có phiếu hợp lệ');
     await user.click(conditions);
     expect(confirm).toBeDisabled();
@@ -2679,7 +2693,7 @@ describe('dress code workspace', () => {
     expect(conditions).toHaveAttribute('tabindex', '0');
     conditions.focus();
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      'Chờ hết hạn hoặc tất cả thành viên đủ điều kiện bỏ phiếu.',
+      'Chờ cuộc bình chọn kết thúc hoặc tất cả thành viên đều tham gia bình chọn.',
     );
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
@@ -2958,10 +2972,10 @@ describe('dress code workspace', () => {
         within(detail).getByRole('button', { name: 'Đề xuất trang phục bằng ảnh' }),
       ).toBeEnabled();
       expect(
-        within(detail).getByText(
+        within(detail).queryByText(
           'Sau khi tạo bình chọn, phương án đã thêm không thể sửa hoặc xóa. Bạn có thể thêm phương án mới khi bình chọn còn mở.',
         ),
-      ).toBeVisible();
+      ).not.toBeInTheDocument();
       expect(
         within(detail).queryByRole('button', { name: 'Sửa bản nháp' }),
       ).not.toBeInTheDocument();
@@ -3119,10 +3133,12 @@ describe('dress code workspace', () => {
     await user.click(await screen.findByRole('button', { name: /^Đại Nội/ }));
     expect(screen.getByRole('button', { name: 'Đề xuất trang phục bằng ảnh' })).toBeEnabled();
     expect(
-      screen.getByText(
+      screen.queryByText(
         'Sau khi tạo bình chọn, phương án đã thêm không thể sửa hoặc xóa. Bạn có thể thêm phương án mới khi bình chọn còn mở.',
       ),
-    ).toBeInTheDocument();
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sửa bản nháp' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Bỏ phương án/ })).not.toBeInTheDocument();
   });
 
   it('hides outfit contributions in an open round that only asks about colour', async () => {

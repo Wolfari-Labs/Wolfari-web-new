@@ -936,6 +936,7 @@ describe('dresscode replacement scope guidance', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Thăm Đại Nội' }));
     expect(screen.getByRole('button', { name: 'Tiếp tục' })).toBeEnabled();
     await enterComposer(user);
+    await user.click(await conceptSuggestions().findByRole('button', { name: 'Áo dài' }));
     expect(screen.getByText(/Khi đổi nhóm hoạt động áp dụng.*Màu/)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Xem trước quy ước' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Lưu ngay' })).not.toBeInTheDocument();
@@ -949,6 +950,8 @@ describe('dresscode replacement scope guidance', () => {
     expect(screen.queryByRole('checkbox', { name: 'Thăm Đại Nội' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Tiếp tục' })).toBeEnabled();
     await enterComposer(user);
+    await user.click(await conceptSuggestions().findByRole('button', { name: 'Áo dài' }));
+    await user.click(await colorSuggestions().findByRole('button', { name: 'Trắng #FFFFFF' }));
     await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
     await waitFor(() =>
       expect(onSave).toHaveBeenCalledExactlyOnceWith(
@@ -1185,7 +1188,7 @@ describe('dresscode creation choices', () => {
     );
   });
 
-  it('prefills a poll working pair without adding or publishing it automatically', async () => {
+  it('adds a scoped suggested pair to the poll draft without publishing it automatically', async () => {
     const { user, onSave } = setup(false, {
       fresh: true,
       finish: 'poll',
@@ -1196,13 +1199,11 @@ describe('dresscode creation choices', () => {
       repository: suggestedLibrary(),
     });
     const draft = within(screen.getByRole('complementary', { name: 'Bản nháp bình chọn' }));
-    expect(draft.queryByRole('button', { name: 'Bỏ phương án 1' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Thêm phương án' })).toBeEnabled();
+    expect(draft.getByRole('button', { name: 'Bỏ phương án 1' })).toBeVisible();
+    expect(draft.getAllByRole('button', { name: /^Bỏ phương án/ })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Thêm phương án' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Tạo bình chọn' })).toBeDisabled();
     expect(onSave).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Thêm phương án' }));
-    expect(draft.getByRole('button', { name: 'Bỏ phương án 1' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Tạo bình chọn' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     const [input, finish] = onSave.mock.calls[0]!;
@@ -2015,21 +2016,62 @@ describe('dresscode creation choices', () => {
   });
 
   it('limits the poll to ten complete options and keeps them when another colour is selected', async () => {
-    const { user } = setup(false, { fresh: true, finish: 'poll' });
+    const savedPairs = Array.from({ length: 9 }, (_, index) => ({
+      id: `saved-pair-${index + 1}`,
+      name: `Màu ${index + 1}`,
+      hex: `#${String(index + 1).padStart(6, '0')}`,
+    }));
+    const { user, onSave } = setup(false, {
+      finish: 'poll',
+      initial: {
+        questions: [
+          {
+            attribute: 'COLOR',
+            options: savedPairs.map((pair) => ({
+              id: `color-${pair.id}`,
+              combination_id: pair.id,
+              label: pair.name,
+              value: {
+                mode: 'FIXED',
+                primary_color: { name_vi: pair.name, hex: pair.hex },
+              },
+            })),
+          },
+          {
+            attribute: 'GARMENT',
+            options: savedPairs.map((pair) => ({
+              id: `garment-${pair.id}`,
+              combination_id: pair.id,
+              label: 'Tự do',
+              value: { mode: 'FREE' },
+            })),
+          },
+        ],
+      },
+    });
     await enterComposer(user);
-    for (let index = 1; index <= 10; index++) {
-      await user.click(conceptSuggestions().getByRole('button', { name: 'Tự do' }));
-      await openCustomColor(user);
-      fireEvent.change(screen.getByLabelText('Màu khác'), {
-        target: { value: `#${String(index).padStart(6, '0')}` },
-      });
-      await user.click(screen.getByRole('button', { name: 'Chọn màu này' }));
-      await user.click(screen.getByRole('button', { name: 'Thêm phương án' }));
-    }
+    expect(pollDraft().getAllByRole('button', { name: /^Bỏ phương án/ })).toHaveLength(9);
+    await user.click(await colorSuggestions().findByRole('button', { name: 'Trắng #FFFFFF' }));
+    expect(screen.getByRole('button', { name: 'Thêm phương án' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Thêm phương án' }));
     expect(pollDraft().getAllByRole('button', { name: /^Bỏ phương án/ })).toHaveLength(10);
     await user.click(conceptSuggestions().getByRole('button', { name: 'Tự do' }));
-    await user.click(await colorSuggestions().findByRole('button', { name: 'Trắng #FFFFFF' }));
+    await user.click(await colorSuggestions().findByRole('button', { name: 'Xanh navy #263D5C' }));
     expect(screen.getByRole('button', { name: 'Thêm phương án' })).toBeDisabled();
     expect(pollDraft().getAllByRole('button', { name: /^Bỏ phương án/ })).toHaveLength(10);
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+    const [input] = onSave.mock.calls[0]!;
+    const colors = input.questions.find((question) => question.attribute === 'COLOR')!.options;
+    const garments = input.questions.find((question) => question.attribute === 'GARMENT')!.options;
+    expect(colors).toHaveLength(10);
+    expect(garments).toHaveLength(10);
+    expect(colors.map((option) => option.combination_id)).toEqual(
+      garments.map((option) => option.combination_id),
+    );
+    expect(colors.at(-1)?.value).toEqual({
+      mode: 'FIXED',
+      primary_color: { name_vi: 'Trắng', hex: '#FFFFFF' },
+    });
   });
 });
