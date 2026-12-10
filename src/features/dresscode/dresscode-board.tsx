@@ -1,15 +1,13 @@
-import { useId, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
-  ArrowUpRight,
   ArrowUpDown,
   CalendarDays,
-  Check,
   ChevronDown,
   ChevronRight,
   EllipsisVertical,
   Eye,
   Filter,
-  LayoutGrid,
+  List,
   MapPin,
   Palette,
   Plus,
@@ -44,10 +42,11 @@ import {
   type BoardItem,
 } from './dresscode-board-model';
 import { OutfitThumbnail } from './outfit-thumbnail';
-import type { Activity, DresscodeRepository, Option, Workflow } from './dresscode-types';
+import type { Activity, DresscodeRepository, Workflow } from './dresscode-types';
 
 type Sort = 'TIME' | 'SCOPE' | 'STATUS';
 type Direction = 'ASC' | 'DESC';
+const tableColumns = 'lg:grid-cols-[minmax(0,1.4fr)_7rem_minmax(0,1.15fr)_9rem_2.25rem]';
 const focusRing = 'focus-visible:ring-3 focus-visible:ring-ring/25 focus-visible:outline-none';
 const selectClass =
   'h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm text-ink focus-visible:border-primary focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/25 disabled:opacity-50';
@@ -301,166 +300,6 @@ function ScopeChip({ item }: { item: BoardItem }) {
   );
 }
 
-function CardPreview({
-  item,
-  state,
-  repository,
-}: {
-  item: BoardItem;
-  state: Workflow;
-  repository: DresscodeRepository;
-}) {
-  const { copy } = useDresscodeCopy();
-  const round = item.proposal && latestRound(item.proposal);
-  const questions = round?.questions ?? item.proposal?.questions ?? [];
-  const canPreviewOptions =
-    !item.decision && ['DRAFT', 'VOTING', 'CLOSED'].includes(item.status);
-  const garments: Option[] = item.garment
-    ? [item.garment]
-    : canPreviewOptions
-      ? (questions.find((question) => question.attribute === 'GARMENT')?.options ?? []).slice(
-          0,
-          2,
-        )
-      : [];
-  const colorOptions = canPreviewOptions
-    ? (questions.find((question) => question.attribute === 'COLOR')?.options ?? [])
-    : [];
-  const hasImage = garments.some(
-    (option) => option.media_ids?.length || option.reference_image?.usage_status === 'REFERENCE_ONLY',
-  );
-  return (
-    <span className="relative flex h-52 shrink-0 gap-1 overflow-hidden rounded-t-2xl bg-surface-muted sm:h-56">
-      {garments.length > 0 ? (
-        garments.map((option) => (
-          <OutfitThumbnail
-            key={option.id}
-            name={'name' in option.value ? option.value.name : copy.modes[option.value.mode]}
-            tripId={state.trip_id}
-            repository={repository}
-            version={state.plan_version}
-            mediaId={option.media_ids?.[0]}
-            referenceImage={option.reference_image}
-            free={option.value.mode === 'FREE'}
-            fit="contain"
-            className="h-full w-0 min-w-0 flex-1 rounded-none bg-transparent p-2 [&>svg]:size-12 [&>svg]:text-primary/35"
-          />
-        ))
-      ) : (
-        <span
-          aria-hidden="true"
-          className="flex min-w-0 flex-1 flex-col items-center justify-center gap-4"
-        >
-          <span className="grid size-20 place-items-center rounded-full bg-surface/80 text-primary/45">
-            {colorOptions.length || item.color ? (
-              <Palette className="size-9" />
-            ) : (
-              <Shirt className="size-9" />
-            )}
-          </span>
-          <span className="flex gap-2">
-            {(item.color ? [item.color] : colorOptions.map((option) => option.value))
-              .slice(0, 5)
-              .map((color, index) => (
-                <span
-                  key={index}
-                  className="size-6 rounded-full border border-ink/10 shadow-sm"
-                  style={{
-                    background:
-                      color.mode === 'FIXED'
-                        ? color.primary_color.hex
-                        : color.mode === 'FREE'
-                          ? 'conic-gradient(#ef8f8f, #ead878, #8ac5ae, #85a6dc, #bd98db, #ef8f8f)'
-                          : undefined,
-                  }}
-                />
-              ))}
-          </span>
-        </span>
-      )}
-      <span className="absolute top-3 left-3 max-w-[calc(100%-4rem)] rounded-full bg-surface/95 shadow-sm">
-        <Status item={item} />
-      </span>
-      {hasImage && (
-        <span className="absolute inset-x-0 bottom-0 bg-surface/90 px-3 py-1.5 text-center text-[10px] leading-snug text-muted-foreground">
-          {copy.cardImageHint}
-        </span>
-      )}
-      {!hasImage && (
-        <span className="absolute inset-x-3 bottom-3 text-center text-[11px] text-muted-foreground">
-          {garments.some((option) => option.value.mode === 'FREE')
-            ? copy.modes.FREE
-            : copy.noCardImage}
-        </span>
-      )}
-    </span>
-  );
-}
-
-function BoardCard({
-  item,
-  state,
-  repository,
-  trip,
-  label,
-  onOpen,
-}: {
-  item: BoardItem;
-  state: Workflow;
-  repository: DresscodeRepository;
-  trip: Trip;
-  label: string;
-  onOpen: (item: BoardItem, origin?: HTMLButtonElement) => void;
-}) {
-  const { copy, language } = useDresscodeCopy();
-  const summaryId = useId();
-  const round = item.proposal && latestRound(item.proposal);
-  const voted =
-    item.status === 'VOTING' &&
-    Boolean(round?.attributes.length && round.attributes.every((attribute) => round.my_answers[attribute]));
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      aria-describedby={summaryId}
-      onClick={(event) => onOpen(item, event.currentTarget)}
-      className={cn('flex h-full w-full flex-col rounded-2xl text-left', focusRing)}
-    >
-      <CardPreview item={item} state={state} repository={repository} />
-      <span className="flex min-w-0 flex-1 flex-col gap-3 p-4">
-        <ScopeChip item={item} />
-        <strong className="line-clamp-2 min-h-11 text-base leading-snug font-bold tracking-[-0.02em] break-words text-ink">
-          {itemName(item, copy)}
-        </strong>
-        <span id={summaryId} className="grid min-w-0 gap-2 text-xs text-muted-foreground">
-          <ColorSummary item={item} />
-          {voted && (
-            <span className="inline-flex items-center gap-1.5 text-success">
-              <Check className="size-3.5 shrink-0" aria-hidden="true" />
-              {copy.ballotSaved}
-            </span>
-          )}
-        </span>
-        <span className="flex min-w-0 items-start gap-2 text-xs leading-relaxed text-muted-foreground">
-          <CalendarDays className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 [overflow-wrap:anywhere]">
-            {itemWhen(item, state, trip, copy, language)}
-          </span>
-        </span>
-        <span className="mt-auto flex items-center justify-between gap-2 border-t border-border/70 pt-3 text-xs font-semibold text-primary">
-          <span>{copy.viewDetails}</span>
-          <span
-            className="grid size-8 shrink-0 place-items-center rounded-full bg-primary-soft text-primary-soft-foreground"
-            aria-hidden="true"
-          >
-            <ArrowUpRight className="size-4" />
-          </span>
-        </span>
-      </span>
-    </button>
-  );
-}
-
 export function DresscodeBoard({
   state,
   repository,
@@ -631,7 +470,7 @@ export function DresscodeBoard({
         >
           {(
             [
-              ['LIST', copy.cardView, LayoutGrid],
+              ['LIST', copy.listView, List],
               ['ITINERARY', copy.itineraryView, Route],
             ] as const
           ).map(([value, label, Icon]) => (
@@ -776,25 +615,49 @@ export function DresscodeBoard({
           />
         </div>
       ) : view === 'LIST' ? (
-        <div className="py-4">
-          <ul
-            className="grid grid-cols-1 gap-4 @xl:grid-cols-2 @4xl:grid-cols-3"
-            aria-label={copy.title}
+        <div className="px-2 pb-2 sm:px-3 sm:pb-3">
+          <div
+            aria-hidden="true"
+            className={cn(
+              'hidden items-center gap-3 border-b border-border px-3 py-3 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase lg:grid',
+              tableColumns,
+            )}
           >
+            <span>{copy.garment}</span>
+            <span>{copy.scope}</span>
+            <span>{copy.timePlace}</span>
+            <span>{copy.status}</span>
+            <span />
+          </div>
+          <ul className="divide-y divide-border/70" aria-label={copy.title}>
             {visible.map((item) => (
-              <li
-                key={item.key}
-                className="dresscode-card group relative min-w-0 rounded-2xl border border-border bg-surface shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-pop motion-reduce:transform-none motion-reduce:transition-none"
-              >
-                <BoardCard
-                  item={item}
-                  state={state}
-                  repository={repository}
-                  trip={trip}
-                  label={itemLabel(item)}
-                  onOpen={onOpen}
-                />
-                <div className="absolute top-2 right-2 rounded-xl bg-surface/95 shadow-sm">
+              <li key={item.key} className="relative">
+                <button
+                  type="button"
+                  aria-label={itemLabel(item)}
+                  onClick={(event) => onOpen(item, event.currentTarget)}
+                  className={cn(
+                    'grid w-full grid-cols-[minmax(0,1fr)_2.25rem] items-center gap-x-3 gap-y-2 rounded-xl px-3 py-3 text-left transition-colors hover:bg-surface-muted lg:gap-3',
+                    tableColumns,
+                    focusRing,
+                  )}
+                >
+                  <span className="col-start-1 row-start-1 min-w-0">
+                    <ItemIdentity item={item} state={state} repository={repository} />
+                  </span>
+                  <span className="col-start-1 row-start-2 flex flex-wrap items-center gap-2 pl-15 lg:contents">
+                    <span className="lg:col-start-2 lg:row-start-1">
+                      <ScopeChip item={item} />
+                    </span>
+                    <span className="lg:col-start-4 lg:row-start-1">
+                      <Status item={item} />
+                    </span>
+                  </span>
+                  <span className="col-start-1 row-start-3 min-w-0 pl-15 text-xs leading-relaxed [overflow-wrap:anywhere] break-words text-muted-foreground lg:col-start-3 lg:row-start-1 lg:p-0">
+                    {itemWhen(item, state, trip, copy, language)}
+                  </span>
+                </button>
+                <div className="absolute top-1/2 right-3 -translate-y-1/2">
                   {renderActions(item)}
                 </div>
               </li>

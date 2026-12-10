@@ -5,13 +5,7 @@ import { tripDates } from '@/features/plan/itinerary-model';
 import { MOCK_TRIPS } from '@/features/trips/trips-repository.mock';
 import { DresscodeBoard } from './dresscode-board';
 import type { BoardItem } from './dresscode-board-model';
-import type {
-  Activity,
-  DresscodeRepository,
-  OutfitReferenceImage,
-  Proposal,
-  Workflow,
-} from './dresscode-types';
+import type { Activity, DresscodeRepository, Proposal, Workflow } from './dresscode-types';
 
 const trip = MOCK_TRIPS[0]!;
 const [firstDate, secondDate, thirdDate] = tripDates(trip) as [string, string, string, ...string[]];
@@ -230,15 +224,6 @@ function statusFilter() {
   return screen.getByRole('combobox', { name: 'Trạng thái' });
 }
 
-function referenceImage(filename: string): OutfitReferenceImage {
-  return {
-    url: `https://images.example.test/${filename}.jpg`,
-    source_url: `https://example.test/styles/${filename}`,
-    attribution: 'Nguồn ảnh minh họa',
-    usage_status: 'REFERENCE_ONLY',
-  };
-}
-
 describe('Dresscode board', () => {
   it('shows the confirmed outfit and colour once in both views without the extra proposal subtitle', async () => {
     const state = workflow();
@@ -296,115 +281,6 @@ describe('Dresscode board', () => {
     expect(within(row).queryByText(/đã hoàn tất/)).not.toBeInTheDocument();
     expect(within(row).queryByText(/2 màu/)).not.toBeInTheDocument();
     expect(within(row).queryByText(/2 kiểu trang phục/)).not.toBeInTheDocument();
-  });
-
-  it('previews the authoritative confirmed outfit instead of the first candidate photo', () => {
-    const state = workflow();
-    const current = state.proposals.find((item) => item.id === 'trip-rule')!;
-    const first = current.questions[0]!.options[0]!;
-    first.reference_image = referenceImage('linen-first');
-    const chosen = {
-      id: 'chosen-outfit',
-      label: 'Áo dài',
-      value: { mode: 'REQUIRED' as const, name: 'Áo dài', accepted_variants: [] },
-      reference_image: referenceImage('aodai-chosen'),
-    };
-    current.questions[0]!.options.push(chosen);
-    state.decisions.find((item) => item.proposal_id === current.id)!.values.GARMENT =
-      chosen.value;
-    setup(state);
-    const card = screen.getByRole('button', { name: rowName(names.trip) });
-    const image = within(card).getByAltText('');
-    expect(image).toHaveAttribute('src', chosen.reference_image.url);
-    expect(image).toHaveClass('object-contain');
-    expect(image).toHaveAttribute('referrerpolicy', 'no-referrer');
-    expect(within(card).getByTitle('Áo dài · Ảnh tham khảo')).toBeInTheDocument();
-    expect(within(card).queryByRole('img')).not.toBeInTheDocument();
-    expect(within(card).queryByRole('link')).not.toBeInTheDocument();
-    expect(within(card).queryByText('Linen Casual', { exact: true })).not.toBeInTheDocument();
-  });
-
-  it('previews two current ballot options and opens the full voting record by keyboard', async () => {
-    const state = workflow();
-    const current = state.proposals.find((item) => item.id === 'session-rule')!;
-    current.questions[0]!.options[0]!.reference_image = referenceImage('outdated-option');
-    const options = ['Linen Casual', 'Retro Vintage', 'Coastal Chic'].map((name, index) => ({
-      id: `round-outfit-${index}`,
-      label: name,
-      value: { mode: 'REQUIRED' as const, name },
-      reference_image: referenceImage(`round-option-${index}`),
-    }));
-    current.rounds[0]!.questions = [{ attribute: 'GARMENT', options }];
-    const { user, onOpen, repository } = setup(state);
-    const card = screen.getByRole('button', { name: rowName(names.session) });
-    expect(within(card).getAllByAltText('').map((image) => image.getAttribute('src'))).toEqual([
-      options[0]!.reference_image.url,
-      options[1]!.reference_image.url,
-    ]);
-    expect(within(card).getByText('3 phương án · 2 phiếu', { exact: true })).toBeVisible();
-    expect(card).toHaveAccessibleDescription(expect.stringContaining('3 phương án · 2 phiếu'));
-    expect(within(card).getByText('Đang bình chọn', { exact: true })).toBeVisible();
-    card.focus();
-    await user.keyboard('{Enter}');
-    expect(onOpen).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ key: 'proposal:session-rule', proposal: current }),
-      card,
-    );
-    expect(repository.execute).not.toHaveBeenCalled();
-  });
-
-  it.each([false, true])(
-    'marks the current ballot as submitted only when all attributes are answered: %s',
-    (complete) => {
-      const state = workflow();
-      const current = state.proposals.find((item) => item.id === 'session-rule')!;
-      const garmentId = current.questions[0]!.options[0]!.id;
-      current.required_attributes = ['COLOR', 'GARMENT'];
-      current.questions.push({
-        attribute: 'COLOR',
-        options: [
-          {
-            id: 'ballot-color',
-            label: 'Trắng',
-            value: {
-              mode: 'FIXED',
-              primary_color: { name_vi: 'Trắng', hex: '#FFFFFF' },
-            },
-          },
-        ],
-      });
-      current.rounds[0]!.attributes = ['COLOR', 'GARMENT'];
-      current.rounds[0]!.my_answers = complete
-        ? { COLOR: 'ballot-color', GARMENT: garmentId }
-        : { COLOR: 'ballot-color' };
-      setup(state);
-      const card = screen.getByRole('button', { name: rowName(names.session) });
-      if (complete) {
-        expect(within(card).getByText('Bạn đã bình chọn', { exact: true })).toBeVisible();
-      } else {
-        expect(
-          within(card).queryByText('Bạn đã bình chọn', { exact: true }),
-        ).not.toBeInTheDocument();
-      }
-    },
-  );
-
-  it('keeps card actions separate so deletion does not open the outfit', async () => {
-    const { user, onOpen, onDelete, repository } = setup();
-    const card = screen.getByRole('button', { name: rowName(names.day) });
-    const tile = card.closest('li')!;
-    const actions = within(tile).getByRole('button', {
-      name: `Thao tác Dresscode: ${names.day}`,
-    });
-    expect(card).not.toContainElement(actions);
-    await user.click(actions);
-    await user.click(screen.getByRole('menuitem', { name: 'Xóa Dresscode' }));
-    expect(onDelete).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ key: 'proposal:day-rule' }),
-      actions,
-    );
-    expect(onOpen).not.toHaveBeenCalled();
-    expect(repository.execute).not.toHaveBeenCalled();
   });
 
   it('combines accessible quick scope and status filters without mutating stored rules', async () => {
@@ -584,7 +460,7 @@ describe('Dresscode board', () => {
     expect(statusFilter()).toHaveValue('DRAFT');
     expect(screen.getByRole('button', { name: rowName(names.visit) })).toBeVisible();
     expect(screen.queryByRole('button', { name: rowName(names.trip) })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Dresscode của nhóm' }));
+    await user.click(screen.getByRole('button', { name: 'Danh sách' }));
     expect(rowTitles()).toEqual([names.visit]);
     await user.clear(search);
     await user.selectOptions(scopeFilter(), 'ALL');
