@@ -208,10 +208,12 @@ describe('per-visit concept discovery', () => {
     expect(onOpen).toHaveBeenCalledOnce();
   });
 
-  it('keeps the backend top six special concepts and opens a form for the chosen occurrence', async () => {
+  it('limits discovery to three special concepts and opens a form for the chosen occurrence', async () => {
     const { repository, user } = setup();
     expect(await screen.findByRole('button', { name: 'European Royalty' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Mẫu E' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Mẫu A' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Mẫu B' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Mẫu C' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Mẫu F' })).not.toBeInTheDocument();
     expect(
       screen.getByText('Tham khảo 45 phút; bạn tự chọn lúc mặc trong lượt ghé.'),
@@ -232,7 +234,7 @@ describe('per-visit concept discovery', () => {
     expect(await screen.findByText('Chưa đủ dữ liệu để đề xuất thời lượng mặc.')).toBeVisible();
     expect(screen.queryByText(/Tham khảo 45 phút/)).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Tạo Dresscode riêng' })).not.toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: 'Xem Dresscode' })).toHaveLength(6);
+    expect(screen.getAllByRole('link', { name: 'Xem Dresscode' })).toHaveLength(3);
   });
 
   it('rejects invalid navigation state rather than guessing an occurrence or catalog choice', () => {

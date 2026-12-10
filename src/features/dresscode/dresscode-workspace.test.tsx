@@ -283,7 +283,7 @@ describe('dress code workspace', () => {
 
   it.each([
     ['Xem chi tiết', 'Đại Nội'],
-    ['Xóa', 'Xóa Dresscode'],
+    ['Xóa Dresscode', 'Xóa Dresscode'],
   ])('returns keyboard focus to the action menu after closing %s', async (action, title) => {
     const { user } = setup(state());
     await user.click(await screen.findByRole('button', { name: 'Theo lịch trình' }));

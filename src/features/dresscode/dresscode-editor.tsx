@@ -1302,10 +1302,9 @@ export function DresscodeEditor({
                                   );
                               }}
                             />
-                            {finish !== 'direct' &&
-                              options.GARMENT.some((option) => option.value.mode === 'INHERIT') && (
-                                <p className={styles.helper}>{copy.modes.INHERIT}</p>
-                              )}
+                            {options.GARMENT.some((option) => option.value.mode === 'INHERIT') && (
+                              <p className={styles.helper}>{copy.modes.INHERIT}</p>
+                            )}
                           </>
                         ) : (
                           <>

@@ -21,6 +21,7 @@ function setup(
     finish?: 'direct' | 'poll';
     pollOrigin?: boolean;
     inheritedOutfit?: boolean;
+    inheritedColor?: boolean;
     freeColor?: boolean;
     activityShortcut?: boolean;
     attributes?: Attribute[];
@@ -71,7 +72,18 @@ function setup(
       label: 'Tự do',
       value: { mode: 'FREE' },
     };
-  if (configuration.inheritedOutfit) initial.questions[1]!.options[0]!.value = { mode: 'INHERIT' };
+  if (configuration.inheritedColor)
+    initial.questions[0]!.options[0] = {
+      id: 'inherited-color',
+      label: 'Theo quy ước chung',
+      value: { mode: 'INHERIT' },
+    };
+  if (configuration.inheritedOutfit)
+    initial.questions[1]!.options[0] = {
+      id: 'inherited-outfit',
+      label: 'Theo quy ước chung',
+      value: { mode: 'INHERIT' },
+    };
   const base: Decision = {
     id: 'decision',
     proposal_id: initial.id,
@@ -842,7 +854,7 @@ describe('dresscode replacement scope guidance', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Hoặc giữ nguyên nhóm hoạt động');
   });
 
-  it('blocks direct confirmation when inherited rules require a new vote', async () => {
+  it('blocks direct confirmation when the server requires a new vote', async () => {
     const { user, repository, onSave } = setup();
     vi.mocked(repository.preview).mockResolvedValue({
       affected_activity_ids: ['activity'],
@@ -851,7 +863,9 @@ describe('dresscode replacement scope guidance', () => {
       plan_version: 7,
     });
     await user.click(screen.getByRole('button', { name: 'Lưu ngay' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Muốn đổi phải bình chọn lại');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Hãy tạo bình chọn lại để thay đổi.',
+    );
     expect(onSave).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Tên Dresscode')).toHaveValue('Đại Nội');
   });
@@ -964,7 +978,7 @@ describe('dresscode creation choices', () => {
     expect(screen.queryByText('Thêm ảnh')).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Mô tả phương án/)).not.toBeInTheDocument();
     expect(colorSuggestions().getByRole('button', { name: 'Tự do' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Theo quy ước chung' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Theo quy ước chung' })).not.toBeInTheDocument();
     expect(screen.queryByText('Thời gian bình chọn')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Tạo bình chọn' })).not.toBeInTheDocument();
     expect(screen.getByLabelText('Ghi chú chung (không bắt buộc)')).toBeVisible();
@@ -1150,11 +1164,13 @@ describe('dresscode creation choices', () => {
     expect(repository.preview).toHaveBeenCalledWith('trip', input, 7);
   });
 
-  it('requires a supported colour and style before adding a pair after switching direct inheritance into a poll', async () => {
-    const { user, onSave } = setup(false, { fresh: true, finish: 'direct' });
-    await enterComposer(user);
-    await user.type(screen.getByLabelText('Tên Dresscode'), 'Màu cả nhóm');
-    await user.click(screen.getByRole('button', { name: 'Theo quy ước chung' }));
+  it('requires a supported colour and style when converting a saved inherited colour into a poll', async () => {
+    const { user, onSave } = setup(false, {
+      finish: 'direct',
+      inheritedColor: true,
+      attributes: ['COLOR'],
+    });
+    expect(screen.queryByRole('button', { name: 'Theo quy ước chung' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Bình chọn' }));
     expect(screen.getByRole('button', { name: 'Thêm phương án' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Tạo bình chọn' })).toBeDisabled();
@@ -1267,11 +1283,12 @@ describe('dresscode creation choices', () => {
     ).toEqual([expect.objectContaining({ label: 'Tự do', value: { mode: 'FREE' } })]);
   });
 
-  it('requires an explicit colour choice for each new outfit option after direct inheritance', async () => {
-    const { user, onSave } = setup(false, { fresh: true, finish: 'direct' });
-    await enterComposer(user);
-    await user.type(screen.getByLabelText('Tên Dresscode'), 'Bình chọn trang phục');
-    await user.click(screen.getByRole('button', { name: 'Theo quy ước chung' }));
+  it('requires an explicit colour choice for each new outfit option after saved inheritance', async () => {
+    const { user, onSave } = setup(false, {
+      finish: 'direct',
+      inheritedColor: true,
+      inheritedOutfit: true,
+    });
     await user.click(screen.getByRole('button', { name: 'Bình chọn' }));
     await user.click(await conceptSuggestions().findByRole('button', { name: 'Áo dài' }));
     expect(screen.getByRole('button', { name: 'Thêm phương án' })).toBeDisabled();
@@ -1295,9 +1312,9 @@ describe('dresscode creation choices', () => {
     ).toEqual(['Áo dài', 'Sơ mi']);
   });
 
-  it('drops a newly added inherited colour when converting a saved outfit-only draft to a poll', async () => {
+  it('keeps an unset colour unselected when converting a saved outfit-only draft to a poll', async () => {
     const { user, onSave } = setup(false, { attributes: ['GARMENT'], finish: 'direct' });
-    await user.click(screen.getByRole('button', { name: 'Theo quy ước chung' }));
+    expect(screen.queryByRole('button', { name: 'Theo quy ước chung' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Bình chọn' }));
     expect(screen.getByRole('button', { name: 'Thêm phương án' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));

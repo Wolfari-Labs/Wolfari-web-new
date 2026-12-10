@@ -447,6 +447,11 @@ export function ProposalDetail({
               </time>
             </p>
           )}
+          {open && round && canEnd(round, now) && (
+            <p role="status" className="text-xs text-muted-foreground">
+              {copy.stillOpen}
+            </p>
+          )}
           {showBallot && paired && (
             <>
               <CombinationBallot

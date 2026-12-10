@@ -231,15 +231,21 @@ describe('grounded activity guidance', () => {
     expect(screen.queryByRole('button', { name: 'Áo dài' })).not.toBeInTheDocument();
   });
 
-  it('preserves the backend top six, including styles without approved images, and keeps free choice outside the grid', async () => {
+  it('shows Casual first within three ranked concepts and keeps styles without images selectable', async () => {
     const suggestions = [
-      { id: 'ao-dai', name: 'Áo dài', reference_image: reference, reason: 'Hoạt động phù hợp.' },
-      { id: 'ao-ngu-than', name: 'Áo ngũ thân' },
-      { id: 'ao-ba-ba', name: 'Áo bà ba' },
-      { id: 'ao-tu-than', name: 'Áo tứ thân' },
-      { id: 'clean_fit', name: 'Clean Fit', reference_image: null },
-      { id: 'v13:normcore', name: 'Normcore', reference_image: null },
-      { id: 'hiphop_2000s', name: 'Hip-hop 2000s', reference_image: null },
+      {
+        id: 'ao-dai',
+        name: 'Áo dài',
+        score: 0.95,
+        reference_image: reference,
+        reason: 'Hoạt động phù hợp.',
+      },
+      { id: 'ao-ngu-than', name: 'Áo ngũ thân', score: 0.8 },
+      { id: 'ao-ba-ba', name: 'Áo bà ba', score: 0.7 },
+      { id: 'ao-tu-than', name: 'Áo tứ thân', score: 0.6 },
+      { id: 'v13:normcore', name: 'Normcore', score: 0.85, reference_image: null },
+      { id: 'hiphop_2000s', name: 'Hip-hop 2000s', score: 0.5, reference_image: null },
+      { id: 'casual_nang_dong', name: 'Casual năng động', score: 0.1, reference_image: null },
     ];
     const { user, onPick } = setup(
       { scope_type: 'TRIP', selection_mode: 'ALL', activity_ids: [] },
@@ -255,7 +261,7 @@ describe('grounded activity guidance', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Gợi ý concept' }));
     expect(await screen.findByRole('button', { name: 'Áo dài' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Áo tứ thân' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Áo tứ thân' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Hip-hop 2000s' })).not.toBeInTheDocument();
     expect(
       within(screen.getByRole('button', { name: 'Normcore' })).getByText('Chưa có ảnh tham khảo'),
@@ -275,7 +281,7 @@ describe('grounded activity guidance', () => {
       [...conceptGrid.querySelectorAll('button')].map((button) =>
         button.getAttribute('aria-label'),
       ),
-    ).toEqual(['Áo dài', 'Áo ngũ thân', 'Áo bà ba', 'Áo tứ thân', 'Clean Fit', 'Normcore']);
+    ).toEqual(['Casual năng động', 'Áo dài', 'Normcore']);
     expect(conceptGrid).not.toContainElement(screen.getByRole('button', { name: 'Tự do' }));
     expect(screen.getAllByRole('button', { name: 'Áo dài' })).toHaveLength(1);
   });
@@ -340,14 +346,21 @@ describe('grounded activity guidance', () => {
     expect(screen.queryByText(/Bổ sung thông tin/)).not.toBeInTheDocument();
   });
 
-  it('does not put special discovery cards into day or trip recommendations', async () => {
+  it('keeps distinctive recommendations returned with full coverage for a wider scope', async () => {
     const { user } = setup(
       { scope_type: 'TRIP', selection_mode: 'ALL', activity_ids: [] },
       {
         repository: {
           library: vi.fn(async () => ({
             outfits: [],
-            discovery_outfits: [{ id: 'european_royalty', name: 'European Royalty' }],
+            discovery_outfits: [
+              {
+                id: 'european_royalty',
+                name: 'European Royalty',
+                kind: 'special' as const,
+                coverage: 1,
+              },
+            ],
             assets: [],
           })),
         },
@@ -355,7 +368,8 @@ describe('grounded activity guidance', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Gợi ý concept' }));
     expect(await screen.findByRole('button', { name: 'Tự do' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'European Royalty' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'European Royalty' })).toBeVisible();
+    expect(screen.getByText('Phù hợp với 100% thời lượng các điểm ghé.')).toBeVisible();
   });
 
   it('preserves the free choice and manual fallback when both remote sources fail', async () => {
@@ -399,7 +413,7 @@ const editorScope: Scope = {
 };
 
 describe('editor reference library when ranking is unavailable', () => {
-  it('keeps all 77 unapproved-image library styles searchable and manually selectable', async () => {
+  it('keeps every unapproved-image library entry searchable beyond the three-suggestion limit', async () => {
     const catalog = Array.from({ length: 76 }, (_, index) => ({
       id: `style-${index}`,
       name: `Phong cách ${index}`,
@@ -447,7 +461,7 @@ describe('editor reference library when ranking is unavailable', () => {
     });
   });
 
-  it('loads immediately and offers three real library references without selecting or claiming a match', async () => {
+  it('loads the manual library without presenting unranked references as contextual matches', async () => {
     const { onPick, repository } = setup(editorScope, {
       variant: 'editor',
       repository: {
@@ -464,9 +478,11 @@ describe('editor reference library when ranking is unavailable', () => {
     expect(screen.queryByText(/Lượt ghé còn thiếu thông tin/)).not.toBeInTheDocument();
     const strip = within(screen.getByRole('group', { name: 'Trang phục' }));
     expect(strip.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(
-      ['Linen Casual', 'Minimalist Casual', 'Smart Casual', 'Tự do', 'Tạo kiểu mới'],
+      ['Tự do', 'Tạo kiểu mới'],
     );
     expect(screen.queryByRole('button', { name: 'Áo ngũ thân Huế' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Linen Casual' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Chưa có gợi ý cho phạm vi này/)).toBeVisible();
     expect(screen.queryByText(/Phù hợp tại:/)).not.toBeInTheDocument();
     expect(repository.library).toHaveBeenCalledWith(
       'trip',
@@ -477,7 +493,7 @@ describe('editor reference library when ranking is unavailable', () => {
     expect(onPick).not.toHaveBeenCalled();
   });
 
-  it('preserves canonical identity and reference data when a preview is selected', async () => {
+  it('preserves canonical identity and reference data when a manual library style is selected', async () => {
     const reviewedReference = {
       ...reference,
       review_status: 'pending_visual_approval',
@@ -499,7 +515,9 @@ describe('editor reference library when ranking is unavailable', () => {
         })),
       },
     });
-    const card = await screen.findByRole('button', { name: 'Linen Casual' });
+    await user.click(await screen.findByRole('button', { name: 'Xem thư viện (4)' }));
+    const dialog = screen.getByRole('dialog', { name: 'Thư viện kiểu trang phục' });
+    const card = within(dialog).getByRole('button', { name: 'Linen Casual' });
     expect(within(card).getByRole('img')).toHaveAttribute('src', reference.url);
     expect(screen.queryByRole('link', { name: reference.attribution })).not.toBeInTheDocument();
     expect(screen.queryByText('Ảnh tham khảo đang chờ duyệt')).not.toBeInTheDocument();
@@ -565,7 +583,7 @@ describe('editor reference library when ranking is unavailable', () => {
     });
   });
 
-  it('replaces selectable reference previews with backend rankings after the stored Plan version changes', async () => {
+  it('loads contextual rankings after the stored Plan version changes without promoting manual choices', async () => {
     const library = vi.fn<NonNullable<DresscodeRepository['library']>>(
       async (_tripId, _scope, _signal, version) => ({
         outfits: version === 8 ? [{ id: 'boho_resort', name: 'Boho Resort' }] : [],
@@ -585,7 +603,13 @@ describe('editor reference library when ranking is unavailable', () => {
     expect(screen.queryByText(/Bổ sung thông tin/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Thời gian ghé/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Cập nhật gợi ý' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Linen Casual' }));
+    expect(screen.queryByRole('button', { name: 'Linen Casual' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Xem thư viện (4)' }));
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'Thư viện kiểu trang phục' })).getByRole('button', {
+        name: 'Linen Casual',
+      }),
+    );
     expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ outfit_id: 'linen_casual' }));
     rerenderScope(editorScope, 8);
     expect(await screen.findByRole('button', { name: 'Boho Resort' })).toBeVisible();
@@ -661,7 +685,8 @@ describe('editor reference library when ranking is unavailable', () => {
         })),
       },
     });
-    expect(await screen.findByRole('button', { name: 'Linen Casual' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Xem thư viện (4)' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Linen Casual' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Bổ sung thông tin/)).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Loại địa điểm/)).not.toBeInTheDocument();

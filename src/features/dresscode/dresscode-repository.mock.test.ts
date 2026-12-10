@@ -6,6 +6,7 @@ import type { Membership, Trip } from '@/features/trips/trips-repository';
 import { createMockDresscodeRepository } from './dresscode-repository.mock';
 import { combinedOptions } from './dresscode-model';
 import { mockOutfitReference } from './outfit-catalog.mock';
+import { DRESSCODE_V13_MODEL_VERSION } from './generated/dresscode-v13-recommendation';
 import type {
   Attribute,
   Command,
@@ -715,9 +716,9 @@ describe('demo dresscode semantics', () => {
       ],
     );
     expect(result.outfits.length).toBeGreaterThan(0);
-    expect(result.outfits.length).toBeLessThanOrEqual(6);
+    expect(result.outfits.length).toBeLessThanOrEqual(3);
     expect(result.discovery_outfits).toEqual([]);
-    expect(result.model_version).toBe('dresscode-v13-three-factors-editorial-v1');
+    expect(result.model_version).toBe(DRESSCODE_V13_MODEL_VERSION);
     expect(test.plan).toEqual(planBefore);
     expect(await test.get()).toEqual(before);
     expect((await test.repository.library!(test.trip.id, scope)).reason).toBe('NEED_CONTEXT');
@@ -758,8 +759,11 @@ describe('demo dresscode semantics', () => {
     );
 
     expect(result.reason).toBe('READY');
-    expect(result.outfits).toHaveLength(5);
-    expect(result.outfits).toContainEqual(expect.objectContaining({ id: 'clean_fit' }));
+    expect(result.outfits.map((outfit) => outfit.id)).toEqual(['casual_nang_dong', 'retro_70s']);
+    expect(result.discovery_outfits).toContainEqual(
+      expect.objectContaining({ id: 'ao_dai', coverage: 1 }),
+    );
+    expect(result.outfits.length + (result.discovery_outfits?.length ?? 0)).toBe(3);
     expect(result.outfits.every((outfit) => outfit.matched_activity_ids?.includes(visit.id))).toBe(
       true,
     );
@@ -824,7 +828,7 @@ describe('demo dresscode semantics', () => {
     expect(await test.get()).toEqual(before);
   });
 
-  it('reads all 76 selectable v13 styles without publishing unapproved images or changing the workflow', async () => {
+  it('reads the curated 62-style v13 library without changing image provenance or the workflow', async () => {
     const test = await setupOutfits();
     const before = await test.get();
     const result = await test.repository.library!(
@@ -846,13 +850,17 @@ describe('demo dresscode semantics', () => {
         fields: expect.arrayContaining(['place_type_tags']),
       }),
     );
-    expect(result.outfits.length).toBeLessThanOrEqual(6);
+    expect(result.outfits.length).toBeLessThanOrEqual(3);
     expect(new Set(result.outfits.map((outfit) => outfit.id)).size).toBe(result.outfits.length);
-    expect(result.catalog).toHaveLength(76);
+    expect(result.catalog).toHaveLength(62);
     expect(result.catalog).toContainEqual(expect.objectContaining({ id: 'ao_ngu_than' }));
     expect(result.catalog).not.toContainEqual(
       expect.objectContaining({ id: 'retro_tracksuit_90s' }),
     );
+    expect(result.catalog).not.toContainEqual(expect.objectContaining({ id: 'clean_fit' }));
+    expect(
+      result.catalog?.filter((outfit) => /casual/i.test(outfit.name)).map((outfit) => outfit.id),
+    ).toEqual(['casual_nang_dong']);
     expect(mockOutfitReference('retro_tracksuit_90s')).toMatchObject({
       usage_status: 'REFERENCE_ONLY',
     });
@@ -878,7 +886,9 @@ describe('demo dresscode semantics', () => {
     };
     const dayResult = await test.repository.library!(test.trip.id, day);
     expect(dayResult.outfits.length).toBeGreaterThan(0);
-    expect(dayResult.outfits.length).toBeLessThanOrEqual(6);
+    expect(
+      dayResult.outfits.length + (dayResult.discovery_outfits?.length ?? 0),
+    ).toBeLessThanOrEqual(3);
     expect(
       dayResult.outfits.every((outfit) =>
         outfit.matched_activity_ids?.every((id) =>
@@ -939,7 +949,7 @@ describe('demo dresscode semantics', () => {
     ).rejects.toMatchObject({ code: 'RESOURCE_NOT_FOUND', status: 404 });
   });
 
-  it('keeps the 76-style catalog when facts are missing and checks the current version', async () => {
+  it('keeps the curated catalog when facts are missing and checks the current version', async () => {
     const test = await setupOutfits();
     test.plan.selected_locations.find((location) => location.id === 'generic-location')!.metadata =
       {} as (typeof test.plan.selected_locations)[number]['metadata'];
@@ -950,14 +960,14 @@ describe('demo dresscode semantics', () => {
       target_id: 'generic-culture',
     });
     expect(noMatch).toMatchObject({ outfits: [], reason: 'NEED_CONTEXT' });
-    expect(noMatch.catalog).toHaveLength(76);
+    expect(noMatch.catalog).toHaveLength(62);
     const empty = await test.repository.library!(test.trip.id, {
       ...tripScope,
       scope_type: 'DAY',
       plan_date: '2026-12-11',
     });
     expect(empty).toMatchObject({ outfits: [], reason: 'NEED_ACTIVITIES' });
-    expect(empty.catalog).toHaveLength(76);
+    expect(empty.catalog).toHaveLength(62);
     await expect(
       test.repository.library!(test.trip.id, tripScope, undefined, before.plan_version - 1),
     ).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
@@ -985,7 +995,7 @@ describe('demo dresscode semantics', () => {
       }),
     );
     expect(result.outfits.some((outfit) => outfit.id === 'ao_dai')).toBe(false);
-    expect(result.outfits.length + (result.discovery_outfits?.length ?? 0)).toBeLessThanOrEqual(6);
+    expect(result.outfits.length + (result.discovery_outfits?.length ?? 0)).toBeLessThanOrEqual(3);
   });
 
   it('matches exact provider identities without guessing from names or activity types', async () => {
@@ -1014,8 +1024,7 @@ describe('demo dresscode semantics', () => {
     const ids = (await test.repository.library!(test.trip.id, tripScope)).outfits.map(
       (outfit) => outfit.id,
     );
-    expect(ids).toHaveLength(5);
-    expect(ids).toContain('clean_fit');
+    expect(ids).toEqual(['casual_nang_dong', 'retro_70s']);
     for (const type of ['WALKING', 'SIGHTSEEING', 'FOOD', ' culture ', ' sHoW ']) {
       test.plan.activities[0]!.activity_type = type;
       expect(
@@ -1482,47 +1491,71 @@ describe('demo dresscode semantics', () => {
     }
   });
 
-  it('rejects a direct narrow override of a poll-approved attribute and keeps the previous official rule', async () => {
-    const test = await setup();
-    const proposal = await test.create();
-    await test.run({
-      kind: 'open',
-      proposal_id: proposal.id,
-      attributes: ['GARMENT'],
-      closes_at: new Date(Date.now() + 60_000).toISOString(),
-    });
-    let state = await test.get();
-    const selections = firstOptions(state);
-    await test.run({
-      kind: 'vote',
-      poll_id: state.proposals[0]!.rounds[0]!.id,
-      answers: [{ attribute: 'GARMENT', option_id: selections.GARMENT! }],
-    });
-    await test.run({
-      kind: 'decide',
-      proposal_id: proposal.id,
-      direct: false,
-      selections,
-      expected_scope_version: 0,
-    });
-    const input = draft();
-    input.scope_type = 'ACTIVITY';
-    input.target_id = (await test.get()).activities[0]!.id;
-    input.questions[0]!.options = [{ label: 'Tự do', value: { mode: 'FREE' } }];
-    const result = await test.run({ kind: 'save', input });
-    state = await test.get();
-    const replacement = state.proposals.find((item) => item.id === result.proposal_id)!;
-    await expect(
-      test.run({
+  it.each(['TRIP', 'ACTIVITY'] as const)(
+    'preserves voted provenance when a direct choice targets %s scope',
+    async (scopeType) => {
+      const test = await setup();
+      const proposal = await test.create();
+      await test.run({
+        kind: 'open',
+        proposal_id: proposal.id,
+        attributes: ['GARMENT'],
+        closes_at: new Date(Date.now() + 60_000).toISOString(),
+      });
+      let state = await test.get();
+      const selections = firstOptions(state);
+      await test.run({
+        kind: 'vote',
+        poll_id: state.proposals[0]!.rounds[0]!.id,
+        answers: [{ attribute: 'GARMENT', option_id: selections.GARMENT! }],
+      });
+      await test.run({
+        kind: 'decide',
+        proposal_id: proposal.id,
+        direct: false,
+        selections,
+        expected_scope_version: 0,
+      });
+      state = await test.get();
+      const official = state.decisions.find((decision) => decision.active)!;
+      const target = state.activities[0]!;
+      const input = draft();
+      input.scope_type = scopeType;
+      if (scopeType === 'ACTIVITY') input.target_id = target.id;
+      else input.base_decision_id = official.id;
+      input.questions[0]!.options = [{ label: 'Tự do', value: { mode: 'FREE' } }];
+      const result = await test.run({ kind: 'save', input });
+      state = await test.get();
+      const replacement = state.proposals.find((item) => item.id === result.proposal_id)!;
+      const command: Command = {
         kind: 'decide',
         proposal_id: replacement.id,
         direct: true,
         selections: { GARMENT: replacement.questions[0]!.options[0]!.id },
-        expected_scope_version: 0,
-      }),
-    ).rejects.toMatchObject({ code: 'REVOTE_REQUIRED' });
-    expect((await test.get()).decisions.filter((item) => item.active)).toHaveLength(1);
-  });
+        expected_scope_version: scopeType === 'TRIP' ? official.scope_version : 0,
+      };
+      if (scopeType === 'TRIP') {
+        expect(replacement.requires_revote_attributes).toEqual(['GARMENT']);
+        await expect(test.run(command)).rejects.toMatchObject({ code: 'REVOTE_REQUIRED' });
+        expect(await test.get()).toEqual(state);
+        return;
+      }
+      expect(replacement.requires_revote_attributes).toEqual([]);
+      await test.run(command);
+      const confirmed = await test.get();
+      expect(confirmed.decisions.find((decision) => decision.id === official.id)).toEqual(official);
+      expect(confirmed.decisions.filter((decision) => decision.active)).toHaveLength(2);
+      expect(confirmed.effective_by_activity[target.id]?.garment?.rule).toEqual({
+        mode: 'FREE',
+      });
+      expect(confirmed.activities.length).toBeGreaterThan(1);
+      for (const activity of confirmed.activities.filter((activity) => activity.id !== target.id))
+        expect(confirmed.effective_by_activity[activity.id]?.garment).toMatchObject({
+          source: official.id,
+          rule: official.values.GARMENT,
+        });
+    },
+  );
 
   it('recomputes session coverage after an override and restores automatic timing when cleared', async () => {
     const test = await setup();

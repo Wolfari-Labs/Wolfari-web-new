@@ -59,8 +59,7 @@ export function ConfirmedDresscodeDetail({
     garment?.mode !== 'FREE' &&
     (heroMediaId
       ? Boolean(repository.media)
-      : heroReferenceImage?.usage_status === 'REFERENCE_ONLY' &&
-        Boolean(heroReferenceImage.url));
+      : heroReferenceImage?.usage_status === 'REFERENCE_ONLY' && Boolean(heroReferenceImage.url));
   const title =
     garment && 'name' in garment
       ? outfitDisplayName(garment.name)
@@ -88,7 +87,10 @@ export function ConfirmedDresscodeDetail({
       JSON.stringify(scope),
       state.plan_version,
     ],
-    queryFn: ({ signal }) => repository.notices!(state.trip_id, scope, signal),
+    queryFn: ({ signal }) => {
+      if (!repository.notices) throw new Error('Dresscode guidance unavailable');
+      return repository.notices(state.trip_id, scope, signal);
+    },
     enabled: Boolean(repository.notices) && outfitScopeReady(scope),
     retry: false,
   });
@@ -202,6 +204,7 @@ export function ConfirmedDresscodeDetail({
           </div>
         </div>
         <div className={styles.body}>
+          {canViewImage && <p className="text-xs text-muted-foreground">{copy.outfitImageHint}</p>}
           {color && (
             <section aria-labelledby={paletteHeading}>
               <h3 id={paletteHeading} className={styles.heading}>
