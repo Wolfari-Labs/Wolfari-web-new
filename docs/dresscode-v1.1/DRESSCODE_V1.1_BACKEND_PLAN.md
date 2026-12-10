@@ -1,5 +1,9 @@
 # Wolfari Dresscode V1.1 — Kế hoạch Backend
 
+> Cập nhật 11/12/2026: luồng quản lý Dresscode bắt buộc **Hủy → Đã hủy → Xóa**. API typed schema 2 cho hủy mọi bản chưa hủy, kể cả đã chốt; hủy chuyển sang `CANCELLED` và kết thúc quyết định đang áp dụng trong cùng transaction. DELETE chỉ chấp nhận bản đã hủy, giữ lịch sử và không đổi Dresscode khác. Quyết định này thay thế mô tả ngừng/xóa bản đang áp dụng trong snapshot bên dưới.
+
+> Cập nhật 11/12/2026: [Quy tắc phương án bình chọn](POLL_OPTION_POLICY.md) thay thế các quy định cũ về khóa sau phiếu đầu. Sau khi tạo cuộc bình chọn, phương án đã thêm không được sửa/xóa; vẫn được thêm phương án mới khi đang mở mà giữ nguyên phiếu.
+
 > Snapshot kế hoạch. Tiến độ và bằng chứng triển khai hiện tại: [Implementation status](IMPLEMENTATION_STATUS.md).
 
 **Ngày lập:** 09/12/2026, múi giờ Asia/Saigon.\
@@ -10,16 +14,16 @@
 
 ## 1. Trạng thái khảo sát và ranh giới công việc
 
-| Nội dung | Trạng thái được dùng làm cơ sở |
-|---|---|
-| Backend | `Wolfari-backend` |
-| Nhánh đang checkout | `feat/dresscode-outfit-suggestions` |
-| HEAD | `788177c954e08f092ef75313da414e71db17bd5b` |
-| Cơ sở nhánh | `9e8ba2ea6f6bc684514420ffc18de8eebf0900ab` |
-| Working tree Backend | 30 tệp tracked thay đổi và 2 tệp untracked được giữ nguyên; phần lớn liên quan Finance/Automation và thay đổi có sẵn |
-| Frontend phối hợp | `Wolfari-web-new`, nhánh `feature/dresscode-v1.1`, HEAD `c5799269e68f53544012d758631872058a923a39` |
+| Nội dung                         | Trạng thái được dùng làm cơ sở                                                                                                  |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Backend                          | `Wolfari-backend`                                                                                                               |
+| Nhánh đang checkout              | `feat/dresscode-outfit-suggestions`                                                                                             |
+| HEAD                             | `788177c954e08f092ef75313da414e71db17bd5b`                                                                                      |
+| Cơ sở nhánh                      | `9e8ba2ea6f6bc684514420ffc18de8eebf0900ab`                                                                                      |
+| Working tree Backend             | 30 tệp tracked thay đổi và 2 tệp untracked được giữ nguyên; phần lớn liên quan Finance/Automation và thay đổi có sẵn            |
+| Frontend phối hợp                | `Wolfari-web-new`, nhánh `feature/dresscode-v1.1`, HEAD `c5799269e68f53544012d758631872058a923a39`                              |
 | Thao tác trong bước lập kế hoạch | Đọc mã nguồn, đối chiếu nghiệp vụ, tạo tài liệu Markdown; không chỉnh sửa ứng dụng, không chạy migration hoặc thay đổi database |
-| Commit tài liệu được cho phép | Sau rà soát, chỉ commit ba bản sao kế hoạch trong `Wolfari-web-new/docs/dresscode-v1.1/`; giữ bản bàn giao ở workspace root |
+| Commit tài liệu được cho phép    | Sau rà soát, chỉ commit ba bản sao kế hoạch trong `Wolfari-web-new/docs/dresscode-v1.1/`; giữ bản bàn giao ở workspace root     |
 
 Kế hoạch dựa trên mã nguồn thực của nhánh Backend trên, kể cả việc nhận diện các thay đổi local cần bảo toàn. Không lấy tên nhánh làm bằng chứng rằng đã có hệ thống gợi ý outfit: `docs/architecture/dresscode-outfit-suggestions.md` ghi rõ follow-up hiện tại bổ sung option, số cử tri và quản lý scope; chưa thêm model sinh outfit.
 
@@ -54,31 +58,31 @@ Các mục trên là yêu cầu của đợt triển khai, không phải danh s�
 
 Mọi đường dẫn ở mục này tính từ `Wolfari-backend/`.
 
-| Module | Hiện trạng và bằng chứng | Vấn đề so với đợt nâng cấp | Hướng xử lý |
-|---|---|---|---|
-| Domain | `src/dresscode/domain.ts` trong Trip: `Scope`, `ProposalOption`, `colors()`, `scope()`, `tallyVotes()`; option có `colors[]` và `instruction` | Bắt 1–8 màu; chưa có FREE/INHERIT có kiểu; chưa có garment mode/biến thể | BE-01/02: typed attributes và validation, giữ legacy payload riêng |
-| REST/BFF | `apps/api-gateway/src/dresscode-proxy.ts`: `fields`, `dresscodeRoute()`, `DresscodeProxy.handle()` | Whitelist và route đang theo một option chung; chưa có nhiều vòng/câu hỏi | Mở rộng có version, whitelist cả Gateway lẫn Trip; giữ session/CSRF/idempotency |
-| Workflow | `apps/trip-workspace-service/src/dresscode/dresscode.service.ts`: `execute()`, `saveProposal()`, `openPoll()`, `vote()`, `closePoll()`, `decide()` | Một poll/proposal, một phiếu/member; DECIDE dùng quyền Plan Editor và không bắt winner | BE-06…11 |
-| Scope và chiếm chỗ | `dresscode/scope-occupancy.ts`: `assertDresscodeScopeAvailable()` | DRAFT/VOTING/CLOSED và bản confirmed active đều chiếm scope; phải xóa trước khi tạo thay thế | Giữ một bản active và cho một đề xuất pending cùng scope; chuyển hiệu lực atomic |
-| Hiệu lực | `DresscodeService.list()`, đoạn `effective_by_activity`: chọn một decision theo scope rồi lấy nguyên option | Không merge từng thuộc tính, không trả nguồn riêng | Một canonical resolver dùng chung, BE-04 |
-| Buổi | `domain.ts/sessionForHour()`, `effectiveScopeKeys()`; `activities()` lấy giờ bắt đầu theo timezone Trip | Buổi chỉ suy giờ; chưa lưu lựa chọn thủ công và tập con | BE-03; không tạo một hệ thống Activity riêng |
-| Quyền | `planning/plan.service.ts/isPlanEditor()`, `planning/plan.projection.ts/ACCESS_SQL`; `EDITOR_ACTIONS` | `ALL_MEMBERS`/selected editor hiện được DECIDE; không đồng nghĩa chủ chuyến | Tách owner-confirm khỏi quyền chuẩn bị; recheck trong service |
-| Membership | `openPoll()` chụp `dresscode_poll_electorate`; `vote()` yêu cầu có trong electorate; `pollTally()` loại member đã rời | Người mới không vote được; lazy close tính theo membership lúc đọc | BE-09: OPEN current membership, CLOSED as-of cutoff |
-| Lock và receipt | `execute()/access()` khóa operation và Trip, kiểm tra quyền/receipt, tăng revision, audit/outbox trong transaction | Có thể tái dùng; cần thêm kiểm tra per-question và snapshot | Giữ cơ chế nền; không tăng Plan version cho mỗi lần vote |
-| Membership writer | `membership/membership.repository.ts/lockTrip()`; `trip-invitations.service.ts/lock()` | Đã khóa Trip trước membership; thuận lợi để chống join/leave race | Dùng cùng lock order; không thêm distributed lock |
-| Option sau mở poll | `migrations/V010.sql`, `addOption()` | V010 cho append suốt thời gian OPEN; chưa khóa sau phiếu đầu | BE-08: cập nhật trigger và service, kiểm thử race |
-| Provenance | Proposal có `source=MANUAL|DSS`; decision không tách DIRECT/POLL theo thuộc tính | Nguồn gợi ý không phải nguồn xác nhận; mất khả năng bảo vệ mixed-origin | BE-05: lưu origin và evidence riêng từng thuộc tính |
-| API thủ công cũ | `planning/dress-code.service.ts`; `planning/plan-items.service.ts`; `synchronization.ts/assertLegacyDresscodeMutable()` | Chỉ bảo vệ mirror active; generic writer cũng có thể thay Dresscode | Dùng shared guard cho mọi writer; giữ đọc legacy |
-| DSS Apply cũ | `planning/recommendation.service.ts`, nhánh ghi `DRESS_CODE` trong `apply()` | Có thể tạo quy ước ACTIVITY qua đường khác | Chuyển thành nháp khi chưa owner-confirm, không bypass nguồn POLL |
-| Ảnh | `planning/dress-code-image.service.ts/DressCodeImageService`, `apps/api-gateway/src/dress-code-image-http.ts` | Một ảnh/proposal; uploader phải Plan Editor; chưa có quan hệ nhiều ảnh/option | BE-12/13: media asset + attachment theo option, current-member contribution |
-| Gợi ý màu | Travel `src/dresscode/dresscode-ranking.service.ts`, `ranking.ts`, `palette.ts`; Trip `recommend()` | Đã có ranking màu/provenance; không phải model gợi ý kiểu đồ | Tái dùng nguyên tắc nguồn/thiếu dữ liệu, không làm lại scoring màu |
-| Lưu ý trang phục | Travel `src/clothing-notices/`; Trip `previewClothingNotices()` | Đã có preview theo hoạt động, không lưu quyết định | Giữ độc lập gợi ý/lưu ý/quy ước; BE-14 bổ sung catalog curated |
-| Đồng bộ lịch | `dresscode/synchronization.ts`: `syncDresscodeActivity()`, `syncUpdatedDresscodeActivities()`, `syncDresscodeTripContext()` | Có invalidation/audit/hủy khi xóa activity; cần scope subset và per-attribute impact | BE-03/04/16/17 |
-| Plan | `planning/plan.projection.ts/readPlanLists()`, `plan.grpc.ts`; `trip.proto/PlanDressCode` | Mirror TRIP/DAY/ACTIVITY; SESSION không được biểu diễn đầy đủ | Canonical effective view cho các consumer, BE-16 |
-| PDF | `apps/trip-workspace-service/src/plan-pdf.service.ts/PlanPdfService`, `renderPlanPdf()` | PDF thật ở Trip, đọc `plan.dress_codes`; chưa có typed effective view | Cập nhật renderer/snapshot trong Trip; không chuyển PDF sang export-worker |
-| Export Worker | `apps/export-worker/src/app.module.ts` chỉ đăng ký infrastructure | Không phải pipeline PDF nghiệp vụ hiện tại | Không thêm một worker xuất kế hoạch mới trong đợt này |
-| Thông báo | Trip `dresscode-notification-context.ts`; Automation `src/dresscode-notification/` | Có inbox/dedupe/recheck; poll recipients đang dựa electorate cũ | BE-17 mở rộng theo round/current membership, không gửi “đã chốt” cho ready result |
-| Database | Trip `migrations/V009.sql`, `V010.sql`; `scripts/migrations.mjs` | Unique một poll/proposal và option màu bắt buộc cản mô hình mới | Forward migration từ V011; không sửa migration đã công bố |
+| Module             | Hiện trạng và bằng chứng                                                                                                                           | Vấn đề so với đợt nâng cấp                                                                   | Hướng xử lý                                                                       |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Domain             | `src/dresscode/domain.ts` trong Trip: `Scope`, `ProposalOption`, `colors()`, `scope()`, `tallyVotes()`; option có `colors[]` và `instruction`      | Bắt 1–8 màu; chưa có FREE/INHERIT có kiểu; chưa có garment mode/biến thể                     | BE-01/02: typed attributes và validation, giữ legacy payload riêng                |
+| REST/BFF           | `apps/api-gateway/src/dresscode-proxy.ts`: `fields`, `dresscodeRoute()`, `DresscodeProxy.handle()`                                                 | Whitelist và route đang theo một option chung; chưa có nhiều vòng/câu hỏi                    | Mở rộng có version, whitelist cả Gateway lẫn Trip; giữ session/CSRF/idempotency   |
+| Workflow           | `apps/trip-workspace-service/src/dresscode/dresscode.service.ts`: `execute()`, `saveProposal()`, `openPoll()`, `vote()`, `closePoll()`, `decide()` | Một poll/proposal, một phiếu/member; DECIDE dùng quyền Plan Editor và không bắt winner       | BE-06…11                                                                          |
+| Scope và chiếm chỗ | `dresscode/scope-occupancy.ts`: `assertDresscodeScopeAvailable()`                                                                                  | DRAFT/VOTING/CLOSED và bản confirmed active đều chiếm scope; phải xóa trước khi tạo thay thế | Giữ một bản active và cho một đề xuất pending cùng scope; chuyển hiệu lực atomic  |
+| Hiệu lực           | `DresscodeService.list()`, đoạn `effective_by_activity`: chọn một decision theo scope rồi lấy nguyên option                                        | Không merge từng thuộc tính, không trả nguồn riêng                                           | Một canonical resolver dùng chung, BE-04                                          |
+| Buổi               | `domain.ts/sessionForHour()`, `effectiveScopeKeys()`; `activities()` lấy giờ bắt đầu theo timezone Trip                                            | Buổi chỉ suy giờ; chưa lưu lựa chọn thủ công và tập con                                      | BE-03; không tạo một hệ thống Activity riêng                                      |
+| Quyền              | `planning/plan.service.ts/isPlanEditor()`, `planning/plan.projection.ts/ACCESS_SQL`; `EDITOR_ACTIONS`                                              | `ALL_MEMBERS`/selected editor hiện được DECIDE; không đồng nghĩa chủ chuyến                  | Tách owner-confirm khỏi quyền chuẩn bị; recheck trong service                     |
+| Membership         | `openPoll()` chụp `dresscode_poll_electorate`; `vote()` yêu cầu có trong electorate; `pollTally()` loại member đã rời                              | Người mới không vote được; lazy close tính theo membership lúc đọc                           | BE-09: OPEN current membership, CLOSED as-of cutoff                               |
+| Lock và receipt    | `execute()/access()` khóa operation và Trip, kiểm tra quyền/receipt, tăng revision, audit/outbox trong transaction                                 | Có thể tái dùng; cần thêm kiểm tra per-question và snapshot                                  | Giữ cơ chế nền; không tăng Plan version cho mỗi lần vote                          |
+| Membership writer  | `membership/membership.repository.ts/lockTrip()`; `trip-invitations.service.ts/lock()`                                                             | Đã khóa Trip trước membership; thuận lợi để chống join/leave race                            | Dùng cùng lock order; không thêm distributed lock                                 |
+| Option sau mở poll | `migrations/V010.sql`, `addOption()`                                                                                                               | V010 cho append suốt thời gian OPEN; chưa khóa sau phiếu đầu                                 | BE-08: cập nhật trigger và service, kiểm thử race                                 |
+| Provenance         | Proposal có `source=MANUAL                                                                                                                         | DSS`; decision không tách DIRECT/POLL theo thuộc tính                                        | Nguồn gợi ý không phải nguồn xác nhận; mất khả năng bảo vệ mixed-origin           | BE-05: lưu origin và evidence riêng từng thuộc tính |
+| API thủ công cũ    | `planning/dress-code.service.ts`; `planning/plan-items.service.ts`; `synchronization.ts/assertLegacyDresscodeMutable()`                            | Chỉ bảo vệ mirror active; generic writer cũng có thể thay Dresscode                          | Dùng shared guard cho mọi writer; giữ đọc legacy                                  |
+| DSS Apply cũ       | `planning/recommendation.service.ts`, nhánh ghi `DRESS_CODE` trong `apply()`                                                                       | Có thể tạo quy ước ACTIVITY qua đường khác                                                   | Chuyển thành nháp khi chưa owner-confirm, không bypass nguồn POLL                 |
+| Ảnh                | `planning/dress-code-image.service.ts/DressCodeImageService`, `apps/api-gateway/src/dress-code-image-http.ts`                                      | Một ảnh/proposal; uploader phải Plan Editor; chưa có quan hệ nhiều ảnh/option                | BE-12/13: media asset + attachment theo option, current-member contribution       |
+| Gợi ý màu          | Travel `src/dresscode/dresscode-ranking.service.ts`, `ranking.ts`, `palette.ts`; Trip `recommend()`                                                | Đã có ranking màu/provenance; không phải model gợi ý kiểu đồ                                 | Tái dùng nguyên tắc nguồn/thiếu dữ liệu, không làm lại scoring màu                |
+| Lưu ý trang phục   | Travel `src/clothing-notices/`; Trip `previewClothingNotices()`                                                                                    | Đã có preview theo hoạt động, không lưu quyết định                                           | Giữ độc lập gợi ý/lưu ý/quy ước; BE-14 bổ sung catalog curated                    |
+| Đồng bộ lịch       | `dresscode/synchronization.ts`: `syncDresscodeActivity()`, `syncUpdatedDresscodeActivities()`, `syncDresscodeTripContext()`                        | Có invalidation/audit/hủy khi xóa activity; cần scope subset và per-attribute impact         | BE-03/04/16/17                                                                    |
+| Plan               | `planning/plan.projection.ts/readPlanLists()`, `plan.grpc.ts`; `trip.proto/PlanDressCode`                                                          | Mirror TRIP/DAY/ACTIVITY; SESSION không được biểu diễn đầy đủ                                | Canonical effective view cho các consumer, BE-16                                  |
+| PDF                | `apps/trip-workspace-service/src/plan-pdf.service.ts/PlanPdfService`, `renderPlanPdf()`                                                            | PDF thật ở Trip, đọc `plan.dress_codes`; chưa có typed effective view                        | Cập nhật renderer/snapshot trong Trip; không chuyển PDF sang export-worker        |
+| Export Worker      | `apps/export-worker/src/app.module.ts` chỉ đăng ký infrastructure                                                                                  | Không phải pipeline PDF nghiệp vụ hiện tại                                                   | Không thêm một worker xuất kế hoạch mới trong đợt này                             |
+| Thông báo          | Trip `dresscode-notification-context.ts`; Automation `src/dresscode-notification/`                                                                 | Có inbox/dedupe/recheck; poll recipients đang dựa electorate cũ                              | BE-17 mở rộng theo round/current membership, không gửi “đã chốt” cho ready result |
+| Database           | Trip `migrations/V009.sql`, `V010.sql`; `scripts/migrations.mjs`                                                                                   | Unique một poll/proposal và option màu bắt buộc cản mô hình mới                              | Forward migration từ V011; không sửa migration đã công bố                         |
 
 ## 4. Kiến trúc mục tiêu và mô hình dữ liệu
 
@@ -95,18 +99,17 @@ Không transaction hoặc JOIN xuyên database. Lấy snapshot trong transaction
 ### 4.2. Typed attributes và ý nghĩa giữ nguyên
 
 ```ts
-type Attribute = "COLOR" | "GARMENT";
+type Attribute = 'COLOR' | 'GARMENT';
 type ColorRule =
-  | { mode: "FIXED"; primary_color: { name_vi: string; hex: string } }
-  | { mode: "FREE" | "INHERIT" };
+  { mode: 'FIXED'; primary_color: { name_vi: string; hex: string } } | { mode: 'FREE' | 'INHERIT' };
 type GarmentRule =
   | {
-      mode: "REQUIRED" | "RECOMMENDED";
+      mode: 'REQUIRED' | 'RECOMMENDED';
       name: string;
       accepted_variants: string[];
     }
-  | { mode: "FREE" | "INHERIT" };
-type ConfirmationOrigin = "DIRECT" | "POLL" | "LEGACY_UNKNOWN";
+  | { mode: 'FREE' | 'INHERIT' };
+type ConfirmationOrigin = 'DIRECT' | 'POLL' | 'LEGACY_UNKNOWN';
 ```
 
 `KEEP`/“Giữ nguyên” là ý định của lệnh sửa, không phải mode của quy ước. Backend copy thuộc tính không đổi cùng origin/evidence; không biến nó thành INHERIT hoặc FIXED. Không dùng chuỗi instruction để suy mode. Khi không có nguồn cấp trên, resolver trả `UNSET` ở kết quả tính toán, không tự ghi FREE vào dữ liệu.
@@ -131,21 +134,21 @@ Với proposal một thuộc tính kết thúc 0 phiếu, không có kết quả
 
 Tên chi tiết cột/index được chuẩn hóa khi viết migration, nhưng cấu trúc và invariant dưới đây là phạm vi triển khai đã xác định:
 
-| Đối tượng | Thay đổi dự kiến |
-|---|---|
-| `dresscode_proposals` | Thêm schema version, `required_attributes`, base decision/version, replacement relation, scope selection mode; một pending proposal chung/canonical scope |
-| `dresscode_scope_activities` mới | ID các hoạt động được chọn trong phạm vi; không dùng POI ID; hoạt động bị xóa vẫn giữ reference lịch sử |
-| `dresscode_questions` mới | Proposal, loại thuộc tính, version câu hỏi, typed draft value và trạng thái khóa |
-| `dresscode_options` | Thêm question reference/typed payload; giữ legacy `colors/instruction`; CHECK theo schema version, không phá dữ liệu 2–8 màu cũ |
-| `dresscode_polls` | Bỏ unique chỉ theo proposal; thêm round number, close reason, logical cutoff, membership revision và dấu bền vững `first_vote_ever`; unique `(proposal_id, round_number)` |
-| `dresscode_poll_questions` mới | Liên kết round với phiên bản câu hỏi được hỏi; composite FK chống đưa option sai câu hỏi vào phiếu |
-| `dresscode_votes` | Key theo round + question + membership ID, giữ lựa chọn cuối khi OPEN và `updated_at`; thêm composite FK phù hợp |
-| `dresscode_question_results` mới | Frozen tally, eligible-member snapshot, winner IDs, cutoff; mỗi question result bất biến sau đóng |
-| `dresscode_decisions` | Giữ quyết định aggregate/version scope, bổ sung typed schema; option đơn cũ giữ cho lịch sử, không ép quyết định hai câu hỏi về một option |
-| `dresscode_decision_attributes` mới | Typed snapshot và origin/evidence của từng thuộc tính; tham chiếu source result; phần giữ nguyên bảo toàn nguồn xác nhận cũ |
-| Activity/session assignment | Lưu tối đa một buổi thủ công/activity; có origin AUTO/MANUAL, ngày theo lịch thực; chưa có giờ/chưa gán thì không thuộc buổi |
-| Media | Asset riêng tư và quan hệ ordered attachments theo option/garment variant; trạng thái available/hidden, audit OWNER ẩn ảnh và placeholder; giữ liên kết/evidence gốc, không đưa object key ra response |
-| Legacy review | Marker schema/review status, mapping legacy ID sang typed record khi rõ nghĩa; nội dung chưa rõ giữ nguyên/read-only |
+| Đối tượng                           | Thay đổi dự kiến                                                                                                                                                                                       |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `dresscode_proposals`               | Thêm schema version, `required_attributes`, base decision/version, replacement relation, scope selection mode; một pending proposal chung/canonical scope                                              |
+| `dresscode_scope_activities` mới    | ID các hoạt động được chọn trong phạm vi; không dùng POI ID; hoạt động bị xóa vẫn giữ reference lịch sử                                                                                                |
+| `dresscode_questions` mới           | Proposal, loại thuộc tính, version câu hỏi, typed draft value và trạng thái khóa                                                                                                                       |
+| `dresscode_options`                 | Thêm question reference/typed payload; giữ legacy `colors/instruction`; CHECK theo schema version, không phá dữ liệu 2–8 màu cũ                                                                        |
+| `dresscode_polls`                   | Bỏ unique chỉ theo proposal; thêm round number, close reason, logical cutoff, membership revision và dấu bền vững `first_vote_ever`; unique `(proposal_id, round_number)`                              |
+| `dresscode_poll_questions` mới      | Liên kết round với phiên bản câu hỏi được hỏi; composite FK chống đưa option sai câu hỏi vào phiếu                                                                                                     |
+| `dresscode_votes`                   | Key theo round + question + membership ID, giữ lựa chọn cuối khi OPEN và `updated_at`; thêm composite FK phù hợp                                                                                       |
+| `dresscode_question_results` mới    | Frozen tally, eligible-member snapshot, winner IDs, cutoff; mỗi question result bất biến sau đóng                                                                                                      |
+| `dresscode_decisions`               | Giữ quyết định aggregate/version scope, bổ sung typed schema; option đơn cũ giữ cho lịch sử, không ép quyết định hai câu hỏi về một option                                                             |
+| `dresscode_decision_attributes` mới | Typed snapshot và origin/evidence của từng thuộc tính; tham chiếu source result; phần giữ nguyên bảo toàn nguồn xác nhận cũ                                                                            |
+| Activity/session assignment         | Lưu tối đa một buổi thủ công/activity; có origin AUTO/MANUAL, ngày theo lịch thực; chưa có giờ/chưa gán thì không thuộc buổi                                                                           |
+| Media                               | Asset riêng tư và quan hệ ordered attachments theo option/garment variant; trạng thái available/hidden, audit OWNER ẩn ảnh và placeholder; giữ liên kết/evidence gốc, không đưa object key ra response |
+| Legacy review                       | Marker schema/review status, mapping legacy ID sang typed record khi rõ nghĩa; nội dung chưa rõ giữ nguyên/read-only                                                                                   |
 
 Giữ một bản chính thức aggregate cho canonical scope, cho một đề xuất mới cùng tồn tại. Unique active decision theo scope và version hiện có tiếp tục bảo vệ đầu chính thức; constraint pending riêng không được coi CONFIRMED là pending. Dữ liệu trùng scope cũ không tự chọn một bản thắng: giữ lịch sử và yêu cầu rà soát trước khi chuyển scope đó sang chỉnh sửa typed.
 
@@ -186,21 +189,21 @@ Giữ receipt/idempotency: replay cùng key/body trả outcome cũ sau khi kiể
 
 Giữ root `/api/v1/trips/{tripId}/dresscode`. Thêm schema version typed trong OpenAPI và các capabilities; không âm thầm đổi payload cũ thành nghĩa mới. Client mới phải đọc permission riêng, không lấy `can_edit` làm `can_confirm`.
 
-| API/lệnh | Payload hoặc projection mới | Quyền và nguyên tắc |
-|---|---|---|
-| `GET /dresscode` | Proposals, round/questions/results, pending replacement, typed effective per activity, legacy review markers | Member đọc; không công bố READY như chính thức |
-| `POST /dresscode/proposals` | Scope, ALL/SELECTED, activity IDs, required attributes, typed question/options, base decision version | Plan Editor tạo nháp chung |
-| `PATCH /dresscode/proposals/{id}` | Expected proposal/plan version, chỉ phần nháp được sửa | Plan Editor; nội dung đã vote không bị sửa tại chỗ |
-| `POST /dresscode/proposals/{id}/options` | Question ID, typed option, tối đa 6 attachment IDs | Active member góp trước phiếu đầu; service và DB kiểm tra lại |
-| `POST /dresscode/polls` | Proposal ID, question-version IDs, deadline bất biến, expected version | Plan Editor mở round đầu hoặc round bổ sung |
-| `PUT /dresscode/polls/{id}/vote` | Question ID + option ID; có thể gửi nhiều answer độc lập trong một lệnh được validate atomic | Active member; một lựa chọn/question; chỉ OPEN/trước deadline |
-| `POST /dresscode/polls/{id}/close` | Expected round/proposal version | Đóng sớm chỉ owner khi 100%; hết hạn theo cutoff; không finalize tự động |
-| `POST /dresscode/decisions` | Proposal ID, lựa chọn winner cho toàn bộ required attributes, expected plan/scope/base version | Chỉ owner; chờ đủ kết quả, finalize atomic |
-| `POST /dresscode/proposals/{id}/cancel`, `POST /dresscode/polls/{id}/cancel` | Lệnh cancel rõ nghĩa; giữ lịch sử và official cũ | Plan Editor; không dùng DELETE để ngừng official POLL |
-| Discontinue proposal | Typed đề xuất ngừng thuộc tính/scope, impact preview | Owner; origin POLL phải qua vote; có thể dùng INHERIT trong round lấy ý kiến thay đổi |
-| Media upload/read/report | Asset ID/metadata, option attachments, private authenticated read | Contribution theo membership; không trả bucket/object key |
-| Outfit suggestions/catalog | Activity context, curated suggestions, variants/assets, provenance/empty result | Member đọc; không ghi Plan hoặc tự tạo REQUIRED |
-| `clothing-notices/preview` | Giữ preview hiện có; cùng scope IDs | Lưu ý độc lập, không đổi decision hoặc vòng bình chọn |
+| API/lệnh                                                                     | Payload hoặc projection mới                                                                                  | Quyền và nguyên tắc                                                                   |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| `GET /dresscode`                                                             | Proposals, round/questions/results, pending replacement, typed effective per activity, legacy review markers | Member đọc; không công bố READY như chính thức                                        |
+| `POST /dresscode/proposals`                                                  | Scope, ALL/SELECTED, activity IDs, required attributes, typed question/options, base decision version        | Plan Editor tạo nháp chung                                                            |
+| `PATCH /dresscode/proposals/{id}`                                            | Expected proposal/plan version, chỉ phần nháp được sửa                                                       | Plan Editor; nội dung đã vote không bị sửa tại chỗ                                    |
+| `POST /dresscode/proposals/{id}/options`                                     | Question ID, typed option, tối đa 6 attachment IDs                                                           | Active member góp trước phiếu đầu; service và DB kiểm tra lại                         |
+| `POST /dresscode/polls`                                                      | Proposal ID, question-version IDs, deadline bất biến, expected version                                       | Plan Editor mở round đầu hoặc round bổ sung                                           |
+| `PUT /dresscode/polls/{id}/vote`                                             | Question ID + option ID; có thể gửi nhiều answer độc lập trong một lệnh được validate atomic                 | Active member; một lựa chọn/question; chỉ OPEN/trước deadline                         |
+| `POST /dresscode/polls/{id}/close`                                           | Expected round/proposal version                                                                              | Đóng sớm chỉ owner khi 100%; hết hạn theo cutoff; không finalize tự động              |
+| `POST /dresscode/decisions`                                                  | Proposal ID, lựa chọn winner cho toàn bộ required attributes, expected plan/scope/base version               | Chỉ owner; chờ đủ kết quả, finalize atomic                                            |
+| `POST /dresscode/proposals/{id}/cancel`, `POST /dresscode/polls/{id}/cancel` | Lệnh cancel rõ nghĩa; giữ lịch sử và official cũ                                                             | Plan Editor; không dùng DELETE để ngừng official POLL                                 |
+| Discontinue proposal                                                         | Typed đề xuất ngừng thuộc tính/scope, impact preview                                                         | Owner; origin POLL phải qua vote; có thể dùng INHERIT trong round lấy ý kiến thay đổi |
+| Media upload/read/report                                                     | Asset ID/metadata, option attachments, private authenticated read                                            | Contribution theo membership; không trả bucket/object key                             |
+| Outfit suggestions/catalog                                                   | Activity context, curated suggestions, variants/assets, provenance/empty result                              | Member đọc; không ghi Plan hoặc tự tạo REQUIRED                                       |
+| `clothing-notices/preview`                                                   | Giữ preview hiện có; cùng scope IDs                                                                          | Lưu ý độc lập, không đổi decision hoặc vòng bình chọn                                 |
 
 Projection tối thiểu cho mỗi câu hỏi: `attribute_type`, `round_id`, `status`, `counts`, `total_valid_votes`, `winning_option_ids`, `my_option_id`, `result_ready`, `source_result_id`. Projection proposal thêm `required_attributes`, `ready_attributes`, `missing_result_attributes`, `can_confirm`, `cannot_confirm_reason`, `base_decision_version`.
 
@@ -505,32 +508,32 @@ flowchart LR
 
 ## 8. Ma trận nghiệm thu bắt buộc
 
-| Nhóm | Trường hợp tối thiểu | Kết quả bắt buộc |
-|---|---|---|
-| Deadline | Hết hạn một người vote | Có winner thì owner được chốt, không quorum |
-| Zero | Hết hạn không ai vote | Không winner; proposal chung không áp dụng nửa; official POLL cũ không bị DIRECT ghi đè |
-| 100% | Đủ trước hạn | Không auto close; đổi phiếu được; owner thao tác thì recheck trong transaction |
-| Thiếu người | Chưa hạn/chưa đủ | Kể cả owner không được đóng/chốt sớm hoặc rút hạn |
-| Winner | Chọn ít phiếu hơn | Server từ chối |
-| Tie | Nhiều winner có phiếu | Owner chọn trong tập dẫn đầu hoặc mở vòng mới |
-| Owner | Member/editor cố chốt | Bị từ chối ở service, không chỉ ẩn nút |
-| Membership | Join/leave trước đóng | Current eligibility và tally đúng; join có thể làm mất 100% |
-| Cutoff | Join/leave sau deadline trước lazy close | Dựng snapshot as-of deadline, không theo thời điểm đọc |
-| Frozen | Membership đổi sau CLOSED | Không đổi kết quả và không reopen |
-| Round | Shared có màu READY, garment 0 | Không áp dụng màu; vòng mới chỉ hỏi garment |
-| Atomic | Vòng bổ sung có kết quả | Áp dụng cả màu/garment đã thay đổi trong một transaction |
-| Independent | Đề xuất chỉ màu | Chốt màu độc lập, giữ garment value/origin |
-| Lock | Bất kỳ câu hỏi nào nhận phiếu đầu; voter sau đó rời/tally 0 | Toàn round khóa câu hỏi/options/scope/chữ/ảnh; `first_vote_ever` không reset; race add/vote có ordering hợp lệ |
-| Inheritance | REQUIRED garment + FREE color | Không bị màu cha ràng buộc |
-| Origin | Color POLL, garment DIRECT | Chỉ garment cho direct edit; đổi color phải revote |
-| Bypass | DELETE, child override, generic API, DSS Apply | Không đi vòng bảo vệ nội dung POLL |
-| Replacement | Hủy/chưa chốt bản thay thế | Official cũ giữ nguyên |
-| Scope | Move activity day/session | Theo giao tập hiện tại và scope đích; ACTIVITY theo ID |
-| Session | Thiếu giờ/gán tay/qua trưa | Tối đa một buổi; không tự gán khi thiếu dữ liệu |
-| Media | Nhiều ảnh/khác màu/7 ảnh/cross-trip/report/hide/discard | Tối đa 6 ảnh; active member report, chỉ OWNER hide có audit/placeholder; uploader chỉ discard staging chưa liên kết; không đổi text/votes/evidence |
-| Legacy | Poll chưa chốt/confirmed/mơ hồ | Cancel giữ history; confirmed không đổi; mơ hồ read-only cho tới review |
-| Read | List/detail/Plan/PDF cùng revision | Cùng effective values, READY không lọt vào official |
-| Reliability | Replay/version/race/rollback/archive | Không double apply; không partial decision; lỗi có reason rõ |
+| Nhóm        | Trường hợp tối thiểu                                        | Kết quả bắt buộc                                                                                                                                   |
+| ----------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deadline    | Hết hạn một người vote                                      | Có winner thì owner được chốt, không quorum                                                                                                        |
+| Zero        | Hết hạn không ai vote                                       | Không winner; proposal chung không áp dụng nửa; official POLL cũ không bị DIRECT ghi đè                                                            |
+| 100%        | Đủ trước hạn                                                | Không auto close; đổi phiếu được; owner thao tác thì recheck trong transaction                                                                     |
+| Thiếu người | Chưa hạn/chưa đủ                                            | Kể cả owner không được đóng/chốt sớm hoặc rút hạn                                                                                                  |
+| Winner      | Chọn ít phiếu hơn                                           | Server từ chối                                                                                                                                     |
+| Tie         | Nhiều winner có phiếu                                       | Owner chọn trong tập dẫn đầu hoặc mở vòng mới                                                                                                      |
+| Owner       | Member/editor cố chốt                                       | Bị từ chối ở service, không chỉ ẩn nút                                                                                                             |
+| Membership  | Join/leave trước đóng                                       | Current eligibility và tally đúng; join có thể làm mất 100%                                                                                        |
+| Cutoff      | Join/leave sau deadline trước lazy close                    | Dựng snapshot as-of deadline, không theo thời điểm đọc                                                                                             |
+| Frozen      | Membership đổi sau CLOSED                                   | Không đổi kết quả và không reopen                                                                                                                  |
+| Round       | Shared có màu READY, garment 0                              | Không áp dụng màu; vòng mới chỉ hỏi garment                                                                                                        |
+| Atomic      | Vòng bổ sung có kết quả                                     | Áp dụng cả màu/garment đã thay đổi trong một transaction                                                                                           |
+| Independent | Đề xuất chỉ màu                                             | Chốt màu độc lập, giữ garment value/origin                                                                                                         |
+| Lock        | Bất kỳ câu hỏi nào nhận phiếu đầu; voter sau đó rời/tally 0 | Toàn round khóa câu hỏi/options/scope/chữ/ảnh; `first_vote_ever` không reset; race add/vote có ordering hợp lệ                                     |
+| Inheritance | REQUIRED garment + FREE color                               | Không bị màu cha ràng buộc                                                                                                                         |
+| Origin      | Color POLL, garment DIRECT                                  | Chỉ garment cho direct edit; đổi color phải revote                                                                                                 |
+| Bypass      | DELETE, child override, generic API, DSS Apply              | Không đi vòng bảo vệ nội dung POLL                                                                                                                 |
+| Replacement | Hủy/chưa chốt bản thay thế                                  | Official cũ giữ nguyên                                                                                                                             |
+| Scope       | Move activity day/session                                   | Theo giao tập hiện tại và scope đích; ACTIVITY theo ID                                                                                             |
+| Session     | Thiếu giờ/gán tay/qua trưa                                  | Tối đa một buổi; không tự gán khi thiếu dữ liệu                                                                                                    |
+| Media       | Nhiều ảnh/khác màu/7 ảnh/cross-trip/report/hide/discard     | Tối đa 6 ảnh; active member report, chỉ OWNER hide có audit/placeholder; uploader chỉ discard staging chưa liên kết; không đổi text/votes/evidence |
+| Legacy      | Poll chưa chốt/confirmed/mơ hồ                              | Cancel giữ history; confirmed không đổi; mơ hồ read-only cho tới review                                                                            |
+| Read        | List/detail/Plan/PDF cùng revision                          | Cùng effective values, READY không lọt vào official                                                                                                |
+| Reliability | Replay/version/race/rollback/archive                        | Không double apply; không partial decision; lỗi có reason rõ                                                                                       |
 
 ## 9. Thứ tự triển khai, kiểm chứng và bàn giao
 

@@ -1,7 +1,7 @@
 import { ApiError } from '@/lib/api/client';
 import { activityDate, groupByDay, localTime, tripDates } from '@/features/plan/itinerary-model';
 import type { PlanRepository } from '@/features/plan/plan-repository';
-import type { TripsRepository } from '@/features/trips/trips-repository';
+import type { Membership, TripsRepository } from '@/features/trips/trips-repository';
 import { COLOR_HEX, type ColorId } from '@/features/plan/dress-ideas';
 import { planToolsVi } from '@/locales/plan-tools.vi';
 import {
@@ -181,14 +181,9 @@ function assertSuggestionScope(state: Workflow, scope: Scope) {
     fail('VALIDATION_FAILED', 400);
 }
 function protectedAttributes(state: Workflow, input: Scope & { required_attributes: Attribute[] }) {
-  return input.required_attributes.filter((attribute) =>
-    state.decisions.some(
-      (decision) =>
-        decision.active &&
-        decision.origins[attribute] === 'POLL' &&
-        decision.scope_key === key(input),
-    ),
-  );
+  return state.decisions.some((decision) => decision.active && decision.scope_key === key(input))
+    ? [...input.required_attributes]
+    : [];
 }
 function assertReplacementSelection(
   state: Workflow,
@@ -212,6 +207,48 @@ function assertReplacementSelection(
     });
 }
 
+function contributionRound(proposal: Proposal): Round | undefined {
+  if (proposal.status === 'DRAFT' && !proposal.rounds.length) return undefined;
+  const round = latestRound(proposal);
+  if (
+    proposal.status !== 'VOTING' ||
+    !round ||
+    round.status !== 'OPEN' ||
+    Date.parse(round.closes_at) <= Date.now()
+  )
+    fail('STATE_CONFLICT', 409, { reason: 'QUESTION_LOCKED' });
+  return round;
+}
+
+const replacementDuration = 24 * 3_600_000;
+function isReplacement(state: Workflow, proposal: Proposal) {
+  return Boolean(
+    proposal.base_decision_id ||
+    state.decisions.some(
+      (decision) =>
+        decision.active &&
+        decision.scope_key === proposal.scope_key &&
+        decision.proposal_id !== proposal.id,
+    ),
+  );
+}
+function replacementFullBallot(proposal: Proposal) {
+  const round = latestRound(proposal);
+  return Boolean(
+    round &&
+    proposal.required_attributes.every((attribute) => round.attributes.includes(attribute)),
+  );
+}
+function eligibleMembersAt(members: Membership[], at: number) {
+  return members
+    .filter(
+      (member) =>
+        Date.parse(member.joined_at) <= at &&
+        (member.left_at === null || Date.parse(member.left_at) > at),
+    )
+    .map((member) => member.id);
+}
+
 /**
  * An in-memory demo source reading the same trip members and Plan as the rest of the app.
  * Database cutoff/locking is verified against the real backend, not this demo implementation.
@@ -221,6 +258,7 @@ export function createMockDresscodeRepository(
   plans: Pick<PlanRepository, 'get'>,
 ): DresscodeRepository {
   const states = new Map<string, Workflow>();
+  const deletedProposals = new Map<string, Set<string>>();
   const votes = new Map<string, Map<string, Partial<Record<Attribute, string>>>>();
   const receipts = new Map<string, { intent: string; result: MutationResult }>();
   const lastPlanVersions = new Map<string, number>();
@@ -233,6 +271,97 @@ export function createMockDresscodeRepository(
     action: string;
     reason: string;
   }[] = [];
+  function replacementVote(state: Workflow, proposal: Proposal, members: Membership[]) {
+    if (!isReplacement(state, proposal)) return undefined;
+    const latest = latestRound(proposal);
+    const deadline = latest ? Date.parse(latest.closes_at) : null;
+    const eligible = eligibleMembersAt(members, Math.min(Date.now(), deadline ?? Date.now()));
+    const requiredVotes = Math.floor(eligible.length / 2) + 1;
+    const sources = proposal.required_attributes.map((attribute) => ({
+      attribute,
+      round: replacementFullBallot(proposal) ? latest : undefined,
+    }));
+    const choices = new Map<
+      string,
+      { count: number; selections: Partial<Record<Attribute, string>> }
+    >();
+    for (const memberId of eligible) {
+      const selections: Partial<Record<Attribute, string>> = {};
+      for (const { attribute, round } of sources) {
+        const optionId = round && votes.get(round.id)?.get(memberId)?.[attribute];
+        if (
+          optionId &&
+          round?.questions
+            ?.find((question) => question.attribute === attribute)
+            ?.options.some((option) => option.id === optionId)
+        )
+          selections[attribute] = optionId;
+      }
+      if (Object.keys(selections).length !== proposal.required_attributes.length) continue;
+      if (
+        hasCombinedOptions(proposal.questions) &&
+        !matchedCombination(proposal.questions, selections)
+      )
+        continue;
+      const signature = JSON.stringify(
+        proposal.required_attributes.map((attribute) => selections[attribute]),
+      );
+      const choice = choices.get(signature) ?? { count: 0, selections };
+      choice.count += 1;
+      choices.set(signature, choice);
+    }
+    const supportCount = Math.max(0, ...[...choices.values()].map((choice) => choice.count));
+    const majority = [...choices.values()].find(
+      (choice) => eligible.length > 0 && choice.count >= requiredVotes,
+    );
+    return {
+      eligible_voter_count: eligible.length,
+      required_votes: requiredVotes,
+      deadline_at: latest?.closes_at ?? null,
+      deadline_reached: deadline !== null && Date.now() >= deadline,
+      majority_option_ids: majority
+        ? Object.fromEntries(
+            proposal.required_attributes.map((attribute) => {
+              const optionId = majority.selections[attribute];
+              return [attribute, optionId ? [optionId] : []];
+            }),
+          )
+        : {},
+      has_majority: Boolean(majority),
+      support_count: supportCount,
+    };
+  }
+  function replacementUnchanged(
+    state: Workflow,
+    proposal: Proposal,
+    selections: Partial<Record<Attribute, string>>,
+  ) {
+    const active = state.decisions.find(
+      (decision) =>
+        decision.active &&
+        decision.scope_key === proposal.scope_key &&
+        decision.proposal_id !== proposal.id,
+    );
+    const prior = state.proposals.find((candidate) => candidate.id === active?.proposal_id);
+    return Boolean(
+      active &&
+      prior &&
+      prior.selection_mode === proposal.selection_mode &&
+      JSON.stringify([...prior.activity_ids].sort()) ===
+        JSON.stringify([...proposal.activity_ids].sort()) &&
+      proposal.required_attributes.every((attribute) => {
+        const option = proposal.questions
+          .find((question) => question.attribute === attribute)
+          ?.options.find((option) => option.id === selections[attribute]);
+        const before = active.values[attribute];
+        return (
+          option &&
+          before &&
+          JSON.stringify(ruleContent(option.value)) === JSON.stringify(ruleContent(before))
+        );
+      }),
+    );
+  }
   async function load(tripId: string, signal?: AbortSignal) {
     const [trip, plan, members] = await Promise.all([
       trips.get(tripId, signal),
@@ -259,7 +388,7 @@ export function createMockDresscodeRepository(
       state.plan_version += 1;
     lastPlanVersions.set(tripId, plan.plan_version);
     state.legacy = clone(plan.dress_codes);
-    const eligible = members.filter((member) => !member.left_at).map((member) => member.id);
+    const eligible = eligibleMembersAt(members, Date.now());
     const memberId = trip.current_membership.id;
     const active = !trip.archived_at && eligible.includes(memberId);
     state.permissions = {
@@ -288,17 +417,20 @@ export function createMockDresscodeRepository(
       for (const round of proposal.rounds) {
         const ledger = votes.get(round.id) ?? new Map();
         round.my_answers = clone(ledger.get(memberId) ?? {});
-        round.eligible = eligible.includes(memberId);
+        const roundEligible = isReplacement(state, proposal)
+          ? eligibleMembersAt(members, Math.min(Date.now(), Date.parse(round.closes_at)))
+          : eligible;
+        round.eligible = roundEligible.includes(memberId);
         if (round.status !== 'OPEN') continue;
-        round.eligible_voter_count = eligible.length;
-        round.completed_member_count = eligible.filter((id) =>
+        round.eligible_voter_count = roundEligible.length;
+        round.completed_member_count = roundEligible.filter((id) =>
           round.attributes.every((a) => Boolean(ledger.get(id)?.[a])),
         ).length;
         round.tally = Object.fromEntries(
           round.attributes.map((attribute) => {
             const question = round.questions?.find((q) => q.attribute === attribute);
             const counts = Object.fromEntries((question?.options ?? []).map((o) => [o.id, 0]));
-            for (const id of eligible) {
+            for (const id of roundEligible) {
               const option = ledger.get(id)?.[attribute];
               if (option && option in counts) counts[option] = (counts[option] ?? 0) + 1;
             }
@@ -342,16 +474,49 @@ export function createMockDresscodeRepository(
     }
     for (const proposal of state.proposals) {
       proposal.requires_revote_attributes = protectedAttributes(state, proposal);
-      proposal.content_locked = Boolean(proposal.content_locked);
+      proposal.content_locked = proposal.rounds.length > 0;
       const round = latestRound(proposal);
+      const replacementNeedsPoll = Boolean(proposal.base_decision_id && !round);
+      const replacement = replacementVote(state, proposal, members);
+      if (replacement) proposal.replacement_vote = replacement;
+      const unchanged =
+        replacement?.has_majority &&
+        replacementUnchanged(
+          state,
+          proposal,
+          Object.fromEntries(
+            Object.entries(replacement.majority_option_ids).map(([attribute, ids]) => [
+              attribute,
+              ids[0],
+            ]),
+          ),
+        );
+      proposal.cannot_confirm_reason =
+        !round && (replacementNeedsPoll || proposal.requires_revote_attributes.length)
+          ? 'REQUIRES_REVOTE'
+          : replacement && !replacementFullBallot(proposal)
+            ? 'REPLACEMENT_FULL_BALLOT_REQUIRED'
+            : replacement && !replacement.deadline_reached
+              ? 'REPLACEMENT_VOTE_OPEN'
+              : replacement && !replacement.has_majority
+                ? 'REPLACEMENT_MAJORITY_REQUIRED'
+                : unchanged
+                  ? 'DRESSCODE_UNCHANGED'
+                  : null;
       proposal.can_confirm =
         state.permissions.can_confirm &&
         !['CONFIRMED', 'CANCELLED'].includes(proposal.status) &&
+        !replacementNeedsPoll &&
+        (!replacement ||
+          (replacementFullBallot(proposal) &&
+            replacement.deadline_reached &&
+            replacement.has_majority &&
+            !unchanged)) &&
         (round
           ? canEnd(round) && missingAttributes(proposal).length === 0
           : proposal.requires_revote_attributes.length === 0);
     }
-    return { state, memberId, plan, trip };
+    return { state, memberId, plan, trip, members };
   }
   function freeze(proposal: Proposal, round: Round, cutoff: string) {
     round.status = 'CLOSED';
@@ -389,7 +554,10 @@ export function createMockDresscodeRepository(
   }
   return {
     async get(tripId) {
-      return clone((await load(tripId)).state);
+      const snapshot = clone((await load(tripId)).state);
+      const deleted = deletedProposals.get(tripId);
+      snapshot.proposals = snapshot.proposals.filter((proposal) => !deleted?.has(proposal.id));
+      return snapshot;
     },
     preview,
     async uploadMedia(tripId, file) {
@@ -583,15 +751,17 @@ export function createMockDresscodeRepository(
       } else if (!state.permissions.can_edit) fail('PERMISSION_DENIED', 403);
       let proposalId: string | undefined;
       let addedCombinationId: string | undefined;
+      let deletedProposalId: string | undefined;
+      let effectiveChanged = false;
+      const deleted = deletedProposals.get(tripId);
       if (command.kind === 'save') {
+        if (command.proposalId && deleted?.has(command.proposalId)) fail('RESOURCE_NOT_FOUND', 404);
         const existing = command.proposalId
           ? state.proposals.find((p) => p.id === command.proposalId)
           : undefined;
-        if (
-          existing &&
-          (existing.status !== 'DRAFT' || existing.version !== command.expected_version)
-        )
-          fail('VERSION_CONFLICT');
+        if (existing && (existing.status !== 'DRAFT' || existing.rounds.length))
+          fail('STATE_CONFLICT', 409, { reason: 'QUESTION_LOCKED' });
+        if (existing && existing.version !== command.expected_version) fail('VERSION_CONFLICT');
         const input = command.input;
         assertReplacementSelection(state, input);
         const scopeKey = key(input);
@@ -660,6 +830,7 @@ export function createMockDresscodeRepository(
         const proposal = state.proposals.find((p) =>
           p.rounds.some((r) => r.id === command.poll_id),
         );
+        if (proposal && deleted?.has(proposal.id)) fail('RESOURCE_NOT_FOUND', 404);
         const round = proposal?.rounds.find((r) => r.id === command.poll_id);
         if (
           !proposal ||
@@ -720,15 +891,19 @@ export function createMockDresscodeRepository(
           reason: command.reason,
         });
       } else {
-        const proposal = state.proposals.find((p) => p.id === command.proposal_id);
+        const proposal = state.proposals.find(
+          (p) => p.id === command.proposal_id && !deleted?.has(p.id),
+        );
         if (!proposal) fail('RESOURCE_NOT_FOUND', 404);
         proposalId = proposal.id;
         if (command.kind === 'add-option') {
           if (hasCombinedOptions(proposal.questions))
             fail('VALIDATION_FAILED', 400, { reason: 'COMPLETE_COMBINATIONS_REQUIRED' });
-          if (proposal.content_locked || !['DRAFT', 'VOTING'].includes(proposal.status))
-            fail('DRESSCODE_CONTENT_LOCKED');
-          const current = proposal.rounds.find((item) => item.status === 'OPEN');
+          if (proposal.status === 'DRAFT' && !state.permissions.can_edit)
+            fail('PERMISSION_DENIED', 403);
+          const current = contributionRound(proposal);
+          if (current && !current.attributes.includes(command.attribute))
+            fail('VALIDATION_FAILED', 400);
           if (current) assertPollRule(command.attribute, command.value);
           assertOptionMedia(command.attribute, command);
           const question = proposal.questions.find((item) => item.attribute === command.attribute);
@@ -757,15 +932,12 @@ export function createMockDresscodeRepository(
             ?.options.push(clone(option));
           proposal.version += 1;
         } else if (command.kind === 'add-combination') {
-          if (proposal.content_locked || !['DRAFT', 'VOTING'].includes(proposal.status))
-            fail('STATE_CONFLICT', 409, { reason: 'QUESTION_LOCKED' });
           if (proposal.status === 'DRAFT' && !state.permissions.can_edit)
             fail('PERMISSION_DENIED', 403);
+          const current = contributionRound(proposal);
           assertCombinations(proposal.questions, proposal.required_attributes);
           if (!hasCombinedOptions(proposal.questions))
             fail('VALIDATION_FAILED', 400, { reason: 'PAIRED_POLL_REQUIRED' });
-          const current = proposal.rounds.find((item) => item.status === 'OPEN');
-          if (current && Date.parse(current.closes_at) <= Date.now()) fail('POLL_CLOSED');
           const combinationId = crypto.randomUUID();
           addedCombinationId = combinationId;
           const additions = (['COLOR', 'GARMENT'] as const).map((attribute) => {
@@ -821,54 +993,67 @@ export function createMockDresscodeRepository(
           }
           proposal.version += 1;
         } else if (command.kind === 'cancel' || command.kind === 'delete') {
-          if (command.kind === 'cancel' && proposal.status === 'CONFIRMED') fail('REVOTE_REQUIRED');
-          if (command.kind === 'delete' && proposal.status === 'CANCELLED')
-            fail('STATE_CONFLICT', 409, { reason: 'PROPOSAL_CANCELLED' });
-          proposal.status = 'CANCELLED';
           if (command.kind === 'delete') {
-            proposal.version += 1;
+            if (proposal.status !== 'CANCELLED')
+              fail('STATE_CONFLICT', 409, { reason: 'PROPOSAL_NOT_CANCELLED' });
+            if (
+              state.decisions.some(
+                (decision) => decision.proposal_id === proposal.id && decision.active,
+              ) ||
+              proposal.rounds.some((round) => round.status === 'OPEN')
+            )
+              fail('STATE_CONFLICT', 409, { reason: 'PROPOSAL_STILL_ACTIVE' });
+            deletedProposalId = proposal.id;
+          } else {
+            if (proposal.status === 'CANCELLED') fail('STATE_CONFLICT');
+            proposal.status = 'CANCELLED';
             state.decisions
               .filter((decision) => decision.proposal_id === proposal.id && decision.active)
               .forEach((decision) => {
                 decision.active = false;
+                effectiveChanged = true;
+              });
+            proposal.rounds
+              .filter((r) => r.status === 'OPEN')
+              .forEach((r) => {
+                r.status = 'CANCELLED';
               });
           }
-          proposal.rounds
-            .filter((r) => r.status === 'OPEN')
-            .forEach((r) => {
-              r.status = 'CANCELLED';
-            });
+          proposal.version += 1;
         } else if (command.kind === 'open') {
+          if (!['DRAFT', 'CLOSED'].includes(proposal.status)) fail('STATE_CONFLICT');
           if (proposal.rounds.some((r) => r.status === 'OPEN')) fail('POLL_OPEN');
-          if (!command.attributes.length || Date.parse(command.closes_at) <= Date.now())
+          const replacement = isReplacement(state, proposal);
+          const attributes = replacement ? [...proposal.required_attributes] : command.attributes;
+          if (!attributes.length || (!replacement && Date.parse(command.closes_at) <= Date.now()))
             fail('VALIDATION_FAILED', 400);
           const missing = missingAttributes(proposal);
           if (
+            !replacement &&
             proposal.rounds.length &&
             missing.length &&
-            (missing.length !== command.attributes.length ||
-              missing.some((a) => !command.attributes.includes(a)))
+            (missing.length !== attributes.length || missing.some((a) => !attributes.includes(a)))
           )
             fail('MISSING_QUESTION_REQUIRED');
-          const questions = proposal.questions.filter((q) =>
-            command.attributes.includes(q.attribute),
-          );
+          const questions = proposal.questions.filter((q) => attributes.includes(q.attribute));
           if (hasCombinedOptions(proposal.questions)) {
-            assertCombinations(proposal.questions, command.attributes);
-            assertCombinations(questions, command.attributes);
+            assertCombinations(proposal.questions, attributes);
+            assertCombinations(questions, attributes);
           }
           if (questions.some((q) => q.options.length < 2)) fail('VALIDATION_FAILED', 400);
           for (const question of questions)
             for (const option of question.options) assertPollRule(question.attribute, option.value);
-          command.attributes.forEach((a) => {
+          attributes.forEach((a) => {
             if (a === 'COLOR') delete proposal.ready_results.COLOR;
             else delete proposal.ready_results.GARMENT;
           });
           const round: Round = {
             id: crypto.randomUUID(),
             status: 'OPEN',
-            attributes: command.attributes,
-            closes_at: command.closes_at,
+            attributes,
+            closes_at: replacement
+              ? new Date(Date.now() + replacementDuration).toISOString()
+              : command.closes_at,
             eligible_voter_count: 0,
             completed_member_count: 0,
             my_answers: {},
@@ -879,11 +1064,14 @@ export function createMockDresscodeRepository(
           votes.set(round.id, new Map());
           proposal.status = 'VOTING';
         } else if (command.kind === 'decide') {
+          if (['CONFIRMED', 'CANCELLED'].includes(proposal.status)) fail('STATE_CONFLICT');
           assertCombinationSelection(proposal.questions, command.selections);
           assertReplacementSelection(state, proposal);
           if (command.expected_scope_version !== scopeVersion(state, proposal.scope_key))
             fail('VERSION_CONFLICT');
           if (command.direct) {
+            if (proposal.base_decision_id)
+              fail('REVOTE_REQUIRED', 409, { reason: 'REQUIRES_REVOTE' });
             if (proposal.status !== 'DRAFT' || proposal.rounds.length) fail('REVOTE_REQUIRED');
             if (
               (await preview(tripId, { ...proposal, instruction: proposal.instruction ?? null }))
@@ -892,6 +1080,25 @@ export function createMockDresscodeRepository(
               fail('REVOTE_REQUIRED');
           } else {
             const latest = proposal.rounds.at(-1);
+            const replacement = replacementVote(state, proposal, loaded.members);
+            if (replacement) {
+              if (!replacementFullBallot(proposal))
+                fail('STATE_CONFLICT', 409, { reason: 'REPLACEMENT_FULL_BALLOT_REQUIRED' });
+              if (!replacement.deadline_reached)
+                fail('STATE_CONFLICT', 409, { reason: 'REPLACEMENT_VOTE_OPEN' });
+              if (
+                !replacement.has_majority ||
+                proposal.required_attributes.some(
+                  (attribute) =>
+                    !replacement.majority_option_ids[attribute]?.includes(
+                      command.selections[attribute] ?? '',
+                    ),
+                )
+              )
+                fail('STATE_CONFLICT', 409, { reason: 'REPLACEMENT_MAJORITY_REQUIRED' });
+              if (replacementUnchanged(state, proposal, command.selections))
+                fail('STATE_CONFLICT', 409, { reason: 'DRESSCODE_UNCHANGED' });
+            }
             if (!latest || !canEnd(latest)) fail('POLL_NOT_READY');
             if (latest.status === 'OPEN') freeze(proposal, latest, new Date().toISOString());
             if (missingAttributes(proposal).length) fail('MISSING_RESULTS');
@@ -937,11 +1144,18 @@ export function createMockDresscodeRepository(
         }
       }
       state.plan_version += 1;
+      if (effectiveChanged) state.export_revision += 1;
       states.set(tripId, state);
+      if (deletedProposalId) {
+        const removed = new Set(deleted);
+        removed.add(deletedProposalId);
+        deletedProposals.set(tripId, removed);
+      }
       const result: MutationResult = {
         plan_version: state.plan_version,
         proposal_id: proposalId,
         ...(addedCombinationId ? { combination_id: addedCombinationId } : {}),
+        ...(command.kind === 'cancel' ? { cancelled: true } : {}),
         ...(command.kind === 'delete' ? { deleted: true } : {}),
       };
       receipts.set(requestId, { intent, result: clone(result) });

@@ -1,9 +1,9 @@
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { CalendarDays, MapPin, Maximize2, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
-import { buildDresscodeBoardItems } from './dresscode-board-model';
+import { resolveDresscodeOption } from './dresscode-board-model';
 import { useDresscodeCopy } from './dresscode-copy';
 import { outfitDisplayName, scopeText } from './dresscode-model';
 import { outfitScopeReady } from './outfit-context-model';
@@ -29,6 +29,8 @@ export function ConfirmedDresscodeDetail({
   canDismiss,
   onCommand,
   onEdit,
+  onCancel,
+  cancelConfirmation,
   onClose,
   onCloseAutoFocus,
 }: {
@@ -40,6 +42,8 @@ export function ConfirmedDresscodeDetail({
   canDismiss: boolean;
   onCommand: (command: Command) => Promise<void>;
   onEdit: () => void;
+  onCancel?: (origin: HTMLButtonElement) => void;
+  cancelConfirmation?: ReactNode;
   onClose: () => void;
   onCloseAutoFocus?: (event: Event) => void;
 }) {
@@ -48,13 +52,13 @@ export function ConfirmedDresscodeDetail({
   const paletteHeading = useId();
   const noteHeading = useId();
   const noticesHeading = useId();
-  const item = buildDresscodeBoardItems(state).find(
-    (candidate) => candidate.proposal?.id === proposal.id,
-  );
+  const historical = proposal.status === 'CANCELLED' || !decision.active;
+  const selectedGarment = resolveDresscodeOption(proposal, 'GARMENT', decision);
+  const selectedColor = resolveDresscodeOption(proposal, 'COLOR', decision);
   const garment = decision.values.GARMENT;
   const color = decision.values.COLOR;
-  const heroMediaId = item?.garment?.media_ids?.[0];
-  const heroReferenceImage = item?.garment?.reference_image;
+  const heroMediaId = selectedGarment?.media_ids?.[0];
+  const heroReferenceImage = selectedGarment?.reference_image;
   const canViewImage =
     garment?.mode !== 'FREE' &&
     (heroMediaId
@@ -91,21 +95,23 @@ export function ConfirmedDresscodeDetail({
       if (!repository.notices) throw new Error('Dresscode guidance unavailable');
       return repository.notices(state.trip_id, scope, signal);
     },
-    enabled: Boolean(repository.notices) && outfitScopeReady(scope),
+    enabled: !historical && Boolean(repository.notices) && outfitScopeReady(scope),
     retry: false,
   });
   const guidance = notices.data as
     | { by_activity?: { activity_id: string; all?: { title: string; message: string }[] }[] }
     | undefined;
   const coveredIds = new Set(activities.map((activity) => activity.id));
-  const messages = [
-    ...new Set(
-      (guidance?.by_activity ?? [])
-        .filter((activity) => coveredIds.has(activity.activity_id))
-        .flatMap((activity) => (activity.all ?? []).map((notice) => notice.message.trim()))
-        .filter(Boolean),
-    ),
-  ];
+  const messages = historical
+    ? []
+    : [
+        ...new Set(
+          (guidance?.by_activity ?? [])
+            .filter((activity) => coveredIds.has(activity.activity_id))
+            .flatMap((activity) => (activity.all ?? []).map((notice) => notice.message.trim()))
+            .filter(Boolean),
+        ),
+      ];
   const activity = proposal.scope_type === 'ACTIVITY' ? activities[0] : undefined;
   const date = activity?.plan_date ?? proposal.plan_date;
   const session = activity?.session ?? proposal.session;
@@ -122,11 +128,8 @@ export function ConfirmedDresscodeDetail({
     copy.scopes[proposal.scope_type];
   const where = activities.map((entry) => entry.title).join(' · ');
   const winners = proposal.questions.flatMap((question) => {
-    if (question.attribute === 'GARMENT') return item?.garment ? [item.garment] : [];
-    const matches = question.options.filter(
-      (option) => JSON.stringify(option.value) === JSON.stringify(decision.values.COLOR),
-    );
-    return matches.length === 1 ? matches : [];
+    const option = question.attribute === 'GARMENT' ? selectedGarment : selectedColor;
+    return option ? [option] : [];
   });
   return (
     <Dialog
@@ -161,14 +164,14 @@ export function ConfirmedDresscodeDetail({
                 <button
                   type="button"
                   className={styles.zoomButton}
-                  aria-label={english ? 'View original Dresscode image' : 'Xem ảnh gốc Dresscode'}
+                  aria-label={english ? 'View original Dresscode image' : 'Xem ảnh gốc trang phục'}
                   title={english ? 'View original image' : 'Xem ảnh gốc'}
                 >
                   <Maximize2 aria-hidden="true" />
                 </button>
               </DialogTrigger>
               <DialogContent
-                title={english ? 'Original Dresscode image' : 'Ảnh gốc Dresscode'}
+                title={english ? 'Original Dresscode image' : 'Ảnh gốc trang phục'}
                 variant="cover"
                 className={styles.imageDialog}
               >
@@ -187,7 +190,9 @@ export function ConfirmedDresscodeDetail({
               </DialogContent>
             </Dialog>
           )}
-          <span className={styles.status}>{copy.confirmed}</span>
+          <span className={styles.status}>
+            {proposal.status === 'CANCELLED' ? copy.cancelled : copy.confirmed}
+          </span>
           <p className={styles.eyebrow}>{english ? 'Clothing style' : 'Phong cách trang phục'}</p>
           <h2 className={styles.title}>{title}</h2>
           <div className={styles.metadata}>
@@ -272,15 +277,15 @@ export function ConfirmedDresscodeDetail({
                 tripId={state.trip_id}
                 mediaIds={winner.media_ids ?? []}
                 version={state.plan_version}
-                owner={state.permissions.can_confirm}
-                disabled={busy}
-                onCommand={state.permissions.can_vote ? onCommand : undefined}
+                owner={!historical && state.permissions.can_confirm}
+                disabled={busy || historical}
+                onCommand={!historical && state.permissions.can_vote ? onCommand : undefined}
               />
             ))}
           </div>
         )}
         <div className={styles.footer}>
-          {state.permissions.can_edit && (
+          {state.permissions.can_edit && !historical && proposal.status === 'CONFIRMED' && (
             <Button
               size="sm"
               variant="outline"
@@ -289,6 +294,17 @@ export function ConfirmedDresscodeDetail({
               onClick={onEdit}
             >
               {copy.change}
+            </Button>
+          )}
+          {state.permissions.can_edit && !historical && onCancel && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="rounded-xl text-danger"
+              disabled={busy}
+              onClick={(event) => onCancel(event.currentTarget)}
+            >
+              {copy.cancelDresscode}
             </Button>
           )}
           <Button
@@ -301,6 +317,7 @@ export function ConfirmedDresscodeDetail({
             {copy.close}
           </Button>
         </div>
+        {cancelConfirmation}
       </DialogContent>
     </Dialog>
   );

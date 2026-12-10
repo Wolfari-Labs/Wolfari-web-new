@@ -43,7 +43,7 @@ export function DressCover({
   className,
 }: {
   tripId: string;
-  dressCode: DressCode;
+  dressCode: Pick<DressCode, 'id' | 'label' | 'plan_version' | 'reference_image_available'>;
   style: DressStyle;
   className?: string;
 }) {

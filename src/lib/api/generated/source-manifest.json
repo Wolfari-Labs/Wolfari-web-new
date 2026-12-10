@@ -1,7 +1,7 @@
 {
   "dresscode": {
     "source": "Wolfari-backend/docs/api/dresscode.openapi.json",
-    "sha256": "8eeae37696d1546e375b1968b39276397385095fb059c08b60647f307d622f22",
+    "sha256": "9dbf3f36e091b4d32a3860640db03d5404e597f4aecd634c1bdca43823aed473",
     "ref_label": "unknown"
   },
   "plan": {

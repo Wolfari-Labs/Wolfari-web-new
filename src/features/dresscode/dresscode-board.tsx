@@ -1,15 +1,18 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import {
-  ArrowUpDown,
+  Bell,
   CalendarDays,
-  ChevronDown,
+  CircleCheck,
+  CircleX,
   ChevronRight,
+  Clock3,
   EllipsisVertical,
   Eye,
-  Filter,
-  List,
+  EyeOff,
+  LayoutGrid,
   MapPin,
   Palette,
+  Pencil,
   Plus,
   Route,
   Search,
@@ -25,6 +28,9 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { formatPlanDay } from '@/features/plan/format';
@@ -42,17 +48,17 @@ import {
   type BoardItem,
 } from './dresscode-board-model';
 import { OutfitThumbnail } from './outfit-thumbnail';
-import type { Activity, DresscodeRepository, Workflow } from './dresscode-types';
+import {
+  hiddenDresscodesKey,
+  readHiddenDresscodes,
+  saveHiddenDresscodes,
+} from './dresscode-visibility';
+import styles from './dresscode-surface.module.css';
+import type { LegacyDresscode } from './legacy-dresscodes';
+import type { Activity, DresscodeRepository, Option, Workflow } from './dresscode-types';
 
-type Sort = 'TIME' | 'SCOPE' | 'STATUS';
-type Direction = 'ASC' | 'DESC';
-const tableColumns = 'lg:grid-cols-[minmax(0,1.4fr)_7rem_minmax(0,1.15fr)_9rem_2.25rem]';
+type LegacyCover = (dress: LegacyDresscode) => ReactNode;
 const focusRing = 'focus-visible:ring-3 focus-visible:ring-ring/25 focus-visible:outline-none';
-const selectClass =
-  'h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm text-ink focus-visible:border-primary focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/25 disabled:opacity-50';
-const toolbarSelectClass = cn(selectClass, 'min-h-10 appearance-none pr-9 pl-9 text-xs');
-const dropdownArrowClass =
-  'pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground';
 
 function itemName(item: BoardItem, copy: DresscodeCopy) {
   if (!item.garment || item.status === 'VOTING' || item.status === 'CLOSED') return item.title;
@@ -61,6 +67,10 @@ function itemName(item: BoardItem, copy: DresscodeCopy) {
 }
 
 function itemStatus(item: BoardItem, copy: DresscodeCopy) {
+  if (item.status === 'CLOSED' && item.proposal?.replacement_vote?.deadline_reached) {
+    if (item.proposal.cannot_confirm_reason === 'DRESSCODE_UNCHANGED') return copy.replacementKept;
+    if (!item.proposal.replacement_vote.has_majority) return copy.replacementInsufficient;
+  }
   return {
     SAVED: copy.active,
     CONFIRMED: copy.confirmed,
@@ -131,8 +141,7 @@ function ColorSummary({ item }: { item: BoardItem }) {
         <span
           className="grid size-3.5 shrink-0 place-items-center rounded-full border border-ink/10"
           style={{
-            background:
-              'conic-gradient(#ef8f8f, #ead878, #8ac5ae, #85a6dc, #bd98db, #ef8f8f)',
+            background: 'conic-gradient(#ef8f8f, #ead878, #8ac5ae, #85a6dc, #bd98db, #ef8f8f)',
           }}
           aria-hidden="true"
         >
@@ -281,67 +290,303 @@ function ItemIdentity({
   );
 }
 
-function ScopeChip({ item }: { item: BoardItem }) {
+function CardSwatch({ item }: { item: BoardItem }) {
   const { copy } = useDresscodeCopy();
+  if (!item.decision && ['VOTING', 'CLOSED'].includes(item.status)) return null;
+  const color =
+    item.color?.mode === 'FIXED'
+      ? { name: item.color.primary_color.name_vi, hex: item.color.primary_color.hex }
+      : item.legacy
+        ? splitPalette(item.legacy.description ?? item.legacy.public_description).colors[0]
+        : undefined;
+  const free = item.color?.mode === 'FREE';
+  if (!color && !free) return null;
   return (
     <span
-      className={cn(
-        'inline-flex w-fit max-w-full items-center rounded-lg px-2 py-1 text-[11px] font-semibold',
-        item.scope_type === 'ACTIVITY'
-          ? 'bg-accent-soft text-accent-soft-foreground'
-          : 'bg-primary-soft text-primary-soft-foreground',
+      aria-hidden="true"
+      title={free ? copy.modes.FREE : color?.name || color?.hex}
+      className="size-[22px] shrink-0 rounded-full border-2 border-surface ring-1 ring-border"
+      style={{
+        background: free
+          ? 'conic-gradient(#ef8f8f, #ead878, #8ac5ae, #85a6dc, #bd98db, #ef8f8f)'
+          : color?.hex,
+      }}
+    />
+  );
+}
+
+function CardPreview({
+  item,
+  state,
+  repository,
+  renderLegacyCover,
+}: {
+  item: BoardItem;
+  state: Workflow;
+  repository: DresscodeRepository;
+  renderLegacyCover?: LegacyCover;
+}) {
+  const { copy } = useDresscodeCopy();
+  const round = item.proposal && latestRound(item.proposal);
+  const questions = round?.questions ?? item.proposal?.questions ?? [];
+  const canPreviewOptions = !item.decision && ['DRAFT', 'VOTING', 'CLOSED'].includes(item.status);
+  const garments: Option[] = canPreviewOptions
+    ? (questions.find((question) => question.attribute === 'GARMENT')?.options ?? []).slice(0, 2)
+    : item.garment
+      ? [item.garment]
+      : [];
+  const colorOptions = canPreviewOptions
+    ? (questions.find((question) => question.attribute === 'COLOR')?.options ?? [])
+    : [];
+  const hasImage = garments.some(
+    (option) =>
+      option.media_ids?.length || option.reference_image?.usage_status === 'REFERENCE_ONLY',
+  );
+  const legacyCover = item.legacy && renderLegacyCover?.(item.legacy);
+  return (
+    <span className="relative flex h-[225px] shrink-0 gap-1 overflow-hidden rounded-t-[14px] bg-surface-muted @xl:h-[195px] @4xl:h-[225px]">
+      {legacyCover ? (
+        <span aria-hidden="true" className="size-full">
+          {legacyCover}
+        </span>
+      ) : garments.length > 0 ? (
+        garments.map((option) => (
+          <OutfitThumbnail
+            key={option.id}
+            name={'name' in option.value ? option.value.name : copy.modes[option.value.mode]}
+            tripId={state.trip_id}
+            repository={repository}
+            version={state.plan_version}
+            mediaId={option.media_ids?.[0]}
+            referenceImage={option.reference_image}
+            free={option.value.mode === 'FREE'}
+            fit="cover"
+            className="h-full w-0 min-w-0 flex-1 rounded-none bg-transparent [&>svg]:size-12 [&>svg]:text-primary/35"
+          />
+        ))
+      ) : (
+        <span
+          aria-hidden="true"
+          className="flex min-w-0 flex-1 flex-col items-center justify-center gap-4"
+        >
+          <span className="grid size-20 place-items-center rounded-full bg-surface/80 text-primary/45">
+            {colorOptions.length || item.color ? (
+              <Palette className="size-9" />
+            ) : (
+              <Shirt className="size-9" />
+            )}
+          </span>
+          <span className="flex gap-2">
+            {(item.color ? [item.color] : colorOptions.map((option) => option.value))
+              .slice(0, 5)
+              .map((color, index) => (
+                <span
+                  key={index}
+                  className="size-6 rounded-full border border-ink/10 shadow-sm"
+                  style={{
+                    background:
+                      color.mode === 'FIXED'
+                        ? color.primary_color.hex
+                        : color.mode === 'FREE'
+                          ? 'conic-gradient(#ef8f8f, #ead878, #8ac5ae, #85a6dc, #bd98db, #ef8f8f)'
+                          : undefined,
+                  }}
+                />
+              ))}
+          </span>
+        </span>
       )}
-    >
-      {copy.scopes[item.scope_type]}
-      {item.selection_mode === 'SELECTED' && (
-        <span className="ml-1">· {item.activity_ids.length}</span>
+      <span
+        className={cn(
+          'absolute top-3 left-3 inline-flex max-w-[calc(100%-4rem)] items-center gap-1.5 rounded-full bg-surface/95 px-2.5 py-1.5 text-xs leading-none font-semibold shadow-sm',
+          item.decision || item.status === 'SAVED'
+            ? 'text-success'
+            : item.status === 'VOTING'
+              ? 'text-warning'
+              : 'text-muted-foreground',
+        )}
+      >
+        {item.decision || item.status === 'SAVED' ? (
+          <CircleCheck className="size-3 shrink-0" aria-hidden="true" />
+        ) : item.status === 'DRAFT' ? (
+          <Pencil className="size-3 shrink-0" aria-hidden="true" />
+        ) : (
+          <Clock3 className="size-3 shrink-0" aria-hidden="true" />
+        )}
+        <span className="truncate">{itemStatus(item, copy)}</span>
+      </span>
+      {!hasImage && !legacyCover && (
+        <span className="absolute inset-x-3 bottom-3 text-center text-xs leading-normal font-medium text-muted-foreground min-[661px]:text-[13px]">
+          {garments.some((option) => option.value.mode === 'FREE')
+            ? copy.modes.FREE
+            : copy.noCardImage}
+        </span>
       )}
     </span>
   );
 }
 
-export function DresscodeBoard({
+function BoardCard({
+  item,
   state,
   repository,
   trip,
+  label,
   onOpen,
-  onDelete,
-  onCreateActivity,
-  busy = false,
+  renderLegacyCover,
 }: {
+  item: BoardItem;
+  state: Workflow;
+  repository: DresscodeRepository;
+  trip: Trip;
+  label: string;
+  onOpen: (item: BoardItem, origin?: HTMLButtonElement) => void;
+  renderLegacyCover?: LegacyCover;
+}) {
+  const { copy, language } = useDresscodeCopy();
+  const summaryId = useId();
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-describedby={summaryId}
+      onClick={(event) => onOpen(item, event.currentTarget)}
+      className={cn(
+        'flex h-full w-full cursor-pointer flex-col rounded-[14px] text-left font-sans font-normal',
+        focusRing,
+      )}
+    >
+      <CardPreview
+        item={item}
+        state={state}
+        repository={repository}
+        renderLegacyCover={renderLegacyCover}
+      />
+      <span className="flex min-h-[88px] min-w-0 flex-1 flex-col px-4 pt-3.5 pb-4">
+        <span className="mb-2 flex min-w-0 items-center gap-3">
+          <strong className="line-clamp-2 min-w-0 flex-1 text-[17px] leading-[1.5] font-bold tracking-[-0.4px] break-words text-ink">
+            {itemName(item, copy)}
+          </strong>
+          <CardSwatch item={item} />
+        </span>
+        <span className="flex min-w-0 items-center gap-1.5 text-xs leading-normal font-medium text-muted-foreground min-[661px]:text-[13px]">
+          <CalendarDays className="size-3 shrink-0" aria-hidden="true" />
+          <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">
+            {itemWhen(item, state, trip, copy, language)}
+            {(item.scope_type === 'TRIP' || item.scope_type === 'DAY') &&
+              ` · ${copy.scopes[item.scope_type]}`}
+            {item.selection_mode === 'SELECTED' &&
+              ` · ${item.activity_ids.length} ${copy.activity.toLowerCase()}`}
+          </span>
+        </span>
+        <span id={summaryId} className="sr-only">
+          <ColorSummary item={item} />
+        </span>
+      </span>
+    </button>
+  );
+}
+
+type DresscodeBoardProps = {
   state: Workflow;
   repository: DresscodeRepository;
   trip: Trip;
   onOpen: (item: BoardItem, origin?: HTMLButtonElement) => void;
+  onProposeChange?: (item: BoardItem, origin?: HTMLButtonElement) => void;
+  onCancel: (item: BoardItem, origin?: HTMLButtonElement) => void;
   onDelete: (item: BoardItem, origin?: HTMLButtonElement) => void;
   onCreateActivity: (activity: Activity, origin?: HTMLButtonElement) => void;
+  onCreate?: (origin?: HTMLButtonElement) => void;
+  now?: number;
   busy?: boolean;
-}) {
+  renderLegacyCover?: LegacyCover;
+  footer?: ReactNode;
+};
+
+export function DresscodeBoard(props: DresscodeBoardProps) {
+  const visibilityKey = hiddenDresscodesKey(
+    props.state.trip_id,
+    props.trip.current_membership.user_id,
+  );
+  return <DresscodeBoardContent key={visibilityKey} {...props} visibilityKey={visibilityKey} />;
+}
+
+function DresscodeBoardContent({
+  state,
+  repository,
+  trip,
+  onOpen,
+  onProposeChange,
+  onCancel,
+  onDelete,
+  onCreateActivity,
+  onCreate,
+  now,
+  busy = false,
+  renderLegacyCover,
+  footer,
+  visibilityKey,
+}: DresscodeBoardProps & { visibilityKey: string }) {
   const { copy, language } = useDresscodeCopy();
   const [view, setView] = useState<'LIST' | 'ITINERARY'>('LIST');
   const [status, setStatus] = useState('ALL');
-  const [scope, setScope] = useState('ALL');
-  const [date, setDate] = useState('ALL');
   const [search, setSearch] = useState('');
-  const [sort, setSort] = useState<Sort>('TIME');
-  const [direction, setDirection] = useState<Direction>('ASC');
+  const [showFilters, setShowFilters] = useState(false);
+  const [mountedAt] = useState(Date.now);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [hiddenKeys, setHiddenKeys] = useState(() => readHiddenDresscodes(visibilityKey));
+  const [visibilityMessage, setVisibilityMessage] = useState('');
+  const filterButton = useRef<HTMLButtonElement>(null);
   const actionButtons = useRef(new Map<string, HTMLButtonElement>());
   const items = buildDresscodeBoardItems(state);
+  const shownItems = items.filter((item) => !hiddenKeys.has(item.key));
+  const defaultItems = shownItems.filter((item) => item.status !== 'CANCELLED');
+  const allItemsHidden = items.length > 0 && shownItems.length === 0;
+  const defaultItemsEmpty = items.length > 0 && defaultItems.length === 0;
+  const needsVote = (item: BoardItem) => {
+    if (!state.permissions.can_vote || item.status !== 'VOTING' || !item.proposal) return false;
+    const round = latestRound(item.proposal);
+    return Boolean(
+      round?.status === 'OPEN' &&
+      round.eligible !== false &&
+      new Date(round.closes_at).getTime() > (now ?? mountedAt) &&
+      round.attributes.some((attribute) => !round.my_answers?.[attribute]),
+    );
+  };
+  const pendingVotes = shownItems.filter(needsVote).length;
+  const candidates =
+    status === 'HIDDEN'
+      ? items.filter((item) => hiddenKeys.has(item.key))
+      : status === 'CANCELLED'
+        ? items.filter((item) => item.status === 'CANCELLED')
+        : status === 'NEEDS_VOTE'
+          ? shownItems.filter(needsVote)
+          : status === 'ALL'
+            ? defaultItems
+            : shownItems;
   const visible = sortDresscodeBoardItems(
-    filterDresscodeBoardItems(items, state, { status, scope, date, search }, copy),
+    filterDresscodeBoardItems(
+      candidates,
+      state,
+      {
+        status: status === 'NEEDS_VOTE' || status === 'HIDDEN' ? 'ALL' : status,
+        scope: 'ALL',
+        date: 'ALL',
+        search: search.trim(),
+      },
+      copy,
+    ),
     state,
-    sort,
-    direction,
+    'TIME',
+    'ASC',
   );
   const dates = tripDates(trip);
-  const timeline = buildDresscodeTimeline(
-    visible.filter((item) => item.status !== 'CANCELLED' || status === 'CANCELLED'),
-    state,
-    dates,
+  const itineraryItems = visible.filter(
+    (item) => item.status !== 'CANCELLED' || status === 'CANCELLED' || status === 'HIDDEN',
   );
-  const filtered = status !== 'ALL' || scope !== 'ALL' || date !== 'ALL' || Boolean(search);
-  const narrowResults = status !== 'ALL' || scope !== 'ALL' || Boolean(search);
+  const timeline = buildDresscodeTimeline(itineraryItems, state, dates);
+  const filtered = status !== 'ALL' || Boolean(search.trim());
+  const showAllDays = !search.trim() && ['ALL', 'CANCELLED', 'HIDDEN'].includes(status);
   const itemLabel = (item: BoardItem) =>
     [
       item.title,
@@ -349,17 +594,78 @@ export function DresscodeBoard({
       copy.scopes[item.scope_type],
       itemWhen(item, state, trip, copy, language),
       itemStatus(item, copy),
+      hiddenKeys.has(item.key) ? copy.hidden : null,
     ]
       .filter(Boolean)
       .join(' · ');
   const statusOptions = [
     ['ALL', copy.all],
+    ['NEEDS_VOTE', language === 'en' ? 'Waiting for your vote' : 'Chưa bình chọn'],
     ['CONFIRMED', copy.confirmed],
     ['VOTING', copy.voting],
     ['DRAFT', copy.draft],
     ['CLOSED', copy.closed],
     ['CANCELLED', copy.cancelled],
+    ['HIDDEN', copy.hidden],
   ];
+  function setItemHidden(item: BoardItem, hidden: boolean) {
+    if (busy) return;
+    const next = new Set(hiddenKeys);
+    if (hidden) next.add(item.key);
+    else next.delete(item.key);
+    saveHiddenDresscodes(visibilityKey, next);
+    setHiddenKeys(next);
+    setVisibilityMessage(hidden ? copy.hiddenMessage : copy.shownMessage);
+  }
+  const renderViewTabs = () => (
+    <div
+      className={cn(
+        'flex min-h-11 min-w-0 flex-1 gap-1 rounded-xl border p-[3px] @3xl:flex-none',
+        styles.viewTabs,
+      )}
+      role="group"
+      aria-label={copy.viewMode}
+    >
+      {(
+        [
+          ['LIST', copy.cardView, LayoutGrid],
+          ['ITINERARY', copy.itineraryView, Route],
+        ] as const
+      ).map(([value, label, Icon]) => (
+        <Button
+          key={value}
+          size="sm"
+          variant="ghost"
+          aria-pressed={view === value}
+          onClick={() => setView(value)}
+          className={cn(
+            'min-h-9 min-w-0 flex-1 rounded-lg px-2 text-xs min-[661px]:text-sm @3xl:flex-none @3xl:px-4',
+            view === value && 'bg-surface text-ink shadow-sm hover:bg-surface',
+          )}
+        >
+          <Icon className="size-4 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 whitespace-normal @3xl:whitespace-nowrap">{label}</span>
+        </Button>
+      ))}
+    </div>
+  );
+  const createButton =
+    state.permissions.can_edit && onCreate ? (
+      <button
+        type="button"
+        disabled={busy}
+        onClick={(event) => onCreate(event.currentTarget)}
+        className={cn(
+          'flex h-full min-h-[200px] w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-primary/30 p-6 text-sm font-semibold text-primary transition-colors hover:border-primary hover:bg-primary-soft/60 disabled:cursor-not-allowed disabled:opacity-50',
+          focusRing,
+        )}
+      >
+        <span className="grid size-10 place-items-center rounded-full bg-primary-soft text-primary-soft-foreground">
+          <Plus className="size-5" aria-hidden="true" />
+        </span>
+        {language === 'en' ? 'New dress code' : 'Trang phục mới'}
+      </button>
+    ) : null;
   const renderActivityCreate = (activity: Activity) => (
     <button
       type="button"
@@ -385,26 +691,66 @@ export function DresscodeBoard({
           type="button"
           aria-label={`${copy.actions}: ${item.title}`}
           className={cn(
-            'grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-surface-muted hover:text-ink',
+            'grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-muted-foreground hover:bg-surface-muted hover:text-ink',
             focusRing,
           )}
         >
           <EllipsisVertical className="size-4" aria-hidden="true" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent
+        align="end"
+        onCloseAutoFocus={(event) => {
+          if (!actionButtons.current.get(item.key)?.isConnected) {
+            event.preventDefault();
+            filterButton.current?.focus();
+          }
+        }}
+      >
         <DropdownMenuItem onSelect={() => onOpen(item, actionButtons.current.get(item.key))}>
           <Eye aria-hidden="true" />
           {copy.viewDetails}
         </DropdownMenuItem>
-        {state.permissions.can_edit && item.proposal && item.status !== 'CANCELLED' && (
+        {state.permissions.can_edit &&
+          item.status === 'CONFIRMED' &&
+          item.proposal &&
+          item.decision?.active &&
+          onProposeChange && (
+            <DropdownMenuItem
+              disabled={busy}
+              onSelect={() => onProposeChange(item, actionButtons.current.get(item.key))}
+            >
+              <Pencil aria-hidden="true" />
+              {copy.proposeEdit}
+            </DropdownMenuItem>
+          )}
+        <DropdownMenuItem
+          disabled={busy}
+          onSelect={() => setItemHidden(item, !hiddenKeys.has(item.key))}
+        >
+          {hiddenKeys.has(item.key) ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
+          {hiddenKeys.has(item.key) ? copy.showDresscode : copy.hideDresscode}
+        </DropdownMenuItem>
+        {state.permissions.can_edit && item.proposal && (
           <DropdownMenuItem
             disabled={busy}
             className="text-danger"
-            onSelect={() => onDelete(item, actionButtons.current.get(item.key))}
+            onSelect={() => {
+              const origin = actionButtons.current.get(item.key);
+              if (item.status === 'CANCELLED') onDelete(item, origin);
+              else onCancel(item, origin);
+            }}
           >
-            <Trash2 aria-hidden="true" />
-            {copy.deleteDresscode}
+            {item.status === 'CANCELLED' ? (
+              <Trash2 aria-hidden="true" />
+            ) : (
+              <CircleX aria-hidden="true" />
+            )}
+            {item.status === 'CANCELLED'
+              ? copy.deleteDresscode
+              : item.status === 'VOTING' || item.status === 'CLOSED'
+                ? copy.cancelProposal
+                : copy.cancelDresscode}
           </DropdownMenuItem>
         )}
       </DropdownMenuContent>
@@ -429,13 +775,13 @@ export function DresscodeBoard({
         aria-label={itemLabel(item)}
         onClick={(event) => onOpen(item, event.currentTarget)}
         className={cn(
-          'flex min-w-0 flex-1 items-center gap-3 rounded-lg p-1 text-left hover:bg-primary-soft/30',
+          'flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg p-1 text-left hover:bg-primary-soft/30',
           activity && 'flex items-center gap-1.5 p-0.5 sm:p-1',
           focusRing,
         )}
       >
         {activity && (
-          <span className="flex w-6 shrink-0 items-center justify-center self-stretch border-r border-border pr-1 text-center text-[10px] leading-relaxed font-medium [overflow-wrap:anywhere] text-muted-foreground sm:w-16 sm:pr-3 sm:text-[11px]">
+          <span className="flex w-6 shrink-0 items-center justify-center self-stretch border-r border-border pr-1 text-center text-xs leading-relaxed font-medium [overflow-wrap:anywhere] text-muted-foreground sm:w-16 sm:pr-3">
             {activityTime(activity, trip, language) ?? copy.noVisitTime}
           </span>
         )}
@@ -448,224 +794,178 @@ export function DresscodeBoard({
             activityTitle={activity?.title}
           />
         </span>
-        <span className="shrink-0">
+        <span className="flex shrink-0 flex-col items-end gap-1">
           <Status item={item} compact />
+          {hiddenKeys.has(item.key) && <Badge tone="neutral">{copy.hidden}</Badge>}
         </span>
       </button>
       {activity && allowActivityCreate && renderActivityCreate(activity)}
       {renderActions(item)}
     </div>
   );
+  const emptyFeedback = !visible.length ? (
+    <div className="p-6">
+      <EmptyState
+        icon={<Shirt className="size-7" aria-hidden="true" />}
+        title={
+          filtered
+            ? copy.noFilterResults
+            : allItemsHidden
+              ? copy.allHidden
+              : defaultItemsEmpty
+                ? copy.noVisibleDresscodes
+                : copy.empty
+        }
+        body={
+          filtered
+            ? copy.noFilterResultsHint
+            : allItemsHidden
+              ? copy.allHiddenHint
+              : defaultItemsEmpty
+                ? copy.noVisibleDresscodesHint
+                : copy.emptyBody
+        }
+      />
+    </div>
+  ) : null;
   return (
-    <section className="@container min-w-0 overflow-hidden bg-surface">
-      <div
-        className="flex flex-wrap items-center gap-2 border-b border-border p-3 sm:px-4"
-        role="group"
-        aria-label={copy.quickFilters}
-      >
-        <div
-          className="flex shrink-0 gap-1 rounded-xl bg-surface-muted p-1"
-          role="group"
-          aria-label={copy.viewMode}
-        >
-          {(
-            [
-              ['LIST', copy.listView, List],
-              ['ITINERARY', copy.itineraryView, Route],
-            ] as const
-          ).map(([value, label, Icon]) => (
-            <Button
-              key={value}
-              size="sm"
-              variant="ghost"
-              aria-pressed={view === value}
-              onClick={() => setView(value)}
-              className={cn(
-                'min-h-9 rounded-lg px-3 text-xs',
-                view === value && 'bg-surface text-ink shadow-sm hover:bg-surface',
-              )}
-            >
-              <Icon className="size-4" aria-hidden="true" />
-              {label}
-            </Button>
-          ))}
-        </div>
-        <label className="relative w-40 shrink-0">
-          <span className="sr-only">{copy.scope}</span>
-          <SlidersHorizontal
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <select
-            className={toolbarSelectClass}
-            value={scope}
-            onChange={(event) => setScope(event.target.value)}
-          >
-            <option value="ALL">
-              {copy.all} {copy.scope.toLowerCase()}
-            </option>
-            {Object.entries(copy.scopes).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className={dropdownArrowClass} aria-hidden="true" />
-        </label>
-        <label className="relative w-44 shrink-0">
-          <span className="sr-only">{copy.status}</span>
-          <Filter
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <select
-            className={toolbarSelectClass}
-            value={status}
-            onChange={(event) => setStatus(event.target.value)}
-          >
-            {statusOptions.map(([value = 'ALL', label]) => (
-              <option key={value} value={value}>
-                {value === 'ALL' ? `${copy.all} ${copy.status.toLowerCase()}` : label}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className={dropdownArrowClass} aria-hidden="true" />
-        </label>
-        <label className="relative w-44 shrink-0">
-          <span className="sr-only">{copy.day}</span>
-          <CalendarDays
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <select
-            className={toolbarSelectClass}
-            value={date}
-            onChange={(event) => setDate(event.target.value)}
-          >
-            <option value="ALL">
-              {copy.all} {copy.day.toLowerCase()}
-            </option>
-            {dates.map((value) => (
-              <option key={value} value={value}>
-                {formatPlanDay(value, language)}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className={dropdownArrowClass} aria-hidden="true" />
-        </label>
-        {view === 'LIST' && (
-          <label className="relative hidden w-48 shrink-0 @7xl:block">
-            <span className="sr-only">{copy.sortBy}</span>
-            <ArrowUpDown
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <select
-              className={toolbarSelectClass}
-              value={`${sort}:${direction}`}
-              onChange={(event) => {
-                const [nextSort, nextDirection] = event.target.value.split(':');
-                setSort(nextSort as Sort);
-                setDirection(nextDirection as Direction);
-              }}
-            >
-              {(
-                [
-                  ['TIME', copy.sortTime],
-                  ['SCOPE', copy.scope],
-                  ['STATUS', copy.status],
-                ] as const
-              ).flatMap(([value, label]) =>
-                (
-                  [
-                    ['ASC', copy.sortAscending],
-                    ['DESC', copy.sortDescending],
-                  ] as const
-                ).map(([order, orderLabel]) => (
-                  <option key={`${value}:${order}`} value={`${value}:${order}`}>
-                    {label} {orderLabel.toLowerCase()}
-                  </option>
-                )),
-              )}
-            </select>
-            <ChevronDown className={dropdownArrowClass} aria-hidden="true" />
-          </label>
-        )}
-        <label className="relative min-w-40 flex-1">
-          <span className="sr-only">{copy.search}</span>
-          <Search
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder={copy.search}
-            className={cn(selectClass, 'min-h-10 pl-9 text-xs')}
-          />
-        </label>
-      </div>
-      {!visible.length && (view === 'LIST' || filtered) ? (
-        <div className="p-6">
-          <EmptyState
-            icon={<Shirt className="size-7" aria-hidden="true" />}
-            title={filtered ? copy.noFilterResults : copy.empty}
-            body={filtered ? copy.noFilterResultsHint : copy.emptyBody}
-          />
-        </div>
-      ) : view === 'LIST' ? (
-        <div className="px-2 pb-2 sm:px-3 sm:pb-3">
-          <div
-            aria-hidden="true"
-            className={cn(
-              'hidden items-center gap-3 border-b border-border px-3 py-3 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase lg:grid',
-              tableColumns,
-            )}
-          >
-            <span>{copy.garment}</span>
-            <span>{copy.scope}</span>
-            <span>{copy.timePlace}</span>
-            <span>{copy.status}</span>
-            <span />
-          </div>
-          <ul className="divide-y divide-border/70" aria-label={copy.title}>
-            {visible.map((item) => (
-              <li key={item.key} className="relative">
-                <button
-                  type="button"
-                  aria-label={itemLabel(item)}
-                  onClick={(event) => onOpen(item, event.currentTarget)}
+    <section className="@container min-w-0">
+      <header className="sticky top-0 z-20 border-b border-border bg-surface px-4 py-2 sm:px-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex w-full min-w-0 items-center gap-2 @3xl:w-auto @3xl:flex-1 @3xl:gap-4">
+            {renderViewTabs()}
+            <DropdownMenu open={showFilters} onOpenChange={setShowFilters}>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  ref={filterButton}
+                  size="sm"
+                  variant="ghost"
                   className={cn(
-                    'grid w-full grid-cols-[minmax(0,1fr)_2.25rem] items-center gap-x-3 gap-y-2 rounded-xl px-3 py-3 text-left transition-colors hover:bg-surface-muted lg:gap-3',
-                    tableColumns,
-                    focusRing,
+                    'h-10 shrink-0 rounded-[10px] px-1.5 text-xs font-semibold text-muted-foreground min-[661px]:text-sm @3xl:px-2.5',
+                    (showFilters || status !== 'ALL') && 'bg-primary-soft text-primary',
                   )}
                 >
-                  <span className="col-start-1 row-start-1 min-w-0">
-                    <ItemIdentity item={item} state={state} repository={repository} />
-                  </span>
-                  <span className="col-start-1 row-start-2 flex flex-wrap items-center gap-2 pl-15 lg:contents">
-                    <span className="lg:col-start-2 lg:row-start-1">
-                      <ScopeChip item={item} />
-                    </span>
-                    <span className="lg:col-start-4 lg:row-start-1">
-                      <Status item={item} />
-                    </span>
-                  </span>
-                  <span className="col-start-1 row-start-3 min-w-0 pl-15 text-xs leading-relaxed [overflow-wrap:anywhere] break-words text-muted-foreground lg:col-start-3 lg:row-start-1 lg:p-0">
-                    {itemWhen(item, state, trip, copy, language)}
-                  </span>
-                </button>
-                <div className="absolute top-1/2 right-3 -translate-y-1/2">
+                  <SlidersHorizontal className="size-[18px]" aria-hidden="true" />
+                  {copy.moreFilters}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                side="bottom"
+                align="start"
+                collisionPadding={8}
+                aria-label={copy.status}
+                aria-labelledby={undefined}
+                className="max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto"
+              >
+                <DropdownMenuLabel>{copy.status}</DropdownMenuLabel>
+                <DropdownMenuRadioGroup value={status} onValueChange={setStatus}>
+                  {statusOptions.map(([value = 'ALL', label]) => (
+                    <DropdownMenuRadioItem
+                      key={value}
+                      value={value}
+                      className="text-xs font-semibold min-[661px]:text-sm"
+                    >
+                      {value === 'ALL' ? `${copy.all} ${copy.status.toLowerCase()}` : label}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+          <label className="relative w-full @3xl:ml-auto @3xl:w-[214px] @3xl:shrink-0">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              aria-label={language === 'en' ? 'Search dress codes' : 'Tìm trang phục'}
+              placeholder={language === 'en' ? 'Search dress codes…' : 'Tìm trang phục…'}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              className={cn(
+                'h-10 w-full rounded-full border border-input bg-surface pr-4 pl-10 text-xs text-ink placeholder:text-muted-foreground min-[661px]:text-[15px]',
+                focusRing,
+              )}
+            />
+          </label>
+        </div>
+      </header>
+      <p role="status" className="sr-only">
+        {visibilityMessage}
+      </p>
+      {pendingVotes > 0 && (
+        <div className="mx-4 mt-5 flex items-center justify-between gap-3 rounded-xl border border-primary/15 bg-primary-soft/35 px-4 py-3 text-xs text-primary sm:mx-5">
+          <p className="flex min-w-0 items-center gap-2.5">
+            <Bell className="size-[18px] shrink-0" aria-hidden="true" />
+            <span>
+              {language === 'en' ? 'You have ' : 'Bạn có '}
+              <strong>
+                {pendingVotes} {language === 'en' ? 'dress codes' : 'phương án'}
+              </strong>
+              {language === 'en' ? ' waiting for your vote.' : ' chờ bình chọn.'}
+            </span>
+          </p>
+          <button
+            type="button"
+            className={cn('shrink-0 rounded-md py-1 font-semibold hover:underline', focusRing)}
+            onClick={() => {
+              setStatus(status === 'NEEDS_VOTE' ? 'ALL' : 'NEEDS_VOTE');
+              setSearch('');
+            }}
+          >
+            {status === 'NEEDS_VOTE'
+              ? language === 'en'
+                ? 'View all'
+                : 'Xem tất cả'
+              : language === 'en'
+                ? 'View now'
+                : 'Xem ngay'}{' '}
+            <span aria-hidden="true">→</span>
+          </button>
+        </div>
+      )}
+      {view === 'LIST' ? (
+        <div className={cn('p-4 sm:p-5', !footer && 'pb-28 sm:pb-28')}>
+          {emptyFeedback}
+          <ul
+            className="grid grid-cols-1 gap-[17px] @xl:grid-cols-2 @4xl:grid-cols-3"
+            aria-label={copy.title}
+          >
+            {visible.map((item) => (
+              <li
+                key={item.key}
+                className="dresscode-card group relative min-w-0 rounded-[14px] border border-border/70 bg-surface shadow-[0_4px_16px_rgba(5,41,27,0.055)] transition-[transform,border-color] duration-200 ease-out hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-card motion-reduce:transform-none motion-reduce:transition-none"
+              >
+                <BoardCard
+                  item={item}
+                  state={state}
+                  repository={repository}
+                  trip={trip}
+                  label={itemLabel(item)}
+                  onOpen={onOpen}
+                  renderLegacyCover={renderLegacyCover}
+                />
+                {hiddenKeys.has(item.key) && (
+                  <Badge tone="neutral" className="absolute top-12 left-3 gap-1">
+                    <EyeOff className="size-3" aria-hidden="true" />
+                    {copy.hidden}
+                  </Badge>
+                )}
+                <div className="absolute top-3 right-3 overflow-hidden rounded-full bg-surface/95 shadow-sm [&_button]:size-8 [&_button]:rounded-full">
                   {renderActions(item)}
                 </div>
               </li>
             ))}
+            {!search.trim() && createButton && <li>{createButton}</li>}
           </ul>
         </div>
       ) : (
-        <div className="grid gap-3 p-2 sm:p-4" aria-label={copy.itinerary}>
+        <div
+          className={cn('grid gap-3 p-4 sm:p-5', !footer && 'pb-28 sm:pb-28')}
+          aria-label={copy.itinerary}
+        >
+          {emptyFeedback}
           {timeline.trip.map((item) =>
             renderTreeCard(
               item,
@@ -675,8 +975,7 @@ export function DresscodeBoard({
           )}
           <div className="grid gap-3">
             {timeline.days
-              .filter((day) => date === 'ALL' || day.date === date)
-              .filter((day) => !narrowResults || day.items.length > 0 || timeline.trip.length > 0)
+              .filter((day) => showAllDays || day.items.length > 0 || timeline.trip.length > 0)
               .map((day) => {
                 const open = collapsed[day.date] !== true;
                 const dayItems = day.items.filter((item) => item.scope_type === 'DAY');
@@ -769,7 +1068,7 @@ export function DresscodeBoard({
                                 >
                                   {!applied.length && (
                                     <div className="flex min-w-0 items-center gap-3 text-xs">
-                                      <span className="min-w-10 shrink-0 text-[11px] font-medium text-muted-foreground sm:min-w-16">
+                                      <span className="min-w-10 shrink-0 text-xs font-medium text-muted-foreground sm:min-w-16">
                                         {activityTime(activity, trip, language) ?? copy.noVisitTime}
                                       </span>
                                       <strong className="flex min-w-0 flex-1 items-start gap-1.5 font-medium [overflow-wrap:anywhere] break-words text-ink">
@@ -820,6 +1119,7 @@ export function DresscodeBoard({
           )}
         </div>
       )}
+      {footer && <div className="min-w-0 px-4 pt-2 pb-24 sm:px-5">{footer}</div>}
     </section>
   );
 }

@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { ArrowRight, Check, Vote } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Vote } from 'lucide-react';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { useDresscodeCopy } from './dresscode-copy';
@@ -10,6 +10,8 @@ export function DresscodeCreateChoice({
   disabled,
   canDismiss,
   onChoose,
+  onBack,
+  backLabel,
   onClose,
   onCloseAutoFocus,
 }: {
@@ -17,6 +19,8 @@ export function DresscodeCreateChoice({
   disabled: boolean;
   canDismiss: boolean;
   onChoose: (finish: 'direct' | 'poll') => void;
+  onBack?: () => void;
+  backLabel?: string;
   onClose: () => void;
   onCloseAutoFocus?: (event: Event) => void;
 }) {
@@ -36,7 +40,7 @@ export function DresscodeCreateChoice({
         title={
           <>
             <span className={styles.overline} aria-hidden="true">
-              WOLFARI / DRESSCODE
+              {english ? 'WOLFARI / DRESSCODE' : 'WOLFARI / TRANG PHỤC'}
             </span>
             <span className={styles.title}>{copy.add}</span>
           </>
@@ -96,6 +100,19 @@ export function DresscodeCreateChoice({
             </span>
           </button>
         </div>
+        {onBack && (
+          <footer className={styles.footer}>
+            <button
+              type="button"
+              className={styles.backButton}
+              disabled={disabled || !canDismiss}
+              onClick={onBack}
+            >
+              <ArrowLeft aria-hidden="true" />
+              {backLabel ?? (english ? 'Back' : 'Quay lại')}
+            </button>
+          </footer>
+        )}
       </DialogContent>
     </Dialog>
   );

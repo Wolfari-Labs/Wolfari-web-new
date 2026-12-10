@@ -129,6 +129,36 @@ function wrap(children: React.ReactNode) {
 }
 
 describe('complete Dresscode options', () => {
+  it('shows replacement support as a share of all members, including abstentions', () => {
+    const value = proposal();
+    value.base_decision_id = 'official';
+    value.replacement_vote = {
+      eligible_voter_count: 10,
+      required_votes: 6,
+      support_count: 2,
+      deadline_at: value.rounds[0]!.closes_at,
+      deadline_reached: false,
+      has_majority: false,
+      majority_option_ids: {},
+    };
+    value.rounds[0]!.tally.COLOR = {
+      counts: { 'white-linen': 2 },
+      total_votes: 2,
+      winning_option_ids: ['white-linen'],
+    };
+    wrap(
+      <CombinationBallot
+        proposal={value}
+        state={state(value)}
+        repository={repository()}
+        round={value.rounds[0]}
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('20% thành viên')).toBeVisible();
+    expect(screen.queryByText('100% thành viên')).not.toBeInTheDocument();
+  });
+
   it('renders one radio per style-colour pair, preserving repeated style names and pair totals', async () => {
     const value = proposal();
     const onSelect = vi.fn();
@@ -142,15 +172,66 @@ describe('complete Dresscode options', () => {
       />,
     );
     expect(screen.getAllByRole('radio')).toHaveLength(3);
-    expect(screen.getByRole('radio', { name: 'Linen · Trắng' })).toBeEnabled();
-    expect(screen.getByRole('radio', { name: 'Linen · Tím' })).toBeEnabled();
-    expect(screen.getByText('67%')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('radio', { name: 'Linen · Tím' }));
+    expect(screen.getByRole('radio', { name: 'Vải lanh · Trắng' })).toBeEnabled();
+    expect(screen.getByRole('radio', { name: 'Vải lanh · Tím' })).toBeEnabled();
+    expect(screen.getByText('50%')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', { name: 'Vải lanh · Tím' }));
     expect(onSelect).toHaveBeenCalledWith(
       expect.objectContaining({
         id: 'linen-purple',
         color: expect.objectContaining({ id: 'purple-linen' }),
         garment: expect.objectContaining({ id: 'linen-2' }),
+      }),
+    );
+  });
+
+  it('ranks pairs by votes and updates their order without changing the selected pair', async () => {
+    const value = proposal();
+    value.rounds[0]!.tally.COLOR = {
+      counts: { 'white-linen': 1, 'purple-linen': 3 },
+      total_votes: 4,
+      winning_option_ids: ['purple-linen'],
+    };
+    const onSelect = vi.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const source = repository();
+    const ballot = (current: Proposal) => (
+      <QueryClientProvider client={client}>
+        <CombinationBallot
+          proposal={current}
+          state={state(current)}
+          repository={source}
+          round={current.rounds[0]}
+          selectedId="linen-white"
+          onSelect={onSelect}
+        />
+      </QueryClientProvider>
+    );
+    const view = render(ballot(value));
+    const names = () =>
+      screen.getAllByRole('radio').map((radio) => radio.getAttribute('aria-label'));
+    expect(names()).toEqual(['Vải lanh · Tím', 'Vải lanh · Trắng', 'Tự do · Màu tự do']);
+    const selected = screen.getByRole('radio', { name: 'Vải lanh · Trắng' });
+    expect(selected).toHaveAttribute('aria-checked', 'true');
+    expect(selected).toHaveAttribute('tabindex', '0');
+
+    const updated = structuredClone(value);
+    updated.rounds[0]!.tally.COLOR = {
+      counts: { 'white-linen': 1, 'purple-linen': 1, 'free-color': 2 },
+      total_votes: 4,
+      winning_option_ids: ['free-color'],
+    };
+    view.rerender(ballot(updated));
+    expect(names()).toEqual(['Tự do · Màu tự do', 'Vải lanh · Trắng', 'Vải lanh · Tím']);
+    expect(selected).toHaveAttribute('aria-checked', 'true');
+    selected.focus();
+    await userEvent.keyboard('{Home}');
+    expect(screen.getByRole('radio', { name: 'Tự do · Màu tự do' })).toHaveFocus();
+    expect(onSelect).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        id: 'free-color-style',
+        color: expect.objectContaining({ id: 'free-color' }),
+        garment: expect.objectContaining({ id: 'free-style' }),
       }),
     );
   });
@@ -167,8 +248,8 @@ describe('complete Dresscode options', () => {
         selectableIds={['linen-white', 'free-color-style']}
       />,
     );
-    const first = screen.getByRole('radio', { name: 'Linen · Trắng' });
-    expect(screen.getByRole('radio', { name: 'Linen · Tím' })).toBeDisabled();
+    const first = screen.getByRole('radio', { name: 'Vải lanh · Trắng' });
+    expect(screen.getByRole('radio', { name: 'Vải lanh · Tím' })).toBeDisabled();
     first.focus();
     await userEvent.keyboard('{ArrowDown}');
     expect(screen.getByRole('radio', { name: 'Tự do · Màu tự do' })).toHaveFocus();

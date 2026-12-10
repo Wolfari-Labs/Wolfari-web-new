@@ -1,5 +1,59 @@
 # Dresscode V1.1 — trạng thái triển khai
 
+## Sửa lỗi hủy bản đã chốt trên runtime local — 11/12/2026
+
+Runtime Trip trước đó khởi động lúc **02:15:41**, trước khi sửa điều kiện hủy lúc **02:27:01** và build lại lúc **02:58:05**. Tiến trình chạy trực tiếp bản build, không tự nạp lại module, nên vẫn từ chối hủy `CONFIRMED` bằng `409 STATE_CONFLICT`. Frontend lại diễn giải lỗi này thành thông báo dữ liệu/thành viên thay đổi.
+
+Đã dừng runtime thuộc demo qua control channel và khởi động lại bảy backend lúc **03:10:00 Asia/Saigon**, dùng bản build hiện tại. **17/17 health/dependency checks đạt**; cả hai web API/mock trả HTTP 200 cho module ánh xạ lỗi mới. Không chạy migration/seed/reset và không hủy bản ghi người dùng để kiểm thử.
+
+Frontend phân biệt `STATE_CONFLICT` với `VERSION_CONFLICT`, giữ hướng dẫn riêng khi cần hủy trước xóa. **3/3 kiểm thử ánh xạ lỗi** và **8 kiểm thử hồi quy được chọn** đạt (98 kiểm thử ngoài bộ lọc không chạy); TypeScript, scoped ESLint/Prettier và production build đạt. Báo cáo runtime: `output/dresscode-cancel-runtime-fix-20261211.json` tại workspace gốc. Chưa thao tác hủy trong phiên trình duyệt của người dùng sau restart.
+
+## Hủy và xóa Dresscode — 11/12/2026
+
+Luồng bắt buộc là **Hủy → Đã hủy → Xóa**. Mọi Dresscode chưa hủy, kể cả **Đã chốt**, chỉ có thao tác **Hủy Dresscode** kèm xác nhận; bản đã chốt cũng hủy được từ hộp thoại chi tiết. Hủy ngừng áp dụng quyết định của đúng Dresscode, giữ nguyên Dresscode khác và chuyển bản ghi sang **Đã hủy**.
+
+Sau khi hủy, Dresscode rời khỏi danh sách mặc định ở cả dạng thẻ và lịch trình; có thể xem lại bằng **Bộ lọc → Đã hủy**, kể cả bản ghi từng được ẩn riêng. Không tự xóa ngay khi hủy. Chỉ menu ⋮ của bản đã hủy có **Xóa Dresscode** cho thành viên có quyền sửa, kèm xác nhận rằng thao tác loại bản ghi khỏi danh sách của cả nhóm.
+
+Xóa bản đã hủy dùng lệnh `DELETE_PROPOSAL` hiện có để đánh dấu xóa bền vững phía backend, giữ nguyên bản ghi lịch sử, phương án, phiếu và quyết định cũ. Bản đã xóa không xuất hiện lại qua bộ lọc hoặc lệnh ghi mới. Không ảnh hưởng quy tắc đang áp dụng khác. API typed schema 2 và mock đều từ chối DELETE trên bản chưa hủy bằng `STATE_CONFLICT` / `PROPOSAL_NOT_CANCELLED`; phải gọi `CANCEL_PROPOSAL` trước. **Ẩn** tiếp tục chỉ là tùy chọn hiển thị của tài khoản trên trình duyệt.
+
+Kiểm chứng lượt đồng bộ cuối: web **252/252 tests** đạt (153 board/workspace; 99 mock repository, API repository và trang Plan). Backend workflow PostgreSQL cách ly và API contract **89/89 tests** đạt; kiểm thử nâng cấp **V024 1/1** đạt, giữ nguyên dữ liệu cũ và chặn xóa bản còn quyết định/vòng bình chọn đang hoạt động. TypeScript, scoped ESLint/Prettier, build production web, backend service build và diff check đạt. Generated API và manifest SHA-256 đã khớp OpenAPI cuối cùng. Build web vẫn có cảnh báo chunk lớn hiện hữu. Báo cáo giao diện: `output/dresscode-cancel-delete-ui-tests.json` trong repository web. Lượt này chưa kiểm thử trình duyệt/API live và không thay database người dùng.
+
+Đã áp dụng duy nhất **V024** vào database demo local và khởi động lại backend bằng bản build mới; năm database không còn migration chờ, **17/17 kiểm tra trạng thái/phụ thuộc đạt**. Giữ nguyên dữ liệu hiện có, không seed/reset hoặc xóa bản ghi người dùng để kiểm thử. Hai web API/mock đã tải được module mới qua HTTP 200. Báo cáo runtime: `output/dresscode-cancelled-delete-runtime-20261211.json` tại workspace gốc. Các kiểm thử nghiệp vụ dùng môi trường cách ly/mock; kiểm tra runtime không thay thế nghiệm thu toàn bộ luồng trên trình duyệt.
+
+## Ẩn Dresscode riêng theo tài khoản — 11/12/2026
+
+Menu ⋮ có **Ẩn Dresscode**; bộ lọc thêm **Đã ẩn**, và bản ghi đã ẩn có thao tác **Hiện lại**. Áp dụng ở cả dạng thẻ và lịch trình, gồm cả Dresscode lịch sử. Theo lựa chọn của người dùng, trạng thái ẩn chỉ dành cho tài khoản hiện tại, lưu trên trình duyệt theo tài khoản + chuyến + định danh bản ghi; không đồng bộ sang thiết bị khác. Thành viên chỉ đọc cũng quản lý được danh sách ẩn cá nhân.
+
+Ẩn chỉ lọc bản ghi trên board: giữ nguyên quy tắc đang áp dụng, phiếu, lịch sử và việc chiếm phạm vi. Đổi tài khoản/chuyến không mang theo danh sách đã ẩn. Khi ẩn hết vẫn giữ bộ lọc và hướng dẫn tìm lại; thao tác ẩn/hiện trả focus về nút lọc nếu nút ⋮ vừa biến mất.
+
+Kiểm chứng: **127/127 kiểm thử liên quan** đạt (37 board, 84 workspace, 6 lưu tùy chọn), TypeScript, scoped ESLint/Prettier và diff check đạt. Hai web local API/mock đều trả HTTP 200 cho module board và lưu tùy chọn mới. Không cần thay đổi API hoặc migration cho tùy chọn hiển thị cá nhân này.
+
+## Chạy lại hệ thống local — 11/12/2026
+
+Đã build lại Gateway/Trip cùng các dependency và khởi động lại bảy ứng dụng backend trong cấu hình demo hiện có. **V023 đã được áp dụng vào database demo local**; năm database không còn migration chờ. Không seed/reset dữ liệu hoặc dừng hạ tầng. Bảy kiểm tra live, sáu ready và bốn kiểm tra phụ thuộc đạt (HTTP 200). Báo cáo backend: `output/dresscode-runtime-restart-20261211.json` tại workspace gốc.
+
+Web hiện chạy mã `Wolfari-web-new`: API tại `http://localhost:5273`, mock tại `http://127.0.0.1:5177`. Trang đăng nhập và module Dresscode trả HTTP 200; proxy API trả đúng `401 UNAUTHENTICATED` khi chưa có phiên. Chưa kiểm chứng giao diện hoặc luồng đăng nhập/bình chọn trên trình duyệt vì công cụ điều khiển Chrome dừng do không xác minh được URL được phép truy cập. Báo cáo web: `output/system-restart-web-20261211.json` tại workspace gốc. Các ghi chú chưa áp V023 bên dưới mô tả thời điểm triển khai code trước lần khởi động này.
+
+## Điều kiện thay đổi Dresscode đã chốt — 11/12/2026
+
+[Quy tắc thay thế](REPLACEMENT_MAJORITY_POLICY.md) yêu cầu quá nửa toàn bộ thành viên có quyền bầu tại hạn cuối cùng chọn một phương án hoàn chỉnh: `floor(N / 2) + 1`. Người không bỏ phiếu vẫn nằm trong mẫu số; chủ chuyến có một phiếu. Thành viên được xác định theo lịch sử tham gia tại hạn cuối, nên việc xác nhận muộn không thay đổi ngưỡng. Không ghép đa số màu và trang phục từ hai nhóm người khác nhau.
+
+Bình chọn thay thế có thời hạn cố định **24 giờ từ lúc công bố**, không tính từ khi lưu nháp và không kết thúc sớm dù đủ 100% lượt bầu. Mỗi vòng mới hỏi đầy đủ nội dung. Vòng lịch sử chỉ hỏi một phần hoặc đã đóng sớm không được dùng để thay thế; phải chờ hạn cũ rồi mở vòng đầy đủ mới, giữ nguyên phiếu lịch sử. Không đủ đa số, hòa, chọn lại bộ hiện tại hoặc cơ sở thay thế đã đổi đều giữ nguyên Dresscode đang áp dụng. Lệnh áp dụng vẫn kiểm tra quyền và version; lưu đề xuất/đọc danh sách không tự tạo quyết định mới. Quy tắc tạo Dresscode lần đầu giữ nguyên.
+
+Backend, mock và giao diện đã đồng bộ điều kiện, thông báo, thời hạn và tỷ lệ phiếu theo toàn bộ thành viên. API bổ sung `replacement_vote`; generated types và SHA-256 manifest đã khớp OpenAPI backend cuối cùng.
+
+Kiểm chứng: web **250/250 tests trên 7 file** đạt; editor **7/7 kiểm thử chuyên biệt** đạt, hai kiểm thử thay thế được chạy lại sau cập nhật lời giải thích cuối và đạt. Backend **115/115 tests** đạt, gồm 71 workflow trên PostgreSQL cách ly, 22 logic đa số, 9 đồng bộ và 13 API contract. Web typecheck, scoped ESLint/Prettier và build production đạt; backend service build, scoped ESLint/Prettier và diff check đạt. Build web vẫn có cảnh báo chunk lớn hiện hữu. Báo cáo tại workspace gốc: `output/dresscode-majority-regression-20261211.json` và `output/dresscode-majority-backend-final.json`.
+
+Đây là kiểm chứng phạm vi thay đổi, chưa phải toàn bộ suite hoặc luồng API/storage của ứng dụng đang chạy. Không deploy và không thay dữ liệu người dùng; **V023 của thay đổi khóa phương án bên dưới vẫn cần được áp dụng vào database chạy thực tế** nếu chưa có. Quy tắc đa số không thêm migration mới.
+
+## Khóa phương án sau khi tạo bình chọn — 11/12/2026
+
+[Quy tắc phương án bình chọn](POLL_OPTION_POLICY.md) thay thế quy tắc khóa sau phiếu đầu trong các mốc cũ bên dưới. Nháp chưa từng mở bình chọn vẫn sửa/xóa được. Sau khi tạo cuộc bình chọn, mọi phương án đã thêm đều bất biến ngay, kể cả chưa có phiếu. Thành viên được thêm phương án mới khi vòng đang mở/chưa hết hạn; không sửa/xóa phương án cũ và không xóa hoặc chuyển phiếu cũ. Phương án mới cũng bị khóa ngay. Phiếu có thể được đổi sang phương án mới khi vòng còn mở.
+
+Frontend hiển thị đúng thông báo khóa và cho mở form góp phương án sau khi có phiếu, cả phương án độc lập lẫn bộ phối. Form góp dừng khi vòng hết hạn hoặc không còn cho phép thêm. Mock và backend áp dụng cùng quy tắc; backend có migration **V023** chặn sửa/xóa ở cơ sở dữ liệu và cho phép thêm sau phiếu đầu. Đã tạo lại riêng API types/manifest Dresscode. **Chưa áp dụng V023 vào database người dùng.**
+
+Kiểm chứng: web scoped **164/164 tests** đạt; sau kiểm tra bổ sung đường mở lại, mock **48/48** đạt. Backend workflow/synchronization/contract **83/83** đạt, hai assertion chuyên biệt cuối đạt; migration upgrade-preservation đạt trên PostgreSQL cách ly. TypeScript và scoped ESLint/Prettier đạt, backend service build đạt. Đây không phải kết quả toàn bộ suite frontend/backend hoặc nghiệm thu phiên ứng dụng người dùng.
+
 ## Ảnh tham khảo v13 — 10/12/2026
 
 Thư viện hiện có ảnh cho 77/77 phong cách: giữ 44 URL gốc tải được, sửa/thay 4 URL

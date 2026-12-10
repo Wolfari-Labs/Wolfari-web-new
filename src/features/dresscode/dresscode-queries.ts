@@ -22,7 +22,13 @@ export function useDresscode(
     enabled: Boolean(repository && tripId && userId),
     refetchOnWindowFocus: true,
     refetchInterval: (query) =>
-      query.state.data?.proposals.some((p) => p.rounds.some((r) => r.status === 'OPEN'))
+      query.state.data?.proposals.some(
+        (p) =>
+          p.rounds.some((r) => r.status === 'OPEN') ||
+          (p.replacement_vote?.deadline_at &&
+            !p.replacement_vote.deadline_reached &&
+            !['CONFIRMED', 'CANCELLED'].includes(p.status)),
+      )
         ? 10_000
         : false,
     retry: false,

@@ -163,7 +163,7 @@ describe('per-visit concept discovery', () => {
       repository: { library },
       cachedContexts: true,
     });
-    expect(await screen.findByRole('button', { name: 'European Royalty' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Quý tộc châu Âu' })).toBeVisible();
     expect(screen.queryByText(/Bổ sung thông tin/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Loại địa điểm/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Thời gian ghé/)).not.toBeInTheDocument();
@@ -177,7 +177,7 @@ describe('per-visit concept discovery', () => {
     );
     expect(library.mock.calls.every((call) => call.length === 4)).toBe(true);
     expect(repository.execute).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'European Royalty' }));
+    await user.click(screen.getByRole('button', { name: 'Quý tộc châu Âu' }));
     expect(screen.getByText('visit · european_royalty')).toBeVisible();
   });
 
@@ -210,7 +210,7 @@ describe('per-visit concept discovery', () => {
 
   it('limits discovery to three special concepts and opens a form for the chosen occurrence', async () => {
     const { repository, user } = setup();
-    expect(await screen.findByRole('button', { name: 'European Royalty' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Quý tộc châu Âu' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Mẫu A' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Mẫu B' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Mẫu C' })).not.toBeInTheDocument();
@@ -224,7 +224,7 @@ describe('per-visit concept discovery', () => {
       expect.any(AbortSignal),
       7,
     );
-    await user.click(screen.getAllByRole('link', { name: 'Tạo Dresscode riêng' })[0]!);
+    await user.click(screen.getAllByRole('link', { name: 'Tạo trang phục riêng' })[0]!);
     expect(screen.getByText('visit · european_royalty')).toBeVisible();
     expect(repository.execute).not.toHaveBeenCalled();
   });
@@ -233,8 +233,8 @@ describe('per-visit concept discovery', () => {
     setup(true, true);
     expect(await screen.findByText('Chưa đủ dữ liệu để đề xuất thời lượng mặc.')).toBeVisible();
     expect(screen.queryByText(/Tham khảo 45 phút/)).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Tạo Dresscode riêng' })).not.toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: 'Xem Dresscode' })).toHaveLength(3);
+    expect(screen.queryByRole('link', { name: 'Tạo trang phục riêng' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'Xem trang phục' })).toHaveLength(3);
   });
 
   it('rejects invalid navigation state rather than guessing an occurrence or catalog choice', () => {
@@ -279,14 +279,14 @@ describe('per-visit concept discovery', () => {
       </QueryClientProvider>,
     );
     expect(screen.getByText(/Theo địa điểm · Làng Pháp/)).toBeVisible();
-    const selectedOutfit = await screen.findByRole('button', { name: 'European Royalty' });
+    const selectedOutfit = await screen.findByRole('button', { name: 'Quý tộc châu Âu' });
     expect(selectedOutfit).toBeVisible();
     expect(selectedOutfit).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByLabelText('Tên concept / kiểu dáng')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Ghi chú chung (không bắt buộc)')).toHaveValue(
       'Concept mặc một phần tại lượt ghé; tham khảo 45 phút, tự chọn lúc mặc.',
     );
-    await user.type(screen.getByLabelText('Tên Dresscode'), 'Concept tại Làng Pháp');
+    await user.type(screen.getByLabelText('Tên trang phục'), 'Concept tại Làng Pháp');
     await user.click(
       within(screen.getByRole('group', { name: 'Màu được gợi ý' })).getByRole('button', {
         name: 'Tự do',

@@ -64,6 +64,7 @@ export interface Round {
   tally: Partial<Record<Attribute, Tally>>;
   questions?: Question[];
 }
+export type ReplacementVote = components['schemas']['TypedDresscodeReplacementVote'];
 export interface Proposal extends Scope {
   id: string;
   title: string;
@@ -80,6 +81,7 @@ export interface Proposal extends Scope {
   cannot_confirm_reason?: string | null;
   requires_revote_attributes?: components['schemas']['TypedDresscodeProposal']['requires_revote_attributes'];
   content_locked?: boolean;
+  replacement_vote?: ReplacementVote;
 }
 export interface Decision {
   id: string;
@@ -209,6 +211,8 @@ export interface OutfitLibrary {
   plan_version?: number;
   scope?: Scope;
   outfits: OutfitSuggestion[];
+  /** Highest context scores, independent of the legacy editor's display priorities. */
+  top_scored_outfits?: OutfitSuggestion[];
   catalog?: OutfitSuggestion[];
   assets: unknown[];
   reason?: string;

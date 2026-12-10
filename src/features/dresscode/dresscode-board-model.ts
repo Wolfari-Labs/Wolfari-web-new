@@ -133,11 +133,17 @@ function sameRule(first: Rule, second: Rule): boolean {
   return true;
 }
 
-function displayOption(
+/** Resolve a selected reference without guessing between repeated or mismatched options. */
+export function resolveDresscodeOption(
   proposal: Proposal,
   attribute: Attribute,
   decision: Decision | undefined,
 ): Option | undefined {
+  if (
+    decision &&
+    (decision.proposal_id !== proposal.id || decision.scope_key !== proposal.scope_key)
+  )
+    return undefined;
   if (hasCombinedOptions(proposal.questions)) {
     const pairs = combinedOptions(proposal.questions);
     const selectedColor = decision?.values.COLOR;
@@ -165,25 +171,48 @@ function displayOption(
   return !decision && options.length === 1 ? options[0] : undefined;
 }
 
-/** One row per stored record; inherited effective rules never create additional rows. */
+/**
+ * One row per current record; inherited effective rules never create additional rows.
+ * Superseded confirmed proposals stay in stored history rather than appearing as current cards.
+ */
 export function buildDresscodeBoardItems(state: Workflow): BoardItem[] {
   const activities = new Map(state.activities.map((activity) => [activity.id, activity]));
-  const items: BoardItem[] = state.proposals.map((proposal) => {
+  const activeDecisions = state.decisions.filter((decision) => decision.active);
+  const confirmedProposals = new Map(
+    state.proposals
+      .filter((proposal) => proposal.status === 'CONFIRMED')
+      .map((proposal) => [proposal.id, proposal]),
+  );
+  const activeConfirmedScopes = new Set(
+    activeDecisions
+      .filter(
+        (decision) =>
+          confirmedProposals.get(decision.proposal_id)?.scope_key === decision.scope_key,
+      )
+      .map((decision) => decision.scope_key),
+  );
+  const currentProposals = state.proposals.filter((proposal) => {
+    if (proposal.status !== 'CONFIRMED') return true;
+    const matches = (decision: Decision) =>
+      decision.proposal_id === proposal.id && decision.scope_key === proposal.scope_key;
+    if (activeDecisions.some(matches)) return true;
+    const inactive = state.decisions.some((decision) => !decision.active && matches(decision));
+    return !inactive && !activeConfirmedScopes.has(proposal.scope_key);
+  });
+  const items: BoardItem[] = currentProposals.map((proposal) => {
     const activity =
       proposal.scope_type === 'ACTIVITY' ? activities.get(proposal.target_id ?? '') : undefined;
-    const decision = state.decisions
+    const decision = activeDecisions
       .filter(
         (candidate) =>
-          candidate.active &&
-          candidate.proposal_id === proposal.id &&
-          candidate.scope_key === proposal.scope_key,
+          candidate.proposal_id === proposal.id && candidate.scope_key === proposal.scope_key,
       )
       .sort(
         (first, second) =>
           second.scope_version - first.scope_version || compareText(first.id, second.id),
       )[0];
-    const garment = displayOption(proposal, 'GARMENT', decision);
-    const color = displayOption(proposal, 'COLOR', decision)?.value;
+    const garment = resolveDresscodeOption(proposal, 'GARMENT', decision);
+    const color = resolveDresscodeOption(proposal, 'COLOR', decision)?.value;
     return {
       key: `proposal:${proposal.id}`,
       title: proposal.title,

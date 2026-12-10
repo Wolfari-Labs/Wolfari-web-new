@@ -247,7 +247,7 @@ export const landingVi = {
     eyebrow: 'Xuất PDF & Excel',
     titleLead: 'In ra như sổ tay,',
     titleAccent: 'sửa được như bảng tính.',
-    body: 'Lịch trình, thành viên, hành lý, dress code và quỹ, trong một file.',
+    body: 'Lịch trình, thành viên, hành lý, trang phục và quỹ, trong một file.',
     features: {
       pdf: {
         title: 'PDF khổ A4',
@@ -284,7 +284,7 @@ export const landingVi = {
       fund: 'Quỹ chung & VietQR',
       expenses: 'Chi tiêu & hoàn tiền',
       packing: 'Hành lý chung',
-      dress: 'Dress code',
+      dress: 'Trang phục',
       reminders: 'Nhắc nhở',
       prices: 'Theo dõi giá vé',
       export: 'Xuất PDF & Excel',

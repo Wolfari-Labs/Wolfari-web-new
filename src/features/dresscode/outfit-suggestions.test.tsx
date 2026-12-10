@@ -262,9 +262,13 @@ describe('grounded activity guidance', () => {
     await user.click(screen.getByRole('button', { name: 'Gợi ý concept' }));
     expect(await screen.findByRole('button', { name: 'Áo dài' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Áo tứ thân' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Hip-hop 2000s' })).not.toBeInTheDocument();
     expect(
-      within(screen.getByRole('button', { name: 'Normcore' })).getByText('Chưa có ảnh tham khảo'),
+      screen.queryByRole('button', { name: 'Đường phố phom rộng thập niên 2000' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole('button', { name: 'Cơ bản giản dị' })).getByText(
+        'Chưa có ảnh tham khảo',
+      ),
     ).toBeVisible();
     expect(screen.getByText('Hoạt động phù hợp.')).toBeVisible();
     expect(screen.getByRole('img')).toHaveAttribute('src', reference.url);
@@ -281,7 +285,7 @@ describe('grounded activity guidance', () => {
       [...conceptGrid.querySelectorAll('button')].map((button) =>
         button.getAttribute('aria-label'),
       ),
-    ).toEqual(['Casual năng động', 'Áo dài', 'Normcore']);
+    ).toEqual(['Dạo phố năng động', 'Áo dài', 'Cơ bản giản dị']);
     expect(conceptGrid).not.toContainElement(screen.getByRole('button', { name: 'Tự do' }));
     expect(screen.getAllByRole('button', { name: 'Áo dài' })).toHaveLength(1);
   });
@@ -326,7 +330,7 @@ describe('grounded activity guidance', () => {
       [{ activity_id: 'chosen', place_type_tags: ['mountain_trail'], planned_duration_hours: 99 }],
     );
     await user.click(screen.getByRole('button', { name: 'Gợi ý concept' }));
-    expect(await screen.findByRole('button', { name: 'Linen Casual' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Vải lanh thoải mái' })).toBeVisible();
     expect(screen.queryByText(/Bổ sung thông tin/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Loại địa điểm/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Thời gian ghé/)).not.toBeInTheDocument();
@@ -368,7 +372,7 @@ describe('grounded activity guidance', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Gợi ý concept' }));
     expect(await screen.findByRole('button', { name: 'Tự do' })).toBeVisible();
-    expect(await screen.findByRole('button', { name: 'European Royalty' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Quý tộc châu Âu' })).toBeVisible();
     expect(screen.getByText('Phù hợp với 100% thời lượng các điểm ghé.')).toBeVisible();
   });
 
@@ -447,7 +451,7 @@ describe('editor reference library when ranking is unavailable', () => {
       within(dialog).getByRole('textbox', { name: 'Tìm kiểu trang phục' }),
       'balletcore',
     );
-    const style = within(dialog).getByRole('button', { name: 'Balletcore' });
+    const style = within(dialog).getByRole('button', { name: 'Cảm hứng múa ba lê' });
     expect(within(style).getByText('Chưa có ảnh tham khảo')).toBeVisible();
     expect(
       within(dialog).queryByText('Phom mềm và chi tiết lấy cảm hứng ballet.'),
@@ -481,7 +485,7 @@ describe('editor reference library when ranking is unavailable', () => {
       ['Tự do', 'Tạo kiểu mới'],
     );
     expect(screen.queryByRole('button', { name: 'Áo ngũ thân Huế' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Linen Casual' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Vải lanh thoải mái' })).not.toBeInTheDocument();
     expect(screen.getByText(/Chưa có gợi ý cho phạm vi này/)).toBeVisible();
     expect(screen.queryByText(/Phù hợp tại:/)).not.toBeInTheDocument();
     expect(repository.library).toHaveBeenCalledWith(
@@ -517,7 +521,7 @@ describe('editor reference library when ranking is unavailable', () => {
     });
     await user.click(await screen.findByRole('button', { name: 'Xem thư viện (4)' }));
     const dialog = screen.getByRole('dialog', { name: 'Thư viện kiểu trang phục' });
-    const card = within(dialog).getByRole('button', { name: 'Linen Casual' });
+    const card = within(dialog).getByRole('button', { name: 'Vải lanh thoải mái' });
     expect(within(card).getByRole('img')).toHaveAttribute('src', reference.url);
     expect(screen.queryByRole('link', { name: reference.attribution })).not.toBeInTheDocument();
     expect(screen.queryByText('Ảnh tham khảo đang chờ duyệt')).not.toBeInTheDocument();
@@ -562,7 +566,9 @@ describe('editor reference library when ranking is unavailable', () => {
       within(dialog).getByRole('textbox', { name: 'Tìm kiểu trang phục' }),
       'ngu than',
     );
-    expect(within(dialog).queryByRole('button', { name: 'Linen Casual' })).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole('button', { name: 'Vải lanh thoải mái' }),
+    ).not.toBeInTheDocument();
     const card = within(dialog).getByRole('button', { name: 'Áo ngũ thân Huế' });
     expect(within(card).getByRole('img')).toBeVisible();
     expect(within(card).getByRole('img')).toHaveAttribute('src', libraryReference.url);
@@ -603,19 +609,19 @@ describe('editor reference library when ranking is unavailable', () => {
     expect(screen.queryByText(/Bổ sung thông tin/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Thời gian ghé/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Cập nhật gợi ý' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Linen Casual' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Vải lanh thoải mái' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Xem thư viện (4)' }));
     await user.click(
       within(screen.getByRole('dialog', { name: 'Thư viện kiểu trang phục' })).getByRole('button', {
-        name: 'Linen Casual',
+        name: 'Vải lanh thoải mái',
       }),
     );
     expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ outfit_id: 'linen_casual' }));
     rerenderScope(editorScope, 8);
-    expect(await screen.findByRole('button', { name: 'Boho Resort' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Nghỉ dưỡng du mục' })).toBeVisible();
     expect(screen.queryByText('Gợi ý theo lịch trình')).not.toBeInTheDocument();
     expect(screen.queryByText('Tham khảo từ thư viện')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Linen Casual' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Vải lanh thoải mái' })).not.toBeInTheDocument();
     expect(library).toHaveBeenLastCalledWith('trip', editorScope, expect.any(AbortSignal), 8);
     expect(library.mock.calls.every((call) => call.length === 4)).toBe(true);
   });
@@ -632,8 +638,8 @@ describe('editor reference library when ranking is unavailable', () => {
         })),
       },
     });
-    expect(await screen.findByRole('button', { name: 'Boho Resort' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Linen Casual' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Nghỉ dưỡng du mục' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Vải lanh thoải mái' })).not.toBeInTheDocument();
     expect(screen.queryByText('Tham khảo từ thư viện')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Xem thư viện (4)' })).toBeVisible();
   });
@@ -650,7 +656,7 @@ describe('editor reference library when ranking is unavailable', () => {
     expect(await screen.findByText('Chưa tải được kiểu trang phục.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Tự do' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Tạo kiểu mới' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Linen Casual' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Vải lanh thoải mái' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Xem thư viện/ })).not.toBeInTheDocument();
     expect(onPick).not.toHaveBeenCalled();
   });
@@ -686,7 +692,7 @@ describe('editor reference library when ranking is unavailable', () => {
       },
     });
     expect(await screen.findByRole('button', { name: 'Xem thư viện (4)' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Linen Casual' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Vải lanh thoải mái' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Bổ sung thông tin/)).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Loại địa điểm/)).not.toBeInTheDocument();
@@ -724,7 +730,7 @@ describe('editor reference library when ranking is unavailable', () => {
       },
     );
     expect(repository.library).not.toHaveBeenCalled();
-    expect(screen.queryByRole('button', { name: 'Linen Casual' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Vải lanh thoải mái' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Xem thư viện/ })).not.toBeInTheDocument();
   });
 });

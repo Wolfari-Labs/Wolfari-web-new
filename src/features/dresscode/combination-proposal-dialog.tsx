@@ -50,7 +50,7 @@ export function CombinationProposalDialog({
   const submitting = useRef(false);
   const [error, setError] = useState('');
   const working = busy || uploading || sending;
-  const title = english ? 'Add a Dresscode option' : 'Thêm phương án Dresscode';
+  const title = english ? 'Add a Dresscode option' : 'Thêm phương án trang phục';
   const choices = combinedOptions(proposal.questions);
   const scope = {
     scope_type: proposal.scope_type,

@@ -5,16 +5,11 @@ import {
   ArrowRight,
   CalendarDays,
   Check,
-  Clock3,
   Info,
   Lightbulb,
-  MapPin,
-  Moon,
   Palette,
   Pencil,
   Plus,
-  Sunrise,
-  Sunset,
   Vote,
   X,
 } from 'lucide-react';
@@ -33,8 +28,16 @@ import { OutfitSuggestions } from './outfit-suggestions';
 import { OutfitCard } from './outfit-card';
 import { OutfitThumbnail } from './outfit-thumbnail';
 import { ColorSuggestions } from './color-suggestions';
+import { SuggestedDresscodeLooks } from './dresscode-look-choices';
+import type { SuggestedDresscodeLook } from './dresscode-suggestion-model';
 import { dresscodeDomainError, scopeChangeText } from './dresscode-errors';
 import { findDresscodeScopeConflict } from './dresscode-scope-conflict';
+import { DresscodeScopeFields } from './dresscode-scope-fields';
+import {
+  dresscodeScopeNames,
+  formatDresscodeScopeDate,
+  isDresscodeScopeValid,
+} from './dresscode-scope-model';
 import { cn } from '@/lib/utils';
 import styles from './dresscode-editor.module.css';
 import type {
@@ -42,6 +45,7 @@ import type {
   Decision,
   DraftInput,
   DresscodeRepository,
+  OutfitColor,
   OutfitReferenceImage,
   OutfitSuggestion,
   Proposal,
@@ -208,6 +212,9 @@ export function DresscodeEditor({
   initialFinish,
   initialScope,
   initialOutfit,
+  initialColor,
+  initialTitle,
+  initialLookMode,
   activityShortcut = false,
   base,
   busy,
@@ -215,6 +222,8 @@ export function DresscodeEditor({
   dates,
   onSave,
   onClose,
+  onBack,
+  backLabel,
   onCloseAutoFocus,
 }: {
   state: Workflow;
@@ -223,6 +232,9 @@ export function DresscodeEditor({
   initialFinish?: 'direct' | 'poll';
   initialScope?: Scope;
   initialOutfit?: OutfitSuggestion;
+  initialColor?: OutfitColor;
+  initialTitle?: string;
+  initialLookMode?: 'suggested' | 'custom';
   activityShortcut?: boolean;
   base?: Decision;
   busy: boolean;
@@ -230,20 +242,41 @@ export function DresscodeEditor({
   dates: string[];
   onSave: (input: DraftInput, finish: Finish, duration: number) => Promise<void>;
   onClose: () => void;
+  onBack?: () => void;
+  backLabel?: string;
   onCloseAutoFocus?: (event: Event) => void;
 }) {
   const { copy, language } = useDresscodeCopy();
   const english = language === 'en';
   const combinationHint = english
-    ? 'Choose one clothing style and one colour, then add the complete option to the poll.'
-    : 'Chọn một kiểu trang phục và một màu, rồi thêm phương án hoàn chỉnh vào bình chọn.';
+    ? 'Click a suggested style to add it to the poll. For a custom look, choose a style and colour, then click Add option.'
+    : 'Bấm mẫu gợi ý để thêm ngay vào bình chọn. Khi tự tạo, chọn kiểu trang phục và màu rồi bấm Thêm phương án.';
   const shortcutActivity =
     activityShortcut && initialScope?.scope_type === 'ACTIVITY'
       ? state.activities.find((activity) => activity.id === initialScope.target_id)
       : undefined;
+  const initialColorHex = initialColor ? normalizeHex(initialColor.hex) : null;
+  const seededColor =
+    !initial && initialColor && initialColorHex
+      ? {
+          name_vi: initialColor.name_vi.trim() || initialColorHex,
+          hex: initialColorHex,
+        }
+      : undefined;
+  const proposingChange = Boolean(
+    base || initial?.base_decision_id || initial?.status === 'CONFIRMED',
+  );
+  const baseDecisionId =
+    initial?.status === 'DRAFT'
+      ? (initial.base_decision_id ?? base?.id)
+      : (base?.id ?? initial?.base_decision_id);
+  const requiresVote = proposingChange || Boolean(initial?.requires_revote_attributes?.length);
   const [title, setTitle] = useState(
     initial?.title ??
-      (shortcutActivity ? `Dresscode · ${shortcutActivity.title}`.slice(0, 100) : ''),
+      initialTitle ??
+      (shortcutActivity
+        ? `${english ? 'Dresscode' : 'Trang phục'} · ${shortcutActivity.title}`.slice(0, 100)
+        : ''),
   );
   const [instruction, setInstruction] = useState(
     initial?.instruction ??
@@ -255,7 +288,7 @@ export function DresscodeEditor({
   );
   const [finish, setFinish] = useState<'direct' | 'poll'>(
     () =>
-      initialFinish ??
+      (requiresVote ? 'poll' : initialFinish) ??
       (!state.permissions.can_confirm ||
       initial?.rounds.length ||
       initial?.questions.some((question) => question.options.length > 1) ||
@@ -271,7 +304,10 @@ export function DresscodeEditor({
     selection_mode: initial?.selection_mode ?? initialScope?.selection_mode ?? 'ALL',
     activity_ids: initial?.activity_ids ?? initialScope?.activity_ids ?? [],
   });
-  const [stage, setStage] = useState<1 | 2>(initial || shortcutActivity || initialOutfit ? 2 : 1);
+  const [stage, setStage] = useState<1 | 2>(
+    initial || shortcutActivity || (initialOutfit && initialScope) ? 2 : 1,
+  );
+  const firstTemplateScope = useRef(Boolean(initialOutfit && !initialScope && !initial));
   const [savedScope, setSavedScope] = useState<Scope>(scope);
   const [scopeWarning, setScopeWarning] = useState(false);
   const [sheet, setSheet] = useState<'GARMENT' | 'COLOR' | null>(null);
@@ -287,7 +323,10 @@ export function DresscodeEditor({
     else nameRef.current?.focus({ preventScroll: true });
   }, [stage]);
   const [attributes, setAttributes] = useState<Attribute[]>(
-    initial?.required_attributes ?? (initialOutfit ? ['GARMENT'] : []),
+    initial?.required_attributes ?? [
+      ...(seededColor ? (['COLOR'] as const) : []),
+      ...(initialOutfit ? (['GARMENT'] as const) : []),
+    ],
   );
   const [options, setOptions] = useState<EditableOptions>(() => ({
     COLOR:
@@ -297,7 +336,16 @@ export function DresscodeEditor({
           (o) => finish === 'direct' || o.value.mode === 'FIXED' || o.value.mode === 'FREE',
         )
         .map((o) => ({ ...o, key: o.id }))
-        .slice(0, hasCombinedOptions(initial?.questions ?? []) ? 1 : undefined) ?? [],
+        .slice(0, hasCombinedOptions(initial?.questions ?? []) ? 1 : undefined) ??
+      (seededColor
+        ? [
+            {
+              ...newOption('COLOR'),
+              label: seededColor.name_vi,
+              value: { mode: 'FIXED', primary_color: seededColor },
+            },
+          ]
+        : []),
     GARMENT: initial?.questions
       .find((q) => q.attribute === 'GARMENT')
       ?.options.map((o) => {
@@ -309,8 +357,15 @@ export function DresscodeEditor({
         ? {
             ...newOption('GARMENT'),
             label: initialOutfit.name,
-            value: { mode: 'REQUIRED', name: initialOutfit.name },
+            value: {
+              mode: 'REQUIRED',
+              name: initialOutfit.name,
+              ...(initialOutfit.accepted_variants
+                ? { accepted_variants: [...initialOutfit.accepted_variants] }
+                : {}),
+            },
             outfit_id: initialOutfit.id,
+            ...(initialOutfit.media_ids ? { media_ids: [...initialOutfit.media_ids] } : {}),
             reference_image: initialOutfit.reference_image,
           }
         : newOption('GARMENT'),
@@ -323,6 +378,24 @@ export function DresscodeEditor({
   );
   const pairedFormat = !initial || hasCombinedOptions(initial.questions) || singleDraft;
   const pairedPoll = finish === 'poll' && pairedFormat;
+  const supportsPresetLooks = finish === 'direct' || pairedPoll;
+  const [lookMode, setLookMode] = useState<'suggested' | 'custom'>(
+    initialLookMode ?? (initial || initialOutfit || base ? 'custom' : 'suggested'),
+  );
+  const lookContext = JSON.stringify([state.trip_id, state.plan_version, scopeIdentity(scope)]);
+  const [presetChoice, setPresetChoice] = useState<{
+    context: string;
+    outfitId: string;
+    colorHex: string;
+  } | null>(null);
+  const presetGarment = options.GARMENT[0];
+  const presetColor = options.COLOR[0]?.value;
+  const presetChoiceCurrent = Boolean(
+    presetChoice?.context === lookContext &&
+    presetGarment?.outfit_id === presetChoice?.outfitId &&
+    presetColor?.mode === 'FIXED' &&
+    normalizeHex(presetColor.primary_color.hex) === presetChoice?.colorHex,
+  );
   const customStyle =
     finish === 'direct' || pairedPoll
       ? options.GARMENT.find(
@@ -339,6 +412,18 @@ export function DresscodeEditor({
       color: { ...pair.color, key: pair.color.id },
       garment: { ...pair.garment, key: pair.garment.id },
     }));
+    if (!initial && !base && initialOutfit && seededColor && initialScope && finish === 'poll') {
+      const color = options.COLOR[0];
+      const garment = options.GARMENT[0];
+      if (color && garment)
+        return [
+          {
+            id: crypto.randomUUID(),
+            color: { ...color },
+            garment: pollGarment({ ...garment }),
+          },
+        ];
+    }
     if (saved.length || !singleDraft || finish !== 'poll') return saved;
     const color = initial?.questions.find((question) => question.attribute === 'COLOR')?.options[0];
     const garment = initial?.questions.find((question) => question.attribute === 'GARMENT')
@@ -444,7 +529,40 @@ export function DresscodeEditor({
         ].slice(0, 10);
     assignOptions(attribute, selected);
   }
+  function choosePresetLook({ outfit, color }: SuggestedDresscodeLook) {
+    if (working) return;
+    const colorOption: EditableOption = {
+      ...newOption('COLOR'),
+      label: color.name_vi,
+      value: { mode: 'FIXED', primary_color: { ...color } },
+    };
+    const garmentOption: EditableOption = {
+      ...newOption('GARMENT'),
+      label: outfit.name,
+      value: {
+        mode: 'REQUIRED',
+        name: outfit.name,
+        ...(outfit.accepted_variants ? { accepted_variants: [...outfit.accepted_variants] } : {}),
+      },
+      outfit_id: outfit.id,
+      media_ids: [...(outfit.media_ids ?? [])],
+      reference_image: outfit.reference_image,
+    };
+    if (pairedPoll) {
+      commitCombination(colorOption, garmentOption, true);
+      return;
+    }
+    setOptions({ COLOR: [colorOption], GARMENT: [garmentOption] });
+    setAttributes(['COLOR', 'GARMENT']);
+    setPresetChoice({
+      context: lookContext,
+      outfitId: outfit.id,
+      colorHex: color.hex,
+    });
+    setError('');
+  }
   function changeFinish(next: 'direct' | 'poll') {
+    if (next === 'direct' && requiresVote) return;
     if (next === finish) return;
     if (next === 'poll' && singleDraft && !singleDraftConverted) {
       const color = options.COLOR[0];
@@ -521,6 +639,7 @@ export function DresscodeEditor({
     );
   }
   function input(): DraftInput | null {
+    if (finish === 'direct' && lookMode === 'suggested' && !presetChoiceCurrent) return null;
     const inputAttributes: Attribute[] = pairedPoll ? ['COLOR', 'GARMENT'] : attributes;
     const inputOptions: EditableOptions = pairedPoll
       ? {
@@ -609,7 +728,7 @@ export function DresscodeEditor({
       instruction: instruction.trim() || null,
       required_attributes: inputAttributes,
       questions,
-      ...(base ? { base_decision_id: base.id } : {}),
+      ...(baseDecisionId ? { base_decision_id: baseDecisionId } : {}),
     };
   }
   const current = input();
@@ -627,25 +746,9 @@ export function DresscodeEditor({
           (attribute) => base.values[attribute] && !attributes.includes(attribute),
         )
       : [];
-  const requiresVote = Boolean(
-    base &&
-    (pairedPoll ? (['COLOR', 'GARMENT'] as const) : attributes).some(
-      (attribute) => base.origins[attribute] === 'POLL',
-    ),
-  );
   const selectedActivity = state.activities.find((activity) => activity.id === scope.target_id);
-  const formatDate = (value: string) =>
-    new Intl.DateTimeFormat(english ? 'en-GB' : 'vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      timeZone: 'UTC',
-    }).format(new Date(`${value}T00:00:00Z`));
-  const scopeNames: Record<Scope['scope_type'], string> = {
-    TRIP: english ? 'Whole trip' : 'Cả chuyến',
-    DAY: english ? 'Whole day' : 'Cả ngày',
-    SESSION: english ? 'A session' : 'Cả buổi',
-    ACTIVITY: english ? 'At a destination' : 'Theo địa điểm',
-  };
+  const formatDate = (value: string) => formatDresscodeScopeDate(value, english);
+  const scopeNames = dresscodeScopeNames(english);
   const scopeDetails =
     scope.scope_type === 'ACTIVITY'
       ? selectedActivity?.title
@@ -659,19 +762,11 @@ export function DresscodeEditor({
           ]
             .filter(Boolean)
             .join(' · ');
-  const scopeValid =
-    (scope.scope_type === 'TRIP' ||
-      (scope.scope_type === 'ACTIVITY'
-        ? Boolean(selectedActivity)
-        : Boolean(scope.plan_date && dates.includes(scope.plan_date)))) &&
-    (scope.scope_type !== 'SESSION' || Boolean(scope.session)) &&
-    (scope.scope_type === 'ACTIVITY' ||
-      scope.selection_mode === 'ALL' ||
-      scope.activity_ids.some((activityId) => activities.some((a) => a.id === activityId)));
+  const scopeValid = isDresscodeScopeValid(scope, state, dates);
   const scopeConflict = scopeValid
     ? findDresscodeScopeConflict(scope, state, {
         excludeProposalId: initial?.id,
-        baseDecisionId: base?.id ?? initial?.base_decision_id ?? undefined,
+        baseDecisionId: baseDecisionId ?? undefined,
       })
     : null;
   const savedPollOptions =
@@ -691,15 +786,17 @@ export function DresscodeEditor({
   function advance() {
     if (!scopeValid || scopeConflict || working) return;
     if (scopeEdited) {
+      setPresetChoice(null);
       setPollDraft(null);
       setCombinations([]);
       setEditingCombinationId(null);
       setSingleDraftConverted(true);
     }
-    if (finish === 'poll' && scopeEdited) {
+    if (finish === 'poll' && scopeEdited && !firstTemplateScope.current) {
       setOptions({ COLOR: [], GARMENT: [newOption('GARMENT')] });
       if (!initial && !base) setAttributes([]);
     }
+    firstTemplateScope.current = false;
     setSavedScope(scope);
     setError('');
     setStage(2);
@@ -734,6 +831,7 @@ export function DresscodeEditor({
   const composerGarment = options.GARMENT[0];
   const composerColor = options.COLOR[0];
   const completeCombination = Boolean(
+    (lookMode === 'custom' || presetChoiceCurrent) &&
     composerGarment &&
     (composerGarment.value.mode === 'FREE' ||
       ('name' in composerGarment.value && composerGarment.value.name.trim())) &&
@@ -763,7 +861,25 @@ export function DresscodeEditor({
   );
   function addCombination() {
     if (!completeCombination || !composerColor || !composerGarment || working) return;
-    if (duplicateCombination)
+    commitCombination(composerColor, composerGarment);
+  }
+  function commitCombination(color: EditableOption, garment: EditableOption, toggle = false) {
+    const duplicate = combinations.find(
+      (pair) =>
+        pair.id !== editingCombinationId &&
+        combinationIdentity(pair) === combinationIdentity({ color, garment }),
+    );
+    if (
+      duplicate &&
+      toggle &&
+      !editingCombinationId &&
+      duplicate.garment.outfit_id === garment.outfit_id
+    ) {
+      setCombinations((previous) => previous.filter((pair) => pair.id !== duplicate.id));
+      setError('');
+      return;
+    }
+    if (duplicate)
       return setError(
         english
           ? 'This outfit and colour are already in the poll.'
@@ -779,13 +895,15 @@ export function DresscodeEditor({
     });
     const pair: EditableCombination = {
       id,
-      color: clone(composerColor, existing?.color),
-      garment: clone(pollGarment(composerGarment), existing?.garment),
+      color: clone(color, existing?.color),
+      garment: clone(pollGarment(garment), existing?.garment),
     };
     setCombinations((previous) =>
       existing ? previous.map((old) => (old.id === id ? pair : old)) : [...previous, pair],
     );
     setOptions({ COLOR: [], GARMENT: [newOption('GARMENT')] });
+    setAttributes(['COLOR', 'GARMENT']);
+    setPresetChoice(null);
     setCustomGarment(newOption('GARMENT'));
     setCustomColor('#6F4BA3');
     setCustomColorName('');
@@ -793,6 +911,7 @@ export function DresscodeEditor({
     setError('');
   }
   function editCombination(pair: EditableCombination) {
+    setLookMode('custom');
     setOptions({ COLOR: [pair.color], GARMENT: [pair.garment] });
     setAttributes(['COLOR', 'GARMENT']);
     setEditingCombinationId(pair.id);
@@ -814,7 +933,8 @@ export function DresscodeEditor({
       return setError(copy.pollOptions);
     if (finish === 'direct' && value.questions.some((q) => q.options.length !== 1))
       return setError(copy.directOne);
-    if (finish === 'direct' && requiresVote) return setError(copy.directRequiresPoll);
+    if (finish === 'direct' && requiresVote)
+      return setError(proposingChange ? copy.replacementRequiresPoll : copy.directRequiresPoll);
     setError('');
     submittingRef.current = true;
     setSubmissionFinish(finish);
@@ -830,7 +950,7 @@ export function DresscodeEditor({
           return;
         }
       }
-      await onSave(value, finish, duration);
+      await onSave(value, finish, proposingChange ? 24 : duration);
     } catch (error) {
       setError(dresscodeDomainError(error, copy) ?? copy.error);
     } finally {
@@ -868,8 +988,8 @@ export function DresscodeEditor({
             : pairedPoll
               ? undefined
               : english
-                ? 'Step 2/2 · Choose your clothing style and primary colour.'
-                : 'Bước 2/2 · Chọn kiểu trang phục và màu chủ đạo cho nhóm.'
+                ? 'Step 2/2 · Choose a suggested style or create your own dress code.'
+                : 'Bước 2/2 · Chọn mẫu gợi ý hoặc tự tạo trang phục cho nhóm.'
         }
         className={styles.dialog}
       >
@@ -884,7 +1004,7 @@ export function DresscodeEditor({
           <div className={styles.stepTrack}>
             <ol
               className={styles.steps}
-              aria-label={english ? 'Creation steps' : 'Các bước tạo Dresscode'}
+              aria-label={english ? 'Creation steps' : 'Các bước tạo trang phục'}
             >
               <li
                 className={stage === 1 ? styles.activeStep : styles.completedStep}
@@ -899,7 +1019,7 @@ export function DresscodeEditor({
                 aria-current={stage === 2 ? 'step' : undefined}
               >
                 <b>2</b>
-                {english ? 'Choose dress code' : 'Chọn Dresscode'}
+                {english ? 'Choose dress code' : 'Chọn trang phục'}
               </li>
             </ol>
             <div className={styles.modeSwitch} role="group" aria-label={copy.createMode}>
@@ -924,236 +1044,22 @@ export function DresscodeEditor({
             </div>
           </div>
           <div ref={contentRef} className={styles.scrollBody}>
+            {proposingChange && (
+              <p className={styles.warning}>
+                <Info aria-hidden="true" />
+                <span>{copy.replacementRequiresPoll}</span>
+              </p>
+            )}
             {stage === 1 ? (
               <fieldset disabled={working} className={styles.scopeStage}>
-                <div className={styles.stageHeading}>
-                  <h3 ref={scopeHeadingRef} tabIndex={-1}>
-                    {english ? 'When does your dress code apply?' : 'Dresscode áp dụng khi nào?'}
-                  </h3>
-                  <p>
-                    {english
-                      ? 'Only an identical time window is blocked. A whole-day dress code still allows dress codes for individual sessions.'
-                      : 'Chỉ chặn khi trùng toàn bộ khoảng thời gian. Dresscode cả ngày vẫn cho phép thêm Dresscode theo buổi.'}
-                  </p>
-                </div>
-                <div className={styles.scopeGrid} role="group" aria-label={copy.scope}>
-                  {(
-                    [
-                      [
-                        'TRIP',
-                        MapPin,
-                        scopeDetails && scope.scope_type === 'TRIP'
-                          ? scopeDetails
-                          : english
-                            ? 'All itinerary days'
-                            : 'Suốt hành trình',
-                      ],
-                      ['DAY', CalendarDays, english ? 'Choose a day' : 'Chọn ngày'],
-                      [
-                        'SESSION',
-                        Sunrise,
-                        english ? 'Morning / Afternoon / Evening' : 'Sáng / Chiều / Tối',
-                      ],
-                      ['ACTIVITY', MapPin, english ? 'From your itinerary' : 'Từ lịch trình'],
-                    ] as const
-                  ).map(([value, Icon, hint]) => (
-                    <button
-                      type="button"
-                      key={value}
-                      className={styles.scopeCard}
-                      aria-label={scopeNames[value]}
-                      aria-pressed={scope.scope_type === value}
-                      disabled={Boolean(base) || Boolean(shortcutActivity)}
-                      onClick={() =>
-                        setScope({
-                          ...scope,
-                          scope_type: value,
-                          activity_ids: [],
-                          selection_mode: 'ALL',
-                        })
-                      }
-                    >
-                      <Icon aria-hidden="true" />
-                      <span>
-                        <strong>{scopeNames[value]}</strong>
-                        <small>{hint}</small>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-                {(scope.scope_type === 'DAY' || scope.scope_type === 'SESSION') && (
-                  <fieldset className={styles.subchoices}>
-                    <legend>{english ? 'Choose a day' : 'Chọn ngày'}</legend>
-                    <div className={styles.chipRow}>
-                      {dates.map((day, index) => (
-                        <button
-                          type="button"
-                          key={day}
-                          className={styles.chip}
-                          aria-pressed={scope.plan_date === day}
-                          onClick={() => setScope({ ...scope, plan_date: day, activity_ids: [] })}
-                        >
-                          <CalendarDays aria-hidden="true" />
-                          {english ? 'Day' : 'Ngày'} {index + 1}
-                          <small>{formatDate(day)}</small>
-                        </button>
-                      ))}
-                    </div>
-                    {!dates.length && (
-                      <p className={styles.helper}>
-                        {english
-                          ? 'Add trip dates before choosing a day.'
-                          : 'Thêm ngày cho chuyến đi trước khi chọn phạm vi này.'}
-                      </p>
-                    )}
-                  </fieldset>
-                )}
-                {scope.scope_type === 'SESSION' && (
-                  <fieldset className={styles.subchoices}>
-                    <legend>{english ? 'Choose a session' : 'Chọn buổi'}</legend>
-                    <div className={styles.chipRow}>
-                      {(
-                        [
-                          ['MORNING', Sunrise],
-                          ['AFTERNOON', Sunset],
-                          ['EVENING', Moon],
-                        ] as const
-                      ).map(([value, Icon]) => (
-                        <button
-                          type="button"
-                          key={value}
-                          className={styles.chip}
-                          aria-pressed={scope.session === value}
-                          onClick={() => setScope({ ...scope, session: value, activity_ids: [] })}
-                        >
-                          <Icon aria-hidden="true" />
-                          {copy.sessions[value]}
-                        </button>
-                      ))}
-                    </div>
-                  </fieldset>
-                )}
-                {scope.scope_type === 'ACTIVITY' && (
-                  <div className={styles.placePicker}>
-                    <Field
-                      label={
-                        english ? 'Choose an itinerary stop' : 'Chọn địa điểm trong lịch trình'
-                      }
-                    >
-                      {(control) => (
-                        <select
-                          {...control}
-                          className={styles.placeSelect}
-                          value={scope.target_id ?? ''}
-                          onChange={(event) =>
-                            setScope({ ...scope, target_id: event.target.value })
-                          }
-                        >
-                          <option value="">
-                            {english ? 'Select a destination…' : 'Chọn một địa điểm…'}
-                          </option>
-                          {[
-                            ...dates,
-                            ...(state.activities.some(
-                              (a) => !a.plan_date || !dates.includes(a.plan_date),
-                            )
-                              ? ['']
-                              : []),
-                          ].map((day) => (
-                            <optgroup key={day} label={day ? formatDate(day) : copy.unscheduled}>
-                              {state.activities
-                                .filter((a) =>
-                                  day
-                                    ? a.plan_date === day
-                                    : !a.plan_date || !dates.includes(a.plan_date),
-                                )
-                                .map((activity) => (
-                                  <option key={activity.id} value={activity.id}>
-                                    {activity.title}
-                                    {activity.local_hour !== null
-                                      ? ` · ${String(activity.local_hour).padStart(2, '0')}:00`
-                                      : ''}
-                                  </option>
-                                ))}
-                            </optgroup>
-                          ))}
-                        </select>
-                      )}
-                    </Field>
-                    <div className={styles.timeSync}>
-                      <Clock3 aria-hidden="true" />
-                      <div>
-                        <strong>
-                          {selectedActivity
-                            ? selectedActivity.title
-                            : english
-                              ? 'Choose a destination to see its schedule'
-                              : 'Chọn địa điểm để xem thời gian'}
-                        </strong>
-                        <small>
-                          {selectedActivity
-                            ? [
-                                selectedActivity.plan_date
-                                  ? formatDate(selectedActivity.plan_date)
-                                  : copy.unscheduled,
-                                selectedActivity.local_hour !== null
-                                  ? `${String(selectedActivity.local_hour).padStart(2, '0')}:00`
-                                  : copy.noVisitTime,
-                              ].join(' · ')
-                            : english
-                              ? 'The scope follows this stop in your itinerary.'
-                              : 'Phạm vi được đồng bộ với lượt ghé trong lịch trình.'}
-                        </small>
-                      </div>
-                    </div>
-                    {!state.activities.length && (
-                      <p className={styles.helper}>{copy.noActivities}</p>
-                    )}
-                  </div>
-                )}
-                {scope.scope_type !== 'ACTIVITY' && (
-                  <div className={styles.coverageDetails}>
-                    <label className={styles.checkboxLabel}>
-                      <input
-                        type="checkbox"
-                        checked={scope.selection_mode === 'SELECTED'}
-                        onChange={(event) =>
-                          setScope({
-                            ...scope,
-                            selection_mode: event.target.checked ? 'SELECTED' : 'ALL',
-                            activity_ids: event.target.checked ? scope.activity_ids : [],
-                          })
-                        }
-                      />
-                      {english ? 'Choose specific activities' : 'Tùy chọn hoạt động áp dụng'}
-                    </label>
-                    {scope.selection_mode === 'SELECTED' && (
-                      <fieldset className={styles.activitySubset}>
-                        <legend>{copy.affected}</legend>
-                        {activities.map((activity) => (
-                          <label key={activity.id} className={styles.checkboxLabel}>
-                            <input
-                              type="checkbox"
-                              checked={scope.activity_ids.includes(activity.id)}
-                              onChange={(event) =>
-                                setScope({
-                                  ...scope,
-                                  activity_ids: event.target.checked
-                                    ? [...scope.activity_ids, activity.id]
-                                    : scope.activity_ids.filter((value) => value !== activity.id),
-                                })
-                              }
-                            />
-                            {activity.title}
-                          </label>
-                        ))}
-                        <p className={styles.helper}>
-                          {activities.length ? copy.selectedHelp : copy.noActivities}
-                        </p>
-                      </fieldset>
-                    )}
-                  </div>
-                )}
+                <DresscodeScopeFields
+                  state={state}
+                  dates={dates}
+                  scope={scope}
+                  onChange={setScope}
+                  locked={proposingChange || Boolean(shortcutActivity)}
+                  headingRef={scopeHeadingRef}
+                />
                 {hasPollChoices && (
                   <p className={styles.warning}>
                     <Info aria-hidden="true" />
@@ -1200,7 +1106,7 @@ export function DresscodeEditor({
                         placeholder={
                           english
                             ? 'Give your group’s dress code a name'
-                            : 'Đặt tên Dresscode của nhóm'
+                            : 'Đặt tên trang phục của nhóm'
                         }
                         onChange={(event) => setTitle(event.target.value)}
                       />
@@ -1213,14 +1119,14 @@ export function DresscodeEditor({
                         {finish === 'poll'
                           ? english
                             ? pairedPoll
-                              ? 'Build one option'
+                              ? 'Choose one option'
                               : 'Choose poll options'
                             : pairedPoll
-                              ? 'Phối một phương án'
-                              : 'Chọn phương án Dresscode'
+                              ? 'Chọn một phương án'
+                              : 'Chọn phương án trang phục'
                           : english
                             ? 'Choose your dress code'
-                            : 'Phối Dresscode cho nhóm'}
+                            : 'Chọn trang phục cho nhóm'}
                       </h3>
                       {pairedPoll && (
                         <Popover.Root>
@@ -1254,118 +1160,172 @@ export function DresscodeEditor({
                         </Popover.Root>
                       )}
                     </div>
-                    {(['GARMENT', 'COLOR'] as const).map((attribute) => (
-                      <section key={attribute} className={styles.choiceGroup}>
-                        {attribute === 'COLOR' && (
-                          <div className={styles.choiceHeading}>
-                            <h4>
-                              <Palette aria-hidden="true" />
-                              {english ? 'Primary colour' : 'Màu chủ đạo'}
-                            </h4>
-                          </div>
-                        )}
-                        {attribute === 'GARMENT' ? (
-                          <>
-                            <OutfitSuggestions
-                              variant="editor"
-                              customStyle={
-                                customStyle && 'name' in customStyle.value
-                                  ? customStyle.value.name
-                                  : undefined
-                              }
-                              onCustom={() => openCustomGarment(customStyle)}
-                              repository={repository}
-                              tripId={state.trip_id}
-                              scope={scope}
-                              activities={state.activities}
-                              version={state.plan_version}
-                              poll={finish === 'poll' && !pairedPoll}
-                              freeSelected={options.GARMENT.some(
-                                (option) => option.value.mode === 'FREE',
-                              )}
-                              selectedNames={options.GARMENT.flatMap((option) =>
-                                'name' in option.value ? [option.value.name] : [],
-                              )}
-                              onPick={(idea) => {
-                                if ('mode' in idea)
-                                  pick('GARMENT', { mode: 'FREE' }, copy.modes.FREE);
-                                else
-                                  pick(
-                                    'GARMENT',
-                                    { mode: 'REQUIRED', name: idea.name },
-                                    idea.name,
-                                    idea.media_ids,
-                                    {
-                                      outfit_id: idea.outfit_id,
-                                      reference_image: idea.reference_image,
-                                    },
-                                  );
-                              }}
-                            />
-                            {options.GARMENT.some((option) => option.value.mode === 'INHERIT') && (
-                              <p className={styles.helper}>{copy.modes.INHERIT}</p>
-                            )}
-                          </>
-                        ) : (
-                          <>
-                            <ColorSuggestions
-                              variant="editor"
-                              showEmptyMessage={finish !== 'direct'}
-                              currentColor={
-                                currentColor?.value.mode === 'FIXED'
-                                  ? currentColor.value.primary_color
-                                  : undefined
-                              }
-                              onCustom={() => {
-                                if (currentColor?.value.mode === 'FIXED') {
-                                  const { hex, name_vi } = currentColor.value.primary_color;
-                                  setCustomColor(hex);
-                                  setCustomColorName(
-                                    name_vi.toUpperCase() === hex.toUpperCase() ? '' : name_vi,
-                                  );
-                                }
-                                setSheet('COLOR');
-                              }}
-                              onFree={() => pick('COLOR', { mode: 'FREE' }, copy.modes.FREE)}
-                              freeSelected={options.COLOR.some(
-                                (option) => option.value.mode === 'FREE',
-                              )}
-                              repository={repository}
-                              tripId={state.trip_id}
-                              scope={scope}
-                              version={state.plan_version}
-                              selectedOutfitIds={
-                                attributes.includes('GARMENT')
-                                  ? options.GARMENT.flatMap((option) =>
-                                      option.outfit_id &&
-                                      (option.value.mode === 'REQUIRED' ||
-                                        option.value.mode === 'RECOMMENDED')
-                                        ? [option.outfit_id]
-                                        : [],
-                                    )
-                                  : []
-                              }
-                              selectedHexes={options.COLOR.flatMap((option) =>
-                                option.value.mode === 'FIXED'
-                                  ? [option.value.primary_color.hex]
+                    {supportsPresetLooks && (
+                      <div
+                        className={styles.lookMode}
+                        role="group"
+                        aria-label={english ? 'Dress code selection' : 'Cách chọn trang phục'}
+                      >
+                        <button
+                          type="button"
+                          aria-pressed={lookMode === 'suggested'}
+                          onClick={() => {
+                            setLookMode('suggested');
+                            setEditingCombinationId(null);
+                          }}
+                        >
+                          <Lightbulb aria-hidden="true" />
+                          {english ? 'Suggested styles' : 'Mẫu gợi ý'}
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={lookMode === 'custom'}
+                          onClick={() => setLookMode('custom')}
+                        >
+                          <Plus aria-hidden="true" />
+                          {english ? 'Create your own' : 'Tự tạo trang phục'}
+                        </button>
+                      </div>
+                    )}
+                    {supportsPresetLooks && lookMode === 'suggested' ? (
+                      <SuggestedDresscodeLooks
+                        state={state}
+                        repository={repository}
+                        scope={scope}
+                        disabled={working}
+                        selectedOutfitId={presetChoiceCurrent ? presetChoice?.outfitId : null}
+                        selectedColorHex={presetChoiceCurrent ? presetChoice?.colorHex : undefined}
+                        selectedLooks={
+                          pairedPoll
+                            ? combinations.flatMap((pair) =>
+                                pair.garment.outfit_id && pair.color.value.mode === 'FIXED'
+                                  ? [
+                                      {
+                                        outfitId: pair.garment.outfit_id,
+                                        colorHex: pair.color.value.primary_color.hex,
+                                      },
+                                    ]
                                   : [],
-                              )}
-                              onPick={(color) =>
-                                pick(
-                                  'COLOR',
-                                  { mode: 'FIXED', primary_color: color },
-                                  color.name_vi,
-                                )
-                              }
-                            />
-                          </>
-                        )}
-                      </section>
-                    ))}
+                              )
+                            : undefined
+                        }
+                        onChoose={choosePresetLook}
+                        onCustom={() => setLookMode('custom')}
+                      />
+                    ) : (
+                      (['GARMENT', 'COLOR'] as const).map((attribute) => (
+                        <section key={attribute} className={styles.choiceGroup}>
+                          {attribute === 'COLOR' && (
+                            <div className={styles.choiceHeading}>
+                              <h4>
+                                <Palette aria-hidden="true" />
+                                {english ? 'Primary colour' : 'Màu chủ đạo'}
+                              </h4>
+                            </div>
+                          )}
+                          {attribute === 'GARMENT' ? (
+                            <>
+                              <OutfitSuggestions
+                                variant="editor"
+                                customStyle={
+                                  customStyle && 'name' in customStyle.value
+                                    ? customStyle.value.name
+                                    : undefined
+                                }
+                                onCustom={() => openCustomGarment(customStyle)}
+                                repository={repository}
+                                tripId={state.trip_id}
+                                scope={scope}
+                                activities={state.activities}
+                                version={state.plan_version}
+                                poll={finish === 'poll' && !pairedPoll}
+                                freeSelected={options.GARMENT.some(
+                                  (option) => option.value.mode === 'FREE',
+                                )}
+                                selectedNames={options.GARMENT.flatMap((option) =>
+                                  'name' in option.value ? [option.value.name] : [],
+                                )}
+                                onPick={(idea) => {
+                                  if ('mode' in idea)
+                                    pick('GARMENT', { mode: 'FREE' }, copy.modes.FREE);
+                                  else
+                                    pick(
+                                      'GARMENT',
+                                      { mode: 'REQUIRED', name: idea.name },
+                                      idea.name,
+                                      idea.media_ids,
+                                      {
+                                        outfit_id: idea.outfit_id,
+                                        reference_image: idea.reference_image,
+                                      },
+                                    );
+                                }}
+                              />
+                              {options.GARMENT.some(
+                                (option) => option.value.mode === 'INHERIT',
+                              ) && <p className={styles.helper}>{copy.modes.INHERIT}</p>}
+                            </>
+                          ) : (
+                            <>
+                              <ColorSuggestions
+                                variant="editor"
+                                showEmptyMessage={finish !== 'direct'}
+                                currentColor={
+                                  currentColor?.value.mode === 'FIXED'
+                                    ? currentColor.value.primary_color
+                                    : undefined
+                                }
+                                onCustom={() => {
+                                  if (currentColor?.value.mode === 'FIXED') {
+                                    const { hex, name_vi } = currentColor.value.primary_color;
+                                    setCustomColor(hex);
+                                    setCustomColorName(
+                                      name_vi.toUpperCase() === hex.toUpperCase() ? '' : name_vi,
+                                    );
+                                  }
+                                  setSheet('COLOR');
+                                }}
+                                onFree={() => pick('COLOR', { mode: 'FREE' }, copy.modes.FREE)}
+                                freeSelected={options.COLOR.some(
+                                  (option) => option.value.mode === 'FREE',
+                                )}
+                                repository={repository}
+                                tripId={state.trip_id}
+                                scope={scope}
+                                version={state.plan_version}
+                                selectedOutfitIds={
+                                  attributes.includes('GARMENT')
+                                    ? options.GARMENT.flatMap((option) =>
+                                        option.outfit_id &&
+                                        (option.value.mode === 'REQUIRED' ||
+                                          option.value.mode === 'RECOMMENDED')
+                                          ? [option.outfit_id]
+                                          : [],
+                                      )
+                                    : []
+                                }
+                                selectedHexes={options.COLOR.flatMap((option) =>
+                                  option.value.mode === 'FIXED'
+                                    ? [option.value.primary_color.hex]
+                                    : [],
+                                )}
+                                onPick={(color) =>
+                                  pick(
+                                    'COLOR',
+                                    { mode: 'FIXED', primary_color: color },
+                                    color.name_vi,
+                                  )
+                                }
+                              />
+                            </>
+                          )}
+                        </section>
+                      ))
+                    )}
                     {finish === 'poll' && !pairedPoll && (
                       <p className={styles.helper}>{copy.pollHint}</p>
                     )}
-                    {pairedPoll && (
+                    {pairedPoll && lookMode === 'custom' && (
                       <div className={styles.combinationActions}>
                         <Button
                           type="button"
@@ -1445,8 +1405,8 @@ export function DresscodeEditor({
                           {!combinations.length && (
                             <div className={styles.emptyOptions}>
                               {english
-                                ? 'Build an outfit with a colour on the left, then add your first option.'
-                                : 'Phối kiểu trang phục cùng màu, rồi bấm Thêm phương án.'}
+                                ? 'Click a suggested style to add it, or create your own option.'
+                                : 'Bấm mẫu gợi ý để thêm ngay, hoặc tự tạo một phương án.'}
                             </div>
                           )}
                           {combinations.map((pair, index) => {
@@ -1575,7 +1535,9 @@ export function DresscodeEditor({
                                     </span>
                                   )}
                                   <strong>
-                                    {option.label ||
+                                    {(attribute === 'GARMENT'
+                                      ? outfitDisplayName(option.label)
+                                      : option.label) ||
                                       ('name' in option.value
                                         ? outfitDisplayName(option.value.name)
                                         : copy.modes[option.value.mode])}
@@ -1586,7 +1548,7 @@ export function DresscodeEditor({
                                       <button
                                         type="button"
                                         disabled={working}
-                                        aria-label={`${english ? 'Edit' : 'Sửa'} ${option.label}`}
+                                        aria-label={`${english ? 'Edit' : 'Sửa'} ${outfitDisplayName(option.label)}`}
                                         title={english ? 'Edit' : 'Sửa'}
                                         onClick={() => openCustomGarment(option)}
                                       >
@@ -1596,7 +1558,7 @@ export function DresscodeEditor({
                                   <button
                                     type="button"
                                     disabled={working}
-                                    aria-label={`${english ? 'Remove' : 'Xóa'} ${option.label || copy.option}`}
+                                    aria-label={`${english ? 'Remove' : 'Xóa'} ${(attribute === 'GARMENT' ? outfitDisplayName(option.label) : option.label) || copy.option}`}
                                     onClick={() =>
                                       assignOptions(
                                         attribute,
@@ -1613,26 +1575,36 @@ export function DresscodeEditor({
                         })
                       )}
                     </div>
-                    <fieldset disabled={working} className={styles.duration}>
-                      <legend>{copy.duration}</legend>
-                      <div className={styles.chipRow}>
-                        {[
-                          [1, copy.hour],
-                          [24, copy.dayDuration],
-                          [72, copy.threeDays],
-                        ].map(([hours, label]) => (
-                          <button
-                            type="button"
-                            key={hours}
-                            className={styles.chip}
-                            aria-pressed={duration === hours}
-                            onClick={() => setDuration(Number(hours))}
-                          >
-                            {label}
-                          </button>
-                        ))}
+                    {proposingChange ? (
+                      <div className={styles.asideHint}>
+                        <Info aria-hidden="true" />
+                        <div>
+                          <p>{copy.replacementFixedDeadline}</p>
+                          <p>{copy.replacementVoteRule}</p>
+                        </div>
                       </div>
-                    </fieldset>
+                    ) : (
+                      <fieldset disabled={working} className={styles.duration}>
+                        <legend>{copy.duration}</legend>
+                        <div className={styles.chipRow}>
+                          {[
+                            [1, copy.hour],
+                            [24, copy.dayDuration],
+                            [72, copy.threeDays],
+                          ].map(([hours, label]) => (
+                            <button
+                              type="button"
+                              key={hours}
+                              className={styles.chip}
+                              aria-pressed={duration === hours}
+                              onClick={() => setDuration(Number(hours))}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </fieldset>
+                    )}
                     <div className={styles.asideHint}>
                       <Info aria-hidden="true" />
                       <span>
@@ -1686,10 +1658,16 @@ export function DresscodeEditor({
               type="button"
               className={styles.backButton}
               disabled={working || !canDismiss}
-              onClick={stage === 1 || shortcutActivity ? onClose : editScope}
+              onClick={onBack ?? (stage === 1 || shortcutActivity ? onClose : editScope)}
             >
               <ArrowLeft aria-hidden="true" />
-              {stage === 1 || shortcutActivity ? copy.close : english ? 'Scope' : 'Phạm vi'}
+              {onBack
+                ? (backLabel ?? (english ? 'Back' : 'Quay lại'))
+                : stage === 1 || shortcutActivity
+                  ? copy.close
+                  : english
+                    ? 'Scope'
+                    : 'Phạm vi'}
             </button>
             <div className={styles.footerActions}>
               {stage === 1 ? (

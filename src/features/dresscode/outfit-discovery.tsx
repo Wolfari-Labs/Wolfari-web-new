@@ -46,7 +46,7 @@ export function OutfitDiscovery({
       <p className="text-xs text-muted-foreground">
         {english
           ? 'Up to three concepts for this visit. This does not change the group’s confirmed dresscode.'
-          : 'Tối đa 3 concept cho lượt ghé này. Gợi ý chưa làm thay đổi Dresscode đã chốt của nhóm.'}
+          : 'Tối đa 3 concept cho lượt ghé này. Gợi ý chưa làm thay đổi trang phục đã chốt của nhóm.'}
       </p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {outfits.map((outfit) => (
@@ -111,10 +111,10 @@ export function OutfitDiscovery({
                 {ownProposal
                   ? english
                     ? 'View dresscode'
-                    : 'Xem Dresscode'
+                    : 'Xem trang phục'
                   : english
                     ? 'Create a dresscode for this stop'
-                    : 'Tạo Dresscode riêng'}
+                    : 'Tạo trang phục riêng'}
               </Link>
             )}
           </div>

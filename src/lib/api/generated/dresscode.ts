@@ -84,7 +84,7 @@ export interface paths {
         put?: never;
         /**
          * Confirm an explicit option with optimistic scope version
-         * @description Direct draft confirmation is allowed. A closed poll with no valid votes cannot create a decision. Ties require an explicit editor choice. expected_scope_version is 0 for the first decision, otherwise the latest historical version. An exact scope is identified by TRIP, DAY plus date, ACTIVITY plus itinerary item ID, or SESSION plus date and session. DRAFT, VOTING and CLOSED proposals occupy their scope; CONFIRMED proposals occupy it only while they have an active decision. CANCELLED proposals and inactive history do not occupy a scope. Existing duplicates are preserved. Delete the existing Dresscode first; for an OPEN poll, append an option to its existing proposal instead. Schema version 2 uses the typed V1.1 workflow: only OWNER confirms, deadline OR 100% completion, highest-vote winners only, one shared pending replacement and atomic application of all required attributes. Legacy confirmed decisions remain read-only; typed operations never require deleting the official rule.
+         * @description Direct draft confirmation is allowed. A closed poll with no valid votes cannot create a decision. Ties require an explicit editor choice. expected_scope_version is 0 for the first decision, otherwise the latest historical version. An exact scope is identified by TRIP, DAY plus date, ACTIVITY plus itinerary item ID, or SESSION plus date and session. DRAFT, VOTING and CLOSED proposals occupy their scope; CONFIRMED proposals occupy it only while they have an active decision. CANCELLED proposals and inactive history do not occupy a scope. Existing duplicates are preserved. Cancel the existing Dresscode first to release its scope, including when it is CONFIRMED; deletion is optional and available only after cancellation. For an OPEN poll, append an option to its existing proposal instead. Schema version 2 uses the typed V1.1 workflow: only OWNER confirms, deadline OR 100% completion, highest-vote winners only, one shared pending replacement and atomic application of all required attributes. Legacy confirmed decisions remain read-only; typed operations never require deleting the official rule.
          */
         post: operations["decideDresscode"];
         delete?: never;
@@ -213,7 +213,7 @@ export interface paths {
         put?: never;
         /**
          * Freeze existing choices and current membership electorate
-         * @description An exact scope is identified by TRIP, DAY plus date, ACTIVITY plus itinerary item ID, or SESSION plus date and session. DRAFT, VOTING and CLOSED proposals occupy their scope; CONFIRMED proposals occupy it only while they have an active decision. CANCELLED proposals and inactive history do not occupy a scope. Existing duplicates are preserved. Delete the existing Dresscode first; for an OPEN poll, append an option to its existing proposal instead. Schema version 2 uses the typed V1.1 workflow: only OWNER confirms, deadline OR 100% completion, highest-vote winners only, one shared pending replacement and atomic application of all required attributes. Legacy confirmed decisions remain read-only; typed operations never require deleting the official rule.
+         * @description An exact scope is identified by TRIP, DAY plus date, ACTIVITY plus itinerary item ID, or SESSION plus date and session. DRAFT, VOTING and CLOSED proposals occupy their scope; CONFIRMED proposals occupy it only while they have an active decision. CANCELLED proposals and inactive history do not occupy a scope. Existing duplicates are preserved. Cancel the existing Dresscode first to release its scope, including when it is CONFIRMED; deletion is optional and available only after cancellation. For an OPEN poll, append an option to its existing proposal instead. Schema version 2 uses the typed V1.1 workflow: only OWNER confirms, deadline OR 100% completion, highest-vote winners only, one shared pending replacement and atomic application of all required attributes. Legacy confirmed decisions remain read-only; typed operations never require deleting the official rule.
          */
         post: operations["openDresscodePoll"];
         delete?: never;
@@ -307,7 +307,7 @@ export interface paths {
         put?: never;
         /**
          * Create a manual or edited DSS draft
-         * @description An exact scope is identified by TRIP, DAY plus date, ACTIVITY plus itinerary item ID, or SESSION plus date and session. DRAFT, VOTING and CLOSED proposals occupy their scope; CONFIRMED proposals occupy it only while they have an active decision. CANCELLED proposals and inactive history do not occupy a scope. Existing duplicates are preserved. Delete the existing Dresscode first; for an OPEN poll, append an option to its existing proposal instead. Schema version 2 uses the typed V1.1 workflow: only OWNER confirms, deadline OR 100% completion, highest-vote winners only, one shared pending replacement and atomic application of all required attributes. Legacy confirmed decisions remain read-only; typed operations never require deleting the official rule.
+         * @description An exact scope is identified by TRIP, DAY plus date, ACTIVITY plus itinerary item ID, or SESSION plus date and session. DRAFT, VOTING and CLOSED proposals occupy their scope; CONFIRMED proposals occupy it only while they have an active decision. CANCELLED proposals and inactive history do not occupy a scope. Existing duplicates are preserved. Cancel the existing Dresscode first to release its scope, including when it is CONFIRMED; deletion is optional and available only after cancellation. For an OPEN poll, append an option to its existing proposal instead. Schema version 2 uses the typed V1.1 workflow: only OWNER confirms, deadline OR 100% completion, highest-vote winners only, one shared pending replacement and atomic application of all required attributes. Legacy confirmed decisions remain read-only; typed operations never require deleting the official rule.
          */
         post: operations["createDresscodeProposal"];
         delete?: never;
@@ -327,15 +327,15 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Cancel a Dresscode proposal and remove its effective choice
-         * @description Authenticated Plan editors may soft-cancel a proposal. The proposal becomes CANCELLED and its version increases. An OPEN poll is cancelled while its options and votes remain available as history. Active decisions end and their legacy dress-code mirrors are removed with Plan tombstones. Requires the current Plan version. Retrying the identical idempotency key and payload replays the original receipt; a new request for an already cancelled proposal returns 409 with reason PROPOSAL_CANCELLED. Schema version 2 uses the typed V1.1 workflow: only OWNER confirms, deadline OR 100% completion, highest-vote winners only, one shared pending replacement and atomic application of all required attributes. Legacy confirmed decisions remain read-only; typed operations never require deleting the official rule.
+         * Remove a cancelled Dresscode from listings
+         * @description For typed schema version 2, authenticated Plan editors may remove only a CANCELLED proposal using the current Plan version and an idempotency key. A non-cancelled proposal returns 409 STATE_CONFLICT with reason PROPOSAL_NOT_CANCELLED; cancel it through the proposal cancellation endpoint first, including when it is already CONFIRMED. Deletion removes the cancelled entry from workflow listings while retaining its proposal, options, votes, decisions and audit history. It requires no active decision or OPEN round, increments the Plan version without changing export revision, and does not alter other effective Dresscodes. Deleted entries cannot be read or changed through workflow commands; subsequent requests with a new key return 404. Retrying the identical idempotency key and payload replays the original receipt. Legacy schema version 1 behavior is unchanged.
          */
         delete: operations["deleteDresscodeProposal"];
         options?: never;
         head?: never;
         /**
          * Replace a draft in an available exact scope
-         * @description Send the complete scope, title and options. Only DRAFT proposals may be replaced. A draft may keep its own scope while its metadata or options are edited; moving it to an occupied exact scope is rejected. A CONFIRMED proposal cannot be cloned into a replacement draft, including when its historical decision is inactive. To replace an active Dresscode, delete it before creating a new proposal. Existing options are immutable after poll opening; additional choices may be appended through the dedicated options endpoint. An exact scope is identified by TRIP, DAY plus date, ACTIVITY plus itinerary item ID, or SESSION plus date and session. DRAFT, VOTING and CLOSED proposals occupy their scope; CONFIRMED proposals occupy it only while they have an active decision. CANCELLED proposals and inactive history do not occupy a scope. Existing duplicates are preserved. Delete the existing Dresscode first; for an OPEN poll, append an option to its existing proposal instead. Schema version 2 uses the typed V1.1 workflow: only OWNER confirms, deadline OR 100% completion, highest-vote winners only, one shared pending replacement and atomic application of all required attributes. Legacy confirmed decisions remain read-only; typed operations never require deleting the official rule.
+         * @description Send the complete scope, title and options. Only DRAFT proposals may be replaced. A draft may keep its own scope while its metadata or options are edited; moving it to an occupied exact scope is rejected. A CONFIRMED proposal cannot be cloned into a replacement draft, including when its historical decision is inactive. To replace an active Dresscode, cancel it before creating a new proposal; deleting the resulting CANCELLED entry is optional. Existing options are immutable after poll opening; additional choices may be appended through the dedicated options endpoint. An exact scope is identified by TRIP, DAY plus date, ACTIVITY plus itinerary item ID, or SESSION plus date and session. DRAFT, VOTING and CLOSED proposals occupy their scope; CONFIRMED proposals occupy it only while they have an active decision. CANCELLED proposals and inactive history do not occupy a scope. Existing duplicates are preserved. Cancel the existing Dresscode first to release its scope, including when it is CONFIRMED; deletion is optional and available only after cancellation. For an OPEN poll, append an option to its existing proposal instead. Schema version 2 uses the typed V1.1 workflow: only OWNER confirms, deadline OR 100% completion, highest-vote winners only, one shared pending replacement and atomic application of all required attributes. Legacy confirmed decisions remain read-only; typed operations never require deleting the official rule.
          */
         patch: operations["replaceDresscodeProposal"];
         trace?: never;
@@ -349,7 +349,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** cancelTypedDresscodeProposal */
+        /**
+         * Cancel a Dresscode and stop applying its confirmed rules
+         * @description Authenticated Plan editors may cancel any non-cancelled typed Dresscode, including DRAFT, VOTING, CLOSED and CONFIRMED, using the current Plan version and an idempotency key. The proposal becomes CANCELLED, its OPEN rounds stop accepting votes and its own active decisions end atomically. Other active Dresscodes remain effective, including any shared rule inherited after an activity-specific rule is cancelled. Proposal, options, votes and decision history are retained and remain available in the cancelled listing until an explicit delete operation. Ending an active decision increments export revision and emits Plan tombstones for its former legacy mirrors; cancelling an unapplied proposal does not change export revision. The operation does not delete the proposal. Replaying the identical key and payload returns the original receipt; a new cancellation request for an already cancelled proposal returns a state conflict.
+         */
         post: operations["cancelTypedDresscodeProposal"];
         delete?: never;
         options?: never;
@@ -368,7 +371,7 @@ export interface paths {
         put?: never;
         /**
          * Append one complete clothing style and color combination
-         * @description Atomically append one complete style and color choice to a paired draft or open poll before its first vote. Requires current Plan version and idempotency key. Server assigns the shared combination UUID. Existing independent polls use their existing option endpoint. Maximum ten pairs; identical complete combinations are rejected.
+         * @description Atomically append one complete style and color choice to an unpublished paired draft or an open unexpired poll, including after voting begins. Existing options, votes and results retain their IDs and content. Published choices cannot be edited or deleted. Requires current Plan version and idempotency key. Server assigns the shared combination UUID. Existing independent polls use their existing option endpoint. Maximum ten pairs; identical complete combinations are rejected.
          */
         post: operations["addDresscodeCombination"];
         delete?: never;
@@ -886,7 +889,7 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** @description Atomically append one complete style and color choice to a paired draft or open poll before its first vote. Requires current Plan version and idempotency key. Server assigns the shared combination UUID. Existing independent polls use their existing option endpoint. Maximum ten pairs; identical complete combinations are rejected. */
+        /** @description Atomically append one complete style and color choice to an unpublished paired draft or an open unexpired poll, including after voting begins. Existing options, votes and results retain their IDs and content. Published choices cannot be edited or deleted. Requires current Plan version and idempotency key. Server assigns the shared combination UUID. Existing independent polls use their existing option endpoint. Maximum ten pairs; identical complete combinations are rejected. */
         TypedDresscodeAddCombination: {
             color: components["schemas"]["TypedDresscodeCombinationOption"];
             expected_plan_version: number;
@@ -894,7 +897,7 @@ export interface components {
             /** @enum {integer} */
             schema_version: 2;
         };
-        /** @description Draft options may use any valid rule mode. Contributions to an open poll must use FIXED or FREE for COLOR, or REQUIRED or FREE for GARMENT, and are rejected after the first vote locks the round. Accepted variants may be omitted. New catalog GARMENT options use the canonical name and label, no custom description and only their derived reference image; private media returns CATALOG_OUTFIT_MEDIA_NOT_ALLOWED and changed catalog content returns CATALOG_OUTFIT_READ_ONLY. New custom GARMENT options allow at most one private image, otherwise CUSTOM_OUTFIT_SINGLE_IMAGE is returned. */
+        /** @description Unpublished draft options may use any valid rule mode. Contributions to an open unexpired poll must use FIXED or FREE for COLOR, or REQUIRED or FREE for GARMENT, and remain available after votes are cast. Appending preserves all existing option IDs, contents and votes. Published options cannot be edited or deleted, including when no votes have been cast. Closed or expired polls reject additions. Accepted variants may be omitted. New catalog GARMENT options use the canonical name and label, no custom description and only their derived reference image; private media returns CATALOG_OUTFIT_MEDIA_NOT_ALLOWED and changed catalog content returns CATALOG_OUTFIT_READ_ONLY. New custom GARMENT options allow at most one private image, otherwise CUSTOM_OUTFIT_SINGLE_IMAGE is returned. */
         TypedDresscodeAddOption: {
             /** @enum {string} */
             attribute: "COLOR" | "GARMENT";
@@ -1040,6 +1043,7 @@ export interface components {
             base_decision_id?: string | null;
             can_confirm: boolean;
             cannot_confirm_reason?: string | null;
+            /** @description True once any poll round has been published. Existing proposal content and options are immutable even with zero votes; new options may still be appended to an open unexpired round. */
             content_locked: boolean;
             expected_plan_version?: number;
             expected_version?: number;
@@ -1055,6 +1059,7 @@ export interface components {
                 COLOR?: components["schemas"]["TypedDresscodeTally"];
                 GARMENT?: components["schemas"]["TypedDresscodeTally"];
             };
+            replacement_vote?: components["schemas"]["TypedDresscodeReplacementVote"];
             required_attributes: ("COLOR" | "GARMENT")[];
             requires_revote_attributes?: ("COLOR" | "GARMENT")[];
             rounds: components["schemas"]["TypedDresscodeRound"][];
@@ -1129,6 +1134,20 @@ export interface components {
             missing_result_attributes: ("COLOR" | "GARMENT")[];
             ready_attributes: ("COLOR" | "GARMENT")[];
             required_attributes: ("COLOR" | "GARMENT")[];
+        };
+        /** @description Only present when replacing an active official Dresscode. A replacement round asks all required attributes, closes automatically after 24 hours and cannot be confirmed early. More than half of every participating member eligible at the published deadline must support the same complete selection. Abstentions stay in the denominator. Older partial rounds cannot supply a complete replacement ballot. */
+        TypedDresscodeReplacementVote: {
+            /** Format: date-time */
+            deadline_at: string | null;
+            deadline_reached: boolean;
+            eligible_voter_count: number;
+            has_majority: boolean;
+            majority_option_ids: {
+                COLOR?: string[];
+                GARMENT?: string[];
+            };
+            required_votes: number;
+            support_count: number;
         };
         TypedDresscodeRound: {
             all_voted?: boolean;
@@ -1306,6 +1325,8 @@ export interface components {
                 session?: "MORNING" | "AFTERNOON" | "EVENING" | null;
                 target_id?: string | null;
             };
+            /** @description Read-only preview of up to three eligible normal or distinctive styles, sorted by finite context score descending with stable ID ordering for ties. Computed before the existing editor's Casual/distinctive selection priorities and truncation. Does not change outfits or discovery_outfits; colours are ranked independently for the same scope. */
+            top_scored_outfits?: components["schemas"]["TypedOutfitSuggestion"][];
         };
         TypedOutfitLibraryInput: {
             activity_ids?: string[];
@@ -1641,7 +1662,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Delete the existing Dresscode first or append an option to its OPEN poll. */
+            /** @description Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Cancel the existing Dresscode first to release its scope, including when it is CONFIRMED, or append an option to its OPEN poll. Only a CANCELLED proposal may be deleted. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1785,7 +1806,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Delete the existing Dresscode first or append an option to its OPEN poll. */
+            /** @description Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Cancel the existing Dresscode first to release its scope, including when it is CONFIRMED, or append an option to its OPEN poll. Only a CANCELLED proposal may be deleted. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2052,7 +2073,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Delete the existing Dresscode first or append an option to its OPEN poll. */
+            /** @description Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Cancel the existing Dresscode first to release its scope, including when it is CONFIRMED, or append an option to its OPEN poll. Only a CANCELLED proposal may be deleted. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2135,7 +2156,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Delete the existing Dresscode first or append an option to its OPEN poll. */
+            /** @description Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Cancel the existing Dresscode first to release its scope, including when it is CONFIRMED, or append an option to its OPEN poll. Only a CANCELLED proposal may be deleted. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2214,7 +2235,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Delete the existing Dresscode first or append an option to its OPEN poll. */
+            /** @description Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Cancel the existing Dresscode first to release its scope, including when it is CONFIRMED, or append an option to its OPEN poll. Only a CANCELLED proposal may be deleted. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2288,7 +2309,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Delete the existing Dresscode first or append an option to its OPEN poll. */
+            /** @description Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Cancel the existing Dresscode first to release its scope, including when it is CONFIRMED, or append an option to its OPEN poll. Only a CANCELLED proposal may be deleted. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2365,7 +2386,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Delete the existing Dresscode first or append an option to its OPEN poll. */
+            /** @description Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Cancel the existing Dresscode first to release its scope, including when it is CONFIRMED, or append an option to its OPEN poll. Only a CANCELLED proposal may be deleted. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2443,7 +2464,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Delete the existing Dresscode first or append an option to its OPEN poll. */
+            /** @description Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Cancel the existing Dresscode first to release its scope, including when it is CONFIRMED, or append an option to its OPEN poll. Only a CANCELLED proposal may be deleted. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2673,7 +2694,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Delete the existing Dresscode first or append an option to its OPEN poll. */
+            /** @description Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Cancel the existing Dresscode first to release its scope, including when it is CONFIRMED, or append an option to its OPEN poll. Only a CANCELLED proposal may be deleted. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2750,7 +2771,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Delete the existing Dresscode first or append an option to its OPEN poll. */
+            /** @description Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Cancel the existing Dresscode first to release its scope, including when it is CONFIRMED, or append an option to its OPEN poll. Only a CANCELLED proposal may be deleted. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2785,7 +2806,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Proposal cancelled and any effective legacy Dresscode removed. */
+            /** @description An already cancelled entry was removed from workflow listings while retaining its history. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2828,7 +2849,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Plan version, idempotency or state conflict. A new request for a cancelled proposal returns reason PROPOSAL_CANCELLED. */
+            /** @description Plan version, idempotency or state conflict. A non-cancelled proposal returns reason PROPOSAL_NOT_CANCELLED. An inconsistent cancelled proposal with an active decision or OPEN round returns reason PROPOSAL_STILL_ACTIVE. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2906,7 +2927,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Delete the existing Dresscode first or append an option to its OPEN poll. */
+            /** @description Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Cancel the existing Dresscode first to release its scope, including when it is CONFIRMED, or append an option to its OPEN poll. Only a CANCELLED proposal may be deleted. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2984,7 +3005,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Delete the existing Dresscode first or append an option to its OPEN poll. */
+            /** @description Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Cancel the existing Dresscode first to release its scope, including when it is CONFIRMED, or append an option to its OPEN poll. Only a CANCELLED proposal may be deleted. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3073,7 +3094,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Plan version or idempotency conflict, closed poll, or first vote has locked its choices. */
+            /** @description Plan version or idempotency conflict, closed or expired poll, or a draft that was already published. */
             409: {
                 headers: {
                     [name: string]: unknown;

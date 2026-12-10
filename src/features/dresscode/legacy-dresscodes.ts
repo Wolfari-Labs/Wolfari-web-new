@@ -22,7 +22,8 @@ const rawText = (value: unknown) => (typeof value === 'string' ? value : null);
 
 /**
  * Legacy content has no proven typed rules or confirmation provenance. Keep its text intact
- * and expose it as read-only alongside typed proposals rather than guessing a new rule.
+ * and expose current records as read-only alongside typed proposals.
+ * The backend marks superseded decision mirrors with reserves_scope=false.
  */
 export function normalizeLegacyDresscodes(values: readonly unknown[]): LegacyDresscode[] {
   const seen = new Set<string>();
@@ -38,6 +39,7 @@ export function normalizeLegacyDresscodes(values: readonly unknown[]): LegacyDre
       typeof item.scope_type !== 'string' ||
       !scopes.includes(item.scope_type) ||
       item.active === false ||
+      item.reserves_scope === false ||
       seen.has(id)
     )
       continue;

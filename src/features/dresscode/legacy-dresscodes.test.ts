@@ -108,6 +108,21 @@ describe('legacy Dresscode board rows', () => {
     ]);
   });
 
+  it('excludes superseded decision mirrors while keeping standalone and active saved dresscodes', () => {
+    const saved = { label: 'Áo nhóm', scope_type: 'TRIP' };
+    const values = [
+      { ...saved, id: 'historical-mirror', reserves_scope: false },
+      { ...saved, id: 'standalone' },
+      { ...saved, id: 'active-mirror', reserves_scope: true },
+    ];
+    const before = structuredClone(values);
+    expect(normalizeLegacyDresscodes(values).map((row) => row.id)).toEqual([
+      'standalone',
+      'active-mirror',
+    ]);
+    expect(values).toEqual(before);
+  });
+
   it('keeps date, session and occurrence identity without guessing missing scope values', () => {
     const rows = normalizeLegacyDresscodes([
       {

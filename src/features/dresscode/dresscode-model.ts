@@ -10,6 +10,7 @@ import type {
   Workflow,
 } from './dresscode-types';
 import type { DresscodeCopy } from './dresscode-copy';
+import { vietnameseOutfitName } from './outfit-display-names';
 
 export function hasCombinedOptions(questions: Question[]): boolean {
   return questions.some((question) =>
@@ -89,6 +90,17 @@ export function canEnd(round: Round, now = Date.now()): boolean {
   );
 }
 
+export function isReplacement(proposal: Proposal): boolean {
+  return Boolean(proposal.base_decision_id || proposal.replacement_vote);
+}
+
+/** Replacement votes always wait for the published deadline, including 100% turnout. */
+export function canEndProposal(proposal: Proposal, round: Round, now = Date.now()): boolean {
+  if (!isReplacement(proposal)) return canEnd(round, now);
+  const deadline = Date.parse(proposal.replacement_vote?.deadline_at ?? round.closes_at);
+  return round.status !== 'CANCELLED' && Number.isFinite(deadline) && now >= deadline;
+}
+
 /** Zero votes are never a tied winning result. */
 export function leaders(tally: Tally | undefined): string[] {
   if (!tally || tally.total_votes <= 0) return [];
@@ -97,15 +109,40 @@ export function leaders(tally: Tally | undefined): string[] {
 }
 
 export function resultFor(proposal: Proposal, attribute: Attribute, now = Date.now()) {
+  const round = latestRound(proposal);
+  if (isReplacement(proposal) && (!round || !canEndProposal(proposal, round, now)))
+    return undefined;
   const ready = proposal.ready_results[attribute];
   if (ready && leaders(ready).length) return ready;
+  return round && canEndProposal(proposal, round, now) ? round.tally[attribute] : undefined;
+}
+
+/** The server counts members who selected the same whole option, including abstainers in N. */
+export function winningOptions(
+  proposal: Proposal,
+  attribute: Attribute,
+  now = Date.now(),
+): string[] {
+  if (!isReplacement(proposal)) return leaders(resultFor(proposal, attribute, now));
+  const vote = proposal.replacement_vote;
   const round = latestRound(proposal);
-  return round && canEnd(round, now) ? round.tally[attribute] : undefined;
+  if (
+    !vote ||
+    !round ||
+    !canEndProposal(proposal, round, now) ||
+    !vote.deadline_reached ||
+    !vote.has_majority ||
+    vote.eligible_voter_count < 1 ||
+    vote.required_votes !== Math.floor(vote.eligible_voter_count / 2) + 1 ||
+    vote.support_count < vote.required_votes
+  )
+    return [];
+  return vote.majority_option_ids[attribute] ?? [];
 }
 
 export function missingAttributes(proposal: Proposal, now = Date.now()) {
   return proposal.required_attributes.filter(
-    (attribute) => leaders(resultFor(proposal, attribute, now)).length === 0,
+    (attribute) => winningOptions(proposal, attribute, now).length === 0,
   );
 }
 
@@ -119,7 +156,7 @@ export function validSelection(
     (!hasCombinedOptions(proposal.questions) ||
       Boolean(matchedCombination(proposal.questions, selections))) &&
     proposal.required_attributes.every((attribute) =>
-      leaders(resultFor(proposal, attribute, now)).includes(selections[attribute] ?? ''),
+      winningOptions(proposal, attribute, now).includes(selections[attribute] ?? ''),
     )
   );
 }
@@ -137,17 +174,9 @@ export function scopeVersion(state: Workflow, key: string) {
   );
 }
 
-const OUTFIT_DISPLAY_NAMES = new Map([
-  ['Trắng–xanh navy', 'Phong cách thủy thủ'],
-  ['Vintage nâu–kem', 'Vintage'],
-  ['Linen trắng–be', 'Linen'],
-  ['Boho tông cát', 'Boho'],
-  ['Picnic pastel', 'Picnic'],
-]);
-
-/** Palette details stay in the colour step; stored catalogue names keep their references. */
+/** Localize built-in labels without changing stored catalogue names or references. */
 export function outfitDisplayName(name: string): string {
-  return OUTFIT_DISPLAY_NAMES.get(name) ?? name;
+  return vietnameseOutfitName(name);
 }
 
 export function ruleName(rule: Rule | undefined | null): string {

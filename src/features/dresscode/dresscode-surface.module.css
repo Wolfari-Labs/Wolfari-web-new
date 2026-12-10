@@ -1,0 +1,24 @@
+.workspace {
+  --dresscode-canvas: #fbfcfb;
+  --dresscode-control-background: #f0f3ef;
+  --dresscode-control-border: #e7ebe5;
+  --dresscode-count-background: #f1f4f2;
+
+  background-color: var(--dresscode-canvas);
+}
+
+.viewTabs {
+  background-color: var(--dresscode-control-background, var(--surface-muted));
+  border-color: var(--dresscode-control-border, var(--border));
+}
+
+.count {
+  background-color: var(--dresscode-count-background, var(--surface-muted));
+}
+
+:global([data-theme='dark']) .workspace {
+  --dresscode-canvas: var(--background);
+  --dresscode-control-background: var(--surface-muted);
+  --dresscode-control-border: var(--border);
+  --dresscode-count-background: var(--surface-muted);
+}

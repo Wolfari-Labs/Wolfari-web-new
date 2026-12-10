@@ -26,7 +26,7 @@ const SHEETS = [
   'Địa điểm',
   'Thành viên',
   'Hành lý',
-  'Dress code',
+  'Trang phục',
   'Quỹ chung',
 ];
 const ROWS = [

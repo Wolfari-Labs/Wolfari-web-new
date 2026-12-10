@@ -140,7 +140,7 @@ function LookCard({
             ))}
           </p>
         )}
-        <h4 className="text-lg leading-tight font-extrabold tracking-tight text-balance">
+        <h4 className="text-lg leading-tight font-bold tracking-tight text-balance">
           {dress.label}
         </h4>
         {palette.text && (
@@ -168,6 +168,19 @@ export function DressCodePage() {
         trip={trip.data}
         initialDiscovery={readOutfitDiscoveryIntent(location.state)}
         fallback={<LegacyDressCodePage readOnly />}
+        renderLegacyCover={(dress, version) => (
+          <DressCover
+            tripId={tripId}
+            dressCode={{
+              id: dress.id,
+              label: dress.title,
+              plan_version: version,
+              reference_image_available: dress.reference_image_available,
+            }}
+            style={dressStyle(dress.title, dress.description ?? dress.public_description)}
+            className="size-full object-cover"
+          />
+        )}
       />
     );
   return <LegacyDressCodePage />;
@@ -255,7 +268,7 @@ function LegacyDressCodePage({ readOnly = false }: { readOnly?: boolean }) {
     <div className="h-full overflow-y-auto">
       <div className="mx-auto grid max-w-[1200px] grid-cols-1 gap-5 p-4 sm:p-6 lg:p-8">
         <header className="flex flex-wrap items-center gap-3">
-          <h2 className="min-w-48 flex-1 text-[32px] leading-tight font-extrabold tracking-[-0.03em] text-ink">
+          <h2 className="min-w-48 flex-1 text-[32px] leading-tight font-bold tracking-[-0.03em] text-ink">
             {t('planTools.dress.title')}
           </h2>
           <SuggestionsButton

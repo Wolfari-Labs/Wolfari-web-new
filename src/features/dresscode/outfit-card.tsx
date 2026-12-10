@@ -3,6 +3,7 @@ import { Check, Shirt } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useDresscodeCopy } from './dresscode-copy';
 import { outfitDisplayName } from './dresscode-model';
+import { outfitCoverStyle, outfitReferenceImage } from './outfit-library-model';
 import type { DresscodeRepository, OutfitReferenceImage } from './dresscode-types';
 
 function usableReference(image: OutfitReferenceImage | null | undefined) {
@@ -47,7 +48,7 @@ export function OutfitCard({
   repository,
   tripId,
   mediaId,
-  referenceImage,
+  referenceImage: suppliedReferenceImage,
   version,
   free = false,
   showCaption = true,
@@ -57,6 +58,7 @@ export function OutfitCard({
 }: OutfitCardProps) {
   const { copy, language } = useDresscodeCopy();
   const displayName = outfitDisplayName(name);
+  const referenceImage = outfitReferenceImage(name, suppliedReferenceImage);
   const key = JSON.stringify([tripId, mediaId, referenceImage?.url, version, free]);
   const [image, setImage] = useState<{ key: string; blob: Blob | null; failed: boolean }>({
     key,
@@ -139,7 +141,9 @@ export function OutfitCard({
                 src={url}
                 alt={copy.images}
                 className="relative size-full object-cover"
+                style={mediaId ? undefined : outfitCoverStyle(name)}
                 loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 onLoad={() => setLoadedImageUrl(url)}
                 onError={() => setImage({ key, blob: null, failed: true })}

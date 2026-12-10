@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { useDresscodeCopy } from './dresscode-copy';
 import { OutfitCard } from './outfit-card';
 import { OutfitLibraryDialog } from './outfit-library-dialog';
+import { visibleOutfitLibrary } from './outfit-library-model';
 import { outfitScopeReady, useOutfitLibrary } from './outfit-context-model';
 import { outfitDisplayName } from './dresscode-model';
 import type {
@@ -96,6 +97,7 @@ export function OutfitSuggestions({
           ).values(),
         ]
       : [];
+  const visibleCatalog = visibleOutfitLibrary(catalog);
   const previewOutfits = outfits;
   const selectedLibraryOutfits = catalog.filter(
     (outfit) =>
@@ -176,9 +178,9 @@ export function OutfitSuggestions({
             <Image aria-hidden="true" />
             {english ? 'Clothing style' : 'Kiểu trang phục'}
           </h4>
-          {catalog.length > 0 && (
+          {visibleCatalog.length > 0 && (
             <button type="button" onClick={() => setLibraryContext(contextKey)}>
-              {english ? 'View library' : 'Xem thư viện'} ({catalog.length})
+              {english ? 'View library' : 'Xem thư viện'} ({visibleCatalog.length})
             </button>
           )}
         </div>
@@ -224,7 +226,7 @@ export function OutfitSuggestions({
               className={`${styles.tile} ${styles.customTile}`}
               aria-label={
                 customStyle
-                  ? `${english ? 'Edit' : 'Sửa'} ${customStyle}`
+                  ? `${english ? 'Edit' : 'Sửa'} ${outfitDisplayName(customStyle)}`
                   : english
                     ? 'Create a style'
                     : 'Tạo kiểu mới'
@@ -271,10 +273,9 @@ export function OutfitSuggestions({
                 : 'Chọn các điểm trong lịch trình để xem gợi ý phù hợp.'}
             </p>
           )}
-          {scopeReady &&
-            !library.isFetching &&
-            !outfits.length &&
-            !library.isError && <p>{copy.noSuggestions}</p>}
+          {scopeReady && !library.isFetching && !outfits.length && !library.isError && (
+            <p>{copy.noSuggestions}</p>
+          )}
           {library.isError && (
             <div className="flex flex-wrap items-center gap-2">
               <p>{english ? 'Styles could not be loaded.' : 'Chưa tải được kiểu trang phục.'}</p>
@@ -284,9 +285,9 @@ export function OutfitSuggestions({
             </div>
           )}
         </div>
-        {libraryContext === contextKey && catalog.length > 0 && (
+        {libraryContext === contextKey && visibleCatalog.length > 0 && (
           <OutfitLibraryDialog
-            outfits={catalog}
+            outfits={visibleCatalog}
             selectedNames={selected}
             repository={repository}
             tripId={tripId}

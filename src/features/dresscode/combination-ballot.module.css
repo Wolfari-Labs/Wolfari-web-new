@@ -1,0 +1,305 @@
+.ballot {
+  --ballot-ink: #0c382b;
+  --ballot-text: #28352f;
+  --ballot-green: #009b65;
+  --ballot-border: #d9dee4;
+  --ballot-track: #d2d7dc;
+
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+}
+
+.intro {
+  display: grid;
+  gap: 4px;
+}
+
+.heading {
+  color: var(--ballot-ink);
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.45;
+}
+
+.description {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.options {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+
+.card {
+  display: grid;
+  position: relative;
+  grid-template-columns: 166px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  width: 100%;
+  min-height: 132px;
+  overflow: hidden;
+  border: 1px solid var(--ballot-border);
+  border-radius: 16px;
+  padding: 10px;
+  background: linear-gradient(115deg, var(--surface), #fbfcfd);
+  color: var(--ballot-text);
+  text-align: left;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+.card:enabled:hover {
+  border-color: var(--ballot-green);
+}
+
+.card:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--ballot-green) 30%, transparent);
+  outline-offset: 3px;
+}
+
+.card:disabled {
+  cursor: default;
+}
+
+.selected {
+  min-height: 148px;
+  background: linear-gradient(110deg, #f9fefc, #f0fbf7);
+  box-shadow: none;
+}
+
+.selected,
+.selected:enabled:hover {
+  border-color: color-mix(in srgb, var(--ballot-green) 45%, var(--surface));
+}
+
+.thumbnail {
+  grid-column: 1;
+  grid-row: 1;
+  width: 166px;
+  height: 110px;
+  border-radius: 13px;
+}
+
+.selected .thumbnail {
+  height: 126px;
+}
+
+.thumbnail > svg {
+  width: 32px;
+  height: 32px;
+}
+
+.copy {
+  display: flex;
+  grid-column: 2;
+  grid-row: 1;
+  flex-direction: column;
+  align-self: center;
+  min-width: 0;
+  gap: 12px;
+}
+
+.titleRow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  gap: 4px;
+  padding-right: 36px;
+}
+
+.details {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+
+.optionLabel {
+  flex-shrink: 0;
+  max-width: 100%;
+  color: var(--ballot-ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.name {
+  min-width: 0;
+  color: var(--ballot-ink);
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.color {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding-right: 36px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.swatch {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border: 1px solid color-mix(in srgb, var(--ballot-border) 80%, transparent);
+  border-radius: 50%;
+}
+
+.check {
+  display: grid;
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border: 1px solid #abb4b9;
+  border-radius: 50%;
+  background: var(--surface);
+  transform: translateY(-50%);
+}
+
+.selected .check {
+  border-color: var(--ballot-green);
+  background: linear-gradient(135deg, #08a36b, #007e50);
+  color: white;
+  box-shadow: 0 0 0 3px #ffffff9c;
+}
+
+.results {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.votes {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.votes svg {
+  width: 15px;
+  height: 15px;
+  color: var(--ballot-ink);
+  stroke-width: 1.7;
+}
+
+.track {
+  display: block;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--ballot-track);
+}
+
+.fill {
+  display: block;
+  max-width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+}
+
+.percentage {
+  min-width: 34px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .card {
+    grid-template-columns: 128px minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .thumbnail {
+    width: 128px;
+  }
+
+  .name {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 460px) {
+  .card,
+  .selected {
+    grid-template-columns: 96px minmax(0, 1fr);
+    min-height: 0;
+    gap: 10px;
+  }
+
+  .thumbnail,
+  .selected .thumbnail {
+    grid-row: 1;
+    width: 96px;
+    height: 96px;
+    border-radius: 10px;
+  }
+
+  .copy {
+    gap: 10px;
+  }
+
+  .titleRow {
+    gap: 4px;
+  }
+
+  .optionLabel {
+    font-size: 11px;
+  }
+
+  .check {
+    width: 23px;
+    height: 23px;
+  }
+
+  .results {
+    gap: 6px;
+    font-size: 12px;
+  }
+
+  .percentage {
+    max-width: 64px;
+    white-space: normal;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+}
+
+:global([data-theme='dark']) .ballot {
+  --ballot-ink: var(--foreground);
+  --ballot-text: var(--foreground);
+  --ballot-green: var(--primary);
+  --ballot-border: var(--border);
+  --ballot-track: var(--border);
+}
+
+:global([data-theme='dark']) .card {
+  background: var(--surface);
+}
+
+:global([data-theme='dark']) .selected {
+  background: color-mix(in srgb, var(--primary) 6%, var(--surface));
+}

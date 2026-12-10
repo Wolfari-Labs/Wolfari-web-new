@@ -20,6 +20,11 @@ export function dresscodeDomainError(error: unknown, copy: DresscodeCopy): strin
   )
     return copy.scopeOccupied;
   if (
+    details.reason === 'DRESSCODE_CHANGE_REQUIRES_POLL' ||
+    error.code === 'DRESSCODE_CHANGE_REQUIRES_POLL'
+  )
+    return copy.replacementRequiresPoll;
+  if (
     details.reason === 'REQUIRES_REVOTE' ||
     details.reason === 'REVOTE_REQUIRED' ||
     error.code === 'REQUIRES_REVOTE' ||
@@ -27,6 +32,11 @@ export function dresscodeDomainError(error: unknown, copy: DresscodeCopy): strin
   )
     return copy.directRequiresPoll;
   if (details.reason === 'QUESTION_LOCKED') return copy.locked;
+  if (details.reason === 'PROPOSAL_NOT_CANCELLED') return copy.cancelBeforeDelete;
+  if (details.reason === 'REPLACEMENT_VOTE_OPEN') return copy.replacementWaitingDeadline;
+  if (details.reason === 'REPLACEMENT_MAJORITY_REQUIRED') return copy.replacementNoMajority;
+  if (details.reason === 'DRESSCODE_UNCHANGED') return copy.replacementUnchanged;
+  if (details.reason === 'REPLACEMENT_FULL_BALLOT_REQUIRED') return copy.replacementFullBallot;
   if (error.code === 'POLL_CLOSED') return copy.pollClosed;
   if (details.reason === 'INVALID_OUTFIT_REFERENCE') return copy.outfitUnavailable;
   if (details.reason === 'INVALID_OPTION_COUNT') return copy.maxOptions;
@@ -55,6 +65,7 @@ export function dresscodeDomainError(error: unknown, copy: DresscodeCopy): strin
   if (error.status === 0) return copy.connectionError;
   if (error.status === 401 || error.status === 403) return copy.forbidden;
   if (error.status === 404) return copy.recordUnavailable;
+  if (error.code === 'STATE_CONFLICT') return copy.stateConflict;
   if (error.status === 409) return copy.conflict;
   if (error.status === 400 || error.status === 422) return copy.invalid;
   if (error.status >= 500) return copy.unknown;

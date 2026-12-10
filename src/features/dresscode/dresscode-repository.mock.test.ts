@@ -89,6 +89,18 @@ async function setup() {
   }
   return { trip, members, plan, repository, get, run, create, actor };
 }
+async function planWithLegacyRule(tripId: string) {
+  const plans = createMockPlanRepository();
+  const current = await plans.get(tripId);
+  await plans.createDressCode(tripId, current.plan_version, {
+    scopeType: 'TRIP',
+    planDate: null,
+    activityId: null,
+    label: 'Áo nhóm đã lưu',
+    description: null,
+  });
+  return plans.get(tripId);
+}
 const firstOptions = (state: Workflow) =>
   Object.fromEntries(
     state.proposals[0]!.questions.map((question) => [question.attribute, question.options[0]!.id]),
@@ -163,7 +175,7 @@ async function setupOutfits() {
 describe('demo dresscode semantics', () => {
   it('reserves saved legacy scopes even when callers bypass editor validation', async () => {
     const trip = structuredClone(MOCK_TRIPS[0]!);
-    const plan = await createMockPlanRepository().get(trip.id);
+    const plan = await planWithLegacyRule(trip.id);
     const saved = plan.dress_codes.find((item) => item.scope_type === 'TRIP')!;
     const repository = createMockDresscodeRepository(
       {
@@ -210,7 +222,7 @@ describe('demo dresscode semantics', () => {
   it('rechecks saved legacy dresscodes added after the editor loaded', async () => {
     const test = await setup();
     await test.get();
-    const seed = await createMockPlanRepository().get(test.trip.id);
+    const seed = await planWithLegacyRule(test.trip.id);
     const saved = seed.dress_codes.find((item) => item.scope_type === 'TRIP')!;
     test.plan.dress_codes.push(saved);
     await expect(test.run({ kind: 'save', input: draft() })).rejects.toMatchObject({
@@ -257,6 +269,92 @@ describe('demo dresscode semantics', () => {
     ).rejects.toMatchObject({ code: 'DRESSCODE_SCOPE_OCCUPIED' });
   });
 
+  it('keeps a proposed edit to a directly confirmed rule pending until its poll is explicitly confirmed', async () => {
+    const time = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    const test = await setup();
+    const official = await test.create();
+    await test.run({
+      kind: 'decide',
+      proposal_id: official.id,
+      direct: true,
+      selections: { GARMENT: official.questions[0]!.options[0]!.id },
+      expected_scope_version: 0,
+    });
+    const confirmed = await test.get();
+    const base = confirmed.decisions.find((decision) => decision.active)!;
+    const input = { ...draft(), title: 'Đề xuất chỉnh sửa', base_decision_id: base.id };
+    await expect(
+      test.repository.preview(test.trip.id, input, confirmed.plan_version),
+    ).resolves.toMatchObject({ requires_revote_attributes: ['GARMENT'] });
+    expect(await test.get()).toEqual(confirmed);
+    const saved = await test.run({
+      kind: 'save',
+      input,
+    });
+    let state = await test.get();
+    const replacement = state.proposals.find((proposal) => proposal.id === saved.proposal_id)!;
+    expect(replacement).toMatchObject({
+      status: 'DRAFT',
+      base_decision_id: base.id,
+      can_confirm: false,
+      requires_revote_attributes: ['GARMENT'],
+      cannot_confirm_reason: 'REQUIRES_REVOTE',
+    });
+    expect(state.decisions).toEqual(confirmed.decisions);
+    await expect(
+      test.run({
+        kind: 'decide',
+        proposal_id: replacement.id,
+        direct: true,
+        selections: { GARMENT: replacement.questions[0]!.options[1]!.id },
+        expected_scope_version: base.scope_version,
+      }),
+    ).rejects.toMatchObject({
+      code: 'REVOTE_REQUIRED',
+      details: { reason: 'REQUIRES_REVOTE' },
+    });
+    expect(await test.get()).toEqual(state);
+    await test.run({
+      kind: 'open',
+      proposal_id: replacement.id,
+      attributes: ['GARMENT'],
+      closes_at: new Date(Date.now() + 60_000).toISOString(),
+    });
+    state = await test.get();
+    await test.run({
+      kind: 'vote',
+      poll_id: state.proposals.find((proposal) => proposal.id === replacement.id)!.rounds[0]!.id,
+      answers: [{ attribute: 'GARMENT', option_id: replacement.questions[0]!.options[1]!.id }],
+    });
+    state = await test.get();
+    expect(state.decisions).toEqual(confirmed.decisions);
+    expect(state.proposals.filter((proposal) => proposal.status === 'CONFIRMED')).toHaveLength(1);
+    expect(state.proposals.find((proposal) => proposal.id === replacement.id)).toMatchObject({
+      status: 'VOTING',
+      can_confirm: false,
+    });
+    time.mockReturnValue(
+      Date.parse(
+        state.proposals.find((proposal) => proposal.id === replacement.id)!.rounds[0]!.closes_at,
+      ),
+    );
+    await test.run({
+      kind: 'decide',
+      proposal_id: replacement.id,
+      direct: false,
+      selections: { GARMENT: replacement.questions[0]!.options[1]!.id },
+      expected_scope_version: base.scope_version,
+    });
+    const applied = await test.get();
+    expect(applied.proposals).toHaveLength(2);
+    expect(applied.decisions.filter((decision) => decision.active)).toHaveLength(1);
+    expect(applied.decisions.find((decision) => decision.id === base.id)?.active).toBe(false);
+    expect(applied.decisions.find((decision) => decision.active)).toMatchObject({
+      proposal_id: replacement.id,
+      origins: { GARMENT: 'POLL' },
+    });
+  });
+
   const pairedDraft = (): DraftInput => {
     const input = draft(true);
     const ids = ['10000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002'];
@@ -266,6 +364,318 @@ describe('demo dresscode semantics', () => {
       });
     return input;
   };
+
+  async function replacementSetup(
+    memberCount: number,
+    format: 'single' | 'paired' | 'separate' = 'paired',
+    askedAttributes?: Attribute[],
+  ) {
+    const test = await setup();
+    const owner = test.members[0]!;
+    for (let index = 1; index < memberCount; index++)
+      test.members.push({
+        ...structuredClone(owner),
+        id: `majority-member-${index}`,
+        user_id: `majority-user-${index}`,
+        role: 'MEMBER',
+      });
+    const input = format === 'paired' ? pairedDraft() : draft(format === 'separate');
+    const first = await test.run({ kind: 'save', input });
+    const original = (await test.get()).proposals.find(
+      (proposal) => proposal.id === first.proposal_id,
+    )!;
+    await test.run({
+      kind: 'decide',
+      proposal_id: original.id,
+      direct: true,
+      selections: Object.fromEntries(
+        original.questions.map((question) => [question.attribute, question.options[0]!.id]),
+      ),
+      expected_scope_version: 0,
+    });
+    const official = await test.get();
+    const base = official.decisions.find((decision) => decision.active)!;
+    const saved = await test.run({
+      kind: 'save',
+      input: { ...input, title: 'Đề xuất thay dresscode', base_decision_id: base.id },
+    });
+    await test.run({
+      kind: 'open',
+      proposal_id: saved.proposal_id!,
+      attributes: askedAttributes ?? input.required_attributes,
+      closes_at: new Date(Date.now() + 60_000).toISOString(),
+    });
+    const opened = await test.get();
+    const proposal = opened.proposals.find((item) => item.id === saved.proposal_id)!;
+    const round = proposal.rounds[0]!;
+    const selections = (index: number) =>
+      Object.fromEntries(
+        proposal.questions.map((question) => [question.attribute, question.options[index]!.id]),
+      );
+    async function vote(member: Membership, indices: number | Partial<Record<Attribute, number>>) {
+      test.actor(member);
+      await test.run({
+        kind: 'vote',
+        poll_id: round.id,
+        answers: proposal.required_attributes.map((attribute) => ({
+          attribute,
+          option_id: proposal.questions.find((question) => question.attribute === attribute)!
+            .options[typeof indices === 'number' ? indices : indices[attribute]!]!.id,
+        })),
+      });
+    }
+    function decide(index = 1) {
+      test.actor(owner);
+      return test.run({
+        kind: 'decide',
+        proposal_id: proposal.id,
+        direct: false,
+        selections: selections(index),
+        expected_scope_version: base.scope_version,
+      });
+    }
+    return { ...test, original, official, base, proposal, round, vote, decide, owner };
+  }
+
+  it.each([3, 4])(
+    'requires four of six members for a replacement and preserves the old decision with %s supporters',
+    async (supporters) => {
+      const now = Date.now();
+      const time = vi.spyOn(Date, 'now').mockReturnValue(now);
+      const test = await replacementSetup(6);
+      expect(test.round.closes_at).toBe(new Date(now + 24 * 3_600_000).toISOString());
+      for (const [index, member] of test.members.entries())
+        await test.vote(member, index < supporters ? 1 : 0);
+      test.actor(test.owner);
+      const beforeDeadline = await test.get();
+      const pending = beforeDeadline.proposals.find(
+        (proposal) => proposal.id === test.proposal.id,
+      )!;
+      expect(pending).toMatchObject({
+        can_confirm: false,
+        cannot_confirm_reason: 'REPLACEMENT_VOTE_OPEN',
+        replacement_vote: {
+          eligible_voter_count: 6,
+          required_votes: 4,
+          deadline_reached: false,
+          has_majority: supporters === 4,
+          support_count: supporters,
+        },
+      });
+      await expect(test.decide()).rejects.toMatchObject({
+        details: { reason: 'REPLACEMENT_VOTE_OPEN' },
+      });
+      expect((await test.get()).decisions).toEqual(test.official.decisions);
+      time.mockReturnValue(Date.parse(test.round.closes_at) - 1);
+      await expect(test.decide()).rejects.toMatchObject({
+        details: { reason: 'REPLACEMENT_VOTE_OPEN' },
+      });
+      time.mockReturnValue(Date.parse(test.round.closes_at));
+      const atDeadline = await test.get();
+      expect(
+        atDeadline.proposals.find((proposal) => proposal.id === test.proposal.id),
+      ).toMatchObject({
+        replacement_vote: { deadline_reached: true, required_votes: 4 },
+      });
+      expect(atDeadline.decisions).toEqual(test.official.decisions);
+      if (supporters === 3) {
+        await expect(test.decide()).rejects.toMatchObject({
+          details: { reason: 'REPLACEMENT_MAJORITY_REQUIRED' },
+        });
+        expect((await test.get()).decisions).toEqual(test.official.decisions);
+      } else {
+        await test.decide();
+        const applied = await test.get();
+        expect(applied.decisions.filter((decision) => decision.active)).toHaveLength(1);
+        expect(applied.decisions.find((decision) => decision.active)?.proposal_id).toBe(
+          test.proposal.id,
+        );
+        await expect(
+          test.run({
+            kind: 'decide',
+            proposal_id: test.proposal.id,
+            direct: false,
+            selections: Object.fromEntries(
+              test.proposal.questions.map((question) => [
+                question.attribute,
+                question.options[1]!.id,
+              ]),
+            ),
+            expected_scope_version: test.base.scope_version + 1,
+          }),
+        ).rejects.toMatchObject({ code: 'STATE_CONFLICT' });
+        expect((await test.get()).decisions).toEqual(applied.decisions);
+      }
+    },
+  );
+
+  it('keeps the old dresscode when only two of ten members vote for a new choice', async () => {
+    const time = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    const test = await replacementSetup(10, 'single');
+    for (const member of test.members.slice(0, 2)) await test.vote(member, 1);
+    time.mockReturnValue(Date.parse(test.round.closes_at));
+    test.actor(test.owner);
+    const closed = await test.get();
+    expect(closed.proposals.find((proposal) => proposal.id === test.proposal.id)).toMatchObject({
+      can_confirm: false,
+      replacement_vote: {
+        eligible_voter_count: 10,
+        required_votes: 6,
+        support_count: 2,
+        has_majority: false,
+      },
+    });
+    await expect(test.decide()).rejects.toMatchObject({
+      details: { reason: 'REPLACEMENT_MAJORITY_REQUIRED' },
+    });
+    expect((await test.get()).decisions).toEqual(test.official.decisions);
+  });
+
+  it('requires the same members to support a complete replacement across independent questions', async () => {
+    const time = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    const test = await replacementSetup(5, 'separate');
+    for (const [index, member] of test.members.entries())
+      await test.vote(member, {
+        COLOR: index < 3 ? 1 : 0,
+        GARMENT: index < 2 ? 0 : 1,
+      });
+    time.mockReturnValue(Date.parse(test.round.closes_at));
+    test.actor(test.owner);
+    const closed = await test.get();
+    const proposal = closed.proposals.find((candidate) => candidate.id === test.proposal.id)!;
+    expect(proposal.rounds[0]!.tally.COLOR?.counts[proposal.questions[0]!.options[1]!.id]).toBe(3);
+    expect(proposal.rounds[0]!.tally.GARMENT?.counts[proposal.questions[1]!.options[1]!.id]).toBe(
+      3,
+    );
+    expect(proposal.replacement_vote).toMatchObject({
+      required_votes: 3,
+      support_count: 2,
+      has_majority: false,
+    });
+    await expect(test.decide()).rejects.toMatchObject({
+      details: { reason: 'REPLACEMENT_MAJORITY_REQUIRED' },
+    });
+    expect((await test.get()).decisions).toEqual(test.official.decisions);
+  });
+
+  it('asks every replacement attribute in a full new ballot even when a client requests a subset', async () => {
+    const time = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    const test = await replacementSetup(6, 'separate', ['GARMENT']);
+    expect(test.round.attributes).toEqual(['COLOR', 'GARMENT']);
+    for (const [index, member] of test.members.entries())
+      await test.vote(member, index < 3 ? 1 : 0);
+    time.mockReturnValue(Date.parse(test.round.closes_at));
+    test.actor(test.owner);
+    const closed = await test.get();
+    const firstRound = closed.proposals.find((proposal) => proposal.id === test.proposal.id)!
+      .rounds[0]!;
+    await expect(test.decide()).rejects.toMatchObject({
+      details: { reason: 'REPLACEMENT_MAJORITY_REQUIRED' },
+    });
+    await test.run({
+      kind: 'open',
+      proposal_id: test.proposal.id,
+      attributes: ['COLOR'],
+      closes_at: new Date(Date.now() - 1000).toISOString(),
+    });
+    const reopened = await test.get();
+    const proposal = reopened.proposals.find((candidate) => candidate.id === test.proposal.id)!;
+    expect(proposal.rounds[0]).toEqual(firstRound);
+    expect(proposal.rounds[1]).toMatchObject({
+      attributes: ['COLOR', 'GARMENT'],
+      closes_at: new Date(Date.parse(test.round.closes_at) + 24 * 3_600_000).toISOString(),
+      completed_member_count: 0,
+    });
+    expect(proposal.ready_results).toEqual({});
+    expect(proposal.replacement_vote).toMatchObject({
+      support_count: 0,
+      has_majority: false,
+    });
+    expect(reopened.decisions).toEqual(test.official.decisions);
+    for (const member of test.members.slice(0, 4)) {
+      test.actor(member);
+      await test.run({
+        kind: 'vote',
+        poll_id: proposal.rounds[1]!.id,
+        answers: proposal.questions.map((question) => ({
+          attribute: question.attribute,
+          option_id: question.options[1]!.id,
+        })),
+      });
+    }
+    time.mockReturnValue(Date.parse(proposal.rounds[1]!.closes_at));
+    await test.decide();
+    expect((await test.get()).decisions.filter((decision) => decision.active)).toMatchObject([
+      { proposal_id: proposal.id },
+    ]);
+  });
+
+  it.each(['leave-before', 'join-at-cutoff', 'leave-after'] as const)(
+    'uses membership at the replacement cutoff when members %s',
+    async (change) => {
+      const time = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+      const test = await replacementSetup(change === 'join-at-cutoff' ? 5 : 6);
+      for (const member of test.members.slice(0, 3)) await test.vote(member, 1);
+      const cutoff = Date.parse(test.round.closes_at);
+      if (change === 'join-at-cutoff')
+        test.members.push({
+          ...structuredClone(test.owner),
+          id: 'joins-at-cutoff',
+          user_id: 'joins-at-cutoff-user',
+          role: 'MEMBER',
+          joined_at: test.round.closes_at,
+        });
+      else
+        test.members.at(-1)!.left_at = new Date(
+          cutoff + (change === 'leave-before' ? -1 : 1),
+        ).toISOString();
+      time.mockReturnValue(cutoff);
+      test.actor(test.owner);
+      const closed = await test.get();
+      const eligible = change === 'leave-before' ? 5 : 6;
+      expect(
+        closed.proposals.find((proposal) => proposal.id === test.proposal.id)?.replacement_vote,
+      ).toMatchObject({
+        eligible_voter_count: eligible,
+        required_votes: Math.floor(eligible / 2) + 1,
+        support_count: 3,
+        has_majority: change === 'leave-before',
+      });
+      expect(closed.decisions).toEqual(test.official.decisions);
+      time.mockReturnValue(cutoff + 1000);
+      const later = await test.get();
+      expect(
+        later.proposals.find((proposal) => proposal.id === test.proposal.id)?.replacement_vote,
+      ).toEqual(
+        closed.proposals.find((proposal) => proposal.id === test.proposal.id)?.replacement_vote,
+      );
+      if (change === 'leave-before') await test.decide();
+      else {
+        await expect(test.decide()).rejects.toMatchObject({
+          details: { reason: 'REPLACEMENT_MAJORITY_REQUIRED' },
+        });
+        expect((await test.get()).decisions).toEqual(test.official.decisions);
+      }
+    },
+  );
+
+  it('retains the original decision when the majority chooses the existing dresscode', async () => {
+    const time = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    const test = await replacementSetup(6);
+    for (const member of test.members.slice(0, 4)) await test.vote(member, 0);
+    time.mockReturnValue(Date.parse(test.round.closes_at));
+    test.actor(test.owner);
+    const closed = await test.get();
+    expect(closed.proposals.find((proposal) => proposal.id === test.proposal.id)).toMatchObject({
+      can_confirm: false,
+      cannot_confirm_reason: 'DRESSCODE_UNCHANGED',
+      replacement_vote: { has_majority: true, support_count: 4 },
+    });
+    await expect(test.decide(0)).rejects.toMatchObject({
+      details: { reason: 'DRESSCODE_UNCHANGED' },
+    });
+    expect((await test.get()).decisions).toEqual(test.official.decisions);
+  });
 
   it('rejects incomplete pairs and one-question rounds without changing the mock state', async () => {
     const test = await setup();
@@ -338,7 +748,7 @@ describe('demo dresscode semantics', () => {
     expect(voted.tally.GARMENT?.counts[pairs[1]!.garment.id]).toBe(1);
   });
 
-  it('adds complete pairs atomically and locks contributions after the first vote', async () => {
+  it('adds complete pairs atomically after votes without changing existing options or ballots', async () => {
     const test = await setup();
     const saved = await test.run({ kind: 'save', input: pairedDraft() });
     await test.run({
@@ -409,11 +819,171 @@ describe('demo dresscode semantics', () => {
         { attribute: 'GARMENT', option_id: pairs[2]!.garment.id },
       ],
     });
-    await expect(test.run(command)).rejects.toMatchObject({
-      code: 'STATE_CONFLICT',
-      details: { reason: 'QUESTION_LOCKED' },
-    });
+    const voted = await test.get();
+    const votedRound = voted.proposals[0]!.rounds[0]!;
+    const extra: Command = {
+      ...command,
+      color: {
+        label: 'Đen',
+        value: { mode: 'FIXED', primary_color: { name_vi: 'Đen', hex: '#000000' } },
+      },
+    };
+    const appended = await test.repository.execute(
+      test.trip.id,
+      voted.plan_version,
+      extra,
+      'pair-after-vote',
+    );
+    await expect(
+      test.repository.execute(test.trip.id, voted.plan_version, extra, 'pair-after-vote'),
+    ).resolves.toEqual(appended);
+    const after = await test.get();
+    const afterProposal = after.proposals[0]!;
+    const afterPairs = combinedOptions(afterProposal.questions);
+    expect(afterPairs).toHaveLength(4);
+    expect(afterPairs.slice(0, 3)).toEqual(pairs);
+    expect(afterPairs[3]!.id).toBe(appended.combination_id);
+    const afterRound = afterProposal.rounds[0]!;
+    expect(afterRound.my_answers).toEqual(votedRound.my_answers);
+    expect(afterRound.completed_member_count).toBe(votedRound.completed_member_count);
+    expect(afterRound.questions).toEqual(afterProposal.questions);
+    for (const attribute of ['COLOR', 'GARMENT'] as const) {
+      expect(afterRound.tally[attribute]?.total_votes).toBe(
+        votedRound.tally[attribute]?.total_votes,
+      );
+      expect(afterRound.tally[attribute]?.counts).toMatchObject(
+        votedRound.tally[attribute]!.counts,
+      );
+      expect(
+        afterRound.tally[attribute]?.counts[
+          attribute === 'COLOR' ? afterPairs[3]!.color.id : afterPairs[3]!.garment.id
+        ],
+      ).toBe(0);
+    }
   });
+
+  it('locks editing and deleting published options before the first vote', async () => {
+    const test = await setup();
+    const proposal = await test.create();
+    const editable = draft();
+    editable.questions[0]!.options.splice(0, 1, {
+      label: 'Áo nhóm',
+      value: { mode: 'REQUIRED', name: 'Áo nhóm' },
+    });
+    await test.run({
+      kind: 'save',
+      proposalId: proposal.id,
+      expected_version: proposal.version,
+      input: editable,
+    });
+    await test.run({
+      kind: 'open',
+      proposal_id: proposal.id,
+      attributes: ['GARMENT'],
+      closes_at: new Date(Date.now() + 60_000).toISOString(),
+    });
+    const published = await test.get();
+    const current = published.proposals[0]!;
+    expect(current.content_locked).toBe(true);
+    expect(current.rounds[0]!.tally.GARMENT?.total_votes).toBe(0);
+    for (const change of ['edit', 'delete']) {
+      const input = {
+        ...editable,
+        questions: structuredClone(current.questions),
+      };
+      if (change === 'edit') input.questions[0]!.options[0]!.label = 'Đổi sau công bố';
+      else input.questions[0]!.options.splice(0, 1);
+      await expect(
+        test.run({
+          kind: 'save',
+          proposalId: current.id,
+          expected_version: current.version,
+          input,
+        }),
+      ).rejects.toMatchObject({
+        code: 'STATE_CONFLICT',
+        details: { reason: 'QUESTION_LOCKED' },
+      });
+      expect(await test.get()).toEqual(published);
+    }
+  });
+
+  it.each(['single', 'paired'])(
+    'rejects new %s options after the poll expires without changing votes or old options',
+    async (format) => {
+      const now = Date.now();
+      const time = vi.spyOn(Date, 'now').mockReturnValue(now);
+      const test = await setup();
+      const saved = await test.run({
+        kind: 'save',
+        input: format === 'paired' ? pairedDraft() : draft(),
+      });
+      await test.run({
+        kind: 'open',
+        proposal_id: saved.proposal_id!,
+        attributes: format === 'paired' ? ['COLOR', 'GARMENT'] : ['GARMENT'],
+        closes_at: new Date(now + 1000).toISOString(),
+      });
+      time.mockReturnValue(now + 2000);
+      const closed = await test.get();
+      const command: Command =
+        format === 'paired'
+          ? {
+              kind: 'add-combination',
+              proposal_id: saved.proposal_id!,
+              color: { label: 'Tự do', value: { mode: 'FREE' } },
+              garment: { label: 'Tự do', value: { mode: 'FREE' } },
+            }
+          : {
+              kind: 'add-option',
+              proposal_id: saved.proposal_id!,
+              attribute: 'GARMENT',
+              label: 'Tự do',
+              value: { mode: 'FREE' },
+              media_ids: [],
+            };
+      await expect(test.run(command)).rejects.toMatchObject({
+        code: 'STATE_CONFLICT',
+        details: { reason: 'QUESTION_LOCKED' },
+      });
+      expect(await test.get()).toEqual(closed);
+    },
+  );
+
+  it.each(['CONFIRMED', 'CANCELLED'] as const)(
+    'keeps a published %s proposal immutable instead of reopening it',
+    async (status) => {
+      const test = await setup();
+      const proposal = await test.create();
+      const open: Command = {
+        kind: 'open',
+        proposal_id: proposal.id,
+        attributes: ['GARMENT'],
+        closes_at: new Date(Date.now() + 60_000).toISOString(),
+      };
+      await test.run(open);
+      if (status === 'CONFIRMED') {
+        const published = await test.get();
+        const selection = proposal.questions[0]!.options[0]!.id;
+        await test.run({
+          kind: 'vote',
+          poll_id: published.proposals[0]!.rounds[0]!.id,
+          answers: [{ attribute: 'GARMENT', option_id: selection }],
+        });
+        await test.run({
+          kind: 'decide',
+          proposal_id: proposal.id,
+          direct: false,
+          selections: { GARMENT: selection },
+          expected_scope_version: 0,
+        });
+      } else await test.run({ kind: 'cancel', proposal_id: proposal.id });
+      const final = await test.get();
+      expect(final.proposals[0]!.status).toBe(status);
+      await expect(test.run(open)).rejects.toMatchObject({ code: 'STATE_CONFLICT' });
+      expect(await test.get()).toEqual(final);
+    },
+  );
 
   it('allows members to contribute a whole pair to a poll but reserves draft changes for editors', async () => {
     const test = await setup();
@@ -494,50 +1064,136 @@ describe('demo dresscode semantics', () => {
     });
   });
 
-  it('deletes a confirmed activity rule, preserves its history and restores the shared outfit', async () => {
-    const test = await setup();
-    const shared = await test.create();
-    await test.run({
-      kind: 'decide',
-      proposal_id: shared.id,
-      direct: true,
-      selections: { GARMENT: shared.questions[0]!.options[0]!.id },
-      expected_scope_version: 0,
-    });
-    const activityId = (await test.get()).activities[0]!.id;
-    const input = { ...draft(), scope_type: 'ACTIVITY' as const, target_id: activityId };
-    const saved = await test.run({ kind: 'save', input });
-    const own = (await test.get()).proposals.find((proposal) => proposal.id === saved.proposal_id)!;
-    await test.run({
-      kind: 'decide',
-      proposal_id: own.id,
-      direct: true,
-      selections: { GARMENT: own.questions[0]!.options[1]!.id },
-      expected_scope_version: 0,
-    });
-    const before = await test.get();
-    const decision = before.decisions.find((item) => item.proposal_id === own.id)!;
-    const sharedDecision = before.decisions.find((item) => item.proposal_id === shared.id)!;
-    expect(before.effective_by_activity[activityId]?.garment?.source).toBe(decision.id);
+  it.each(['DRAFT', 'VOTING', 'CLOSED', 'CONFIRMED'] as const)(
+    'rejects direct deletion of a %s Dresscode without changing it',
+    async (status) => {
+      const test = await setup();
+      const proposal = await test.create();
+      const now = Date.now();
+      if (status === 'VOTING' || status === 'CLOSED') {
+        vi.spyOn(Date, 'now').mockReturnValue(now);
+        await test.run({
+          kind: 'open',
+          proposal_id: proposal.id,
+          attributes: ['GARMENT'],
+          closes_at: new Date(now + 60_000).toISOString(),
+        });
+        if (status === 'CLOSED') vi.mocked(Date.now).mockReturnValue(now + 60_001);
+      } else if (status === 'CONFIRMED') {
+        await test.run({
+          kind: 'decide',
+          proposal_id: proposal.id,
+          direct: true,
+          selections: { GARMENT: proposal.questions[0]!.options[0]!.id },
+          expected_scope_version: 0,
+        });
+      }
+      const before = await test.get();
+      expect(before.proposals[0]!.status).toBe(status);
+      await expect(test.run({ kind: 'delete', proposal_id: proposal.id })).rejects.toMatchObject({
+        code: 'STATE_CONFLICT',
+        status: 409,
+        details: { reason: 'PROPOSAL_NOT_CANCELLED' },
+      });
+      expect(await test.get()).toEqual(before);
+    },
+  );
 
-    const result = await test.run({ kind: 'delete', proposal_id: own.id });
-    const after = await test.get();
+  it.each(['DIRECT', 'POLL'] as const)(
+    'cancels a confirmed %s activity rule before deletion and restores the shared outfit',
+    async (origin) => {
+      const test = await setup();
+      const shared = await test.create();
+      await test.run({
+        kind: 'decide',
+        proposal_id: shared.id,
+        direct: true,
+        selections: { GARMENT: shared.questions[0]!.options[0]!.id },
+        expected_scope_version: 0,
+      });
+      const activityId = (await test.get()).activities[0]!.id;
+      const input = { ...draft(), scope_type: 'ACTIVITY' as const, target_id: activityId };
+      const saved = await test.run({ kind: 'save', input });
+      const own = (await test.get()).proposals.find(
+        (proposal) => proposal.id === saved.proposal_id,
+      )!;
+      if (origin === 'POLL') {
+        await test.run({
+          kind: 'open',
+          proposal_id: own.id,
+          attributes: ['GARMENT'],
+          closes_at: new Date(Date.now() + 60_000).toISOString(),
+        });
+        const published = (await test.get()).proposals.find(
+          (proposal) => proposal.id === own.id,
+        )!;
+        await test.run({
+          kind: 'vote',
+          poll_id: published.rounds[0]!.id,
+          answers: [{ attribute: 'GARMENT', option_id: own.questions[0]!.options[1]!.id }],
+        });
+      }
+      await test.run({
+        kind: 'decide',
+        proposal_id: own.id,
+        direct: origin === 'DIRECT',
+        selections: { GARMENT: own.questions[0]!.options[1]!.id },
+        expected_scope_version: 0,
+      });
+      const before = await test.get();
+      const confirmed = before.proposals.find((proposal) => proposal.id === own.id)!;
+      const decision = before.decisions.find((item) => item.proposal_id === own.id)!;
+      const sharedDecision = before.decisions.find((item) => item.proposal_id === shared.id)!;
+      expect(before.effective_by_activity[activityId]?.garment?.source).toBe(decision.id);
 
-    expect(result).toMatchObject({ deleted: true, plan_version: before.plan_version + 1 });
-    expect(after.proposals.find((proposal) => proposal.id === own.id)).toMatchObject({
-      status: 'CANCELLED',
-      version: own.version + 1,
-      questions: own.questions,
-    });
-    expect(after.decisions.find((item) => item.id === decision.id)).toMatchObject({
-      ...decision,
-      active: false,
-    });
-    expect(after.effective_by_activity[activityId]?.garment?.source).toBe(sharedDecision.id);
-    expect(after.decisions.find((item) => item.id === sharedDecision.id)?.active).toBe(true);
-  });
+      const command = { kind: 'cancel' as const, proposal_id: own.id };
+      const requestId = `cancel-confirmed-${origin}`;
+      const result = await test.repository.execute(
+        test.trip.id,
+        before.plan_version,
+        command,
+        requestId,
+      );
+      const after = await test.get();
 
-  it('deletes an open poll without losing votes and replays only the same deletion receipt', async () => {
+      expect(result).toMatchObject({ cancelled: true, plan_version: before.plan_version + 1 });
+      expect(result).not.toHaveProperty('deleted');
+      expect(after.export_revision).toBe(before.export_revision + 1);
+      expect(after.proposals.find((proposal) => proposal.id === own.id)).toMatchObject({
+        status: 'CANCELLED',
+        version: confirmed.version + 1,
+        questions: confirmed.questions,
+        rounds: confirmed.rounds,
+      });
+      expect(after.decisions.find((item) => item.id === decision.id)).toMatchObject({
+        ...decision,
+        active: false,
+      });
+      expect(after.effective_by_activity[activityId]?.garment?.source).toBe(sharedDecision.id);
+      expect(after.decisions.find((item) => item.id === sharedDecision.id)?.active).toBe(true);
+      await expect(
+        test.repository.execute(test.trip.id, before.plan_version, command, requestId),
+      ).resolves.toEqual(result);
+      expect(await test.get()).toEqual(after);
+      await expect(test.run(command)).rejects.toMatchObject({
+        code: 'STATE_CONFLICT',
+        status: 409,
+      });
+      expect(await test.get()).toEqual(after);
+
+      await test.run({ kind: 'delete', proposal_id: own.id });
+      const removed = await test.get();
+      expect(removed.export_revision).toBe(after.export_revision);
+      expect(removed.proposals.some((proposal) => proposal.id === own.id)).toBe(false);
+      expect(removed.decisions).toEqual(after.decisions);
+      expect(removed.proposals.find((proposal) => proposal.id === shared.id)).toEqual(
+        after.proposals.find((proposal) => proposal.id === shared.id),
+      );
+      expect(removed.effective_by_activity).toEqual(after.effective_by_activity);
+    },
+  );
+
+  it('cancels an open poll without losing votes and replays cancellation and deletion separately', async () => {
     const test = await setup();
     const proposal = await test.create();
     await test.run({
@@ -553,16 +1209,19 @@ describe('demo dresscode semantics', () => {
       answers: [{ attribute: 'GARMENT', option_id: proposal.questions[0]!.options[0]!.id }],
     });
     const before = await test.get();
-    const command = { kind: 'delete' as const, proposal_id: proposal.id };
+    const command = { kind: 'cancel' as const, proposal_id: proposal.id };
     const result = await test.repository.execute(
       test.trip.id,
       before.plan_version,
       command,
-      'delete-poll',
+      'cancel-poll',
     );
     const after = await test.get();
+    expect(result).toMatchObject({ cancelled: true, plan_version: before.plan_version + 1 });
+    expect(after.export_revision).toBe(before.export_revision);
     expect(after.proposals[0]).toMatchObject({
       status: 'CANCELLED',
+      version: before.proposals[0]!.version + 1,
       rounds: [
         {
           status: 'CANCELLED',
@@ -572,16 +1231,86 @@ describe('demo dresscode semantics', () => {
       ],
     });
     await expect(
-      test.repository.execute(test.trip.id, before.plan_version, command, 'delete-poll'),
+      test.repository.execute(test.trip.id, before.plan_version, command, 'cancel-poll'),
     ).resolves.toEqual(result);
     expect(await test.get()).toEqual(after);
-    await expect(test.run(command)).rejects.toMatchObject({
-      code: 'STATE_CONFLICT',
-      details: { reason: 'PROPOSAL_CANCELLED' },
-    });
+    const deletion = { kind: 'delete' as const, proposal_id: proposal.id };
+    const removed = await test.repository.execute(
+      test.trip.id,
+      after.plan_version,
+      deletion,
+      'remove-cancelled-poll',
+    );
+    const hidden = await test.get();
+    expect(removed).toMatchObject({ deleted: true, plan_version: after.plan_version + 1 });
+    expect(hidden.export_revision).toBe(after.export_revision);
+    expect(hidden.proposals).toEqual([]);
+    await expect(
+      test.repository.execute(test.trip.id, after.plan_version, deletion, 'remove-cancelled-poll'),
+    ).resolves.toEqual(removed);
+    expect(await test.get()).toEqual(hidden);
+    for (const next of [
+      deletion,
+      { kind: 'cancel' as const, proposal_id: proposal.id },
+      { kind: 'save' as const, proposalId: proposal.id, input: draft() },
+      {
+        kind: 'vote' as const,
+        poll_id: round.id,
+        answers: [
+          { attribute: 'GARMENT' as const, option_id: proposal.questions[0]!.options[0]!.id },
+        ],
+      },
+    ])
+      await expect(test.run(next)).rejects.toMatchObject({
+        code: 'RESOURCE_NOT_FOUND',
+        status: 404,
+      });
+    expect(await test.get()).toEqual(hidden);
   });
 
-  it('requires current Plan editor permission and version before deleting a proposal', async () => {
+  it('keeps a cancelled proposal until an editor explicitly deletes it for the whole trip', async () => {
+    const test = await setup();
+    const proposal = await test.create();
+    await test.run({ kind: 'cancel', proposal_id: proposal.id });
+    const cancelled = await test.get();
+    expect(cancelled.proposals[0]).toMatchObject({
+      id: proposal.id,
+      status: 'CANCELLED',
+      questions: proposal.questions,
+    });
+    const command = { kind: 'delete' as const, proposal_id: proposal.id };
+    const editor: Membership = {
+      ...test.members[0]!,
+      id: 'editor-2',
+      user_id: 'editor-user-2',
+      role: 'MEMBER',
+    };
+    test.members.push(editor);
+    test.actor(editor, false);
+    const readOnly = await test.get();
+    await expect(test.run(command)).rejects.toMatchObject({
+      code: 'PERMISSION_DENIED',
+      status: 403,
+    });
+    expect(await test.get()).toEqual(readOnly);
+    test.actor(editor, true);
+    const editable = await test.get();
+    await expect(
+      test.repository.execute(
+        test.trip.id,
+        editable.plan_version - 1,
+        command,
+        'stale-cancelled-delete',
+      ),
+    ).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
+    expect((await test.get()).proposals[0]?.id).toBe(proposal.id);
+    await test.run(command);
+    expect((await test.get()).proposals).toEqual([]);
+    test.actor(test.members[0]!);
+    expect((await test.get()).proposals).toEqual([]);
+  });
+
+  it('requires current Plan editor permission and version before cancelling a proposal', async () => {
     const test = await setup();
     const proposal = await test.create();
     const member: Membership = {
@@ -593,7 +1322,7 @@ describe('demo dresscode semantics', () => {
     test.members.push(member);
     test.actor(member, false);
     const before = await test.get();
-    const command = { kind: 'delete' as const, proposal_id: proposal.id };
+    const command = { kind: 'cancel' as const, proposal_id: proposal.id };
     await expect(test.run(command)).rejects.toMatchObject({
       code: 'PERMISSION_DENIED',
       status: 403,
@@ -601,10 +1330,14 @@ describe('demo dresscode semantics', () => {
     expect(await test.get()).toEqual(before);
     test.actor(member, true);
     await expect(
-      test.repository.execute(test.trip.id, before.plan_version - 1, command, 'stale-delete'),
+      test.repository.execute(test.trip.id, before.plan_version - 1, command, 'stale-cancel'),
     ).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
     expect((await test.get()).proposals[0]!.status).toBe('DRAFT');
-    await expect(test.run(command)).resolves.toMatchObject({ deleted: true });
+    await expect(test.run(command)).resolves.toMatchObject({ cancelled: true });
+    expect((await test.get()).proposals[0]).toMatchObject({
+      status: 'CANCELLED',
+      version: proposal.version + 1,
+    });
   });
 
   it('only accepts supplemental dates inside the trip and does not schedule the saved visit', async () => {
@@ -1231,7 +1964,7 @@ describe('demo dresscode semantics', () => {
     expect(confirmed.proposals[0]!.questions[0]!.options[0]!.value).toEqual(value);
   });
 
-  it('accepts a FREE color contribution before the first vote and locks it after voting', async () => {
+  it('accepts new color contributions after voting while keeping previous options and answers', async () => {
     const test = await setup();
     const proposal = await test.create(true);
     await test.run({
@@ -1262,16 +1995,28 @@ describe('demo dresscode semantics', () => {
         { attribute: 'GARMENT', option_id: firstOptions(current).GARMENT! },
       ],
     });
-    await expect(
-      test.run({
-        kind: 'add-option',
-        proposal_id: proposal.id,
-        attribute: 'COLOR',
-        label: 'Một lựa chọn mới',
-        value: { mode: 'FREE' },
-        media_ids: [],
-      }),
-    ).rejects.toMatchObject({ code: 'DRESSCODE_CONTENT_LOCKED' });
+    const voted = await test.get();
+    const beforeOptions = voted.proposals[0]!.questions;
+    const beforeRound = voted.proposals[0]!.rounds[0]!;
+    await test.run({
+      kind: 'add-option',
+      proposal_id: proposal.id,
+      attribute: 'COLOR',
+      label: 'Xanh biển',
+      value: { mode: 'FIXED', primary_color: { name_vi: 'Xanh biển', hex: '#0077BB' } },
+      media_ids: [],
+    });
+    const after = await test.get();
+    const afterProposal = after.proposals[0]!;
+    const afterRound = afterProposal.rounds[0]!;
+    expect(afterProposal.questions[0]!.options.slice(0, -1)).toEqual(beforeOptions[0]!.options);
+    expect(afterProposal.questions[1]).toEqual(beforeOptions[1]);
+    expect(afterRound.questions).toEqual(afterProposal.questions);
+    expect(afterRound.my_answers).toEqual(beforeRound.my_answers);
+    expect(afterRound.completed_member_count).toBe(beforeRound.completed_member_count);
+    expect(afterRound.tally.COLOR?.counts).toMatchObject(beforeRound.tally.COLOR!.counts);
+    expect(afterRound.tally.COLOR?.total_votes).toBe(1);
+    expect(afterRound.tally.GARMENT).toEqual(beforeRound.tally.GARMENT);
   });
 
   it('publishes named required garments without variants and accepts the same member contribution', async () => {
@@ -1315,7 +2060,7 @@ describe('demo dresscode semantics', () => {
     });
   });
 
-  it('uses current roles, lets a member propose before voting, and never unlocks after a voter leaves', async () => {
+  it('uses current roles for draft changes and allows new contributions after a voter leaves', async () => {
     const test = await setup();
     const proposal = await test.create();
     const owner = test.members[0]!;
@@ -1326,7 +2071,7 @@ describe('demo dresscode semantics', () => {
       test.trip.id,
       new File(['image'], 'ao-dai.png', { type: 'image/png' }),
     );
-    await test.run({
+    const contribution: Command = {
       kind: 'add-option',
       proposal_id: proposal.id,
       attribute: 'GARMENT',
@@ -1334,8 +2079,14 @@ describe('demo dresscode semantics', () => {
       value: { mode: 'REQUIRED', name: 'Cách tân', accepted_variants: [] },
       media_ids: [asset.media_id],
       description: 'Có ảnh tham khảo',
+    };
+    await expect(test.run(contribution)).rejects.toMatchObject({
+      code: 'PERMISSION_DENIED',
     });
+    test.actor(owner);
+    await test.run(contribution);
     expect((await test.get()).proposals[0]!.questions[0]!.options).toHaveLength(3);
+    test.actor(member, false);
     await expect(
       test.run({
         kind: 'decide',
@@ -1364,16 +2115,22 @@ describe('demo dresscode semantics', () => {
     const afterLeave = await test.get();
     expect(afterLeave.proposals[0]!.rounds[0]!.tally.GARMENT?.total_votes).toBe(0);
     expect(afterLeave.proposals[0]!.content_locked).toBe(true);
-    await expect(
-      test.run({
-        kind: 'add-option',
-        proposal_id: proposal.id,
-        attribute: 'GARMENT',
-        label: 'Khác',
-        value: { mode: 'FREE' },
-        media_ids: [],
-      }),
-    ).rejects.toMatchObject({ code: 'DRESSCODE_CONTENT_LOCKED' });
+    await test.run({
+      kind: 'add-option',
+      proposal_id: proposal.id,
+      attribute: 'GARMENT',
+      label: 'Khác',
+      value: { mode: 'FREE' },
+      media_ids: [],
+    });
+    const afterAppend = await test.get();
+    expect(afterAppend.proposals[0]!.content_locked).toBe(true);
+    expect(afterAppend.proposals[0]!.questions[0]!.options.slice(0, -1)).toEqual(
+      afterLeave.proposals[0]!.questions[0]!.options,
+    );
+    expect(afterAppend.proposals[0]!.rounds[0]!.my_answers).toEqual(
+      afterLeave.proposals[0]!.rounds[0]!.my_answers,
+    );
     await test.run({ kind: 'media-hide', media_id: asset.media_id, reason: 'Không phù hợp' });
     await expect(test.repository.media!(test.trip.id, asset.media_id)).rejects.toMatchObject({
       status: 404,
@@ -1418,7 +2175,7 @@ describe('demo dresscode semantics', () => {
         details: { reason: 'ALL_ROUND_ANSWERS_REQUIRED' },
       });
       expect(await test.get()).toEqual(state);
-      expect(state.proposals[0]!.content_locked).toBe(false);
+      expect(state.proposals[0]!.content_locked).toBe(true);
       await test.run({
         kind: 'vote',
         poll_id: state.proposals[0]!.rounds[0]!.id,
@@ -1660,6 +2417,7 @@ describe('demo dresscode semantics', () => {
   });
 
   it('offers advisory swatches without writes and uses one chosen colour in direct and poll flows', async () => {
+    const time = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
     const test = await setup();
     const before = await test.get();
     const recommended = await test.repository.recommendations!(test.trip.id, {
@@ -1738,6 +2496,7 @@ describe('demo dresscode semantics', () => {
     expect(
       (await test.get()).decisions.find((decision) => decision.active)?.values.COLOR,
     ).toMatchObject({ primary_color: { hex: first.hex } });
+    time.mockReturnValue(Date.parse(round.closes_at));
     await test.run({
       kind: 'decide',
       proposal_id: proposal.id,

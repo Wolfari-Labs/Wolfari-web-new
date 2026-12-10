@@ -1,5 +1,5 @@
 // Generated from Wolfari-backend/apps/trip-workspace-service/src/dresscode/dresscode-v13-recommendation.ts.
-// Normalized source SHA-256: 1e1a5ab50afe66bb698eff0378f5d24f2f53c3f7da651d58dfe3527f202aae5c. Do not edit; run node scripts/sync-dresscode-concepts.mjs.
+// Normalized source SHA-256: 751fb2c1a461cf77acdf950090384cb207b4abd358b29b05ac7ce87397fbb367. Do not edit; run node scripts/sync-dresscode-concepts.mjs.
 import type {
   ConceptRecommendationResult,
   ConceptSuggestion,
@@ -281,7 +281,12 @@ export function recommendOutfits(
       if (result) (result.kind === 'special' ? special : normal).push(result);
     }
   }
-  const selectedOutfits = [...normal, ...special]
+  const candidates = [...normal, ...special];
+  const topScoredOutfits = candidates
+    .filter((outfit) => Number.isFinite(outfit.score))
+    .sort((a, b) => b.score - a.score || compareId(a.id, b.id))
+    .slice(0, 3);
+  const selectedOutfits = [...candidates]
     .sort(
       (a, b) =>
         (scopeType === 'ACTIVITY'
@@ -294,6 +299,7 @@ export function recommendOutfits(
   return {
     outfits: selectedOutfits.filter((outfit) => outfit.kind !== 'special'),
     discovery_outfits: selectedOutfits.filter((outfit) => outfit.kind === 'special'),
+    top_scored_outfits: topScoredOutfits,
     missing_context: missing,
     reason:
       normal.length || special.length

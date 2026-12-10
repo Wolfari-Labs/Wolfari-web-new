@@ -61,7 +61,7 @@
   display: block;
   color: #45846d;
   font-size: 10px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.8px;
 }
 
@@ -69,7 +69,7 @@
   display: block;
   margin-top: 6px;
   font-size: 27px;
-  font-weight: 750;
+  font-weight: 700;
   line-height: 1.25;
   letter-spacing: -0.7px;
 }
@@ -166,12 +166,51 @@
   margin-top: 6px;
   color: var(--primary);
   font-size: 12px;
-  font-weight: 750;
+  font-weight: 700;
 }
 
 .continue svg {
   width: 15px;
   height: 15px;
+}
+
+.footer {
+  margin-top: 22px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.backButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.backButton svg {
+  width: 16px;
+  height: 16px;
+}
+
+.backButton:hover:not(:disabled) {
+  color: var(--primary);
+}
+
+.backButton:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+.backButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 :global([data-theme='dark']) .dialog {

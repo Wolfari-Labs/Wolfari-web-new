@@ -156,31 +156,7 @@ const PACKING: Record<number, [string, string, string, boolean, number | null][]
 const DRESS: Record<
   number,
   [DressCode['scope_type'], number | null, string, string, string[] | null][]
-> = {
-  1: [
-    [
-      'TRIP',
-      null,
-      'Gọn nhẹ ngày mưa',
-      'Tông màu: xanh navy, xám, xanh rêu. Tháng 12 miền Trung hay mưa: đồ nhanh khô, áo mưa mỏng, dép quai hậu.',
-      null,
-    ],
-    [
-      'DAY',
-      1,
-      'Đồ bơi và áo khoác mỏng',
-      'Sáng tắm biển Mỹ Khê, chiều lên Bà Nà. Trên núi lạnh hơn dưới biển, nhớ mang áo khoác.',
-      null,
-    ],
-    [
-      'ACTIVITY',
-      7,
-      'Áo dài phố cổ',
-      'Tông màu: vàng, trắng, be. Áo dài hoặc váy sáng màu cho ảnh đêm hoa đăng.',
-      null,
-    ],
-  ],
-};
+> = {};
 
 const tripIndex = (tripId: string) => Number(tripId.slice(-12));
 const mockId = (prefix: string, trip: number, index: number) =>

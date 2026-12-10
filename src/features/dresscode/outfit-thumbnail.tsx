@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Shirt } from 'lucide-react';
+import { ImageOff, Shirt } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useDresscodeCopy } from './dresscode-copy';
 import { outfitDisplayName } from './dresscode-model';
+import { outfitCoverStyle, outfitReferenceImage } from './outfit-library-model';
 import type { DresscodeRepository, OutfitReferenceImage } from './dresscode-types';
 
 export interface OutfitThumbnailProps {
@@ -16,6 +17,7 @@ export interface OutfitThumbnailProps {
   decorative?: boolean;
   fit?: 'cover' | 'contain';
   original?: boolean;
+  showPlaceholderCaption?: boolean;
   className?: string;
 }
 
@@ -57,16 +59,18 @@ export function OutfitThumbnail({
   repository,
   tripId,
   mediaId,
-  referenceImage,
+  referenceImage: suppliedReferenceImage,
   version,
   free = false,
   decorative = true,
   fit = 'cover',
   original = false,
+  showPlaceholderCaption = false,
   className,
 }: OutfitThumbnailProps) {
   const { copy, language } = useDresscodeCopy();
   const displayName = outfitDisplayName(name);
+  const referenceImage = outfitReferenceImage(name, suppliedReferenceImage);
   const key = JSON.stringify([tripId, mediaId, referenceImage?.url, version, free, original]);
   const [image, setImage] = useState<{
     key: string;
@@ -177,7 +181,9 @@ export function OutfitThumbnail({
               ? 'block h-auto max-h-full w-auto max-w-full object-contain'
               : 'size-full object-cover'
           }
+          style={mediaId || fit !== 'cover' || original ? undefined : outfitCoverStyle(name)}
           loading="lazy"
+          decoding="async"
           referrerPolicy="no-referrer"
           onError={() => {
             if (!mediaId && original && referenceImage?.url && url !== referenceImage.url) {
@@ -188,6 +194,39 @@ export function OutfitThumbnail({
             setImage({ key, repository, url: null, failed: true });
           }}
         />
+      ) : showPlaceholderCaption ? (
+        <span
+          className={cn(
+            'flex size-full flex-col items-center justify-center gap-1.5 px-2 py-1 text-center',
+            free && 'bg-primary-soft/60 text-primary',
+          )}
+        >
+          {free ? (
+            <Shirt className="size-7 shrink-0" aria-hidden="true" />
+          ) : (
+            <ImageOff className="size-6 shrink-0" aria-hidden="true" />
+          )}
+          <span className="grid gap-0.5 text-[10px] leading-snug">
+            {free ? (
+              <>
+                <strong>
+                  {language === 'en' ? 'Your choice of clothing' : 'Tùy chọn trang phục'}
+                </strong>
+                <span>{language === 'en' ? 'Wear anything you like' : 'Mặc gì cũng được'}</span>
+              </>
+            ) : (
+              <span>
+                {mediaId && repository.media && !failed
+                  ? language === 'en'
+                    ? 'Loading image…'
+                    : 'Đang tải ảnh…'
+                  : language === 'en'
+                    ? 'No outfit image yet'
+                    : 'Chưa có ảnh mô tả'}
+              </span>
+            )}
+          </span>
+        </span>
       ) : (
         <Shirt className="size-5" aria-hidden="true" />
       )}

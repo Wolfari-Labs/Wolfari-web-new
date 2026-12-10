@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   canEnd,
+  canEndProposal,
   combinedOptions,
   hasCombinedOptions,
   leaders,
@@ -8,6 +9,7 @@ import {
   normalizeHex,
   matchedCombination,
   validSelection,
+  winningOptions,
 } from './dresscode-model';
 import type { Proposal, Round } from './dresscode-types';
 
@@ -139,5 +141,76 @@ describe('dress code confirmation boundaries', () => {
     expect(normalizeHex('#abc')).toBe('#AABBCC');
     expect(normalizeHex('6f4ba3')).toBe('#6F4BA3');
     expect(normalizeHex('url(x)')).toBeNull();
+  });
+
+  it.each([
+    [4, 2, false],
+    [4, 3, true],
+    [6, 3, false],
+    [6, 4, true],
+    [10, 2, false],
+    [10, 5, false],
+    [10, 6, true],
+  ])(
+    'requires an absolute majority of %s members, not only the %s who voted',
+    (members, votes, allowed) => {
+      const current = proposal({
+        base_decision_id: 'official',
+        required_attributes: ['GARMENT'],
+        rounds: [round({ status: 'CLOSED', eligible_voter_count: members })],
+        ready_results: {
+          GARMENT: {
+            counts: { shirt: votes },
+            total_votes: votes,
+            winning_option_ids: ['shirt'],
+          },
+        },
+        replacement_vote: {
+          eligible_voter_count: members,
+          required_votes: Math.floor(members / 2) + 1,
+          support_count: votes,
+          deadline_at: deadline,
+          deadline_reached: true,
+          has_majority: allowed,
+          majority_option_ids: allowed ? { GARMENT: ['shirt'] } : {},
+        },
+      });
+      expect(validSelection(current, { GARMENT: 'shirt' }, Date.parse(deadline))).toBe(allowed);
+    },
+  );
+
+  it.each(['OPEN', 'CLOSED'] as const)(
+    'does not finalize a replacement before its deadline even with 100%% turnout and round status %s',
+    (status) => {
+      const current = proposal({ base_decision_id: 'official' });
+      const complete = round({ status, completed_member_count: 4 });
+      expect(canEndProposal(current, complete, Date.parse(deadline) - 1)).toBe(false);
+      expect(canEndProposal(current, complete, Date.parse(deadline))).toBe(true);
+    },
+  );
+
+  it('fails closed when separate attribute leaders do not have coherent whole-option majority support', () => {
+    const current = proposal({
+      base_decision_id: 'official',
+      rounds: [round({ status: 'CLOSED', eligible_voter_count: 5 })],
+      ready_results: {
+        COLOR: { counts: { blue: 3 }, total_votes: 5, winning_option_ids: ['blue'] },
+        GARMENT: { counts: { shirt: 3 }, total_votes: 5, winning_option_ids: ['shirt'] },
+      },
+      replacement_vote: {
+        eligible_voter_count: 5,
+        required_votes: 3,
+        support_count: 1,
+        deadline_at: deadline,
+        deadline_reached: true,
+        has_majority: false,
+        majority_option_ids: {},
+      },
+    });
+    expect(validSelection(current, { COLOR: 'blue', GARMENT: 'shirt' })).toBe(false);
+    expect(missingAttributes(current)).toEqual(['COLOR', 'GARMENT']);
+    delete current.replacement_vote;
+    expect(winningOptions(current, 'COLOR')).toEqual([]);
+    expect(validSelection(current, { COLOR: 'blue', GARMENT: 'shirt' })).toBe(false);
   });
 });

@@ -9,7 +9,7 @@ import { createMockFundRepository } from '@/features/fund/fund-repository.mock';
 import { createMockTripsRepository, MOCK_TRIPS } from '@/features/trips/trips-repository.mock';
 import { createMockWeatherRepository } from '@/features/weather/weather-repository.mock';
 import { createMockPlanRepository } from './plan-repository.mock';
-import type { PlanRepository } from './plan-repository';
+import type { DressCodeInput, PlanRepository } from './plan-repository';
 
 const trip = MOCK_TRIPS[0]!; // Đà Nẵng – Hội An, 20–23 Dec 2026
 
@@ -43,6 +43,42 @@ function readOnly(plan: PlanRepository): PlanRepository {
   };
 }
 
+async function planWithSavedLooks() {
+  const plan = createMockPlanRepository();
+  const current = await plan.get(trip.id);
+  const lantern = current.activities.find(
+    (activity) => activity.title === 'Thả hoa đăng sông Hoài',
+  )!;
+  const looks: DressCodeInput[] = [
+    {
+      scopeType: 'ACTIVITY',
+      planDate: null,
+      activityId: lantern.id,
+      label: 'Áo dài phố cổ',
+      description: 'Tông màu: vàng, trắng, be. Áo dài hoặc váy sáng màu cho ảnh đêm hoa đăng.',
+    },
+    {
+      scopeType: 'TRIP',
+      planDate: null,
+      activityId: null,
+      label: 'Gọn nhẹ ngày mưa',
+      description: 'Tông màu: xanh navy, xám, xanh rêu. Đồ nhanh khô cho ngày mưa.',
+    },
+    {
+      scopeType: 'DAY',
+      planDate: '2026-12-21',
+      activityId: null,
+      label: 'Đồ bơi và áo khoác mỏng',
+      description: 'Sáng tắm biển, chiều lên núi.',
+    },
+  ];
+  for (const look of looks) {
+    const { plan_version: version } = await plan.get(trip.id);
+    await plan.createDressCode(trip.id, version, look);
+  }
+  return plan;
+}
+
 beforeEach(() => {
   // jsdom has no object URLs; reference images use them.
   URL.createObjectURL = vi.fn(() => 'blob:reference');
@@ -54,8 +90,16 @@ afterEach(() => {
 });
 
 describe('dress codes', () => {
+  it('starts without the three active sample dresscodes', async () => {
+    renderAt('dress-code');
+    expect(await screen.findByText('Chưa có trang phục nào')).toBeVisible();
+    expect(screen.queryByRole('list', { name: 'Trang phục' })).not.toBeInTheDocument();
+    for (const label of ['Gọn nhẹ ngày mưa', 'Đồ bơi và áo khoác mỏng', 'Áo dài phố cổ'])
+      expect(screen.queryByText(label, { exact: true })).not.toBeInTheDocument();
+  });
+
   it('shows each look as a photo card in trip order, with its colours as swatches', async () => {
-    const user = renderAt('dress-code');
+    const user = renderAt('dress-code', await planWithSavedLooks());
     expect(
       await screen.findByRole('heading', { name: 'Trang phục', level: 2 }),
     ).toBeInTheDocument();
@@ -155,7 +199,7 @@ describe('dress codes', () => {
   });
 
   it('suggests dress codes for activities and adds one as an activity dress code', async () => {
-    const user = renderAt('dress-code');
+    const user = renderAt('dress-code', await planWithSavedLooks());
     await user.click(await screen.findByRole('button', { name: 'Gợi ý trang phục' }));
     const dialog = await screen.findByRole('dialog', { name: 'Gợi ý trang phục' });
     const list = await within(dialog).findByRole('list', { name: 'Các gợi ý' });

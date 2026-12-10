@@ -83,6 +83,116 @@ function decision(id: string, extra: Partial<Decision> = {}): Decision {
 }
 
 describe('Dresscode board records and chosen rules', () => {
+  it.each(['DRAFT', 'VOTING', 'CLOSED'] as const)(
+    'omits superseded confirmed cards while keeping the active rule and its %s replacement',
+    (status) => {
+      const old = proposal('old', { status: 'CONFIRMED' });
+      const current = proposal('current', {
+        status: 'CONFIRMED',
+        base_decision_id: 'old-decision',
+      });
+      const pending = proposal('pending', {
+        status,
+        base_decision_id: 'current-decision',
+      });
+      const state = workflow({
+        proposals: [old, current, pending],
+        decisions: [
+          decision('old-decision', { proposal_id: old.id, active: false }),
+          decision('current-decision', { proposal_id: current.id, scope_version: 2 }),
+        ],
+      });
+      const before = structuredClone(state);
+
+      expect(buildDresscodeBoardItems(state).map((item) => item.key)).toEqual([
+        'proposal:current',
+        'proposal:pending',
+      ]);
+      expect(state).toEqual(before);
+    },
+  );
+
+  it('uses a present active confirmed replacement when historical decisions are omitted', () => {
+    const state = workflow({
+      proposals: [
+        proposal('old', { status: 'CONFIRMED' }),
+        proposal('current', { status: 'CONFIRMED' }),
+      ],
+      decisions: [decision('current-decision', { proposal_id: 'current', scope_version: 2 })],
+    });
+
+    expect(buildDresscodeBoardItems(state).map((item) => item.key)).toEqual(['proposal:current']);
+    expect(state.proposals.map((item) => item.id)).toEqual(['old', 'current']);
+  });
+
+  it('does not restore a confirmed record explicitly marked inactive when no replacement is available', () => {
+    const state = workflow({
+      proposals: [proposal('old', { status: 'CONFIRMED' })],
+      decisions: [decision('old-decision', { proposal_id: 'old', active: false })],
+    });
+
+    expect(buildDresscodeBoardItems(state)).toEqual([]);
+    expect(state.proposals[0]?.status).toBe('CONFIRMED');
+    expect(state.decisions).toHaveLength(1);
+  });
+
+  it('preserves confirmed cards when decision metadata is missing, orphaned or for another scope', () => {
+    const unknown = proposal('unknown', { status: 'CONFIRMED' });
+    const pending = proposal('pending');
+    const cases: Decision[][] = [
+      [],
+      [decision('orphan', { proposal_id: 'missing-proposal' })],
+      [decision('pending-decision', { proposal_id: pending.id })],
+      [
+        decision('wrong-scope', {
+          proposal_id: unknown.id,
+          scope_key: 'DAY:2026-12-10',
+          active: false,
+        }),
+      ],
+    ];
+
+    for (const decisions of cases) {
+      expect(
+        buildDresscodeBoardItems(workflow({ proposals: [unknown, pending], decisions })).map(
+          (item) => item.key,
+        ),
+      ).toEqual(['proposal:unknown', 'proposal:pending']);
+    }
+  });
+
+  it('keeps exact active decisions and independent scopes despite inactive history', () => {
+    const state = workflow({
+      proposals: [
+        proposal('trip', { status: 'CONFIRMED' }),
+        proposal('day', {
+          status: 'CONFIRMED',
+          scope_type: 'DAY',
+          scope_key: 'DAY:2026-12-10',
+          plan_date: '2026-12-10',
+        }),
+        proposal('activity', {
+          status: 'CONFIRMED',
+          scope_type: 'ACTIVITY',
+          scope_key: 'ACTIVITY:visit',
+          target_id: 'visit',
+        }),
+      ],
+      decisions: [
+        decision('old-trip', { proposal_id: 'trip', active: false }),
+        decision('current-trip', { proposal_id: 'trip', scope_version: 2 }),
+        decision('current-day', { proposal_id: 'day', scope_key: 'DAY:2026-12-10' }),
+        decision('current-activity', { proposal_id: 'activity', scope_key: 'ACTIVITY:visit' }),
+      ],
+    });
+
+    expect(buildDresscodeBoardItems(state).map((item) => item.key)).toEqual([
+      'proposal:trip',
+      'proposal:day',
+      'proposal:activity',
+    ]);
+  });
+
   it.each(['GARMENT', 'COLOR'] as const)(
     'identifies the confirmed complete pair when multiple options share the same %s rule',
     (repeated) => {

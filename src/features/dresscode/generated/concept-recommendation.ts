@@ -1,5 +1,5 @@
 // Generated from Wolfari-backend/apps/trip-workspace-service/src/dresscode/concept-recommendation.ts.
-// Normalized source SHA-256: 8232e57b1edaf64b422a3f2958102b53c087fc3eb47eb023267790a971def90c. Do not edit; run node scripts/sync-dresscode-concepts.mjs.
+// Normalized source SHA-256: b9a61b27547d978ab6adf40f355fb5e75d79186faefcfce06a6db0aec7241202. Do not edit; run node scripts/sync-dresscode-concepts.mjs.
 import { CONCEPT_CATALOG_DATA, CONCEPT_SOURCE_SHA256 } from './concept-catalog-data';
 import { calculateConceptRankingScore } from './concept-ranking';
 import {
@@ -76,6 +76,8 @@ export type ConceptSuggestion = ConceptCatalogItem & {
 export type ConceptRecommendationResult = {
   outfits: ConceptSuggestion[];
   discovery_outfits: ConceptSuggestion[];
+  /** Score-only preview; existing editor recommendations retain their selection priorities. */
+  top_scored_outfits?: ConceptSuggestion[];
   missing_context: { activity_id: string; fields: string[] }[];
   reason: 'READY' | 'NEED_ACTIVITIES' | 'NEED_CONTEXT' | 'NO_CONTEXT_MATCH';
   model_version: string;

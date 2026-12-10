@@ -1,5 +1,9 @@
 # WOLFARI — KẾ HOẠCH FRONTEND DRESSCODE V1.1
 
+> Cập nhật 11/12/2026: luồng quản lý Dresscode bắt buộc **Hủy → Đã hủy → Xóa**. Mọi bản chưa hủy, kể cả đã chốt, chỉ có **Hủy Dresscode** kèm xác nhận. Hủy ngừng áp dụng, rời danh sách mặc định và vẫn xem được trong **Bộ lọc → Đã hủy**. Chỉ bản đã hủy có **Xóa Dresscode**. Quyết định này thay thế mô tả ngừng/xóa bản đang áp dụng trong snapshot bên dưới.
+
+> Cập nhật 11/12/2026: [Quy tắc phương án bình chọn](POLL_OPTION_POLICY.md) thay thế các quy định cũ về khóa sau phiếu đầu. Sau khi tạo cuộc bình chọn, phương án đã thêm không được sửa/xóa; vẫn được thêm phương án mới khi đang mở mà giữ nguyên phiếu.
+
 > Snapshot kế hoạch. Tiến độ và bằng chứng triển khai hiện tại: [Implementation status](IMPLEMENTATION_STATUS.md).
 
 **Ngày lập:** 09/12/2026\
@@ -20,43 +24,43 @@ Tài liệu này là kế hoạch, không phải bằng chứng tính năng đã
 
 ### 1.1. Trạng thái Git dùng làm cơ sở
 
-| Repository | Nhánh/HEAD | Trạng thái và cách sử dụng |
-|---|---|---|
-| Frontend | `feature/dresscode-v1.1` tại `c5799269e68f53544012d758631872058a923a39` | Đã được tạo từ `main` đã xác minh; working tree sạch tại thời điểm khảo sát. Không chỉnh mã ứng dụng trong bước lập kế hoạch. |
-| Backend | `feat/dresscode-outfit-suggestions` tại `788177c954e08f092ef75313da414e71db17bd5b` | Giữ nguyên nhánh và 30 file modified + 2 file untracked đã ghi nhận trong phiên. Kế hoạch dựa trên cả nội dung working tree liên quan; không chỉ dựa trên HEAD. |
+| Repository | Nhánh/HEAD                                                                         | Trạng thái và cách sử dụng                                                                                                                                      |
+| ---------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Frontend   | `feature/dresscode-v1.1` tại `c5799269e68f53544012d758631872058a923a39`            | Đã được tạo từ `main` đã xác minh; working tree sạch tại thời điểm khảo sát. Không chỉnh mã ứng dụng trong bước lập kế hoạch.                                   |
+| Backend    | `feat/dresscode-outfit-suggestions` tại `788177c954e08f092ef75313da414e71db17bd5b` | Giữ nguyên nhánh và 30 file modified + 2 file untracked đã ghi nhận trong phiên. Kế hoạch dựa trên cả nội dung working tree liên quan; không chỉ dựa trên HEAD. |
 
 Các thao tác đọc Git, đọc source và tính SHA-256 không xác nhận tính năng chạy được. Theo yêu cầu bổ sung, ba bản sao kế hoạch được commit vào `Wolfari-web-new/docs/dresscode-v1.1/` trên nhánh mới; các bản ở workspace root vẫn được giữ. Không commit mã ứng dụng, push, deployment, thay đổi dependency hoặc database trong bước này.
 
 ## 2. Các quyết định nghiệp vụ phải giữ
 
-| Chủ đề | Quy tắc để triển khai |
-|---|---|
-| Phạm vi | `TRIP`, `DAY`, `SESSION`, `ACTIVITY`; ưu tiên hiệu lực hoạt động → buổi → ngày → chuyến, riêng cho từng thuộc tính. |
-| Một màu chính | `FIXED` có đúng một màu chính/tên/HEX. `FREE` và `INHERIT` là lựa chọn có nghĩa riêng. Nhiều phương án màu để bỏ phiếu không phải bảng nhiều màu trong một phương án. |
-| Trang phục | `REQUIRED`, `RECOMMENDED`, `FREE`, `INHERIT`; cho tập biến thể được chấp nhận. Không có quy trình ngoại lệ cá nhân. |
-| Hai nội dung | Màu và trang phục bình chọn độc lập; không tạo tổ hợp màu × trang phục. Đề xuất chỉ đổi một thuộc tính giữ nguyên thuộc tính còn lại. |
-| Đề xuất chung hỏi hai nội dung | **Chờ cả hai kết quả**. Không chốt riêng màu khi trang phục của cùng đề xuất chưa có kết quả. Áp dụng mọi thuộc tính muốn đổi trong một lần xác nhận nguyên tử. |
-| Một nội dung thiếu kết quả | Giữ kết quả đã sẵn sàng ở trạng thái chờ; chỉ mở vòng mới cho câu hỏi còn thiếu. Không bỏ hoặc tự áp dụng phần đã có kết quả. |
-| Quyền | Chủ chuyến chốt mọi quy ước. Plan Editors quản lý nháp chung, mở/hủy bình chọn. Thành viên hiện tại được thêm phương án/ảnh trước phiếu đầu tiên theo phạm vi quyền được backend trả về. |
-| Kết thúc để chốt | Đã tới hạn **hoặc** 100% thành viên đủ điều kiện đã bỏ phiếu. Không có ngưỡng tham gia/đồng thuận tối thiểu. |
-| Đạt 100% trước hạn | Không tự đóng. Vẫn OPEN, vẫn cho đổi phiếu; chủ chuyến nhấn xác nhận thì backend kiểm tra lại dưới lock. Hết hạn là ranh giới chấm dứt quyền bỏ phiếu. |
-| Phương án được chốt | Chỉ phương án có số phiếu hợp lệ cao nhất; hòa thì chủ chuyến chọn một phương án đồng dẫn đầu hoặc mở bình chọn lại. Không chốt phương án ít phiếu hơn. |
-| Không có phiếu | Không có phương án thắng. Proposal chỉ đổi một thuộc tính có thể mở vòng mới hoặc chủ chuyến dùng Lưu ngay nếu không ghi đè nội dung đã được bình chọn trước đó. Common proposal hai nội dung không dùng direct fallback cho phần thiếu; giữ kết quả đã sẵn sàng và mở vòng mới chỉ hỏi phần thiếu. |
-| Thành viên khi OPEN | Tập thành viên hiện tại; người mới được tham gia, phiếu của người đã rời chuyến bị loại khỏi tally hiện hành. |
-| Khi CLOSED | Snapshot cố định. Hết hạn dùng cutoff là hạn đã công bố; kết thúc sớm dùng instant backend xử lý xác nhận của chủ chuyến. Thay đổi thành viên sau cutoff không sửa kết quả đã đóng. |
-| Tính lại trước xác nhận | Nếu mất điều kiện 100% do có thành viên mới hoặc thay đổi hợp lệ khác, từ chối kết thúc sớm, refetch và giải thích ngắn. Không coi dữ liệu vừa hiện trên FE là thẩm quyền chốt. |
-| Khóa phương án | Phiếu đầu ở bất kỳ câu hỏi nào khóa toàn round, kể cả câu hỏi còn 0 phiếu, gồm chữ, ảnh, biến thể, mức yêu cầu và phạm vi; không có ngoại lệ sửa lỗi chữ trong lần phát hành này. Voter rời nhóm/tally về 0 không mở khóa. Thay đổi phải tạo vòng/phiên bản mới; phiếu cũ giữ trong lịch sử, không chuyển phiếu. |
-| Nguồn xác nhận | Theo **từng thuộc tính**. Thuộc tính chốt trực tiếp được chủ chuyến sửa và thông báo; thuộc tính đã chốt qua vote phải bình chọn lại. Không dùng xóa/tạo mới/ghi đè cấp dưới để vượt quy tắc. |
-| Bản thay thế | Mỗi scope có một đề xuất thay thế chung đang xử lý. Bản đang hiệu lực tiếp tục áp dụng tới khi bản mới được chủ chuyến xác nhận; hủy đề xuất không làm mất bản cũ. |
-| Buổi | Mỗi hoạt động thuộc tối đa một buổi theo phân loại đã xác nhận; hệ thống gợi ý, người có quyền chuẩn bị lựa chọn. Hoạt động chưa có giờ và chưa được gán thì chưa thuộc buổi nào; không tự gán buổi sáng vì thiếu dữ liệu. |
-| Phạm vi chọn một phần | Với DAY/SESSION, hiệu lực là giao của danh sách được chọn và hoạt động hiện thuộc ngày/buổi đó. Chuyển hoạt động sang ngày/buổi khác làm mất quy tắc ngày/buổi cũ, theo phạm vi đích. Dresscode ACTIVITY vẫn theo đúng itinerary item/lần ghé. |
-| Ảnh | Tham khảo; nhiều ảnh một phương án; ảnh thành viên được đưa trực tiếp trước phiếu đầu tiên. Không suy giới tính, mức bắt buộc hoặc màu chính từ ảnh. |
-| Giới hạn ảnh dự kiến | Engineering default đã thống nhất cho phần mới: tối đa **6 ảnh/phương án**, JPEG/PNG, tối đa **2 MiB/ảnh**. Đây là giới hạn dự kiến, không phải năng lực sáu ảnh đang có. Không suy ra giới hạn sáu phương án bình chọn. |
-| Giới hạn phương án ban đầu | Dùng lại giới hạn kỹ thuật hiện có tối đa **10 phương án/câu hỏi** theo BE-13, không coi đây là quyết định nghiệp vụ mới của người dùng. Sau khóa yêu cầu chờ/vòng mới; không bổ sung quota riêng theo thành viên, dedup, inbox vòng sau, tự nhóm ảnh hoặc hàng duyệt trước đăng. |
-| Xử lý ảnh không phù hợp | Thành viên có thể báo cáo; chỉ chủ chuyến được ẩn asset minh họa không phù hợp với audit và placeholder. Không sửa chữ, option hoặc phiếu, không xóa evidence và không dùng moderation làm quyền sửa nội dung đã khóa. |
-| Thư viện | Có thể rỗng ở lần phát hành đầu. Chọn ảnh tải lên/nhập tay vẫn phải hoạt động. |
-| Sự phù hợp | Chủ chuyến rà soát; chỉ hiển thị cảnh báo có căn cứ. Không giả lập bộ máy phán đoán thẩm mỹ hoặc tự sửa kết quả để “phù hợp”. |
-| Dữ liệu cũ | Quy ước legacy đã chốt không bị tự sửa. Poll legacy chưa chốt được hủy theo quy trình chuyển đổi, giữ lịch sử và chuẩn bị typed draft để rà soát. Không suy mô tả mơ hồ thành REQUIRED. |
+| Chủ đề                         | Quy tắc để triển khai                                                                                                                                                                                                                                                                                            |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Phạm vi                        | `TRIP`, `DAY`, `SESSION`, `ACTIVITY`; ưu tiên hiệu lực hoạt động → buổi → ngày → chuyến, riêng cho từng thuộc tính.                                                                                                                                                                                              |
+| Một màu chính                  | `FIXED` có đúng một màu chính/tên/HEX. `FREE` và `INHERIT` là lựa chọn có nghĩa riêng. Nhiều phương án màu để bỏ phiếu không phải bảng nhiều màu trong một phương án.                                                                                                                                            |
+| Trang phục                     | `REQUIRED`, `RECOMMENDED`, `FREE`, `INHERIT`; cho tập biến thể được chấp nhận. Không có quy trình ngoại lệ cá nhân.                                                                                                                                                                                              |
+| Hai nội dung                   | Màu và trang phục bình chọn độc lập; không tạo tổ hợp màu × trang phục. Đề xuất chỉ đổi một thuộc tính giữ nguyên thuộc tính còn lại.                                                                                                                                                                            |
+| Đề xuất chung hỏi hai nội dung | **Chờ cả hai kết quả**. Không chốt riêng màu khi trang phục của cùng đề xuất chưa có kết quả. Áp dụng mọi thuộc tính muốn đổi trong một lần xác nhận nguyên tử.                                                                                                                                                  |
+| Một nội dung thiếu kết quả     | Giữ kết quả đã sẵn sàng ở trạng thái chờ; chỉ mở vòng mới cho câu hỏi còn thiếu. Không bỏ hoặc tự áp dụng phần đã có kết quả.                                                                                                                                                                                    |
+| Quyền                          | Chủ chuyến chốt mọi quy ước. Plan Editors quản lý nháp chung, mở/hủy bình chọn. Thành viên hiện tại được thêm phương án/ảnh trước phiếu đầu tiên theo phạm vi quyền được backend trả về.                                                                                                                         |
+| Kết thúc để chốt               | Đã tới hạn **hoặc** 100% thành viên đủ điều kiện đã bỏ phiếu. Không có ngưỡng tham gia/đồng thuận tối thiểu.                                                                                                                                                                                                     |
+| Đạt 100% trước hạn             | Không tự đóng. Vẫn OPEN, vẫn cho đổi phiếu; chủ chuyến nhấn xác nhận thì backend kiểm tra lại dưới lock. Hết hạn là ranh giới chấm dứt quyền bỏ phiếu.                                                                                                                                                           |
+| Phương án được chốt            | Chỉ phương án có số phiếu hợp lệ cao nhất; hòa thì chủ chuyến chọn một phương án đồng dẫn đầu hoặc mở bình chọn lại. Không chốt phương án ít phiếu hơn.                                                                                                                                                          |
+| Không có phiếu                 | Không có phương án thắng. Proposal chỉ đổi một thuộc tính có thể mở vòng mới hoặc chủ chuyến dùng Lưu ngay nếu không ghi đè nội dung đã được bình chọn trước đó. Common proposal hai nội dung không dùng direct fallback cho phần thiếu; giữ kết quả đã sẵn sàng và mở vòng mới chỉ hỏi phần thiếu.              |
+| Thành viên khi OPEN            | Tập thành viên hiện tại; người mới được tham gia, phiếu của người đã rời chuyến bị loại khỏi tally hiện hành.                                                                                                                                                                                                    |
+| Khi CLOSED                     | Snapshot cố định. Hết hạn dùng cutoff là hạn đã công bố; kết thúc sớm dùng instant backend xử lý xác nhận của chủ chuyến. Thay đổi thành viên sau cutoff không sửa kết quả đã đóng.                                                                                                                              |
+| Tính lại trước xác nhận        | Nếu mất điều kiện 100% do có thành viên mới hoặc thay đổi hợp lệ khác, từ chối kết thúc sớm, refetch và giải thích ngắn. Không coi dữ liệu vừa hiện trên FE là thẩm quyền chốt.                                                                                                                                  |
+| Khóa phương án                 | Phiếu đầu ở bất kỳ câu hỏi nào khóa toàn round, kể cả câu hỏi còn 0 phiếu, gồm chữ, ảnh, biến thể, mức yêu cầu và phạm vi; không có ngoại lệ sửa lỗi chữ trong lần phát hành này. Voter rời nhóm/tally về 0 không mở khóa. Thay đổi phải tạo vòng/phiên bản mới; phiếu cũ giữ trong lịch sử, không chuyển phiếu. |
+| Nguồn xác nhận                 | Theo **từng thuộc tính**. Thuộc tính chốt trực tiếp được chủ chuyến sửa và thông báo; thuộc tính đã chốt qua vote phải bình chọn lại. Không dùng xóa/tạo mới/ghi đè cấp dưới để vượt quy tắc.                                                                                                                    |
+| Bản thay thế                   | Mỗi scope có một đề xuất thay thế chung đang xử lý. Bản đang hiệu lực tiếp tục áp dụng tới khi bản mới được chủ chuyến xác nhận; hủy đề xuất không làm mất bản cũ.                                                                                                                                               |
+| Buổi                           | Mỗi hoạt động thuộc tối đa một buổi theo phân loại đã xác nhận; hệ thống gợi ý, người có quyền chuẩn bị lựa chọn. Hoạt động chưa có giờ và chưa được gán thì chưa thuộc buổi nào; không tự gán buổi sáng vì thiếu dữ liệu.                                                                                       |
+| Phạm vi chọn một phần          | Với DAY/SESSION, hiệu lực là giao của danh sách được chọn và hoạt động hiện thuộc ngày/buổi đó. Chuyển hoạt động sang ngày/buổi khác làm mất quy tắc ngày/buổi cũ, theo phạm vi đích. Dresscode ACTIVITY vẫn theo đúng itinerary item/lần ghé.                                                                   |
+| Ảnh                            | Tham khảo; nhiều ảnh một phương án; ảnh thành viên được đưa trực tiếp trước phiếu đầu tiên. Không suy giới tính, mức bắt buộc hoặc màu chính từ ảnh.                                                                                                                                                             |
+| Giới hạn ảnh dự kiến           | Engineering default đã thống nhất cho phần mới: tối đa **6 ảnh/phương án**, JPEG/PNG, tối đa **2 MiB/ảnh**. Đây là giới hạn dự kiến, không phải năng lực sáu ảnh đang có. Không suy ra giới hạn sáu phương án bình chọn.                                                                                         |
+| Giới hạn phương án ban đầu     | Dùng lại giới hạn kỹ thuật hiện có tối đa **10 phương án/câu hỏi** theo BE-13, không coi đây là quyết định nghiệp vụ mới của người dùng. Sau khóa yêu cầu chờ/vòng mới; không bổ sung quota riêng theo thành viên, dedup, inbox vòng sau, tự nhóm ảnh hoặc hàng duyệt trước đăng.                                |
+| Xử lý ảnh không phù hợp        | Thành viên có thể báo cáo; chỉ chủ chuyến được ẩn asset minh họa không phù hợp với audit và placeholder. Không sửa chữ, option hoặc phiếu, không xóa evidence và không dùng moderation làm quyền sửa nội dung đã khóa.                                                                                           |
+| Thư viện                       | Có thể rỗng ở lần phát hành đầu. Chọn ảnh tải lên/nhập tay vẫn phải hoạt động.                                                                                                                                                                                                                                   |
+| Sự phù hợp                     | Chủ chuyến rà soát; chỉ hiển thị cảnh báo có căn cứ. Không giả lập bộ máy phán đoán thẩm mỹ hoặc tự sửa kết quả để “phù hợp”.                                                                                                                                                                                    |
+| Dữ liệu cũ                     | Quy ước legacy đã chốt không bị tự sửa. Poll legacy chưa chốt được hủy theo quy trình chuyển đổi, giữ lịch sử và chuẩn bị typed draft để rà soát. Không suy mô tả mơ hồ thành REQUIRED.                                                                                                                          |
 
 Các quyết định trên có ưu tiên hơn những ví dụ cũ trong test/mock hiện tại. Không dùng nội dung fixture như “tông màu: vàng, trắng, be” để tái đưa phối nhiều màu vào chức năng tạo mới.
 
@@ -64,31 +68,31 @@ Các quyết định trên có ưu tiên hơn những ví dụ cũ trong test/mo
 
 ### 3.1. Route, workspace và màn hình
 
-| Module | Hiện trạng quan sát | Hướng xử lý | Nguồn |
-|---|---|---|---|
-| Routing | Đã có `/app/trips/:tripId/dress-code`, lazy-load `DressCodePage`. | Giữ route; nâng page hiện có làm entry cho workflow mới. | [router.tsx](../../src/app/router.tsx), route `dress-code`. |
-| Workspace | Tab `dress-code` dùng `Shirt`, ở nhóm lập kế hoạch. Sidebar desktop có chế độ thu gọn; mobile là thanh ngang. | Không thêm một chức năng Theme hoặc một tab Dresscode thứ hai. | [trip-workspace-page.tsx](../../src/features/trips/pages/trip-workspace-page.tsx), `TABS`, `Sidebar`, `visibleTabs`, `TripWorkspacePage`. |
-| Trang Dresscode | Photo-card grid, lọc ALL/TRIP/DAY/ACTIVITY, CRUD qua Plan. | Nâng riêng nội dung trang thành danh sách phẳng có trạng thái/poll; giữ ngôn ngữ thiết kế. | [dress-code-page.tsx](../../src/features/plan/pages/dress-code-page.tsx), `DressCodePage`, `LookCard`. |
-| Quyền hiện tại | `canEdit` lấy từ `plan.permissions.can_edit` và `dress_codes_write`; editor có sửa/xóa. | Tách quyền soạn, thêm option, vote, chốt; owner-only cho chốt và bảo vệ theo provenance. | Cùng file, `DressCodePage`, `LookCard`. |
-| Form | Ba scope; tên/mô tả, một ảnh; không có nháp workflow, typed mode màu/đồ, poll. | Tận dụng bố cục, grouping hoạt động, Field và preview ảnh; thay submit/data model. | [dress-code-dialog.tsx](../../src/features/plan/components/dress-code-dialog.tsx), `DressCodeDialog`, `DressForm`. |
-| Lịch trình | `ActivityRow` có title/time/place/description/warnings, DnD và nút complete/edit/move/delete. | Thêm chip Dresscode đọc hiệu lực, không đổi card hoặc luồng DnD. | [day-plan.tsx](../../src/features/plan/components/day-plan.tsx), `ActivityRow`, `DayPlan`. |
-| Tổng quan | Overview tái dùng dữ liệu Plan; chưa phải một màn hình quản lý Dresscode thứ hai. | Chỉ thêm liên kết/tóm tắt nhỏ nếu cần; cùng effective projection với lịch trình. | [overview-page.tsx](../../src/features/trips/pages/overview-page.tsx). |
+| Module          | Hiện trạng quan sát                                                                                           | Hướng xử lý                                                                                | Nguồn                                                                                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Routing         | Đã có `/app/trips/:tripId/dress-code`, lazy-load `DressCodePage`.                                             | Giữ route; nâng page hiện có làm entry cho workflow mới.                                   | [router.tsx](../../src/app/router.tsx), route `dress-code`.                                                                               |
+| Workspace       | Tab `dress-code` dùng `Shirt`, ở nhóm lập kế hoạch. Sidebar desktop có chế độ thu gọn; mobile là thanh ngang. | Không thêm một chức năng Theme hoặc một tab Dresscode thứ hai.                             | [trip-workspace-page.tsx](../../src/features/trips/pages/trip-workspace-page.tsx), `TABS`, `Sidebar`, `visibleTabs`, `TripWorkspacePage`. |
+| Trang Dresscode | Photo-card grid, lọc ALL/TRIP/DAY/ACTIVITY, CRUD qua Plan.                                                    | Nâng riêng nội dung trang thành danh sách phẳng có trạng thái/poll; giữ ngôn ngữ thiết kế. | [dress-code-page.tsx](../../src/features/plan/pages/dress-code-page.tsx), `DressCodePage`, `LookCard`.                                    |
+| Quyền hiện tại  | `canEdit` lấy từ `plan.permissions.can_edit` và `dress_codes_write`; editor có sửa/xóa.                       | Tách quyền soạn, thêm option, vote, chốt; owner-only cho chốt và bảo vệ theo provenance.   | Cùng file, `DressCodePage`, `LookCard`.                                                                                                   |
+| Form            | Ba scope; tên/mô tả, một ảnh; không có nháp workflow, typed mode màu/đồ, poll.                                | Tận dụng bố cục, grouping hoạt động, Field và preview ảnh; thay submit/data model.         | [dress-code-dialog.tsx](../../src/features/plan/components/dress-code-dialog.tsx), `DressCodeDialog`, `DressForm`.                        |
+| Lịch trình      | `ActivityRow` có title/time/place/description/warnings, DnD và nút complete/edit/move/delete.                 | Thêm chip Dresscode đọc hiệu lực, không đổi card hoặc luồng DnD.                           | [day-plan.tsx](../../src/features/plan/components/day-plan.tsx), `ActivityRow`, `DayPlan`.                                                |
+| Tổng quan       | Overview tái dùng dữ liệu Plan; chưa phải một màn hình quản lý Dresscode thứ hai.                             | Chỉ thêm liên kết/tóm tắt nhỏ nếu cần; cùng effective projection với lịch trình.           | [overview-page.tsx](../../src/features/trips/pages/overview-page.tsx).                                                                    |
 
 ### 3.2. Data layer, gợi ý, ảnh và kiểm thử hiện có
 
-| Module | Hiện trạng quan sát | Điểm cần xử lý |
-|---|---|---|
-| Plan contract | `DressCode` được lấy từ generated `plan.ts`; scope chỉ TRIP/DAY/ACTIVITY, dữ liệu tên/mô tả/ảnh legacy. | Không thêm modes bằng cách nhét vào `description`; dùng contract Dresscode mới. |
-| Repository | `PlanRepository` có `createDressCode`, `updateDressCode`, `deleteDressCode`, `uploadDressCodeImage`, `dressCodeImage`. | Giữ tương thích đọc legacy; không để các đường update/delete cũ vượt luật đã vote. |
-| Query | `usePlanWrite` đọc Plan version và invalidate Plan khi kết thúc; `useSaveDressCode` upload rồi attach. | Workflow mới cần scope/question/membership revisions và đối soát kết quả chưa rõ; không chỉ tái dùng một Plan version. |
-| Client | `apiRequest`/`apiBlob`, same-origin `/api/v1`, access token trong memory, refresh single-flight khi 401. | Tái sử dụng; không thêm fetch trực tiếp trong component. |
-| Mock | `createMockPlanRepository` có bộ dữ liệu và CRUD riêng; mock crew dựa trên mock trips. | Mock workflow mới phải chia sẻ member/Plan state, phản ánh vào/rời nhóm và chuyển hoạt động. |
-| Gợi ý local | `dress-ideas.ts` suy vùng/tháng, keyword thành phố; `DressIdeasPicker` dùng cả Plan cho scope không phải ACTIVITY. | Không coi đó là nguồn xác thực cho quy ước mới; chỉ dùng gợi ý có ngữ cảnh hoạt động phù hợp. |
-| Palette từ chữ | `splitPalette` bóc màu từ mô tả; `ideaText` hiện có thể sinh chuỗi nhiều màu. | Chỉ giữ như hiển thị nội dung legacy nếu cần; official single color phải là field có kiểu. |
-| Gợi ý server cũ | `SuggestionsPanel.add` gọi apply, tạo DressCode ngay vào Plan. | Dresscode mới “Dùng gợi ý” chỉ điền draft/option; không dùng callback apply cũ để chốt. Packing giữ hành vi hiện có. |
-| Ảnh | `FilePreview`, `DressImage`, `DressCover` có object URL cleanup, ảnh private bằng Blob; upload hiện JPEG/PNG tối đa 2 MiB. | Mở rộng asset theo option, tối đa sáu ảnh như default mới; nhãn tham khảo và ownership/access do BE xác nhận. |
-| Generated | `generated/README.md` ghi ref `a1fa74d`; chưa có module generated dresscode. | Chốt OpenAPI mới rồi regenerate, kiểm provenance thực của nguồn như phần 9. |
-| Tests | Vitest + Testing Library/jsdom trong `vite.config.ts`; đã có dresscode/ideas/suggestions/itinerary/workspace tests. | Mở rộng semantic workflow; không coi jsdom là bằng chứng responsive/browser hoặc live BE. |
+| Module          | Hiện trạng quan sát                                                                                                        | Điểm cần xử lý                                                                                                         |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Plan contract   | `DressCode` được lấy từ generated `plan.ts`; scope chỉ TRIP/DAY/ACTIVITY, dữ liệu tên/mô tả/ảnh legacy.                    | Không thêm modes bằng cách nhét vào `description`; dùng contract Dresscode mới.                                        |
+| Repository      | `PlanRepository` có `createDressCode`, `updateDressCode`, `deleteDressCode`, `uploadDressCodeImage`, `dressCodeImage`.     | Giữ tương thích đọc legacy; không để các đường update/delete cũ vượt luật đã vote.                                     |
+| Query           | `usePlanWrite` đọc Plan version và invalidate Plan khi kết thúc; `useSaveDressCode` upload rồi attach.                     | Workflow mới cần scope/question/membership revisions và đối soát kết quả chưa rõ; không chỉ tái dùng một Plan version. |
+| Client          | `apiRequest`/`apiBlob`, same-origin `/api/v1`, access token trong memory, refresh single-flight khi 401.                   | Tái sử dụng; không thêm fetch trực tiếp trong component.                                                               |
+| Mock            | `createMockPlanRepository` có bộ dữ liệu và CRUD riêng; mock crew dựa trên mock trips.                                     | Mock workflow mới phải chia sẻ member/Plan state, phản ánh vào/rời nhóm và chuyển hoạt động.                           |
+| Gợi ý local     | `dress-ideas.ts` suy vùng/tháng, keyword thành phố; `DressIdeasPicker` dùng cả Plan cho scope không phải ACTIVITY.         | Không coi đó là nguồn xác thực cho quy ước mới; chỉ dùng gợi ý có ngữ cảnh hoạt động phù hợp.                          |
+| Palette từ chữ  | `splitPalette` bóc màu từ mô tả; `ideaText` hiện có thể sinh chuỗi nhiều màu.                                              | Chỉ giữ như hiển thị nội dung legacy nếu cần; official single color phải là field có kiểu.                             |
+| Gợi ý server cũ | `SuggestionsPanel.add` gọi apply, tạo DressCode ngay vào Plan.                                                             | Dresscode mới “Dùng gợi ý” chỉ điền draft/option; không dùng callback apply cũ để chốt. Packing giữ hành vi hiện có.   |
+| Ảnh             | `FilePreview`, `DressImage`, `DressCover` có object URL cleanup, ảnh private bằng Blob; upload hiện JPEG/PNG tối đa 2 MiB. | Mở rộng asset theo option, tối đa sáu ảnh như default mới; nhãn tham khảo và ownership/access do BE xác nhận.          |
+| Generated       | `generated/README.md` ghi ref `a1fa74d`; chưa có module generated dresscode.                                               | Chốt OpenAPI mới rồi regenerate, kiểm provenance thực của nguồn như phần 9.                                            |
+| Tests           | Vitest + Testing Library/jsdom trong `vite.config.ts`; đã có dresscode/ideas/suggestions/itinerary/workspace tests.        | Mở rộng semantic workflow; không coi jsdom là bằng chứng responsive/browser hoặc live BE.                              |
 
 Nguồn đọc chính:
 
@@ -105,17 +109,17 @@ Nguồn đọc chính:
 
 ### 4.1. Thành phần và token tái sử dụng
 
-| Thành phần | Cách dùng |
-|---|---|
-| [Button](../../src/components/ui/button.tsx) | Giữ button tròn, variants primary/outline/ghost/danger, loading và disabled. Các hành động Lưu/Tạo bình chọn/Chốt có nhãn rõ. |
-| [Field/Input/Textarea](../../src/components/ui/input.tsx) | Giữ label, hint/error, `aria-describedby`, `aria-invalid`; không dùng placeholder thay label. |
-| [DialogContent](../../src/components/ui/dialog.tsx) | Mobile bottom sheet hiện có, tối đa `92dvh`; desktop dialog. `variant="panel"` cho form/chi tiết nhiều nội dung; body cuộn, footer hành động luôn đọc được. |
-| [Badge/Skeleton](../../src/components/ui/card.tsx) | Badge ngắn cho status/mức ràng buộc; skeleton đúng vùng đang tải. |
-| [DropdownMenu](../../src/components/ui/dropdown-menu.tsx) | Menu ba chấm cho sửa/bình chọn lại/ngừng/hủy; không tạo các nút nổi riêng cho mọi hành động. |
-| [ErrorState/EmptyState](../../src/components/ui/states.tsx) | Dùng error envelope đã dịch, correlation ID và nút thử lại. Phân biệt chưa có Dresscode với lỗi không đọc được. |
-| [Toaster](../../src/components/ui/toaster.tsx) | Báo thành công ngắn; thông báo nghiệp vụ quan trọng vẫn hiện tại màn hình liên quan. |
-| [PlanConflictNotice](../../src/features/plan/components/plan-conflict-notice.tsx) | Tái dùng mẫu trình bày lỗi version; workflow có message riêng cho member/question/scope revision. |
-| [Token CSS](../../src/styles/index.css) | Giữ `bg-surface`, `bg-background`, `text-ink`, primary xanh, cream, tone trạng thái, Be Vietnam Pro/Fraunces, radius/shadow và dark mode. |
+| Thành phần                                                                        | Cách dùng                                                                                                                                                   |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Button](../../src/components/ui/button.tsx)                                      | Giữ button tròn, variants primary/outline/ghost/danger, loading và disabled. Các hành động Lưu/Tạo bình chọn/Chốt có nhãn rõ.                               |
+| [Field/Input/Textarea](../../src/components/ui/input.tsx)                         | Giữ label, hint/error, `aria-describedby`, `aria-invalid`; không dùng placeholder thay label.                                                               |
+| [DialogContent](../../src/components/ui/dialog.tsx)                               | Mobile bottom sheet hiện có, tối đa `92dvh`; desktop dialog. `variant="panel"` cho form/chi tiết nhiều nội dung; body cuộn, footer hành động luôn đọc được. |
+| [Badge/Skeleton](../../src/components/ui/card.tsx)                                | Badge ngắn cho status/mức ràng buộc; skeleton đúng vùng đang tải.                                                                                           |
+| [DropdownMenu](../../src/components/ui/dropdown-menu.tsx)                         | Menu ba chấm cho sửa/bình chọn lại/ngừng/hủy; không tạo các nút nổi riêng cho mọi hành động.                                                                |
+| [ErrorState/EmptyState](../../src/components/ui/states.tsx)                       | Dùng error envelope đã dịch, correlation ID và nút thử lại. Phân biệt chưa có Dresscode với lỗi không đọc được.                                             |
+| [Toaster](../../src/components/ui/toaster.tsx)                                    | Báo thành công ngắn; thông báo nghiệp vụ quan trọng vẫn hiện tại màn hình liên quan.                                                                        |
+| [PlanConflictNotice](../../src/features/plan/components/plan-conflict-notice.tsx) | Tái dùng mẫu trình bày lỗi version; workflow có message riêng cho member/question/scope revision.                                                           |
+| [Token CSS](../../src/styles/index.css)                                           | Giữ `bg-surface`, `bg-background`, `text-ink`, primary xanh, cream, tone trạng thái, Be Vietnam Pro/Fraunces, radius/shadow và dark mode.                   |
 
 Không tạo palette giao diện mới. HEX của trang phục là dữ liệu, được phép inline `backgroundColor`; không dùng dữ liệu này làm màu chữ/nền trạng thái của toàn giao diện.
 
@@ -235,16 +239,16 @@ Ngừng áp dụng mở preview quy ước sẽ quay về kế thừa. Với n�
 
 ### 4.6. Icon, responsive và accessibility
 
-| Icon Lucide dự kiến | Ý nghĩa |
-|---|---|
-| `Shirt` | Trang phục, mở chi tiết trong lịch trình |
-| `Palette` | Màu, kèm swatch và tên/HEX |
-| `Clock3` | Hạn bình chọn, thời gian áp dụng |
-| `Check` | Lựa chọn hiện tại/đã xác nhận |
-| `Lock` | Nội dung đã khóa, quyền xem |
-| `ImagePlus` | Thêm ảnh |
-| `Sparkles` | Gợi ý tham khảo |
-| `MoreHorizontal` | Menu dòng |
+| Icon Lucide dự kiến        | Ý nghĩa                                  |
+| -------------------------- | ---------------------------------------- |
+| `Shirt`                    | Trang phục, mở chi tiết trong lịch trình |
+| `Palette`                  | Màu, kèm swatch và tên/HEX               |
+| `Clock3`                   | Hạn bình chọn, thời gian áp dụng         |
+| `Check`                    | Lựa chọn hiện tại/đã xác nhận            |
+| `Lock`                     | Nội dung đã khóa, quyền xem              |
+| `ImagePlus`                | Thêm ảnh                                 |
+| `Sparkles`                 | Gợi ý tham khảo                          |
+| `MoreHorizontal`           | Menu dòng                                |
 | `Pencil`, `Plus`, `Trash2` | Sửa nháp, tạo/thêm, hủy/gỡ theo ngữ cảnh |
 
 Tiếp tục dùng `lucide-react` đã có; kiểm tra export khi typecheck. Không thêm icon font hoặc dependency UI mới.
@@ -435,19 +439,19 @@ Mức độ: S nhỏ, M vừa, L lớn; là độ phức tạp tương đối, k
 
 ## 7. User flows xuyên màn hình
 
-| Luồng | Các bước và điều kiện |
-|---|---|
-| Tạo trực tiếp | Owner mở tạo → chọn scope/modes → preview tác động → backend xác nhận direct hợp lệ → board/itinerary refetch. Thuộc tính từng vote hoặc rule ancestor voted bị đổi thì chuyển đề xuất lấy phiếu, không Lưu ngay. |
-| Nháp chung | Plan Editor/owner mở tạo hoặc tiếp tục draft → lưu → editor khác mở theo version mới → conflict thì giữ nội dung đang nhập và tải lại để đối chiếu. |
-| Thành viên thêm phương án | Mở proposal chưa có phiếu → tên/mô tả/ảnh → gửi trực tiếp → server kiểm member và lock → option xuất hiện; không cần duyệt trước. |
-| Vote | Thành viên đọc câu hỏi và mode → chọn color/garment độc lập → gửi → hiển thị my vote/tally mới. Đủ 100% vẫn OPEN, không tự chốt. |
-| Owner chốt sớm | 100% hiện tại → owner yêu cầu confirm → BE lock/revalidate → đóng snapshot. Chỉ apply một lần nguyên tử khi mọi thuộc tính bắt buộc của đề xuất cùng READY; nếu còn phần thiếu thì giữ ready result và chờ vòng bổ sung, hoặc từ chối do điều kiện đã đổi và yêu cầu refetch. |
-| Hết hạn | UI dừng quyền vote theo deadline → server dùng cutoff deadline để đóng snapshot → owner chọn winner/joint leader hợp lệ → confirm khi common proposal đủ mọi kết quả. |
-| Một câu hỏi zero | Round đã đóng → giữ ready result của câu hỏi kia → mở vòng mới chỉ missing question → đủ kết quả → owner atomic confirm. Không auto-apply ready result. |
-| Toàn bộ zero | Không có winner. Với proposal một thuộc tính, mở vòng mới hoặc tạo direct draft theo quyền/provenance guard; không gọi đó là kết quả vote và không ghi đè official voted rule. Common proposal hai nội dung tiếp tục các vòng cần thiết, không dùng direct fallback cho phần thiếu. |
-| Bình chọn lại | Đề xuất đổi field đã vote → common pending scope → rule cũ giữ → lấy phiếu field đổi → final owner confirm → history giữ cả bản cũ/vòng cũ. |
-| Ngừng áp dụng | Preview fallback/inherit → nếu ảnh hưởng nội dung từng vote, lấy phiếu → owner confirm hợp lệ → resolver tính lại → các nơi đọc refetch. |
-| Đổi lịch trình | Plan write trả revision mới → invalidate effective → DAY/SESSION subset giao phạm vi hiện tại; ACTIVITY vẫn occurrence cũ → thông báo ảnh hưởng có căn cứ. |
+| Luồng                     | Các bước và điều kiện                                                                                                                                                                                                                                                               |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tạo trực tiếp             | Owner mở tạo → chọn scope/modes → preview tác động → backend xác nhận direct hợp lệ → board/itinerary refetch. Thuộc tính từng vote hoặc rule ancestor voted bị đổi thì chuyển đề xuất lấy phiếu, không Lưu ngay.                                                                   |
+| Nháp chung                | Plan Editor/owner mở tạo hoặc tiếp tục draft → lưu → editor khác mở theo version mới → conflict thì giữ nội dung đang nhập và tải lại để đối chiếu.                                                                                                                                 |
+| Thành viên thêm phương án | Mở proposal chưa có phiếu → tên/mô tả/ảnh → gửi trực tiếp → server kiểm member và lock → option xuất hiện; không cần duyệt trước.                                                                                                                                                   |
+| Vote                      | Thành viên đọc câu hỏi và mode → chọn color/garment độc lập → gửi → hiển thị my vote/tally mới. Đủ 100% vẫn OPEN, không tự chốt.                                                                                                                                                    |
+| Owner chốt sớm            | 100% hiện tại → owner yêu cầu confirm → BE lock/revalidate → đóng snapshot. Chỉ apply một lần nguyên tử khi mọi thuộc tính bắt buộc của đề xuất cùng READY; nếu còn phần thiếu thì giữ ready result và chờ vòng bổ sung, hoặc từ chối do điều kiện đã đổi và yêu cầu refetch.       |
+| Hết hạn                   | UI dừng quyền vote theo deadline → server dùng cutoff deadline để đóng snapshot → owner chọn winner/joint leader hợp lệ → confirm khi common proposal đủ mọi kết quả.                                                                                                               |
+| Một câu hỏi zero          | Round đã đóng → giữ ready result của câu hỏi kia → mở vòng mới chỉ missing question → đủ kết quả → owner atomic confirm. Không auto-apply ready result.                                                                                                                             |
+| Toàn bộ zero              | Không có winner. Với proposal một thuộc tính, mở vòng mới hoặc tạo direct draft theo quyền/provenance guard; không gọi đó là kết quả vote và không ghi đè official voted rule. Common proposal hai nội dung tiếp tục các vòng cần thiết, không dùng direct fallback cho phần thiếu. |
+| Bình chọn lại             | Đề xuất đổi field đã vote → common pending scope → rule cũ giữ → lấy phiếu field đổi → final owner confirm → history giữ cả bản cũ/vòng cũ.                                                                                                                                         |
+| Ngừng áp dụng             | Preview fallback/inherit → nếu ảnh hưởng nội dung từng vote, lấy phiếu → owner confirm hợp lệ → resolver tính lại → các nơi đọc refetch.                                                                                                                                            |
+| Đổi lịch trình            | Plan write trả revision mới → invalidate effective → DAY/SESSION subset giao phạm vi hiện tại; ACTIVITY vẫn occurrence cũ → thông báo ảnh hưởng có căn cứ.                                                                                                                          |
 
 ## 8. Data layer, cache, quyền và kết quả chưa rõ
 
@@ -471,17 +475,17 @@ Sau mutation thành công, invalidate workflow và effective/Plan liên quan; me
 
 ### 8.2. Phân quyền giao diện
 
-| Hành động | Owner | Plan Editor | Thành viên hiện tại khác |
-|---|---|---|---|
-| Xem quy ước, poll, ảnh được phép | Có | Có | Có |
-| Quản lý nháp chung | Có | Có | Không tự mở rộng thành quyền sửa toàn draft |
-| Mở/hủy poll, hủy đề xuất | Có | Có | Không |
-| Đề xuất option/ảnh trước phiếu đầu | Có nếu eligible | Có nếu eligible | Có nếu eligible |
-| Báo cáo ảnh không phù hợp | Có | Có | Có |
-| Ẩn asset vi phạm với audit/placeholder | Có, không đổi nội dung/phiếu | Không | Không |
-| Vote/đổi phiếu OPEN | Theo eligibility BE | Theo eligibility BE | Theo eligibility BE |
-| Chốt direct hoặc kết quả vote | Có, tuân guard | Không | Không |
-| Xác nhận ngừng/ghi đè official | Có, tuân provenance/revote | Không | Không |
+| Hành động                              | Owner                        | Plan Editor         | Thành viên hiện tại khác                    |
+| -------------------------------------- | ---------------------------- | ------------------- | ------------------------------------------- |
+| Xem quy ước, poll, ảnh được phép       | Có                           | Có                  | Có                                          |
+| Quản lý nháp chung                     | Có                           | Có                  | Không tự mở rộng thành quyền sửa toàn draft |
+| Mở/hủy poll, hủy đề xuất               | Có                           | Có                  | Không                                       |
+| Đề xuất option/ảnh trước phiếu đầu     | Có nếu eligible              | Có nếu eligible     | Có nếu eligible                             |
+| Báo cáo ảnh không phù hợp              | Có                           | Có                  | Có                                          |
+| Ẩn asset vi phạm với audit/placeholder | Có, không đổi nội dung/phiếu | Không               | Không                                       |
+| Vote/đổi phiếu OPEN                    | Theo eligibility BE          | Theo eligibility BE | Theo eligibility BE                         |
+| Chốt direct hoặc kết quả vote          | Có, tuân guard               | Không               | Không                                       |
+| Xác nhận ngừng/ghi đè official         | Có, tuân provenance/revote   | Không               | Không                                       |
 
 Role chỉ quyết định affordance sơ bộ. BE vẫn kiểm quyền current member/owner, trip state, option lock và revisions tại mọi command. Không dùng `plan.permissions.can_edit` để suy ra quyền chốt.
 
@@ -489,18 +493,18 @@ Role chỉ quyết định affordance sơ bộ. BE vẫn kiểm quyền current 
 
 Tái dùng [api/client.ts](../../src/lib/api/client.ts), không tạo transport/session mới. Pattern request ID giữ qua unknown outcome đã có tại [trips/queries.ts](../../src/features/trips/queries.ts), `useTripLifecycle`; có thể tái dùng nguyên tắc đó cho workflow.
 
-| Trạng thái | Cách hiển thị/xử lý |
-|---|---|
-| Initial loading | Skeleton vùng board hoặc panel; không hiện “chưa có Dresscode”. |
-| Empty | CTA theo quyền; library empty có tải ảnh/nhập tay, không chặn form. |
-| Pending mutation | Nút loading/disabled chống submit lặp, giữ nội dung form. |
-| 403/quyền đổi | Refetch quyền, vô hiệu hành động không còn được phép, giữ nội dung chưa gửi. |
-| 409 Plan/scope/question/member revision | Cảnh báo ngắn, tải workflow/Plan mới, xem lại diff; không tự retry với version mới theo ý cũ. |
-| Mất 100% | “Có thành viên mới chưa bỏ phiếu. Kết quả chưa được chốt.” Refetch và disable chốt sớm; poll vẫn OPEN nếu chưa hết hạn. |
-| First-vote lock race | “Danh sách phương án đã khóa.” Không attach option mới vào vòng đang vote; cho trở về draft/luồng mới phù hợp. |
-| Network/server unknown outcome | Giữ cùng request ID, đối soát state/outcome trước khi tạo command khác; không báo thất bại chắc chắn hoặc tạo lại proposal/poll mới. |
-| Image error | Placeholder/lỗi tải lại; không âm thầm dùng stock image như ảnh chính thức đúng màu. |
-| Backend chưa hỗ trợ | Thông báo capability thiếu; không tạo local official state để giả thành công. |
+| Trạng thái                              | Cách hiển thị/xử lý                                                                                                                  |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Initial loading                         | Skeleton vùng board hoặc panel; không hiện “chưa có Dresscode”.                                                                      |
+| Empty                                   | CTA theo quyền; library empty có tải ảnh/nhập tay, không chặn form.                                                                  |
+| Pending mutation                        | Nút loading/disabled chống submit lặp, giữ nội dung form.                                                                            |
+| 403/quyền đổi                           | Refetch quyền, vô hiệu hành động không còn được phép, giữ nội dung chưa gửi.                                                         |
+| 409 Plan/scope/question/member revision | Cảnh báo ngắn, tải workflow/Plan mới, xem lại diff; không tự retry với version mới theo ý cũ.                                        |
+| Mất 100%                                | “Có thành viên mới chưa bỏ phiếu. Kết quả chưa được chốt.” Refetch và disable chốt sớm; poll vẫn OPEN nếu chưa hết hạn.              |
+| First-vote lock race                    | “Danh sách phương án đã khóa.” Không attach option mới vào vòng đang vote; cho trở về draft/luồng mới phù hợp.                       |
+| Network/server unknown outcome          | Giữ cùng request ID, đối soát state/outcome trước khi tạo command khác; không báo thất bại chắc chắn hoặc tạo lại proposal/poll mới. |
+| Image error                             | Placeholder/lỗi tải lại; không âm thầm dùng stock image như ảnh chính thức đúng màu.                                                 |
+| Backend chưa hỗ trợ                     | Thông báo capability thiếu; không tạo local official state để giả thành công.                                                        |
 
 Confirmation hai nội dung cần một API command/transaction BE bảo đảm atomicity. Nếu transport vẫn có endpoint close và decisions riêng, contract phải xác định transaction/outcome semantics; FE không tự ghép hai HTTP success thành cam kết nguyên tử.
 
@@ -510,22 +514,22 @@ Confirmation hai nội dung cần một API command/transaction BE bảo đảm 
 
 Đường dẫn dưới đây được đọc từ [dresscode.openapi.json](../../../Wolfari-backend/docs/api/dresscode.openapi.json), không phải API đã đáp ứng v1.3. Client đang dùng `/api/v1` làm base; cần giữ nhất quán envelope/auth/version của backend.
 
-| UI/chức năng | Endpoint hiện có | Nhu cầu thay đổi/chuẩn hóa trước integration |
-|---|---|---|
-| Board/detail | `GET /trips/{tripId}/dresscode` | Hai thuộc tính, active/pending, typed scope, quyền/action eligibility, current tally hoặc closed snapshot, provenance mỗi thuộc tính. |
-| Gợi ý màu/đồ | `POST /trips/{tripId}/dresscode/recommendations` | Scope/subset hiện hành, không mặc định traditional city; options gợi ý có kiểu, image refs, căn cứ và freshness. |
-| Lưu ý | `POST /trips/{tripId}/dresscode/clothing-notices/preview` | Phân biệt notices và rule official; chỉ warning có căn cứ; chọn đúng activity membership. |
-| Nháp | `POST .../dresscode/proposals` | Typed color/garment modes, scope/subset/session, options/variants/assets, nguồn/replacement target; save draft không tự mở/chốt. |
-| Sửa nháp/thay thế | `PATCH .../dresscode/proposals/{proposalId}` | Revision/source guard, một common pending/scope, không sửa nội dung đã vote. |
-| Hủy | `DELETE .../dresscode/proposals/{proposalId}` | Phân biệt cancel pending với stop official; không xóa để vô hiệu vote. |
-| Thêm option | `POST .../dresscode/proposals/{proposalId}/options` | Dimension riêng, member proposals trước first vote, asset association, lock guard. |
-| Mở vòng | `POST .../dresscode/polls` | Questions được hỏi, deadline cố định, hỗ trợ mở lại chỉ missing question và giữ ready result. |
-| Vote/đổi phiếu | `PUT .../dresscode/polls/{pollId}/vote` | Dimension/round rõ; current-member eligible; loại leaver OPEN; lock/tally/revision. |
-| Close | `POST .../dresscode/polls/{pollId}/close` | Deadline hoặc owner confirm đủ 100%; cutoff chính xác, immutable snapshot; không auto-close lúc 100%. |
-| Confirm | `POST .../dresscode/decisions` | Owner-only, winner-only/tie choice, zero guard, revalidate dưới lock, common proposal all-ready và atomic apply; stable idempotency/outcome. |
-| Ảnh proposal hiện có | `GET .../dresscode/proposals/{proposalId}/reference-image` | Mở rộng gallery/asset IDs theo option, private access, version; không chỉ một image cho cả proposal. |
-| Ảnh legacy | `/trips/{tripId}/dress-code-images`, `/trips/{tripId}/dress-codes/{id}/reference-image` | Kế thừa khả năng nhận file/read Blob khi phù hợp; không giả rằng contract hiện có hỗ trợ sáu ảnh/option. |
-| Effective/impact | Đọc Plan hiện tại và workflow; DTO mới cần thống nhất | Ưu tiên batch projection theo activity gắn Plan revision; preview impacts/fallback. Không tự đặt endpoint chưa được BE phê duyệt. |
+| UI/chức năng         | Endpoint hiện có                                                                        | Nhu cầu thay đổi/chuẩn hóa trước integration                                                                                                 |
+| -------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Board/detail         | `GET /trips/{tripId}/dresscode`                                                         | Hai thuộc tính, active/pending, typed scope, quyền/action eligibility, current tally hoặc closed snapshot, provenance mỗi thuộc tính.        |
+| Gợi ý màu/đồ         | `POST /trips/{tripId}/dresscode/recommendations`                                        | Scope/subset hiện hành, không mặc định traditional city; options gợi ý có kiểu, image refs, căn cứ và freshness.                             |
+| Lưu ý                | `POST /trips/{tripId}/dresscode/clothing-notices/preview`                               | Phân biệt notices và rule official; chỉ warning có căn cứ; chọn đúng activity membership.                                                    |
+| Nháp                 | `POST .../dresscode/proposals`                                                          | Typed color/garment modes, scope/subset/session, options/variants/assets, nguồn/replacement target; save draft không tự mở/chốt.             |
+| Sửa nháp/thay thế    | `PATCH .../dresscode/proposals/{proposalId}`                                            | Revision/source guard, một common pending/scope, không sửa nội dung đã vote.                                                                 |
+| Hủy                  | `DELETE .../dresscode/proposals/{proposalId}`                                           | Phân biệt cancel pending với stop official; không xóa để vô hiệu vote.                                                                       |
+| Thêm option          | `POST .../dresscode/proposals/{proposalId}/options`                                     | Dimension riêng, member proposals trước first vote, asset association, lock guard.                                                           |
+| Mở vòng              | `POST .../dresscode/polls`                                                              | Questions được hỏi, deadline cố định, hỗ trợ mở lại chỉ missing question và giữ ready result.                                                |
+| Vote/đổi phiếu       | `PUT .../dresscode/polls/{pollId}/vote`                                                 | Dimension/round rõ; current-member eligible; loại leaver OPEN; lock/tally/revision.                                                          |
+| Close                | `POST .../dresscode/polls/{pollId}/close`                                               | Deadline hoặc owner confirm đủ 100%; cutoff chính xác, immutable snapshot; không auto-close lúc 100%.                                        |
+| Confirm              | `POST .../dresscode/decisions`                                                          | Owner-only, winner-only/tie choice, zero guard, revalidate dưới lock, common proposal all-ready và atomic apply; stable idempotency/outcome. |
+| Ảnh proposal hiện có | `GET .../dresscode/proposals/{proposalId}/reference-image`                              | Mở rộng gallery/asset IDs theo option, private access, version; không chỉ một image cho cả proposal.                                         |
+| Ảnh legacy           | `/trips/{tripId}/dress-code-images`, `/trips/{tripId}/dress-codes/{id}/reference-image` | Kế thừa khả năng nhận file/read Blob khi phù hợp; không giả rằng contract hiện có hỗ trợ sáu ảnh/option.                                     |
+| Effective/impact     | Đọc Plan hiện tại và workflow; DTO mới cần thống nhất                                   | Ưu tiên batch projection theo activity gắn Plan revision; preview impacts/fallback. Không tự đặt endpoint chưa được BE phê duyệt.            |
 
 Contract phải cung cấp đủ:
 
@@ -555,57 +559,57 @@ Vì backend đang có working tree thay đổi:
 
 Manifest khảo sát ngày 09/12/2026, nguồn `Wolfari-backend/docs/api` trong working tree nói trên:
 
-| File | SHA-256 |
-|---|---|
-| `dresscode.openapi.json` | `d28fb80f78ec07157d494da80a8abfc0830945d0cb318bd1f5a4444c59e69275` |
+| File                                  | SHA-256                                                            |
+| ------------------------------------- | ------------------------------------------------------------------ |
+| `dresscode.openapi.json`              | `d28fb80f78ec07157d494da80a8abfc0830945d0cb318bd1f5a4444c59e69275` |
 | `finance-bank-transfers.openapi.json` | `40ec8a52c21dc971abe6b3f22e6a5a97d1a0ff31977643526a19fd166a69594e` |
-| `finance-closures.openapi.json` | `fe933e4590d677dfc09d33c61c0f85f75f46b12023eca494444e87cfc3545513` |
-| `finance-contributions.openapi.json` | `074bba8c24375c6b38958416ac6b14ee0daa14ddba74108d6ce54e20e534f1c8` |
-| `finance-expenses.openapi.json` | `22df0a9f68c03f630f05c038695ea11ac9991da90d6a36874611ea8bbffd9ba6` |
-| `finance-fund.openapi.json` | `82c61460a723f18f17b5bc628c393a27fd8a9382878adb5120d5e427532447e7` |
-| `finance-handovers.openapi.json` | `f4c535e6f48f34c4f537114680abfff80ef47ea094f18ca98849c65271bcfaf2` |
-| `finance-history.openapi.json` | `092e78f0131a2ef10efb7e6ebc20d4cb771d5c01294adb6826ac37704439fd07` |
-| `finance-notes.openapi.json` | `4f8002a41e18a70d1f276756ae7498069eb9883d00cdc922b6272808590b28c9` |
-| `finance-payments.openapi.json` | `8e4158a9128e99c18e5bcf6fe3c9faf3a71cb05f9f19104f4d491b2233db60b3` |
-| `finance-payos.openapi.json` | `e0ad0884b1524303968f36fa39ac1a3930a79cee8a60bb181a288dc3fdc354ce` |
-| `finance-receipts.openapi.json` | `a207bdbfd7146818b2236e44dca0b43b01421c1c997728f6ff65634eca877263` |
-| `finance-refunds.openapi.json` | `eafb89a8df2ecee7607c45ac01c9b7f123e5c22ed06f04b1ea6df58a7e404dbe` |
-| `identity.openapi.yaml` | `07bb746a014b99843b8ae61cf5bf8ce8276365c1693a749551ff4b8c5280ee85` |
-| `mobile-completion.openapi.json` | `c2794859d4a898fd854bd18463e1cd262f0d51ac8ea3972656a0b20087f4db06` |
-| `notification.openapi.yaml` | `72ef2d73d09fa17e535d85f7fef97a2c0bd51e83d2347a215bf6a592fd026e96` |
-| `places.openapi.json` | `744f70b7c38131a0948ecab66aa57b41080ac676cdbdbbf2adc6273f4fd6b342` |
-| `plan.openapi.json` | `473061402775ea814e25c4c36d51c3dda66bc1fe207f53610b7f379bf3e365d8` |
-| `plan-items.openapi.json` | `20f74028147d064cce0917df79fd308bb1a5f09fbe70a7b5240b41ec125164fa` |
-| `poi-images.openapi.json` | `6643ee08a1377c9f63f10a2cefea6d5a13755cebbfd07bf6362550ac50d5bb74` |
-| `price-watch.openapi.yaml` | `741a55abc0da9b603df17ecd187300a71a3deff3057a5953403c6088b25412cf` |
-| `qr-sandbox.openapi.json` | `92d551cb81cb362155d6b78f6b8fbcbbcc487df4d288eda61052146d58554234` |
-| `recommendations.openapi.json` | `78cbd4c3622b8edb613849202a61b2c5c75907bf13c13d16a7323da29a46f242` |
-| `travel-dss.openapi.json` | `b74aa55989213458daf074fc8efe161fde946958a559b56267b05a8f494102dc` |
-| `travel-places.openapi.json` | `6ff6d78d565c729d5b933bdaa4f4dee0078a7915761f1429acd1f763351a44eb` |
-| `travel-route.openapi.json` | `5c565f3114c9c8e0619eb2a3b7623158cf3942f1dd4de89b89be7ba14a3d9032` |
-| `travel-weather.openapi.json` | `6e0329e62dc1625f1a505be78cccd1c8a8d827bd636fbde4af5a38553f29bf4a` |
-| `trip-core.openapi.yaml` | `d9e0506f15cf53a55800054a7245c53f7e7fc2707bb2f477c541c7d38b203575` |
-| `trip-invitations.openapi.json` | `54d393e8d48f0103497544da968025a9f3694022ea5f0ca9bb6459d671a9e6ca` |
-| `trip-member-lifecycle.openapi.json` | `2ec397c4dd413861811ab06c686a25ebf5992a0805a38975812be09bdd5e66c3` |
+| `finance-closures.openapi.json`       | `fe933e4590d677dfc09d33c61c0f85f75f46b12023eca494444e87cfc3545513` |
+| `finance-contributions.openapi.json`  | `074bba8c24375c6b38958416ac6b14ee0daa14ddba74108d6ce54e20e534f1c8` |
+| `finance-expenses.openapi.json`       | `22df0a9f68c03f630f05c038695ea11ac9991da90d6a36874611ea8bbffd9ba6` |
+| `finance-fund.openapi.json`           | `82c61460a723f18f17b5bc628c393a27fd8a9382878adb5120d5e427532447e7` |
+| `finance-handovers.openapi.json`      | `f4c535e6f48f34c4f537114680abfff80ef47ea094f18ca98849c65271bcfaf2` |
+| `finance-history.openapi.json`        | `092e78f0131a2ef10efb7e6ebc20d4cb771d5c01294adb6826ac37704439fd07` |
+| `finance-notes.openapi.json`          | `4f8002a41e18a70d1f276756ae7498069eb9883d00cdc922b6272808590b28c9` |
+| `finance-payments.openapi.json`       | `8e4158a9128e99c18e5bcf6fe3c9faf3a71cb05f9f19104f4d491b2233db60b3` |
+| `finance-payos.openapi.json`          | `e0ad0884b1524303968f36fa39ac1a3930a79cee8a60bb181a288dc3fdc354ce` |
+| `finance-receipts.openapi.json`       | `a207bdbfd7146818b2236e44dca0b43b01421c1c997728f6ff65634eca877263` |
+| `finance-refunds.openapi.json`        | `eafb89a8df2ecee7607c45ac01c9b7f123e5c22ed06f04b1ea6df58a7e404dbe` |
+| `identity.openapi.yaml`               | `07bb746a014b99843b8ae61cf5bf8ce8276365c1693a749551ff4b8c5280ee85` |
+| `mobile-completion.openapi.json`      | `c2794859d4a898fd854bd18463e1cd262f0d51ac8ea3972656a0b20087f4db06` |
+| `notification.openapi.yaml`           | `72ef2d73d09fa17e535d85f7fef97a2c0bd51e83d2347a215bf6a592fd026e96` |
+| `places.openapi.json`                 | `744f70b7c38131a0948ecab66aa57b41080ac676cdbdbbf2adc6273f4fd6b342` |
+| `plan.openapi.json`                   | `473061402775ea814e25c4c36d51c3dda66bc1fe207f53610b7f379bf3e365d8` |
+| `plan-items.openapi.json`             | `20f74028147d064cce0917df79fd308bb1a5f09fbe70a7b5240b41ec125164fa` |
+| `poi-images.openapi.json`             | `6643ee08a1377c9f63f10a2cefea6d5a13755cebbfd07bf6362550ac50d5bb74` |
+| `price-watch.openapi.yaml`            | `741a55abc0da9b603df17ecd187300a71a3deff3057a5953403c6088b25412cf` |
+| `qr-sandbox.openapi.json`             | `92d551cb81cb362155d6b78f6b8fbcbbcc487df4d288eda61052146d58554234` |
+| `recommendations.openapi.json`        | `78cbd4c3622b8edb613849202a61b2c5c75907bf13c13d16a7323da29a46f242` |
+| `travel-dss.openapi.json`             | `b74aa55989213458daf074fc8efe161fde946958a559b56267b05a8f494102dc` |
+| `travel-places.openapi.json`          | `6ff6d78d565c729d5b933bdaa4f4dee0078a7915761f1429acd1f763351a44eb` |
+| `travel-route.openapi.json`           | `5c565f3114c9c8e0619eb2a3b7623158cf3942f1dd4de89b89be7ba14a3d9032` |
+| `travel-weather.openapi.json`         | `6e0329e62dc1625f1a505be78cccd1c8a8d827bd636fbde4af5a38553f29bf4a` |
+| `trip-core.openapi.yaml`              | `d9e0506f15cf53a55800054a7245c53f7e7fc2707bb2f477c541c7d38b203575` |
+| `trip-invitations.openapi.json`       | `54d393e8d48f0103497544da968025a9f3694022ea5f0ca9bb6459d671a9e6ca` |
+| `trip-member-lifecycle.openapi.json`  | `2ec397c4dd413861811ab06c686a25ebf5992a0805a38975812be09bdd5e66c3` |
 
 ## 10. File dự kiến tác động và đường cũ phải kiểm soát
 
-| Nhóm | File/điểm tích hợp | Loại thay đổi dự kiến |
-|---|---|---|
-| Feature mới | `src/features/dresscode/**` | Model/view components/repository/query/tests theo phần 5/6. |
-| DI | `src/app/repositories.tsx` | Đăng ký API/mock workflow, chia sẻ store mock đúng. |
-| Entry page | `src/features/plan/pages/dress-code-page.tsx` | Nâng trang hiện có, giữ route/workspace. |
-| Form legacy | `src/features/plan/components/dress-code-dialog.tsx` | Bridge hoặc thay điều phối; giữ đọc legacy, không còn submit vượt luật mới. |
-| Plan DTO/repo | `src/features/plan/plan-repository.ts`, `plan-repository.mock.ts` | Effective projection/compatibility; khóa đúng đường old update/delete/apply. |
-| Query Plan | `src/features/plan/queries.ts` | Invalidation liên thông; không sao chép toàn workflow vào Plan hook cũ. |
-| Gợi ý | `src/features/plan/components/suggestions-dialog.tsx`, `dress-ideas-picker.tsx`, `dress-ideas.ts`, `dress-style.ts` | Dresscode prefill thay apply-direct; scoped suggestions; legacy text giữ nguyên khi chưa rõ. |
-| Ảnh | `src/features/plan/components/dress-image.tsx` | Reuse preview/Blob cleanup; mở rộng asset adapter nếu phù hợp. |
-| Lịch trình | `src/features/plan/components/day-plan.tsx`, `pages/itinerary-page.tsx` | Chip effective, detail entry, batch read; giữ DnD/card. |
-| Workspace/overview | `src/features/trips/workspace-badges.ts`, `pages/overview-page.tsx`, workspace page | Chỉ nếu thêm count/tóm tắt; giữ shell/navigation hiện có. |
-| Lifecycle/member invalidation | `src/features/trips/queries.ts`, crew queries liên quan | Refetch quyền/eligibility/effective sau thay member/owner/archived state; không đổi nghiệp vụ crew. |
-| Locale | `src/locales/{dresscode.vi,dresscode.en}.ts` dự kiến; `vi.ts`, `en.ts` | Copy ngắn và lỗi nghiệp vụ có ý nghĩa; đầy đủ interpolation hai ngôn ngữ. |
-| Generated | `src/lib/api/generated/**` | Regenerate từ source manifest đã chốt; review mọi module thay đổi. |
-| Tests | Feature tests mới và các test hiện có được nêu ở phần 11 | Giữ regression coverage, bỏ giả định nghiệp vụ đã bị thay thế. |
+| Nhóm                          | File/điểm tích hợp                                                                                                  | Loại thay đổi dự kiến                                                                               |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Feature mới                   | `src/features/dresscode/**`                                                                                         | Model/view components/repository/query/tests theo phần 5/6.                                         |
+| DI                            | `src/app/repositories.tsx`                                                                                          | Đăng ký API/mock workflow, chia sẻ store mock đúng.                                                 |
+| Entry page                    | `src/features/plan/pages/dress-code-page.tsx`                                                                       | Nâng trang hiện có, giữ route/workspace.                                                            |
+| Form legacy                   | `src/features/plan/components/dress-code-dialog.tsx`                                                                | Bridge hoặc thay điều phối; giữ đọc legacy, không còn submit vượt luật mới.                         |
+| Plan DTO/repo                 | `src/features/plan/plan-repository.ts`, `plan-repository.mock.ts`                                                   | Effective projection/compatibility; khóa đúng đường old update/delete/apply.                        |
+| Query Plan                    | `src/features/plan/queries.ts`                                                                                      | Invalidation liên thông; không sao chép toàn workflow vào Plan hook cũ.                             |
+| Gợi ý                         | `src/features/plan/components/suggestions-dialog.tsx`, `dress-ideas-picker.tsx`, `dress-ideas.ts`, `dress-style.ts` | Dresscode prefill thay apply-direct; scoped suggestions; legacy text giữ nguyên khi chưa rõ.        |
+| Ảnh                           | `src/features/plan/components/dress-image.tsx`                                                                      | Reuse preview/Blob cleanup; mở rộng asset adapter nếu phù hợp.                                      |
+| Lịch trình                    | `src/features/plan/components/day-plan.tsx`, `pages/itinerary-page.tsx`                                             | Chip effective, detail entry, batch read; giữ DnD/card.                                             |
+| Workspace/overview            | `src/features/trips/workspace-badges.ts`, `pages/overview-page.tsx`, workspace page                                 | Chỉ nếu thêm count/tóm tắt; giữ shell/navigation hiện có.                                           |
+| Lifecycle/member invalidation | `src/features/trips/queries.ts`, crew queries liên quan                                                             | Refetch quyền/eligibility/effective sau thay member/owner/archived state; không đổi nghiệp vụ crew. |
+| Locale                        | `src/locales/{dresscode.vi,dresscode.en}.ts` dự kiến; `vi.ts`, `en.ts`                                              | Copy ngắn và lỗi nghiệp vụ có ý nghĩa; đầy đủ interpolation hai ngôn ngữ.                           |
+| Generated                     | `src/lib/api/generated/**`                                                                                          | Regenerate từ source manifest đã chốt; review mọi module thay đổi.                                  |
+| Tests                         | Feature tests mới và các test hiện có được nêu ở phần 11                                                            | Giữ regression coverage, bỏ giả định nghiệp vụ đã bị thay thế.                                      |
 
 Không để tồn tại các đường sau như giải pháp thay thế không kiểm soát:
 
@@ -622,66 +626,66 @@ Dữ liệu legacy đã xác nhận vẫn được bảo toàn; kiểm soát cá
 
 ### 11.1. Test hiện có cần mở rộng
 
-| Test hiện có | Thay đổi cần kiểm |
-|---|---|
-| [dress-code.test.tsx](../../src/features/plan/dress-code.test.tsx) | Route/nav, legacy read; thay giả định editor CRUD và multi-color official bằng workflow owner/provenance/ballot. |
-| [dress-style.test.ts](../../src/features/plan/dress-style.test.ts) | Parser chỉ phục vụ legacy presentation, không là dữ liệu main color chính thức. |
-| [plan-tools-model.test.ts](../../src/features/plan/plan-tools-model.test.ts) | Gợi ý ngữ cảnh, không suy dữ liệu không đủ căn cứ; giữ các test order/pin ngoài phạm vi. |
-| [suggestions.test.tsx](../../src/features/plan/suggestions.test.tsx) | Dresscode prefill không apply official; Packing không regression. |
-| [itinerary.test.tsx](../../src/features/plan/itinerary.test.tsx), [itinerary-tools.test.tsx](../../src/features/plan/itinerary-tools.test.tsx) | Chip không phá DnD/complete/edit/move; update effective sau schedule changes. |
-| [workspace.test.tsx](../../src/features/trips/workspace.test.tsx), [overview.test.tsx](../../src/features/trips/overview.test.tsx) | Tab/layout/entry đúng; không redesign; summary đồng bộ. |
-| [plan-pdf.test.tsx](../../src/features/trips/plan-pdf.test.tsx) | Luồng tải PDF giữ nguyên; nội dung effective trong PDF cần integration BE riêng. |
-| [locales.test.ts](../../src/locales/locales.test.ts) | Key vi/en và interpolation khớp, không chuỗi rỗng. |
-| [tokens.test.ts](../../src/styles/tokens.test.ts) | Token/contrast theme không regression; data swatch có accessible text. |
-| [client.test.ts](../../src/lib/api/client.test.ts) | Không hỏng refresh/idempotency/envelope; thêm repository HTTP tests đúng payload. |
+| Test hiện có                                                                                                                                   | Thay đổi cần kiểm                                                                                                |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| [dress-code.test.tsx](../../src/features/plan/dress-code.test.tsx)                                                                             | Route/nav, legacy read; thay giả định editor CRUD và multi-color official bằng workflow owner/provenance/ballot. |
+| [dress-style.test.ts](../../src/features/plan/dress-style.test.ts)                                                                             | Parser chỉ phục vụ legacy presentation, không là dữ liệu main color chính thức.                                  |
+| [plan-tools-model.test.ts](../../src/features/plan/plan-tools-model.test.ts)                                                                   | Gợi ý ngữ cảnh, không suy dữ liệu không đủ căn cứ; giữ các test order/pin ngoài phạm vi.                         |
+| [suggestions.test.tsx](../../src/features/plan/suggestions.test.tsx)                                                                           | Dresscode prefill không apply official; Packing không regression.                                                |
+| [itinerary.test.tsx](../../src/features/plan/itinerary.test.tsx), [itinerary-tools.test.tsx](../../src/features/plan/itinerary-tools.test.tsx) | Chip không phá DnD/complete/edit/move; update effective sau schedule changes.                                    |
+| [workspace.test.tsx](../../src/features/trips/workspace.test.tsx), [overview.test.tsx](../../src/features/trips/overview.test.tsx)             | Tab/layout/entry đúng; không redesign; summary đồng bộ.                                                          |
+| [plan-pdf.test.tsx](../../src/features/trips/plan-pdf.test.tsx)                                                                                | Luồng tải PDF giữ nguyên; nội dung effective trong PDF cần integration BE riêng.                                 |
+| [locales.test.ts](../../src/locales/locales.test.ts)                                                                                           | Key vi/en và interpolation khớp, không chuỗi rỗng.                                                               |
+| [tokens.test.ts](../../src/styles/tokens.test.ts)                                                                                              | Token/contrast theme không regression; data swatch có accessible text.                                           |
+| [client.test.ts](../../src/lib/api/client.test.ts)                                                                                             | Không hỏng refresh/idempotency/envelope; thêm repository HTTP tests đúng payload.                                |
 
 ### 11.2. Ma trận kiểm thử mới bắt buộc
 
-| Mã | Tình huống | Kết quả mong đợi |
-|---|---|---|
-| FT-01 | Áo dài REQUIRED + FREE color trong scope con | Không kế thừa màu chuyến; hiển thị đúng mode, owner/source guards. |
-| FT-02 | Chỉ sửa màu hoặc chỉ sửa đồ | Field còn lại và provenance không đổi. |
-| FT-03 | FREE khác INHERIT và chưa có source | Ba trường hợp được trình bày đúng, không suy thiếu dữ liệu thành FREE. |
-| FT-04 | Deadline chỉ một người vote | Owner có thể chốt leader, không yêu cầu quorum. |
-| FT-05 | Deadline không có phiếu | Không winner; round mới/direct theo source guard; old voted rule không bị ghi đè. |
-| FT-06 | 100% vote trước hạn | Vẫn OPEN, có thể đổi phiếu; không auto-close; owner confirm revalidate. |
-| FT-07 | Chưa hạn, dưới 100% | Nút confirm sớm không khả dụng; stale command bị BE reject. |
-| FT-08 | Hòa dẫn đầu | Owner chọn joint leader hoặc mở vòng mới; không chọn lower-ranked. |
-| FT-09 | Non-owner confirm | Không có affordance và request bị từ chối. |
-| FT-10 | New join trước owner confirm | Eligible tăng, mất điều kiện 100% nếu chưa vote; informative refetch. |
-| FT-11 | Voter rời nhóm khi OPEN | Phiếu bị loại khỏi current tally, eligibility cập nhật. |
-| FT-12 | Join/leave sau CLOSED | Snapshot không đổi; expiry cutoff là deadline, early confirm cutoff là server transaction instant. |
-| FT-13 | Thêm/sửa option, chữ kể cả lỗi gõ, ảnh, biến thể, mức yêu cầu hoặc scope sau first vote | Không được; chỉ vòng/phiên bản mới nhận nội dung mới; không có ngoại lệ sửa chữ/ảnh trong lần phát hành này. |
-| FT-14 | Đổi phiếu OPEN và đúng deadline | Được trước cutoff; bị chặn sau cutoff bằng server rule. |
-| FT-15 | Common proposal color winner + garment zero | Giữ color pending, không apply riêng; reround chỉ garment. |
-| FT-16 | Missing garment có winner sau reround | Owner atomic confirm cả color và garment; ready color không bị yêu cầu vote lại. |
-| FT-17 | Một pending/scope | Đề xuất thứ hai được hướng tới proposal chung hiện có; không overwrite. |
-| FT-18 | Direct color + voted garment | Source guard riêng; không cấm nhầm field direct hoặc mở quyền nhầm field voted. |
-| FT-19 | Replacement draft/OPEN/cancel | Official cũ vẫn có hiệu lực; cancel không xóa official. |
-| FT-20 | Delete-create/child override/stop bypass | Không ghi đè voted rule ngoài revote. |
-| FT-21 | Parent đổi trong lúc child vote | Thông báo đúng thuộc tính; không xóa phiếu của nội dung độc lập không đổi. |
-| FT-22 | DAY/SESSION subset và move activity | Giao selected/current scope; theo rule đích; ACTIVITY vẫn đúng occurrence. |
-| FT-23 | Cùng nơi hai lần ghé | Hai activity IDs độc lập; không gắn dresscode theo place name. |
-| FT-24 | Legacy confirmed và legacy poll chưa chốt | Confirmed unchanged; poll cũ canceled/history + typed draft theo migration outcome; không tự official mới. |
-| FT-25 | Member photo 1–6 file, sai type/size, lock race và moderation | Đúng giới hạn, không sửa ảnh sau first vote; chỉ owner ẩn asset không phù hợp với audit/placeholder, giữ nguyên text/votes/evidence; asset privacy và retry không duplicate. |
-| FT-26 | Library rỗng, gợi ý thiếu căn cứ | Nhập tay/upload hoạt động; không tạo gợi ý hoặc yêu cầu bịa. |
-| FT-27 | Network unknown/409/403/owner transfer | Giữ form, reconcile/reuse key, refetch quyền và versions; không double apply. |
-| FT-28 | Board/detail/itinerary/export | Cùng effective official revision; pending không xuất như official. |
-| FT-29 | Responsive/a11y | Browser thực 360/390/768/1440, zoom 200%, keyboard, focus return, dark/light, reduced motion; có bằng chứng riêng. |
+| Mã    | Tình huống                                                                              | Kết quả mong đợi                                                                                                                                                             |
+| ----- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FT-01 | Áo dài REQUIRED + FREE color trong scope con                                            | Không kế thừa màu chuyến; hiển thị đúng mode, owner/source guards.                                                                                                           |
+| FT-02 | Chỉ sửa màu hoặc chỉ sửa đồ                                                             | Field còn lại và provenance không đổi.                                                                                                                                       |
+| FT-03 | FREE khác INHERIT và chưa có source                                                     | Ba trường hợp được trình bày đúng, không suy thiếu dữ liệu thành FREE.                                                                                                       |
+| FT-04 | Deadline chỉ một người vote                                                             | Owner có thể chốt leader, không yêu cầu quorum.                                                                                                                              |
+| FT-05 | Deadline không có phiếu                                                                 | Không winner; round mới/direct theo source guard; old voted rule không bị ghi đè.                                                                                            |
+| FT-06 | 100% vote trước hạn                                                                     | Vẫn OPEN, có thể đổi phiếu; không auto-close; owner confirm revalidate.                                                                                                      |
+| FT-07 | Chưa hạn, dưới 100%                                                                     | Nút confirm sớm không khả dụng; stale command bị BE reject.                                                                                                                  |
+| FT-08 | Hòa dẫn đầu                                                                             | Owner chọn joint leader hoặc mở vòng mới; không chọn lower-ranked.                                                                                                           |
+| FT-09 | Non-owner confirm                                                                       | Không có affordance và request bị từ chối.                                                                                                                                   |
+| FT-10 | New join trước owner confirm                                                            | Eligible tăng, mất điều kiện 100% nếu chưa vote; informative refetch.                                                                                                        |
+| FT-11 | Voter rời nhóm khi OPEN                                                                 | Phiếu bị loại khỏi current tally, eligibility cập nhật.                                                                                                                      |
+| FT-12 | Join/leave sau CLOSED                                                                   | Snapshot không đổi; expiry cutoff là deadline, early confirm cutoff là server transaction instant.                                                                           |
+| FT-13 | Thêm/sửa option, chữ kể cả lỗi gõ, ảnh, biến thể, mức yêu cầu hoặc scope sau first vote | Không được; chỉ vòng/phiên bản mới nhận nội dung mới; không có ngoại lệ sửa chữ/ảnh trong lần phát hành này.                                                                 |
+| FT-14 | Đổi phiếu OPEN và đúng deadline                                                         | Được trước cutoff; bị chặn sau cutoff bằng server rule.                                                                                                                      |
+| FT-15 | Common proposal color winner + garment zero                                             | Giữ color pending, không apply riêng; reround chỉ garment.                                                                                                                   |
+| FT-16 | Missing garment có winner sau reround                                                   | Owner atomic confirm cả color và garment; ready color không bị yêu cầu vote lại.                                                                                             |
+| FT-17 | Một pending/scope                                                                       | Đề xuất thứ hai được hướng tới proposal chung hiện có; không overwrite.                                                                                                      |
+| FT-18 | Direct color + voted garment                                                            | Source guard riêng; không cấm nhầm field direct hoặc mở quyền nhầm field voted.                                                                                              |
+| FT-19 | Replacement draft/OPEN/cancel                                                           | Official cũ vẫn có hiệu lực; cancel không xóa official.                                                                                                                      |
+| FT-20 | Delete-create/child override/stop bypass                                                | Không ghi đè voted rule ngoài revote.                                                                                                                                        |
+| FT-21 | Parent đổi trong lúc child vote                                                         | Thông báo đúng thuộc tính; không xóa phiếu của nội dung độc lập không đổi.                                                                                                   |
+| FT-22 | DAY/SESSION subset và move activity                                                     | Giao selected/current scope; theo rule đích; ACTIVITY vẫn đúng occurrence.                                                                                                   |
+| FT-23 | Cùng nơi hai lần ghé                                                                    | Hai activity IDs độc lập; không gắn dresscode theo place name.                                                                                                               |
+| FT-24 | Legacy confirmed và legacy poll chưa chốt                                               | Confirmed unchanged; poll cũ canceled/history + typed draft theo migration outcome; không tự official mới.                                                                   |
+| FT-25 | Member photo 1–6 file, sai type/size, lock race và moderation                           | Đúng giới hạn, không sửa ảnh sau first vote; chỉ owner ẩn asset không phù hợp với audit/placeholder, giữ nguyên text/votes/evidence; asset privacy và retry không duplicate. |
+| FT-26 | Library rỗng, gợi ý thiếu căn cứ                                                        | Nhập tay/upload hoạt động; không tạo gợi ý hoặc yêu cầu bịa.                                                                                                                 |
+| FT-27 | Network unknown/409/403/owner transfer                                                  | Giữ form, reconcile/reuse key, refetch quyền và versions; không double apply.                                                                                                |
+| FT-28 | Board/detail/itinerary/export                                                           | Cùng effective official revision; pending không xuất như official.                                                                                                           |
+| FT-29 | Responsive/a11y                                                                         | Browser thực 360/390/768/1440, zoom 200%, keyboard, focus return, dark/light, reduced motion; có bằng chứng riêng.                                                           |
 
 ### 11.3. Gates dự kiến và tình trạng thực
 
-| Hoạt động | Tình trạng trong bước lập kế hoạch |
-|---|---|
-| Đọc source thực, route, component, repo/query, generated script và tests | Đã thực hiện để lập kế hoạch |
-| Đọc Git branch/HEAD frontend | Đã thực hiện; dữ liệu tại phần 1 |
-| Tính manifest SHA-256 OpenAPI filesystem | Đã thực hiện; phần 9 |
-| Sửa mã app / dependency / generated | Không thực hiện |
-| `format:check`, `lint`, `typecheck` | **NOT_RUN** cho nâng cấp |
-| Unit/component/repository tests | **NOT_RUN** cho nâng cấp |
-| Build API và mock | **NOT_RUN** cho nâng cấp |
-| Browser responsive/a11y | **NOT_RUN** |
-| Live BE, storage, notification, PDF effective integration | **NOT_RUN** |
+| Hoạt động                                                                | Tình trạng trong bước lập kế hoạch |
+| ------------------------------------------------------------------------ | ---------------------------------- |
+| Đọc source thực, route, component, repo/query, generated script và tests | Đã thực hiện để lập kế hoạch       |
+| Đọc Git branch/HEAD frontend                                             | Đã thực hiện; dữ liệu tại phần 1   |
+| Tính manifest SHA-256 OpenAPI filesystem                                 | Đã thực hiện; phần 9               |
+| Sửa mã app / dependency / generated                                      | Không thực hiện                    |
+| `format:check`, `lint`, `typecheck`                                      | **NOT_RUN** cho nâng cấp           |
+| Unit/component/repository tests                                          | **NOT_RUN** cho nâng cấp           |
+| Build API và mock                                                        | **NOT_RUN** cho nâng cấp           |
+| Browser responsive/a11y                                                  | **NOT_RUN**                        |
+| Live BE, storage, notification, PDF effective integration                | **NOT_RUN**                        |
 
 Khi triển khai, dùng scripts hiện có trong [package.json](../../package.json): `format:check`, `lint`, `typecheck`, `test`, `build`, `build:mock`. Ghi lệnh thực tế và kết quả; không ghi “PASS” cho kế hoạch hoặc test case chưa chạy.
 
@@ -701,17 +705,17 @@ Có thể song song xây `color-ballot`, `outfit-ballot`, gallery và board pres
 
 ## 13. Rủi ro chính và điều kiện sẵn sàng
 
-| Rủi ro | Cách kiểm soát |
-|---|---|
-| Tên kế hoạch v1.1 bị hiểu là nghiệp vụ cũ | Mọi task tham chiếu business v1.3 + session decisions; bảng phần 2 là baseline. |
-| API generated header tạo cảm giác đã pin source | Dùng actual source hash manifest và dirty provenance; regenerate có review. |
-| New-web và backend có dữ liệu Dresscode khác thế hệ | Bridge có kiểm soát; legacy confirmed unchanged; pending legacy chuyển draft/history theo BE. |
-| Double submit/partial result làm apply sai | Stable command ID, outcome reconciliation, common proposal atomic confirm. |
-| Eligibility thay đổi giữa render và click | BE current-member revalidation dưới lock; FE chỉ là affordance và refetch. |
-| Ready result bị áp dụng lẻ | Contract readiness theo proposal; UI vô hiệu confirm tới all changed attributes ready; FT-15/16. |
-| Một feature mới làm đổi toàn website | Giữ route/workspace/DS; scope thay đổi chỉ page/component được liệt kê; regression workspace/itinerary. |
-| Ảnh/gợi ý thiếu dữ liệu thành blocker hoặc suy diễn | Manual entry/upload, library empty hợp lệ, nhãn tham khảo và grounded warnings. |
-| DnD optimistic state làm rule sai | Không optimistic official Dresscode; effective gắn Plan revision; stale state báo chờ cập nhật. |
+| Rủi ro                                              | Cách kiểm soát                                                                                          |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Tên kế hoạch v1.1 bị hiểu là nghiệp vụ cũ           | Mọi task tham chiếu business v1.3 + session decisions; bảng phần 2 là baseline.                         |
+| API generated header tạo cảm giác đã pin source     | Dùng actual source hash manifest và dirty provenance; regenerate có review.                             |
+| New-web và backend có dữ liệu Dresscode khác thế hệ | Bridge có kiểm soát; legacy confirmed unchanged; pending legacy chuyển draft/history theo BE.           |
+| Double submit/partial result làm apply sai          | Stable command ID, outcome reconciliation, common proposal atomic confirm.                              |
+| Eligibility thay đổi giữa render và click           | BE current-member revalidation dưới lock; FE chỉ là affordance và refetch.                              |
+| Ready result bị áp dụng lẻ                          | Contract readiness theo proposal; UI vô hiệu confirm tới all changed attributes ready; FT-15/16.        |
+| Một feature mới làm đổi toàn website                | Giữ route/workspace/DS; scope thay đổi chỉ page/component được liệt kê; regression workspace/itinerary. |
+| Ảnh/gợi ý thiếu dữ liệu thành blocker hoặc suy diễn | Manual entry/upload, library empty hợp lệ, nhãn tham khảo và grounded warnings.                         |
+| DnD optimistic state làm rule sai                   | Không optimistic official Dresscode; effective gắn Plan revision; stale state báo chờ cập nhật.         |
 
 Các quyết định đã khóa về quyền Plan Editors, một buổi/hoạt động, current-member OPEN, immutable CLOSED, cutoff, subset và chờ cả hai kết quả **không còn là câu hỏi mở**.
 
