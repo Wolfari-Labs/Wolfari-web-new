@@ -98,7 +98,7 @@ describe('on-demand colour suggestion swatches', () => {
       'true',
     );
     expect(screen.queryByRole('button', { name: 'Trắng #FFFFFF' })).not.toBeInTheDocument();
-    expect(screen.getByText('Màu có thể cân nhắc')).toBeVisible();
+    expect(screen.getByText('Theo công thức · Màu có thể cân nhắc')).toBeVisible();
     expect(recommendations).toHaveBeenCalledWith('trip', scope, expect.any(AbortSignal));
     await user.click(blue);
     expect(onPick).toHaveBeenCalledWith({ name_vi: 'Xanh biển', hex: '#123ABC' });
@@ -166,7 +166,7 @@ describe('on-demand colour suggestion swatches', () => {
     const { user } = setup({ recommendations });
     await user.click(screen.getByRole('button', { name: 'Gợi ý màu' }));
     expect(await screen.findByText(/Chưa tải được gợi ý/)).toBeVisible();
-    expect(screen.getByText(/Bạn vẫn có thể nhập màu riêng/)).toBeVisible();
+    expect(screen.getByText(/Bạn vẫn có thể chọn màu concept hoặc nhập màu riêng/)).toBeVisible();
     expect(screen.queryByRole('group', { name: 'Bảng màu cơ bản' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Tải lại' }));
     await waitFor(() => expect(recommendations).toHaveBeenCalledTimes(2));

@@ -1,11 +1,13 @@
 import { ApiError, apiBlob, apiRequest } from '@/lib/api/client';
 import type { components, operations } from '@/lib/api/generated/dresscode';
 import { normalizeHex } from './dresscode-model';
+import { DRESSCODE_V13_OUTFIT_IDS } from './generated/dresscode-v13-ids';
 import type {
   ColorRecommendations,
   ColorSuggestion,
   Command,
   DresscodeRepository,
+  DraftInput,
   MediaAsset,
   MutationResult,
   OutfitLibrary,
@@ -14,6 +16,92 @@ import type {
 } from './dresscode-types';
 
 const path = (tripId: string) => `/trips/${encodeURIComponent(tripId)}/dresscode`;
+
+const OUTFIT_IDS = [
+  'ao-dai',
+  'ao-ngu-than',
+  'ao-ba-ba',
+  'ao-tu-than',
+  'ao-nhat-binh',
+  'thai-traditional',
+  'red-dao-traditional',
+  'trekking',
+  'ao-tac',
+  'tay-traditional',
+  'ede-traditional',
+  'co-ba-sai-gon',
+  'european-debay',
+  'breton-navy',
+  'vintage',
+  'linen',
+  'boho',
+  'tropical',
+  'denim',
+  'pastel-picnic',
+  'linen_casual',
+  'retro_vintage',
+  'minimal_casual',
+  'modern_preppy',
+  'parisian_chic',
+  'smart_casual',
+  'korean_casual',
+  'retro_street',
+  'city_streetwear',
+  'casual_denim',
+  'normcore',
+  'athleisure',
+  'traditional_ao_dai',
+  'modern_ao_dai',
+  'heritage_modest',
+  'cottagecore',
+  'romantic_vintage',
+  'soft_casual',
+  'cozy_knit',
+  'layered_autumn',
+  'academia_vintage',
+  'outdoor_gorpcore',
+  'functional_trekking',
+  'camping_utility',
+  'rustic_outdoor',
+  'coastal_chic',
+  'mediterranean_linen',
+  'resort_tropical',
+  'boho_resort',
+  'nautical_casual',
+  'crochet_resort',
+  'surf_casual',
+  'resort_evening',
+  'sand_dune_explorer',
+  'elegant_evening',
+  'festival_casual',
+  'european_royalty',
+  'ngu_than_hue',
+  ...DRESSCODE_V13_OUTFIT_IDS,
+] as const satisfies readonly NonNullable<
+  components['schemas']['TypedDresscodeOption']['outfit_id']
+>[];
+
+function outfitId(value: string | null) {
+  if (value === null) return null;
+  const known = OUTFIT_IDS.find((id) => id === value);
+  if (!known)
+    throw new ApiError({
+      status: 400,
+      code: 'VALIDATION_FAILED',
+      details: { reason: 'INVALID_OUTFIT_REFERENCE' },
+    });
+  return known;
+}
+
+function typedQuestions(questions: DraftInput['questions']) {
+  return questions.map((question) => ({
+    ...question,
+    options: question.options.map(({ outfit_id, ...option }) => ({
+      ...option,
+      ...(outfit_id !== undefined ? { outfit_id: outfitId(outfit_id) } : {}),
+    })),
+  }));
+}
 
 function recommendationScope(scope: Scope): Scope {
   const selection = {
@@ -35,6 +123,19 @@ function recommendationScope(scope: Scope): Scope {
     plan_date: scope.plan_date,
     ...(scope.scope_type === 'SESSION' ? { session: scope.session } : {}),
     ...selection,
+  };
+}
+
+function proposalInput(input: DraftInput): DraftInput {
+  return {
+    ...recommendationScope(input),
+    title: input.title,
+    instruction: input.instruction,
+    required_attributes: input.required_attributes,
+    questions: input.questions,
+    ...(input.base_decision_id !== undefined
+      ? { base_decision_id: input.base_decision_id }
+      : {}),
   };
 }
 
@@ -138,7 +239,8 @@ export function commandRequest(tripId: string, version: number, command: Command
         method: command.proposalId ? ('PATCH' as const) : ('POST' as const),
         body: {
           ...context,
-          ...command.input,
+          ...proposalInput(command.input),
+          questions: typedQuestions(command.input.questions),
           ...(command.expected_version !== undefined
             ? { expected_version: command.expected_version }
             : {}),
@@ -182,6 +284,12 @@ export function commandRequest(tripId: string, version: number, command: Command
         method: 'POST' as const,
         body: context satisfies components['schemas']['TypedDresscodeVersion'],
       };
+    case 'delete':
+      return {
+        path: `${base}/proposals/${encodeURIComponent(command.proposal_id)}`,
+        method: 'DELETE' as const,
+        body: context satisfies components['schemas']['TypedDresscodeVersion'],
+      };
     case 'add-option':
       return {
         path: `${base}/proposals/${encodeURIComponent(command.proposal_id)}/options`,
@@ -193,8 +301,34 @@ export function commandRequest(tripId: string, version: number, command: Command
           value: command.value,
           media_ids: command.media_ids,
           ...(command.description !== undefined ? { description: command.description } : {}),
+          ...(command.outfit_id !== undefined ? { outfit_id: outfitId(command.outfit_id) } : {}),
         } satisfies components['schemas']['TypedDresscodeAddOption'],
       };
+    case 'add-combination': {
+      const optionInput = (option: typeof command.color) => ({
+        label: option.label,
+        value: option.value,
+        ...(option.media_ids !== undefined ? { media_ids: option.media_ids } : {}),
+        ...(option.description !== undefined ? { description: option.description } : {}),
+        ...(option.outfit_id !== undefined ? { outfit_id: option.outfit_id } : {}),
+      });
+      const [colorQuestion, garmentQuestion] = typedQuestions([
+        { attribute: 'COLOR', options: [optionInput(command.color)] },
+        { attribute: 'GARMENT', options: [optionInput(command.garment)] },
+      ]);
+      const color = colorQuestion?.options[0];
+      const garment = garmentQuestion?.options[0];
+      if (!color || !garment) throw new ApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      return {
+        path: `${base}/proposals/${encodeURIComponent(command.proposal_id)}/combinations`,
+        method: 'POST' as const,
+        body: {
+          ...context,
+          color,
+          garment,
+        } satisfies components['schemas']['TypedDresscodeAddCombination'],
+      };
+    }
     case 'media-hide':
     case 'media-report':
       return {
@@ -234,7 +368,8 @@ export function createApiDresscodeRepository(): DresscodeRepository {
         body: {
           schema_version: 2,
           expected_plan_version: expectedPlanVersion,
-          ...input,
+          ...proposalInput(input),
+          questions: typedQuestions(input.questions),
         } satisfies components['schemas']['TypedDresscodeProposalInput'],
         signal,
       });
@@ -257,13 +392,61 @@ export function createApiDresscodeRepository(): DresscodeRepository {
     media(tripId, mediaId, signal) {
       return apiBlob(`${path(tripId)}/media/${encodeURIComponent(mediaId)}`, { signal });
     },
-    async library(tripId, signal) {
-      return (
-        await apiRequest<OutfitLibrary>(`${path(tripId)}/outfit-library`, {
-          query: { schema_version: 2 },
-          signal,
-        })
-      ).data;
+    async library(tripId, scope, signal, expectedPlanVersion, contexts) {
+      const selected = recommendationScope(scope);
+      if (contexts?.length && (!Number.isInteger(expectedPlanVersion) || !expectedPlanVersion))
+        throw new ApiError({ status: 400, code: 'VALIDATION_FAILED' });
+      const result = await apiRequest<OutfitLibrary>(
+        `${path(tripId)}/outfit-library`,
+        contexts?.length
+          ? {
+              method: 'POST',
+              body: {
+                schema_version: 2,
+                ...selected,
+                expected_plan_version: expectedPlanVersion,
+                per_visit_contexts: contexts.map((context) => ({
+                  activity_id: context.activity_id,
+                  ...(context.plan_date !== undefined ? { plan_date: context.plan_date } : {}),
+                  ...(context.place_type_tags !== undefined
+                    ? { place_type_tags: context.place_type_tags }
+                    : {}),
+                  ...(context.planned_duration_hours !== undefined
+                    ? { planned_duration_hours: context.planned_duration_hours }
+                    : {}),
+                  ...(context.visit_time_band !== undefined
+                    ? { visit_time_band: context.visit_time_band }
+                    : {}),
+                })),
+              },
+              signal,
+            }
+          : {
+              query: {
+                schema_version: 2,
+                scope_type: selected.scope_type,
+                target_id: selected.target_id ?? undefined,
+                plan_date: selected.plan_date ?? undefined,
+                session: selected.session ?? undefined,
+                selection_mode: selected.selection_mode,
+                activity_ids: selected.activity_ids.length
+                  ? selected.activity_ids.join(',')
+                  : undefined,
+                expected_plan_version: expectedPlanVersion,
+              },
+              signal,
+            },
+      );
+      if (
+        result.data?.schema_version !== 2 ||
+        !Number.isInteger(result.data.plan_version) ||
+        !Array.isArray(result.data.outfits) ||
+        !Array.isArray(result.data.catalog)
+      )
+        throw new ApiError({ status: 503, code: 'DRESSCODE_V2_UNAVAILABLE' });
+      if (expectedPlanVersion !== undefined && result.data.plan_version !== expectedPlanVersion)
+        throw new ApiError({ status: 409, code: 'VERSION_CONFLICT' });
+      return result.data;
     },
     async recommendations(tripId, scope, signal) {
       const body = {

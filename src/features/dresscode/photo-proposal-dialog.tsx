@@ -48,6 +48,10 @@ export function PhotoProposalDialog({
               setError(copy.invalid);
               return;
             }
+            if (mediaIds.length > 1) {
+              setError(copy.singleConceptImage);
+              return;
+            }
             void onSend({
               kind: 'add-option',
               proposal_id: proposal.id,

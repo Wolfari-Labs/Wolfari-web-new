@@ -1,13 +1,30 @@
 import { useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Info, Sparkles } from 'lucide-react';
+import { Check, Image, Info, Pencil, Plus, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useDresscodeCopy } from './dresscode-copy';
 import { OutfitCard } from './outfit-card';
-import type { DresscodeRepository, Scope } from './dresscode-types';
+import { OutfitLibraryDialog } from './outfit-library-dialog';
+import { outfitScopeReady, useOutfitLibrary } from './outfit-context-model';
+import { outfitDisplayName } from './dresscode-model';
+import type {
+  DresscodeRepository,
+  Activity,
+  OutfitReferenceImage,
+  OutfitSuggestion,
+  Scope,
+} from './dresscode-types';
+import styles from './dresscode-choice.module.css';
 
 export type OutfitIdea =
-  { name: string; accepted_variants?: string[]; media_ids?: string[] } | { mode: 'FREE' };
+  | {
+      outfit_id: string;
+      name: string;
+      accepted_variants?: string[];
+      media_ids?: string[];
+      reference_image?: OutfitReferenceImage | null;
+    }
+  | { mode: 'FREE' };
 const folded = (value: string) => value.normalize('NFKC').trim().toLocaleLowerCase('vi');
 
 export function OutfitSuggestions({
@@ -16,51 +33,45 @@ export function OutfitSuggestions({
   scope,
   onPick,
   selectedNames = [],
+  activities = [],
   freeSelected = false,
   version = 0,
   poll = false,
+  variant = 'default',
+  onCustom,
+  customStyle,
 }: {
   repository: DresscodeRepository;
   tripId: string;
   scope: Scope;
   onPick: (idea: OutfitIdea) => void;
   selectedNames?: readonly string[];
+  activities?: readonly Pick<Activity, 'id' | 'title'>[];
   freeSelected?: boolean;
   version?: number;
   poll?: boolean;
+  variant?: 'default' | 'editor';
+  onCustom?: () => void;
+  customStyle?: string;
 }) {
   const { copy, language } = useDresscodeCopy();
   const english = language === 'en';
   const heading = useId();
   const panel = useId();
-  const [shown, setShown] = useState(false);
+  const [expanded, setShown] = useState(false);
+  const [libraryContext, setLibraryContext] = useState<string | null>(null);
+  const shown = variant === 'editor' || expanded;
   const noticesHeading = useId();
   const scopeKey = JSON.stringify(scope);
-  const scopeReady =
-    (scope.scope_type === 'ACTIVITY' ||
-      scope.selection_mode !== 'SELECTED' ||
-      scope.activity_ids.length > 0) &&
-    (scope.scope_type !== 'SESSION' || Boolean(scope.session)) &&
-    (scope.scope_type === 'TRIP' || scope.scope_type === 'ACTIVITY'
-      ? Boolean(scope.scope_type === 'TRIP' || scope.target_id)
-      : Boolean(scope.plan_date));
-  const library = useQuery({
-    queryKey: ['dresscode-library', tripId],
-    queryFn: ({ signal }) => {
-      if (!repository.library) throw new Error('Dresscode library unavailable');
-      return repository.library(tripId, signal);
-    },
-    enabled: shown && Boolean(repository.library),
-    staleTime: 60_000,
-    retry: false,
-  });
+  const scopeReady = outfitScopeReady(scope);
+  const { library, contextKey } = useOutfitLibrary(repository, tripId, scope, version, shown);
   const notices = useQuery({
     queryKey: ['dresscode-notices', tripId, scopeKey],
     queryFn: ({ signal }) => {
       if (!repository.notices) throw new Error('Dresscode guidance unavailable');
       return repository.notices(tripId, scope, signal);
     },
-    enabled: shown && Boolean(repository.notices) && scopeReady,
+    enabled: variant !== 'editor' && shown && Boolean(repository.notices) && scopeReady,
     retry: false,
   });
   const data = notices.data as
@@ -74,14 +85,218 @@ export function OutfitSuggestions({
       messages.set(`${notice.title}:${notice.message}`, notice.message);
   }
   const selected = new Set(selectedNames.map(folded));
-  const outfits = library.data?.outfits ?? [];
-  const pick = (idea: Exclude<OutfitIdea, { mode: 'FREE' }>) => {
+  const outfits = (library.data?.ranked_outfits ?? []).slice(0, 3);
+  const catalog =
+    scopeReady && !library.isError
+      ? [
+          ...new Map(
+            (library.data?.catalog ?? [])
+              .filter((outfit) => outfit.id?.trim() && outfit.name?.trim())
+              .map((outfit) => [outfit.id, outfit]),
+          ).values(),
+        ]
+      : [];
+  const previewOutfits = outfits;
+  const selectedLibraryOutfits = catalog.filter(
+    (outfit) =>
+      selected.has(folded(outfit.name)) &&
+      !previewOutfits.some((preview) => preview.id === outfit.id),
+  );
+  const editorOutfits = [
+    ...previewOutfits.slice(0, Math.max(0, previewOutfits.length - selectedLibraryOutfits.length)),
+    ...selectedLibraryOutfits,
+  ];
+  const pick = (idea: OutfitSuggestion) => {
     onPick({
+      outfit_id: idea.id,
       name: idea.name,
       ...(idea.accepted_variants ? { accepted_variants: [...idea.accepted_variants] } : {}),
       ...(idea.media_ids ? { media_ids: [...idea.media_ids] } : {}),
+      ...(idea.reference_image ? { reference_image: idea.reference_image } : {}),
     });
   };
+  const outfitCard = (outfit: OutfitSuggestion) => (
+    <div key={outfit.id} className="grid content-start gap-2">
+      <OutfitCard
+        name={outfit.name}
+        selected={selected.has(folded(outfit.name))}
+        onSelect={() => pick(outfit)}
+        repository={repository}
+        tripId={tripId}
+        mediaId={outfit.media_ids?.[0]}
+        referenceImage={outfit.reference_image}
+        version={version}
+      />
+      {outfit.reason && <p className="px-1 text-xs text-muted-foreground">{outfit.reason}</p>}
+      {typeof outfit.coverage === 'number' && scope.scope_type !== 'ACTIVITY' && (
+        <p className="px-1 text-xs text-muted-foreground">
+          {english
+            ? `Suitable for ${Math.round(outfit.coverage * 100)}% of the time at itinerary stops.`
+            : `Phù hợp với ${Math.round(outfit.coverage * 100)}% thời lượng các điểm ghé.`}
+        </p>
+      )}
+      {outfit.review_required && (
+        <p className="px-1 text-xs text-warning">
+          {english
+            ? 'Check the destination clothing rules.'
+            : 'Cần kiểm tra quy định trang phục tại nơi ghé.'}
+        </p>
+      )}
+      {outfit.warnings?.map((warning) => (
+        <p key={warning} className="px-1 text-xs text-muted-foreground">
+          {warning}
+        </p>
+      ))}
+      {Boolean(outfit.not_recommended_activity_ids?.length) && (
+        <p className="px-1 text-xs text-muted-foreground">
+          {english ? 'Not recommended at: ' : 'Chưa phù hợp tại: '}
+          {activities
+            .filter((activity) => outfit.not_recommended_activity_ids?.includes(activity.id))
+            .map((activity) => activity.title)
+            .join(' · ') || outfit.not_recommended_activity_ids?.length}
+        </p>
+      )}
+      {Boolean(outfit.matched_activity_ids?.length) && (
+        <p className="px-1 text-xs text-muted-foreground">
+          {english ? 'Relevant to: ' : 'Phù hợp tại: '}
+          {activities
+            .filter((activity) => outfit.matched_activity_ids?.includes(activity.id))
+            .map((activity) => activity.title)
+            .join(' · ') ||
+            `${outfit.matched_activity_ids?.length} ${english ? 'itinerary items' : 'mục lịch trình'}`}
+        </p>
+      )}
+    </div>
+  );
+  if (variant === 'editor')
+    return (
+      <div className={styles.editor}>
+        <div className={styles.choiceToolbar}>
+          <h4>
+            <Image aria-hidden="true" />
+            {english ? 'Clothing style' : 'Kiểu trang phục'}
+          </h4>
+          {catalog.length > 0 && (
+            <button type="button" onClick={() => setLibraryContext(contextKey)}>
+              {english ? 'View library' : 'Xem thư viện'} ({catalog.length})
+            </button>
+          )}
+        </div>
+        <div role="group" aria-label={copy.garment} className={styles.strip}>
+          {editorOutfits.map((outfit) => (
+            <div key={outfit.id} className={styles.conceptTile}>
+              <OutfitCard
+                name={outfit.name}
+                selected={selected.has(folded(outfit.name))}
+                onSelect={() => pick(outfit)}
+                repository={repository}
+                tripId={tripId}
+                mediaId={outfit.media_ids?.[0]}
+                referenceImage={outfit.reference_image}
+                version={version}
+                showCaption={false}
+                className={styles.outfitButton}
+                title={outfit.reason}
+              />
+            </div>
+          ))}
+          <button
+            type="button"
+            className={styles.tile}
+            aria-label={copy.modes.FREE}
+            aria-pressed={freeSelected}
+            onClick={() => onPick({ mode: 'FREE' })}
+          >
+            <span className={styles.iconPhoto}>
+              <Sparkles className="size-6" aria-hidden="true" />
+            </span>
+            {freeSelected && (
+              <span className={styles.check}>
+                <Check className="size-3.5" strokeWidth={3} aria-hidden="true" />
+              </span>
+            )}
+            <strong>{copy.modes.FREE}</strong>
+            <small>{english ? 'Any clothing style' : 'Ai mặc kiểu gì cũng được'}</small>
+          </button>
+          {onCustom && (
+            <button
+              type="button"
+              className={`${styles.tile} ${styles.customTile}`}
+              aria-label={
+                customStyle
+                  ? `${english ? 'Edit' : 'Sửa'} ${customStyle}`
+                  : english
+                    ? 'Create a style'
+                    : 'Tạo kiểu mới'
+              }
+              aria-pressed={Boolean(customStyle)}
+              onClick={onCustom}
+            >
+              <span className={`${styles.iconPhoto} ${styles.customPhoto}`}>
+                {customStyle ? (
+                  <Pencil className="size-6" aria-hidden="true" />
+                ) : (
+                  <Plus className="size-6" aria-hidden="true" />
+                )}
+              </span>
+              <strong>
+                {customStyle
+                  ? outfitDisplayName(customStyle)
+                  : english
+                    ? 'Create a style'
+                    : 'Tạo kiểu mới'}
+              </strong>
+              <small>
+                {customStyle
+                  ? english
+                    ? 'Click to edit'
+                    : 'Bấm để sửa'
+                  : english
+                    ? 'Name and reference photo'
+                    : 'Nhập tên + thêm ảnh'}
+              </small>
+            </button>
+          )}
+        </div>
+        <div className={styles.feedback}>
+          {library.isFetching && (
+            <p role="status">
+              {english ? 'Finding matching styles…' : 'Đang tìm kiểu trang phục phù hợp…'}
+            </p>
+          )}
+          {!scopeReady && (
+            <p>
+              {english
+                ? 'Choose the itinerary items to see matching styles.'
+                : 'Chọn các điểm trong lịch trình để xem gợi ý phù hợp.'}
+            </p>
+          )}
+          {scopeReady &&
+            !library.isFetching &&
+            !outfits.length &&
+            !library.isError && <p>{copy.noSuggestions}</p>}
+          {library.isError && (
+            <div className="flex flex-wrap items-center gap-2">
+              <p>{english ? 'Styles could not be loaded.' : 'Chưa tải được kiểu trang phục.'}</p>
+              <Button variant="ghost" size="sm" onClick={() => void library.refetch()}>
+                {copy.refresh}
+              </Button>
+            </div>
+          )}
+        </div>
+        {libraryContext === contextKey && catalog.length > 0 && (
+          <OutfitLibraryDialog
+            outfits={catalog}
+            selectedNames={selected}
+            repository={repository}
+            tripId={tripId}
+            version={version}
+            onPick={pick}
+            onClose={() => setLibraryContext(null)}
+          />
+        )}
+      </div>
+    );
   return (
     <div className="grid gap-3 text-sm">
       <Button
@@ -93,7 +308,7 @@ export function OutfitSuggestions({
         onClick={() => setShown((value) => !value)}
       >
         <Sparkles className="size-4" aria-hidden="true" />
-        {english ? 'Outfit suggestions' : 'Gợi ý trang phục'}
+        {english ? 'Concept suggestions' : 'Gợi ý concept'}
       </Button>
       {shown && (
         <div id={panel} className="grid gap-3">
@@ -108,14 +323,17 @@ export function OutfitSuggestions({
             <p className="text-xs text-muted-foreground">
               {poll
                 ? english
-                  ? 'Choose an outfit or free choice for the group to vote on. You can also enter an outfit.'
-                  : 'Chọn trang phục hoặc Tự do để nhóm bình chọn. Bạn cũng có thể nhập kiểu trang phục.'
+                  ? 'Choose from up to three concepts matching your destinations, then choose the primary colours for the poll.'
+                  : 'Chọn trong tối đa ba concept phù hợp với điểm đến, sau đó chọn màu chủ đạo để nhóm bình chọn.'
                 : english
-                  ? 'Choose an outfit or free choice, or enter your own outfit.'
-                  : 'Chọn trang phục hoặc Tự do, hoặc nhập kiểu trang phục của nhóm.'}
+                  ? 'Choose from up to three concepts matching your destinations, or enter your own clothing style.'
+                  : 'Chọn trong tối đa ba concept phù hợp với điểm đến hoặc tự nhập kiểu dáng của nhóm.'}
             </p>
             <p className="text-xs text-muted-foreground">{copy.outfitImageHint}</p>
             <div aria-label={copy.garment} className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {outfits.map(outfitCard)}
+            </div>
+            <div className="max-w-44">
               <OutfitCard
                 name={copy.modes.FREE}
                 selected={freeSelected}
@@ -125,22 +343,10 @@ export function OutfitSuggestions({
                 version={version}
                 free
               />
-              {outfits.map((outfit) => (
-                <OutfitCard
-                  key={outfit.id}
-                  name={outfit.name}
-                  selected={selected.has(folded(outfit.name))}
-                  onSelect={() => pick(outfit)}
-                  repository={repository}
-                  tripId={tripId}
-                  mediaId={outfit.media_ids?.[0]}
-                  version={version}
-                />
-              ))}
             </div>
             {library.isFetching && (
               <p role="status" className="text-xs text-muted-foreground">
-                {english ? 'Loading the outfit library…' : 'Đang tải thư viện trang phục…'}
+                {english ? 'Loading matching outfits…' : 'Đang tải gợi ý trang phục phù hợp…'}
               </p>
             )}
             {!library.isFetching && !outfits.length && (

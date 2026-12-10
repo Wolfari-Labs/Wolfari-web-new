@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ImagePlus, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ImagePlus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useDresscodeCopy } from './dresscode-copy';
 import type { Command, DresscodeRepository } from './dresscode-types';
@@ -137,7 +137,7 @@ export function ReferenceGallery({
       </p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {mediaIds.map((mediaId) => (
-          <div key={mediaId}>
+          <div key={mediaId} className="relative">
             <ReferenceImage
               repository={repository}
               tripId={tripId}
@@ -149,14 +149,15 @@ export function ReferenceGallery({
             />
             {onRemove && (
               <Button
-                variant="ghost"
-                size="sm"
-                className="min-h-8 rounded-xl px-2.5 text-xs"
+                variant="outline"
+                size="icon"
+                className="absolute top-2 right-2 size-8 rounded-full border-border bg-surface/95 p-0 text-ink shadow-sm"
+                aria-label={copy.removeImage}
+                title={copy.removeImage}
                 disabled={disabled}
                 onClick={() => onRemove(mediaId)}
               >
-                <Trash2 aria-hidden="true" />
-                {copy.removeImage}
+                <X aria-hidden="true" />
               </Button>
             )}
           </div>
@@ -185,13 +186,15 @@ export function MediaPicker({
 }) {
   const { copy } = useDresscodeCopy();
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [error, setError] = useState('');
   async function upload(files: File[]) {
-    if (!repository.uploadMedia || !files.length || busy || disabled) return;
-    if (mediaIds.length + files.length > 6 || files.some((file) => !validImage(file))) {
+    if (!repository.uploadMedia || !files.length || busyRef.current || disabled) return;
+    if (mediaIds.length + files.length > 1 || files.some((file) => !validImage(file))) {
       setError(copy.imageInvalid);
       return;
     }
+    busyRef.current = true;
     setBusy(true);
     onBusy?.(true);
     setError('');
@@ -205,6 +208,7 @@ export function MediaPicker({
       setError(copy.uploadError);
     } finally {
       if (uploaded.length) onChange([...mediaIds, ...uploaded]);
+      busyRef.current = false;
       setBusy(false);
       onBusy?.(false);
     }
@@ -219,25 +223,25 @@ export function MediaPicker({
         disabled={disabled || busy}
         onRemove={(mediaId) => onChange(mediaIds.filter((id) => id !== mediaId))}
       />
-      {repository.uploadMedia ? (
-        <label className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 justify-self-start rounded-xl border border-border bg-surface px-3 text-sm font-semibold text-ink transition-colors focus-within:ring-3 focus-within:ring-ring/25 hover:bg-surface-muted has-[:disabled]:cursor-default has-[:disabled]:opacity-50">
-          <ImagePlus className="size-4" aria-hidden="true" />
-          {copy.addImages}
-          <input
-            type="file"
-            accept="image/jpeg,image/png"
-            multiple
-            className="sr-only"
-            disabled={disabled || busy || mediaIds.length >= 6}
-            onChange={(event) => {
-              void upload(Array.from(event.target.files ?? []));
-              event.target.value = '';
-            }}
-          />
-        </label>
-      ) : (
-        <p className="text-xs text-muted-foreground">{copy.noImageService}</p>
-      )}
+      {!mediaIds.length &&
+        (repository.uploadMedia ? (
+          <label className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 justify-self-start rounded-xl border border-border bg-surface px-3 text-sm font-semibold text-ink transition-colors focus-within:ring-3 focus-within:ring-ring/25 hover:bg-surface-muted has-[:disabled]:cursor-default has-[:disabled]:opacity-50">
+            <ImagePlus className="size-4" aria-hidden="true" />
+            {copy.addImages}
+            <input
+              type="file"
+              accept="image/jpeg,image/png"
+              className="sr-only"
+              disabled={disabled || busy}
+              onChange={(event) => {
+                void upload(Array.from(event.target.files ?? []));
+                event.target.value = '';
+              }}
+            />
+          </label>
+        ) : (
+          <p className="text-xs text-muted-foreground">{copy.noImageService}</p>
+        ))}
       <p className="text-xs text-muted-foreground">{copy.imageHint}</p>
       {busy && (
         <p role="status" className="text-sm">

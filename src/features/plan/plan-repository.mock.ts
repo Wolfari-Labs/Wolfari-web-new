@@ -225,6 +225,7 @@ function placeResult(tripId: string, seed: Seed): PlaceResult {
 const placeId = (seed: Seed) => `wolfari:${foldText(seed[0]).replaceAll(' ', '-')}`;
 
 function location(trip: Trip, seed: Seed, id: string, version: number): Location {
+  const place = placeResult(trip.id, seed);
   return {
     id,
     trip_id: trip.id,
@@ -232,7 +233,11 @@ function location(trip: Trip, seed: Seed, id: string, version: number): Location
     address: null,
     latitude: String(seed[1]),
     longitude: String(seed[2]),
-    metadata: {},
+    metadata: {
+      category: place.category,
+      ...(place.categories ? { categories: [...place.categories] } : {}),
+      category_group: place.category_group,
+    } as unknown as Location['metadata'],
     opening_hours: null,
     fetched_at: null,
     plan_version: version,

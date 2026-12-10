@@ -1,13 +1,60 @@
 import type {
   Attribute,
+  CombinedOption,
   Decision,
   Proposal,
+  Question,
   Round,
   Rule,
   Tally,
   Workflow,
 } from './dresscode-types';
 import type { DresscodeCopy } from './dresscode-copy';
+
+export function hasCombinedOptions(questions: Question[]): boolean {
+  return questions.some((question) =>
+    question.options.some((option) => option.combination_id != null),
+  );
+}
+
+/** Each complete choice owns its two option IDs, even when another choice shares a rule. */
+export function combinedOptions(questions: Question[]): CombinedOption[] {
+  if (
+    questions.length !== 2 ||
+    questions.filter((question) => question.attribute === 'COLOR').length !== 1 ||
+    questions.filter((question) => question.attribute === 'GARMENT').length !== 1
+  )
+    return [];
+  const colors = questions.find((question) => question.attribute === 'COLOR')?.options ?? [];
+  const garments = questions.find((question) => question.attribute === 'GARMENT')?.options ?? [];
+  if (!colors.length || colors.length !== garments.length) return [];
+  if (new Set([...colors, ...garments].map((option) => option.id)).size !== colors.length * 2)
+    return [];
+  const result: CombinedOption[] = [];
+  const seen = new Set<string>();
+  for (const color of colors) {
+    const id = color.combination_id;
+    if (!id || seen.has(id)) return [];
+    const matches = garments.filter((garment) => garment.combination_id === id);
+    const garment = matches[0];
+    if (matches.length !== 1 || !garment) return [];
+    seen.add(id);
+    result.push({ id, color, garment });
+  }
+  return garments.every((garment) => garment.combination_id && seen.has(garment.combination_id))
+    ? result
+    : [];
+}
+
+export function matchedCombination(
+  questions: Question[],
+  selections: Partial<Record<Attribute, string>>,
+): CombinedOption | undefined {
+  return combinedOptions(questions).find(
+    (combination) =>
+      combination.color.id === selections.COLOR && combination.garment.id === selections.GARMENT,
+  );
+}
 
 export function scopeText(proposal: Proposal, state: Workflow, copy: DresscodeCopy) {
   if (proposal.scope_type === 'ACTIVITY')
@@ -68,8 +115,12 @@ export function validSelection(
   selections: Partial<Record<Attribute, string>>,
   now = Date.now(),
 ) {
-  return proposal.required_attributes.every((attribute) =>
-    leaders(resultFor(proposal, attribute, now)).includes(selections[attribute] ?? ''),
+  return (
+    (!hasCombinedOptions(proposal.questions) ||
+      Boolean(matchedCombination(proposal.questions, selections))) &&
+    proposal.required_attributes.every((attribute) =>
+      leaders(resultFor(proposal, attribute, now)).includes(selections[attribute] ?? ''),
+    )
   );
 }
 
@@ -86,10 +137,23 @@ export function scopeVersion(state: Workflow, key: string) {
   );
 }
 
+const OUTFIT_DISPLAY_NAMES = new Map([
+  ['Trắng–xanh navy', 'Phong cách thủy thủ'],
+  ['Vintage nâu–kem', 'Vintage'],
+  ['Linen trắng–be', 'Linen'],
+  ['Boho tông cát', 'Boho'],
+  ['Picnic pastel', 'Picnic'],
+]);
+
+/** Palette details stay in the colour step; stored catalogue names keep their references. */
+export function outfitDisplayName(name: string): string {
+  return OUTFIT_DISPLAY_NAMES.get(name) ?? name;
+}
+
 export function ruleName(rule: Rule | undefined | null): string {
   if (!rule) return '';
   if (rule.mode === 'FIXED') return rule.primary_color.name_vi || rule.primary_color.hex;
-  if (rule.mode === 'REQUIRED' || rule.mode === 'RECOMMENDED') return rule.name;
+  if (rule.mode === 'REQUIRED' || rule.mode === 'RECOMMENDED') return outfitDisplayName(rule.name);
   return rule.mode;
 }
 

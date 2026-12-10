@@ -6,9 +6,11 @@ import { ApiError } from '@/lib/api/client';
 import { DresscodeEditor, type Finish } from './dresscode-editor';
 import type {
   Decision,
+  Attribute,
   DraftInput,
   DresscodeRepository,
   Proposal,
+  Scope,
   Workflow,
 } from './dresscode-types';
 
@@ -18,7 +20,13 @@ function setup(
     fresh?: boolean;
     finish?: 'direct' | 'poll';
     pollOrigin?: boolean;
+    inheritedOutfit?: boolean;
+    freeColor?: boolean;
+    activityShortcut?: boolean;
+    attributes?: Attribute[];
     repository?: Partial<DresscodeRepository>;
+    state?: Partial<Workflow>;
+    initialScope?: Scope;
   } = {},
 ) {
   const initial: Proposal = {
@@ -57,6 +65,13 @@ function setup(
     rounds: [],
     ready_results: {},
   };
+  if (configuration.freeColor)
+    initial.questions[0]!.options[0] = {
+      id: 'free-color',
+      label: 'Tự do',
+      value: { mode: 'FREE' },
+    };
+  if (configuration.inheritedOutfit) initial.questions[1]!.options[0]!.value = { mode: 'INHERIT' };
   const base: Decision = {
     id: 'decision',
     proposal_id: initial.id,
@@ -69,13 +84,19 @@ function setup(
     },
     origins: { COLOR: configuration.pollOrigin ? 'POLL' : 'DIRECT', GARMENT: 'DIRECT' },
   };
+  if (configuration.attributes) {
+    initial.required_attributes = configuration.attributes;
+    initial.questions = initial.questions.filter((question) =>
+      configuration.attributes?.includes(question.attribute),
+    );
+  }
   const state: Workflow = {
     schema_version: 2,
     trip_id: 'trip',
     plan_version: 7,
     export_revision: 1,
     permissions: { can_edit: true, can_confirm: true, can_vote: true },
-    proposals: [initial],
+    proposals: configuration.fresh ? [] : [initial],
     decisions: withBase ? [base] : [],
     effective_by_activity: {},
     legacy: [],
@@ -90,6 +111,7 @@ function setup(
         session_source: 'AUTO',
       },
     ],
+    ...configuration.state,
   };
   const repository: DresscodeRepository = {
     get: vi.fn(async () => state),
@@ -138,37 +160,661 @@ function setup(
     async () => {},
   );
   const onClose = vi.fn();
-  render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const editor = (workflow: Workflow) => (
+    <QueryClientProvider client={client}>
       <DresscodeEditor
-        state={state}
+        state={workflow}
         repository={repository}
         initial={configuration.fresh ? undefined : initial}
         initialFinish={configuration.finish}
+        initialScope={
+          configuration.activityShortcut
+            ? {
+                scope_type: 'ACTIVITY',
+                target_id: 'activity',
+                selection_mode: 'ALL',
+                activity_ids: [],
+              }
+            : configuration.initialScope
+        }
+        activityShortcut={configuration.activityShortcut}
         base={withBase ? base : undefined}
         busy={false}
         dates={['2026-12-20']}
         onSave={onSave}
         onClose={onClose}
       />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
-  return { repository, onSave, onClose, user: userEvent.setup() };
+  const view = render(editor(state));
+  return {
+    repository,
+    onSave,
+    onClose,
+    state,
+    updateState: (update: Partial<Workflow>) => view.rerender(editor({ ...state, ...update })),
+    user: userEvent.setup(),
+  };
 }
 
+async function enterComposer(user: ReturnType<typeof userEvent.setup>) {
+  const next = screen.queryByRole('button', { name: 'Tiếp tục' });
+  if (next) await user.click(next);
+}
+
+function conceptSuggestions() {
+  return within(screen.getByRole('group', { name: 'Trang phục' }));
+}
+
+function colorSuggestions() {
+  return within(screen.getByRole('group', { name: 'Màu được gợi ý' }));
+}
+
+async function openCustomOutfit(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(conceptSuggestions().getByRole('button', { name: /^Tạo kiểu mới/ }));
+}
+
+async function saveCustomOutfit(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Lưu kiểu trang phục' }));
+}
+
+async function openCustomColor(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: /^(Thêm màu|Đổi màu)/ }));
+}
+
+async function addCompleteOption(
+  user: ReturnType<typeof userEvent.setup>,
+  outfit: string,
+  color: string,
+) {
+  const garment = await conceptSuggestions().findByRole('button', { name: outfit });
+  if (garment.getAttribute('aria-pressed') !== 'true') await user.click(garment);
+  const swatch = await colorSuggestions().findByRole('button', { name: color });
+  if (swatch.getAttribute('aria-pressed') !== 'true') await user.click(swatch);
+  await user.click(screen.getByRole('button', { name: 'Thêm phương án' }));
+}
+
+function pollDraft() {
+  return within(screen.getByRole('complementary', { name: 'Bản nháp bình chọn' }));
+}
+
+function occupiedProposal(overrides: Partial<Proposal> = {}): Proposal {
+  return {
+    id: 'occupied',
+    title: 'Dresscode đã có',
+    scope_type: 'TRIP',
+    scope_key: 'TRIP',
+    selection_mode: 'ALL',
+    activity_ids: [],
+    required_attributes: ['COLOR', 'GARMENT'],
+    status: 'CONFIRMED',
+    version: 1,
+    questions: [],
+    rounds: [],
+    ready_results: {},
+    ...overrides,
+  };
+}
+
+function activeDecision(proposal: Proposal): Decision {
+  return {
+    id: 'occupied-decision',
+    proposal_id: proposal.id,
+    scope_key: proposal.scope_key,
+    scope_version: 1,
+    active: true,
+    values: {},
+    origins: { COLOR: 'DIRECT', GARMENT: 'DIRECT' },
+  };
+}
+
+describe('dresscode occupied time slot warning', () => {
+  it.each(['direct', 'poll'] as const)(
+    'blocks a new %s in an occupied scope and clears the warning when another day is chosen',
+    async (finish) => {
+      const occupied = occupiedProposal();
+      const { user, onSave, repository } = setup(false, {
+        fresh: true,
+        finish,
+        state: { proposals: [occupied], decisions: [activeDecision(occupied)] },
+      });
+      expect(screen.getByRole('alert')).toHaveTextContent('Trùng toàn bộ khoảng thời gian');
+      expect(screen.getByRole('alert')).toHaveTextContent(occupied.title);
+      expect(screen.getByRole('button', { name: 'Tiếp tục' })).toBeDisabled();
+      fireEvent.submit(screen.getByRole('dialog').querySelector('form')!);
+      expect(onSave).not.toHaveBeenCalled();
+      expect(repository.preview).not.toHaveBeenCalled();
+      await user.click(screen.getByRole('button', { name: 'Cả ngày' }));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Tiếp tục' })).toBeEnabled();
+      await enterComposer(user);
+      expect(screen.getByLabelText('Tên Dresscode')).toBeVisible();
+    },
+  );
+
+  it.each(['direct', 'poll'] as const)(
+    'saves a new %s session under an existing whole-day dresscode',
+    async (finish) => {
+      const day: Scope = {
+        scope_type: 'DAY',
+        plan_date: '2026-12-20',
+        selection_mode: 'ALL',
+        activity_ids: [],
+      };
+      const occupied = occupiedProposal({ ...day, scope_key: 'DAY:2026-12-20' });
+      const { user, onSave } = setup(false, {
+        fresh: true,
+        finish,
+        initialScope: day,
+        state: { proposals: [occupied], decisions: [activeDecision(occupied)] },
+      });
+      expect(screen.getByRole('alert')).toHaveTextContent(occupied.title);
+      expect(screen.getByRole('button', { name: 'Tiếp tục' })).toBeDisabled();
+      await user.click(screen.getByRole('button', { name: 'Cả buổi' }));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Tiếp tục' })).toBeEnabled();
+      await enterComposer(user);
+      await user.type(screen.getByLabelText('Tên Dresscode'), 'Trang phục buổi sáng');
+      if (finish === 'poll') {
+        await addCompleteOption(user, 'Tự do', 'Tự do');
+        await addCompleteOption(user, 'Tự do', 'Trắng #FFFFFF');
+        await user.click(screen.getByRole('button', { name: 'Tạo bình chọn' }));
+      } else {
+        await user.click(conceptSuggestions().getByRole('button', { name: 'Tự do' }));
+        await user.click(colorSuggestions().getByRole('button', { name: 'Tự do' }));
+        await user.click(screen.getByRole('button', { name: 'Lưu ngay' }));
+      }
+      await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+      expect(onSave.mock.calls[0]?.[0]).toMatchObject({
+        scope_type: 'SESSION',
+        plan_date: day.plan_date,
+        session: 'MORNING',
+      });
+      expect(onSave.mock.calls[0]?.[0]).not.toHaveProperty('base_decision_id');
+      expect(occupied.status).toBe('CONFIRMED');
+    },
+  );
+
+  it.each(['DRAFT', 'VOTING', 'CLOSED'] as const)(
+    'reserves the time slot of a %s proposal',
+    (status) => {
+      const occupied = occupiedProposal({ status });
+      setup(false, { fresh: true, state: { proposals: [occupied] } });
+      expect(screen.getByRole('alert')).toHaveTextContent(occupied.title);
+      expect(screen.getByRole('button', { name: 'Tiếp tục' })).toBeDisabled();
+    },
+  );
+
+  it('warns about a saved dresscode already shown on the board', () => {
+    setup(false, {
+      fresh: true,
+      state: {
+        legacy: [{ id: 'saved', label: 'Trang phục cả chuyến đã lưu', scope_type: 'TRIP' }],
+      },
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent('Trang phục cả chuyến đã lưu');
+    expect(screen.getByRole('button', { name: 'Tiếp tục' })).toBeDisabled();
+  });
+
+  it('blocks the occupied morning and allows the afternoon of the same day', async () => {
+    const scope: Scope = {
+      scope_type: 'SESSION',
+      plan_date: '2026-12-20',
+      session: 'MORNING',
+      selection_mode: 'ALL',
+      activity_ids: [],
+    };
+    const occupied = occupiedProposal({
+      ...scope,
+      scope_key: 'SESSION:2026-12-20:MORNING',
+    });
+    const { user } = setup(false, {
+      fresh: true,
+      initialScope: scope,
+      state: { proposals: [occupied], decisions: [activeDecision(occupied)] },
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent('Buổi sáng');
+    expect(screen.getByRole('button', { name: 'Tiếp tục' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Buổi chiều' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tiếp tục' })).toBeEnabled();
+  });
+
+  it('blocks the activity shortcut even when it starts directly at the outfit step', () => {
+    const occupied = occupiedProposal({
+      scope_type: 'ACTIVITY',
+      scope_key: 'ACTIVITY:activity',
+      target_id: 'activity',
+    });
+    const { onSave, repository } = setup(false, {
+      fresh: true,
+      finish: 'direct',
+      activityShortcut: true,
+      state: { proposals: [occupied], decisions: [activeDecision(occupied)] },
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent(occupied.title);
+    expect(screen.getByRole('button', { name: 'Lưu nháp' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Lưu ngay' })).toBeDisabled();
+    fireEvent.submit(screen.getByRole('dialog').querySelector('form')!);
+    expect(onSave).not.toHaveBeenCalled();
+    expect(repository.preview).not.toHaveBeenCalled();
+  });
+
+  it('keeps entered choices and blocks saving when the scope becomes occupied at step two', async () => {
+    const { user, updateState, onSave, repository } = setup(false, {
+      fresh: true,
+      finish: 'direct',
+    });
+    await enterComposer(user);
+    await user.type(screen.getByLabelText('Tên Dresscode'), 'Dresscode đang soạn');
+    await user.click(await conceptSuggestions().findByRole('button', { name: 'Áo dài' }));
+    await user.click(await colorSuggestions().findByRole('button', { name: 'Trắng #FFFFFF' }));
+    expect(screen.getByRole('button', { name: 'Lưu ngay' })).toBeEnabled();
+    const occupied = occupiedProposal();
+    updateState({ proposals: [occupied], decisions: [activeDecision(occupied)] });
+    expect(screen.getByRole('alert')).toHaveTextContent(occupied.title);
+    expect(screen.getByLabelText('Tên Dresscode')).toHaveValue('Dresscode đang soạn');
+    expect(conceptSuggestions().getByRole('button', { name: 'Áo dài' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Lưu nháp' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Lưu ngay' })).toBeDisabled();
+    fireEvent.submit(screen.getByRole('dialog').querySelector('form')!);
+    expect(onSave).not.toHaveBeenCalled();
+    expect(repository.preview).not.toHaveBeenCalled();
+  });
+
+  it('allows editing the current draft without conflicting with itself', async () => {
+    const { user, onSave } = setup();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
+    expect(onSave).toHaveBeenCalledOnce();
+  });
+
+  it('shows the server occupancy warning and keeps the form after a concurrent create', async () => {
+    const { user, onSave } = setup();
+    onSave.mockRejectedValueOnce(
+      new ApiError({
+        status: 409,
+        code: 'STATE_CONFLICT',
+        details: { reason: 'DRESSCODE_SCOPE_OCCUPIED' },
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Lưu ngay' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Phạm vi này đã có Dresscode hoặc bình chọn',
+    );
+    expect(screen.getByLabelText('Tên Dresscode')).toHaveValue('Đại Nội');
+  });
+});
+
 describe('dresscode replacement scope guidance', () => {
+  it('uses the edited direct draft choices when first converting it into a complete poll option', async () => {
+    const { user, onSave } = setup(false, { finish: 'direct' });
+    await user.click(await conceptSuggestions().findByRole('button', { name: 'Sơ mi' }));
+    await user.click(await colorSuggestions().findByRole('button', { name: 'Trắng #FFFFFF' }));
+    await user.click(screen.getByRole('button', { name: 'Bình chọn' }));
+    expect(pollDraft().getByText('Sơ mi', { exact: true })).toBeVisible();
+    expect(pollDraft().getByText('Trắng', { exact: true })).toBeVisible();
+    expect(pollDraft().queryByText('Áo dài', { exact: true })).not.toBeInTheDocument();
+    expect(pollDraft().queryByText('Tím', { exact: true })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
+    const input = onSave.mock.calls[0]?.[0];
+    const color = input?.questions.find((question) => question.attribute === 'COLOR')?.options[0];
+    const garment = input?.questions.find((question) => question.attribute === 'GARMENT')
+      ?.options[0];
+    expect(color?.value).toEqual({
+      mode: 'FIXED',
+      primary_color: { name_vi: 'Trắng', hex: '#FFFFFF' },
+    });
+    expect(garment?.value).toEqual({ mode: 'REQUIRED', name: 'Sơ mi' });
+    expect(color?.combination_id).toBeTruthy();
+    expect(color?.combination_id).toBe(garment?.combination_id);
+    expect(JSON.stringify(input)).not.toContain('aodai');
+    expect(JSON.stringify(input)).not.toContain('purple');
+  });
+
+  it('builds two complete options with the same outfit and different colours without multiplying their parts', async () => {
+    const { user, onSave } = setup(false, { fresh: true, finish: 'poll' });
+    await enterComposer(user);
+    const hint =
+      'Chọn một kiểu trang phục và một màu, rồi thêm phương án hoàn chỉnh vào bình chọn.';
+    expect(screen.queryByText(hint)).not.toBeInTheDocument();
+    const help = screen.getByRole('button', { name: 'Hướng dẫn phối phương án' });
+    await user.click(help);
+    expect(screen.getByRole('dialog', { name: 'Hướng dẫn phối phương án' })).toHaveTextContent(
+      hint,
+    );
+    await user.keyboard('{Escape}');
+    expect(screen.queryByText(hint)).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Tạo Dresscode' })).toBeVisible();
+    expect(help).toHaveFocus();
+    await user.type(screen.getByLabelText('Tên Dresscode'), 'Phối đồ Hội An');
+    await user.click(await conceptSuggestions().findByRole('button', { name: 'Áo dài' }));
+    const add = screen.getByRole('button', { name: 'Thêm phương án' });
+    expect(add).toBeDisabled();
+    await user.click(await colorSuggestions().findByRole('button', { name: 'Trắng #FFFFFF' }));
+    await user.click(add);
+    expect(screen.getByRole('button', { name: 'Tạo bình chọn' })).toBeDisabled();
+    expect(add).toBeDisabled();
+    expect(conceptSuggestions().getByRole('button', { name: 'Áo dài' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    expect(colorSuggestions().getByRole('button', { name: 'Trắng #FFFFFF' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    await user.click(conceptSuggestions().getByRole('button', { name: 'Áo dài' }));
+    expect(add).toBeDisabled();
+    await user.click(colorSuggestions().getByRole('button', { name: 'Tím #6F4BA3' }));
+    await user.click(add);
+    const draft = screen.getByRole('complementary', { name: 'Bản nháp bình chọn' });
+    expect(within(draft).getAllByText('Áo dài', { exact: true })).toHaveLength(2);
+    expect(within(draft).getByText('Trắng', { exact: true })).toBeVisible();
+    expect(within(draft).getByText('Tím', { exact: true })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Tạo bình chọn' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    const input = onSave.mock.calls[0]![0];
+    expect(input.required_attributes).toEqual(['COLOR', 'GARMENT']);
+    const colors = input.questions.find((question) => question.attribute === 'COLOR')!.options;
+    const garments = input.questions.find((question) => question.attribute === 'GARMENT')!.options;
+    expect(colors).toHaveLength(2);
+    expect(garments).toHaveLength(2);
+    expect(colors[0]!.combination_id).toBeTruthy();
+    expect(colors[0]!.combination_id).toBe(garments[0]!.combination_id);
+    expect(colors[1]!.combination_id).toBe(garments[1]!.combination_id);
+    expect(colors[0]!.combination_id).not.toBe(colors[1]!.combination_id);
+    expect(garments.map((option) => option.value)).toEqual([
+      { mode: 'REQUIRED', name: 'Áo dài' },
+      { mode: 'REQUIRED', name: 'Áo dài' },
+    ]);
+    expect(onSave.mock.calls[0]![1]).toBe('poll');
+  });
+
+  it('edits and removes an entire option and keeps the pair when switching creation mode', async () => {
+    const { user, onSave } = setup(false, { fresh: true, finish: 'poll' });
+    await enterComposer(user);
+    await user.type(screen.getByLabelText('Tên Dresscode'), 'Cặp tự do');
+    await user.click(conceptSuggestions().getByRole('button', { name: 'Tự do' }));
+    await user.click(colorSuggestions().getByRole('button', { name: 'Tự do' }));
+    await user.click(screen.getByRole('button', { name: 'Thêm phương án' }));
+    await user.click(screen.getByRole('button', { name: 'Sửa phương án 1' }));
+    await user.click(await colorSuggestions().findByRole('button', { name: 'Trắng #FFFFFF' }));
+    await user.click(screen.getByRole('button', { name: 'Cập nhật phương án' }));
+    const draft = screen.getByRole('complementary', { name: 'Bản nháp bình chọn' });
+    expect(within(draft).queryByText('Màu tự do')).not.toBeInTheDocument();
+    expect(within(draft).getByText('Trắng', { exact: true })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Thêm trực tiếp' }));
+    await user.click(screen.getByRole('button', { name: 'Bình chọn' }));
+    expect(screen.getByRole('button', { name: 'Sửa phương án 1' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    const input = onSave.mock.calls[0]![0];
+    expect(input.questions[0]!.options).toHaveLength(1);
+    expect(input.questions[1]!.options).toHaveLength(1);
+    expect(input.questions[0]!.options[0]!.combination_id).toBe(
+      input.questions[1]!.options[0]!.combination_id,
+    );
+    await user.click(screen.getByRole('button', { name: 'Bỏ phương án 1' }));
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alert')).toHaveTextContent(/nội dung hợp lệ/);
+  });
+
+  it('starts fresh creation with scope choices and opens the composer only after continuing', async () => {
+    const { user, repository } = setup(false, { fresh: true, finish: 'direct' });
+    const dialog = screen.getByRole('dialog', { name: 'Tạo Dresscode' });
+    expect(screen.getByText(/Bước 1\/2/)).toBeVisible();
+    for (const name of ['Cả chuyến', 'Cả ngày', 'Cả buổi', 'Theo địa điểm'])
+      expect(screen.getByRole('button', { name })).toBeVisible();
+    expect(screen.queryByLabelText('Tên Dresscode')).not.toBeInTheDocument();
+    expect(within(dialog).getAllByRole('button', { name: 'Đóng' }).at(-1)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Lưu ngay' })).not.toBeInTheDocument();
+    expect(repository.recommendations).not.toHaveBeenCalled();
+    await enterComposer(user);
+    expect(screen.getByText(/Bước 2\/2/)).toBeVisible();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Tên Dresscode')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Cả chuyến' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Gợi ý màu' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Trắng #FFFFFF' })).toBeVisible();
+  });
+
+  it('keeps the same creation dialog and chosen scope when switching its mode', async () => {
+    const { user } = setup(false, { fresh: true, finish: 'direct' });
+    const dialog = screen.getByRole('dialog', { name: 'Tạo Dresscode' });
+    await user.click(screen.getByRole('button', { name: 'Cả ngày' }));
+    await user.click(screen.getByRole('button', { name: 'Bình chọn' }));
+    expect(screen.getByRole('dialog', { name: 'Tạo Dresscode' })).toBe(dialog);
+    expect(screen.getByRole('button', { name: 'Cả ngày' })).toHaveAttribute('aria-pressed', 'true');
+    await enterComposer(user);
+    expect(screen.getByRole('dialog', { name: 'Tạo Dresscode' })).toBe(dialog);
+    await user.type(screen.getByLabelText('Tên Dresscode'), 'Trang phục chung');
+    await user.click(screen.getByRole('button', { name: 'Thêm trực tiếp' }));
+    expect(screen.getByRole('dialog', { name: 'Tạo Dresscode' })).toBe(dialog);
+    expect(screen.getByLabelText('Tên Dresscode')).toHaveValue('Trang phục chung');
+    expect(
+      screen.getByRole('button', { name: 'Sửa phạm vi áp dụng' }).parentElement,
+    ).toHaveTextContent('Cả ngày');
+  });
+
+  it('restores all valid poll alternatives after a direct-mode roundtrip without losing scope, title or note', async () => {
+    const { user, onSave } = setup(false, { fresh: true, finish: 'poll' });
+    await user.click(screen.getByRole('button', { name: 'Cả ngày' }));
+    await enterComposer(user);
+    await user.type(screen.getByLabelText('Tên Dresscode'), 'Trang phục nguyên ngày');
+    expect(screen.getByLabelText('Ghi chú chung (không bắt buộc)')).toBeVisible();
+    expect(screen.getByLabelText('Ghi chú chung (không bắt buộc)')).not.toBeRequired();
+    await user.type(screen.getByLabelText('Ghi chú chung (không bắt buộc)'), 'Giữ các lựa chọn');
+    await addCompleteOption(user, 'Áo dài', 'Trắng #FFFFFF');
+    await addCompleteOption(user, 'Sơ mi', 'Tím #6F4BA3');
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
+    const before = onSave.mock.calls[0]?.[0];
+    await user.click(screen.getByRole('button', { name: 'Thêm trực tiếp' }));
+    expect(screen.getByRole('button', { name: 'Lưu ngay' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Thêm trực tiếp' }));
+    await user.click(screen.getByRole('button', { name: 'Bình chọn' }));
+    expect(pollDraft().getByText('Áo dài', { exact: true })).toBeVisible();
+    expect(pollDraft().getByText('Sơ mi', { exact: true })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Tạo bình chọn' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
+    expect(onSave.mock.calls[1]?.[0]).toEqual(before);
+  });
+
+  it('replaces one complete option without resurrecting its cached catalog identity or photo across modes', async () => {
+    const reference = {
+      url: 'https://images.example.test/old-ao-dai.jpg',
+      source_url: 'https://example.test/old-ao-dai',
+      attribution: 'Ảnh minh họa áo dài',
+      usage_status: 'REFERENCE_ONLY' as const,
+    };
+    const { user, onSave } = setup(false, {
+      fresh: true,
+      finish: 'poll',
+      repository: {
+        library: vi.fn(async () => ({
+          outfits: [
+            { id: 'old-ao-dai', name: 'Áo dài', reference_image: reference },
+            { id: 'kept-shirt', name: 'Sơ mi' },
+          ],
+          assets: [],
+        })),
+      },
+    });
+    await enterComposer(user);
+    await user.type(screen.getByLabelText('Tên Dresscode'), 'Trang phục đã thay');
+    await addCompleteOption(user, 'Áo dài', 'Trắng #FFFFFF');
+    await addCompleteOption(user, 'Sơ mi', 'Tím #6F4BA3');
+    await user.click(screen.getByRole('button', { name: 'Sửa phương án 1' }));
+    await openCustomOutfit(user);
+    await user.type(screen.getByLabelText('Tên concept / kiểu dáng'), 'Áo nhóm mới');
+    await saveCustomOutfit(user);
+    await user.click(screen.getByRole('button', { name: 'Cập nhật phương án' }));
+    expect(pollDraft().queryByText('Áo dài', { exact: true })).not.toBeInTheDocument();
+    expect(pollDraft().getByText('Sơ mi', { exact: true })).toBeVisible();
+    expect(pollDraft().getByText('Áo nhóm mới', { exact: true })).toBeVisible();
+    expect(
+      screen.getByRole('complementary').querySelector(`img[src="${reference.url}"]`),
+    ).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Thêm trực tiếp' }));
+    await user.click(screen.getByRole('button', { name: 'Bình chọn' }));
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
+    const input = onSave.mock.calls[0]?.[0];
+    expect(input?.questions.find((q) => q.attribute === 'GARMENT')?.options).toEqual([
+      expect.objectContaining({
+        label: 'Áo nhóm mới',
+        value: { mode: 'REQUIRED', name: 'Áo nhóm mới' },
+      }),
+      expect.objectContaining({ label: 'Sơ mi', outfit_id: 'kept-shirt' }),
+    ]);
+    expect(JSON.stringify(input)).not.toContain('old-ao-dai');
+  });
+
+  it('retains cached alternatives for a tentative scope change but clears them after committing a new scope in direct mode', async () => {
+    const { user, onSave } = setup(false, { fresh: true, finish: 'poll' });
+    await enterComposer(user);
+    await user.type(screen.getByLabelText('Tên Dresscode'), 'Trang phục theo phạm vi');
+    await addCompleteOption(user, 'Áo dài', 'Trắng #FFFFFF');
+    await addCompleteOption(user, 'Sơ mi', 'Tím #6F4BA3');
+    await user.click(screen.getByRole('button', { name: 'Thêm trực tiếp' }));
+    await user.click(screen.getByRole('button', { name: 'Sửa phạm vi áp dụng' }));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Về phạm vi' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Cả ngày' }));
+    await user.click(screen.getByRole('button', { name: 'Cả chuyến' }));
+    await enterComposer(user);
+    await user.click(screen.getByRole('button', { name: 'Bình chọn' }));
+    expect(pollDraft().getByText('Sơ mi', { exact: true })).toBeVisible();
+    expect(pollDraft().getByText('Tím', { exact: true })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Thêm trực tiếp' }));
+    await user.click(screen.getByRole('button', { name: 'Sửa phạm vi áp dụng' }));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Về phạm vi' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Cả ngày' }));
+    await enterComposer(user);
+    await user.click(screen.getByRole('button', { name: 'Bình chọn' }));
+    expect(pollDraft().queryByText('Sơ mi', { exact: true })).not.toBeInTheDocument();
+    expect(pollDraft().queryByText('Tím', { exact: true })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tạo bình chọn' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(/nội dung hợp lệ/);
+  });
+
+  it('requires an itinerary occurrence before continuing with a destination scope', async () => {
+    const { user } = setup(false, { fresh: true, finish: 'direct' });
+    await user.click(screen.getByRole('button', { name: 'Theo địa điểm' }));
+    expect(screen.getByRole('button', { name: 'Tiếp tục' })).toBeDisabled();
+    const destination = screen.getByRole('combobox');
+    await user.selectOptions(destination, 'activity');
+    expect(screen.getByRole('button', { name: 'Tiếp tục' })).toBeEnabled();
+    await enterComposer(user);
+    expect(screen.getByText(/Thăm Đại Nội/)).toBeVisible();
+  });
+
+  it('warns before editing a poll scope and preserves choices when returning to the original scope', async () => {
+    const { user, onSave } = setup(false, { finish: 'poll' });
+    await user.click(screen.getByRole('button', { name: 'Sửa phạm vi áp dụng' }));
+    const warning = screen.getByRole('alertdialog', { name: 'Chỉnh sửa phạm vi áp dụng?' });
+    await user.click(within(warning).getByRole('button', { name: 'Ở lại bước 2' }));
+    expect(screen.getByLabelText('Tên Dresscode')).toHaveValue('Đại Nội');
+    await user.click(screen.getByRole('button', { name: 'Sửa phạm vi áp dụng' }));
+    await user.click(screen.getByRole('button', { name: 'Về phạm vi' }));
+    await user.click(screen.getByRole('button', { name: 'Cả ngày' }));
+    await user.click(screen.getByRole('button', { name: 'Cả chuyến' }));
+    await enterComposer(user);
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0]?.[0]).toMatchObject({
+      scope_type: 'TRIP',
+      questions: [
+        { attribute: 'COLOR', options: [expect.objectContaining({ id: 'purple' })] },
+        { attribute: 'GARMENT', options: [expect.objectContaining({ id: 'aodai' })] },
+      ],
+    });
+  });
+
+  it('clears old poll choices only after continuing with a changed scope', async () => {
+    const { user, onSave } = setup(false, { finish: 'poll' });
+    await user.click(screen.getByRole('button', { name: 'Sửa phạm vi áp dụng' }));
+    await user.click(screen.getByRole('button', { name: 'Về phạm vi' }));
+    await user.click(screen.getByRole('button', { name: 'Cả ngày' }));
+    await enterComposer(user);
+    expect(screen.getByRole('button', { name: 'Tạo bình chọn' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(/nội dung hợp lệ/);
+    expect(screen.queryByRole('button', { name: 'Bỏ phương án Màu 1' })).not.toBeInTheDocument();
+    expect(conceptSuggestions().getByRole('button', { name: 'Áo dài' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+  });
+
+  it('opens activity creation at stage 2 and saves the selected occurrence without a scope step', async () => {
+    const { user, onSave, repository } = setup(false, {
+      fresh: true,
+      finish: 'direct',
+      activityShortcut: true,
+    });
+    expect(screen.getByText(/Bước 2\/2/)).toBeVisible();
+    expect(screen.getByText(/Theo địa điểm · Thăm Đại Nội/)).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Tên Dresscode' })).toHaveValue(
+      'Dresscode · Thăm Đại Nội',
+    );
+    expect(screen.queryByRole('button', { name: 'Cả chuyến' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Chọn hoạt động', { exact: true })).not.toBeInTheDocument();
+    await user.click(await colorSuggestions().findByRole('button', { name: 'Trắng #FFFFFF' }));
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Dresscode · Thăm Đại Nội',
+        scope_type: 'ACTIVITY',
+        target_id: 'activity',
+        plan_date: null,
+        session: null,
+        selection_mode: 'ALL',
+        activity_ids: [],
+      }),
+      'draft',
+      24,
+    );
+    expect(repository.execute).not.toHaveBeenCalled();
+  });
+
   it('requires every copied attribute when changing covered activities and clears IDs when returning to all', async () => {
-    const { user, repository } = setup(true);
-    await user.click(screen.getByRole('checkbox', { name: 'Thay đổi màu' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Chỉ những hoạt động được chọn' }));
+    const { user, repository } = setup(true, { attributes: ['GARMENT'] });
+    await user.click(screen.getByRole('button', { name: 'Sửa phạm vi áp dụng' }));
+    const activityToggle = screen.getByRole('checkbox', { name: 'Tùy chọn hoạt động áp dụng' });
+    expect(activityToggle).toBeVisible();
+    expect(activityToggle).not.toBeChecked();
+    expect(screen.queryByRole('checkbox', { name: 'Thăm Đại Nội' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tiếp tục' })).toBeEnabled();
+    await user.click(activityToggle);
+    expect(activityToggle).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Thăm Đại Nội' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Tiếp tục' })).toBeDisabled();
     await user.click(screen.getByRole('checkbox', { name: 'Thăm Đại Nội' }));
+    expect(screen.getByRole('button', { name: 'Tiếp tục' })).toBeEnabled();
+    await enterComposer(user);
     expect(screen.getByText(/Khi đổi nhóm hoạt động áp dụng.*Màu/)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Xem trước quy ước' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Lưu ngay' })).toBeDisabled();
-    await user.click(screen.getByRole('checkbox', { name: 'Thay đổi màu' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Chỉ những hoạt động được chọn' }));
+    await user.click(await colorSuggestions().findByRole('button', { name: 'Trắng #FFFFFF' }));
+    await user.click(screen.getByRole('button', { name: 'Sửa phạm vi áp dụng' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Tùy chọn hoạt động áp dụng' }));
+    expect(screen.getByRole('checkbox', { name: 'Tùy chọn hoạt động áp dụng' })).not.toBeChecked();
+    expect(screen.queryByRole('checkbox', { name: 'Thăm Đại Nội' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tiếp tục' })).toBeEnabled();
+    await enterComposer(user);
     await user.click(screen.getByRole('button', { name: 'Lưu ngay' }));
     await waitFor(() =>
       expect(repository.preview).toHaveBeenCalledWith(
@@ -238,9 +884,8 @@ describe('dresscode replacement scope guidance', () => {
     await user.click(screen.getByRole('button', { name: 'Lưu ngay' }));
     expect(screen.getByRole('button', { name: 'Lưu ngay' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Lưu nháp' })).toBeDisabled();
-    const [headerClose, footerClose] = screen.getAllByRole('button', { name: 'Đóng' });
-    expect(footerClose).toBeDisabled();
-    await user.click(headerClose!);
+    expect(screen.getByRole('button', { name: 'Phạm vi' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Đóng' }));
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Tên Dresscode')).toBeDisabled();
     fireEvent.submit(screen.getByRole('button', { name: 'Lưu nháp' }).closest('form')!);
@@ -258,20 +903,71 @@ describe('dresscode replacement scope guidance', () => {
 });
 
 describe('dresscode creation choices', () => {
+  it('always shows both suggestion groups without attribute checkboxes or an arbitrary default colour', async () => {
+    const { user, repository } = setup(false, { fresh: true, finish: 'direct' });
+    await enterComposer(user);
+    expect(screen.getByRole('heading', { name: 'Kiểu trang phục' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Màu chủ đạo' })).toBeVisible();
+    expect(conceptSuggestions().getByRole('button', { name: 'Tự do' })).toBeVisible();
+    expect(colorSuggestions().getByRole('button', { name: 'Tự do' })).toBeVisible();
+    expect(
+      screen.queryByRole('checkbox', { name: '1. Concept (kiểu dáng quần áo)' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: '2. Màu chủ đạo' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Màu đã chọn')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Lưu ngay' })).toBeDisabled();
+    await waitFor(() => expect(repository.library).toHaveBeenCalled());
+    expect(await conceptSuggestions().findByRole('button', { name: 'Áo dài' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+  });
+
+  it('preserves a saved colour-only draft and includes an outfit only after an explicit choice', async () => {
+    const { user, onSave } = setup(false, { attributes: ['COLOR'] });
+    expect(screen.getByRole('heading', { name: 'Kiểu trang phục' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Màu chủ đạo' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
+    expect(onSave.mock.calls[0]?.[0].required_attributes).toEqual(['COLOR']);
+    await user.click(conceptSuggestions().getByRole('button', { name: 'Tự do' }));
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
+    expect(onSave.mock.calls[1]?.[0]).toMatchObject({
+      required_attributes: ['COLOR', 'GARMENT'],
+      questions: [
+        { attribute: 'COLOR', options: [expect.objectContaining({ id: 'purple' })] },
+        { attribute: 'GARMENT', options: [{ label: 'Tự do', value: { mode: 'FREE' } }] },
+      ],
+    });
+  });
+
+  it('keeps a saved required section mandatory after its last option is removed', async () => {
+    const { user, onSave } = setup(false, { attributes: ['GARMENT'], finish: 'poll' });
+    await user.click(await colorSuggestions().findByRole('button', { name: 'Trắng #FFFFFF' }));
+    await user.click(screen.getByRole('button', { name: 'Thêm phương án' }));
+    await user.click(screen.getByRole('button', { name: 'Bỏ phương án 1' }));
+    await user.click(colorSuggestions().getByRole('button', { name: 'Tím #6F4BA3' }));
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(/nội dung hợp lệ/);
+    expect(screen.getByRole('button', { name: 'Tạo bình chọn' })).toBeDisabled();
+  });
+
   it('chooses a single colour directly with buttons and no image or option description controls', async () => {
     const { user, repository, onSave } = setup(false, { fresh: true, finish: 'direct' });
+    await enterComposer(user);
+    await enterComposer(user);
     await user.type(screen.getByLabelText('Tên Dresscode'), 'Màu cả nhóm');
     expect(repository.preview).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Xem trước quy ước' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Gợi ý màu' }));
     await user.click(await screen.findByRole('button', { name: 'Trắng #FFFFFF' }));
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.queryByText('Thêm ảnh')).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Mô tả phương án/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Tự do' })).toBeVisible();
+    expect(colorSuggestions().getByRole('button', { name: 'Tự do' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Theo quy ước chung' })).toBeVisible();
     expect(screen.queryByText('Thời gian bình chọn')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Tạo bình chọn' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Ghi chú chung (không bắt buộc)')).toBeVisible();
     await user.type(screen.getByLabelText('Ghi chú chung (không bắt buộc)'), 'Chuẩn bị trước');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Lưu ngay' })).toBeEnabled());
     await user.click(screen.getByRole('button', { name: 'Lưu ngay' }));
@@ -296,77 +992,67 @@ describe('dresscode creation choices', () => {
     );
   });
 
-  it('creates a poll with two colour buttons and one shared note', async () => {
+  it('creates complete options with two colour choices, a free style and one shared note', async () => {
     const { user, onSave } = setup(false, { fresh: true, finish: 'poll' });
+    await enterComposer(user);
     await user.type(screen.getByLabelText('Tên Dresscode'), 'Chọn màu');
-    await user.click(screen.getByRole('button', { name: 'Gợi ý màu' }));
-    await user.click(await screen.findByRole('button', { name: 'Trắng #FFFFFF' }));
-    await user.click(screen.getByRole('button', { name: /^Tím #/ }));
+    await addCompleteOption(user, 'Tự do', 'Trắng #FFFFFF');
+    await addCompleteOption(user, 'Tự do', 'Tím #6F4BA3');
     expect(screen.getAllByLabelText('Ghi chú chung (không bắt buộc)')).toHaveLength(1);
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
-    expect(screen.queryByText('Thêm ảnh')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Tự do' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Thêm ảnh')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Theo quy ước chung' })).not.toBeInTheDocument();
-    await user.type(screen.getByLabelText('Ghi chú chung (không bắt buộc)'), 'Chọn một màu nhé');
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Tạo bình chọn' })).toBeEnabled(),
+    expect(screen.getByLabelText('Ghi chú chung (không bắt buộc)')).toBeVisible();
+    await user.type(
+      screen.getByLabelText('Ghi chú chung (không bắt buộc)'),
+      'Chọn một phương án nhé',
     );
     await user.click(screen.getByRole('button', { name: 'Tạo bình chọn' }));
     const [input, finish] = onSave.mock.calls[0] ?? [];
     expect(finish).toBe('poll');
-    expect(input).toMatchObject({
-      instruction: 'Chọn một màu nhé',
-      questions: [
-        {
-          attribute: 'COLOR',
-          options: [
-            { value: { mode: 'FIXED', primary_color: { hex: '#FFFFFF' } } },
-            { value: { mode: 'FIXED', primary_color: { name_vi: 'Tím' } } },
-          ],
-        },
-      ],
-    });
+    expect(input?.instruction).toBe('Chọn một phương án nhé');
+    expect(input?.questions.find((q) => q.attribute === 'COLOR')?.options).toEqual([
+      expect.objectContaining({
+        value: { mode: 'FIXED', primary_color: { name_vi: 'Trắng', hex: '#FFFFFF' } },
+      }),
+      expect.objectContaining({
+        value: { mode: 'FIXED', primary_color: { name_vi: 'Tím', hex: '#6F4BA3' } },
+      }),
+    ]);
+    expect(
+      input?.questions
+        .find((q) => q.attribute === 'GARMENT')
+        ?.options.every((option) => option.value.mode === 'FREE'),
+    ).toBe(true);
     expect(JSON.stringify(input)).not.toContain('description');
-    expect(JSON.stringify(input)).not.toContain('media_ids');
   });
 
-  it('offers outfit boxes in direct and poll modes and lets the owner edit the chosen template', async () => {
+  it('keeps catalog concepts read-only and lets the owner replace one with a custom concept across modes', async () => {
     const { user, onSave } = setup(false, { fresh: true, finish: 'direct' });
+    await enterComposer(user);
     await user.type(screen.getByLabelText('Tên Dresscode'), 'Trang phục Hội An');
-    await user.click(screen.getByRole('checkbox', { name: 'Thay đổi màu' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Thay đổi trang phục' }));
-    await user.click(screen.getByRole('button', { name: 'Gợi ý trang phục' }));
-    await user.click(await screen.findByRole('button', { name: 'Áo dài' }));
-    expect(screen.getByLabelText('Tên kiểu trang phục')).toHaveValue('Áo dài');
-    expect(screen.getByRole('button', { name: 'Khuyến khích' })).toHaveAttribute(
+    await enterComposer(user);
+    await user.click(await conceptSuggestions().findByRole('button', { name: 'Áo dài' }));
+    expect(screen.queryByLabelText('Tên concept / kiểu dáng')).not.toBeInTheDocument();
+    expect(conceptSuggestions().getByRole('button', { name: 'Áo dài' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-    expect(screen.getByRole('button', { name: 'Bắt buộc' })).toBeVisible();
-    expect(
-      within(screen.getByRole('group', { name: 'Trang phục' })).getByRole('button', {
-        name: 'Tự do',
-      }),
-    ).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Theo quy ước chung' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Bỏ chọn Áo dài' })).not.toBeInTheDocument();
+    expect(screen.getAllByText('Áo dài', { exact: true })).toHaveLength(1);
     expect(screen.queryByLabelText(/Biến thể được chấp nhận/)).not.toBeInTheDocument();
-    await user.clear(screen.getByLabelText('Tên kiểu trang phục'));
-    await user.type(screen.getByLabelText('Tên kiểu trang phục'), 'Áo dài cách tân');
+    await openCustomOutfit(user);
+    await user.type(screen.getByLabelText('Tên concept / kiểu dáng'), 'Áo dài cách tân');
+    await saveCustomOutfit(user);
+    expect(screen.queryByLabelText('Tên concept / kiểu dáng')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Áo dài cách tân', { exact: true })[0]).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Bình chọn' }));
-    expect(screen.getByLabelText('Tên kiểu trang phục')).toHaveValue('Áo dài cách tân');
-    expect(screen.queryByRole('button', { name: 'Bắt buộc' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Khuyến khích' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Tự do' })).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.queryByRole('button', { name: 'Theo quy ước chung' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Sơ mi' }));
-    expect(screen.getAllByLabelText('Tên kiểu trang phục')).toHaveLength(2);
+    await enterComposer(user);
+    expect(screen.getAllByText('Áo dài cách tân', { exact: true })[0]).toBeVisible();
+    for (const name of ['Bắt buộc', 'Khuyến khích', 'Theo quy ước chung'])
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    await user.click(conceptSuggestions().getByRole('button', { name: 'Sơ mi' }));
     await user.click(screen.getByRole('button', { name: 'Thêm trực tiếp' }));
-    expect(screen.getAllByLabelText('Tên kiểu trang phục')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Bắt buộc' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await user.click(screen.getByRole('button', { name: 'Khuyến khích' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Lưu ngay' })).toBeEnabled());
     await user.click(screen.getByRole('button', { name: 'Lưu ngay' }));
     expect(onSave).toHaveBeenCalledWith(
@@ -376,8 +1062,8 @@ describe('dresscode creation choices', () => {
             attribute: 'GARMENT',
             options: [
               expect.objectContaining({
-                label: 'Áo dài cách tân',
-                value: expect.objectContaining({ name: 'Áo dài cách tân', mode: 'RECOMMENDED' }),
+                label: 'Sơ mi',
+                value: { name: 'Sơ mi', mode: 'REQUIRED' },
               }),
             ],
           },
@@ -389,158 +1075,482 @@ describe('dresscode creation choices', () => {
     expect(JSON.stringify(onSave.mock.calls[0]?.[0])).not.toContain('accepted_variants');
   });
 
+  it('adds custom choices explicitly and edits a complete option without adding a duplicate', async () => {
+    const { user, onSave } = setup(false, { fresh: true, finish: 'poll' });
+    await enterComposer(user);
+    await user.type(screen.getByLabelText('Tên Dresscode'), 'Bình chọn trang phục riêng');
+    await openCustomOutfit(user);
+    await user.type(screen.getByLabelText('Tên concept / kiểu dáng'), 'Áo nhóm riêng');
+    await saveCustomOutfit(user);
+    await user.click(await colorSuggestions().findByRole('button', { name: 'Trắng #FFFFFF' }));
+    expect(pollDraft().queryByText('Áo nhóm riêng', { exact: true })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Thêm phương án' }));
+    expect(pollDraft().getByText('Áo nhóm riêng', { exact: true })).toBeVisible();
+    const edit = pollDraft().getByRole('button', { name: 'Sửa phương án 1' });
+    expect(edit).not.toHaveTextContent('Sửa');
+    expect(edit.querySelector('svg')).toBeInTheDocument();
+    await user.click(edit);
+    await user.click(screen.getByRole('button', { name: 'Sửa Áo nhóm riêng' }));
+    expect(screen.getByLabelText('Tên concept / kiểu dáng')).toHaveValue('Áo nhóm riêng');
+    await user.clear(screen.getByLabelText('Tên concept / kiểu dáng'));
+    await user.type(screen.getByLabelText('Tên concept / kiểu dáng'), 'Áo nhóm đã sửa');
+    await saveCustomOutfit(user);
+    await user.click(screen.getByRole('button', { name: 'Cập nhật phương án' }));
+    expect(pollDraft().queryByText('Áo nhóm riêng', { exact: true })).not.toBeInTheDocument();
+    expect(pollDraft().getAllByText('Áo nhóm đã sửa', { exact: true })).toHaveLength(1);
+    expect(pollDraft().getAllByRole('button', { name: /^Bỏ phương án/ })).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
+    const input = onSave.mock.calls[0]?.[0];
+    expect(input?.questions.find((q) => q.attribute === 'GARMENT')?.options).toEqual([
+      expect.objectContaining({
+        label: 'Áo nhóm đã sửa',
+        value: { mode: 'REQUIRED', name: 'Áo nhóm đã sửa' },
+      }),
+    ]);
+    expect(input?.questions.find((q) => q.attribute === 'COLOR')?.options).toHaveLength(1);
+  });
+
+  it('edits a directly added custom outfit from its selected tile and keeps the scope pencil', async () => {
+    const { user } = setup(false, { fresh: true, finish: 'direct' });
+    await enterComposer(user);
+    const scopeEdit = screen.getByRole('button', { name: 'Sửa phạm vi áp dụng' });
+    expect(scopeEdit).not.toHaveTextContent('Sửa');
+    expect(scopeEdit.querySelector('svg')).toBeInTheDocument();
+    await openCustomOutfit(user);
+    await user.type(screen.getByLabelText('Tên concept / kiểu dáng'), 'Áo nhóm trực tiếp');
+    await saveCustomOutfit(user);
+    expect(
+      screen.queryByRole('complementary', { name: 'Bản nháp bình chọn' }),
+    ).not.toBeInTheDocument();
+    const edit = screen.getByRole('button', { name: 'Sửa Áo nhóm trực tiếp' });
+    expect(edit).toHaveAttribute('aria-pressed', 'true');
+    expect(edit.querySelector('svg')).toBeInTheDocument();
+    await user.click(edit);
+    expect(screen.getByLabelText('Tên concept / kiểu dáng')).toHaveValue('Áo nhóm trực tiếp');
+  });
+
   it('opens an outfit poll with required rules and no mode or variant inputs', async () => {
     const { user, repository, onSave } = setup(false, { fresh: true, finish: 'poll' });
+    await enterComposer(user);
     await user.type(screen.getByLabelText('Tên Dresscode'), 'Trang phục cả nhóm');
-    await user.click(screen.getByRole('checkbox', { name: 'Thay đổi màu' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Thay đổi trang phục' }));
-    await user.click(screen.getByRole('button', { name: 'Gợi ý trang phục' }));
-    await user.click(await screen.findByRole('button', { name: 'Áo dài' }));
-    await user.click(screen.getByRole('button', { name: 'Sơ mi' }));
+    await addCompleteOption(user, 'Áo dài', 'Trắng #FFFFFF');
+    await addCompleteOption(user, 'Sơ mi', 'Trắng #FFFFFF');
     for (const name of ['Bắt buộc', 'Khuyến khích', 'Theo quy ước chung'])
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Tự do' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.queryByLabelText(/Biến thể được chấp nhận/)).not.toBeInTheDocument();
-    expect(screen.getByText(/Chọn trang phục hoặc Tự do để nhóm bình chọn/)).toBeVisible();
-    expect(screen.queryByText(/rồi chọn mức áp dụng/)).not.toBeInTheDocument();
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Tạo bình chọn' })).toBeEnabled(),
-    );
+    expect(screen.getByRole('group', { name: 'Trang phục' })).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Tạo bình chọn' }));
     const input = onSave.mock.calls[0]?.[0];
-    expect(input?.questions).toEqual([
-      {
-        attribute: 'GARMENT',
-        options: [
-          expect.objectContaining({
-            label: 'Áo dài',
-            value: { mode: 'REQUIRED', name: 'Áo dài' },
-          }),
-          expect.objectContaining({
-            label: 'Sơ mi',
-            value: { mode: 'REQUIRED', name: 'Sơ mi' },
-          }),
-        ],
-      },
+    expect(input?.questions.find((q) => q.attribute === 'GARMENT')?.options).toEqual([
+      expect.objectContaining({ label: 'Áo dài', value: { mode: 'REQUIRED', name: 'Áo dài' } }),
+      expect.objectContaining({ label: 'Sơ mi', value: { mode: 'REQUIRED', name: 'Sơ mi' } }),
     ]);
     expect(onSave.mock.calls[0]?.[1]).toBe('poll');
     expect(JSON.stringify(input)).not.toContain('accepted_variants');
     expect(repository.preview).toHaveBeenCalledWith('trip', input, 7);
   });
 
-  it.each(['Tự do', 'Theo quy ước chung'])(
-    'requires specific colours after switching direct %s into a poll',
-    async (mode) => {
-      const { user, onSave } = setup(false, { fresh: true, finish: 'direct' });
-      await user.type(screen.getByLabelText('Tên Dresscode'), 'Màu cả nhóm');
-      await user.click(screen.getByRole('button', { name: mode }));
-      await user.click(screen.getByRole('button', { name: 'Bình chọn' }));
-      expect(screen.queryByLabelText('Màu đã chọn')).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Tạo bình chọn' })).toBeDisabled();
-      await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
-      expect(onSave).not.toHaveBeenCalled();
-      await user.click(screen.getByRole('button', { name: 'Chọn màu này' }));
-      await user.click(screen.getByRole('button', { name: 'Gợi ý màu' }));
-      await user.click(await screen.findByRole('button', { name: 'Trắng #FFFFFF' }));
-      await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
-      const question = onSave.mock.calls[0]?.[0].questions[0];
-      expect(question?.attribute).toBe('COLOR');
-      expect(question?.options).toHaveLength(2);
-      expect(question?.options.map((option) => option.value.mode)).toEqual(['FIXED', 'FIXED']);
-    },
-  );
+  it('requires a supported colour and style before adding a pair after switching direct inheritance into a poll', async () => {
+    const { user, onSave } = setup(false, { fresh: true, finish: 'direct' });
+    await enterComposer(user);
+    await user.type(screen.getByLabelText('Tên Dresscode'), 'Màu cả nhóm');
+    await user.click(screen.getByRole('button', { name: 'Theo quy ước chung' }));
+    await user.click(screen.getByRole('button', { name: 'Bình chọn' }));
+    expect(screen.getByRole('button', { name: 'Thêm phương án' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Tạo bình chọn' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
+    expect(onSave).not.toHaveBeenCalled();
+    await addCompleteOption(user, 'Tự do', 'Trắng #FFFFFF');
+    await addCompleteOption(user, 'Tự do', 'Tím #6F4BA3');
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
+    const colors = onSave.mock.calls[0]?.[0].questions.find(
+      (q) => q.attribute === 'COLOR',
+    )?.options;
+    expect(colors?.map((option) => option.value.mode)).toEqual(['FIXED', 'FIXED']);
+  });
+
+  it('preserves an explicit free colour when switching direct creation to a poll', async () => {
+    const { user, onSave } = setup(false, { fresh: true, finish: 'direct' });
+    await enterComposer(user);
+    await user.type(screen.getByLabelText('Tên Dresscode'), 'Màu cả nhóm');
+    await user.click(colorSuggestions().getByRole('button', { name: 'Tự do' }));
+    await user.click(screen.getByRole('button', { name: 'Bình chọn' }));
+    expect(colorSuggestions().getByRole('button', { name: 'Tự do' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Thêm phương án' })).toBeDisabled();
+    await user.click(await conceptSuggestions().findByRole('button', { name: 'Áo dài' }));
+    await user.click(screen.getByRole('button', { name: 'Thêm phương án' }));
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
+    const first = onSave.mock.calls[0]?.[0];
+    expect(first?.questions.find((q) => q.attribute === 'COLOR')?.options).toEqual([
+      expect.objectContaining({ label: 'Tự do', value: { mode: 'FREE' } }),
+    ]);
+    await addCompleteOption(user, 'Áo dài', 'Trắng #FFFFFF');
+    await user.click(screen.getByRole('button', { name: 'Tạo bình chọn' }));
+    expect(
+      onSave.mock.calls[1]?.[0].questions
+        .find((q) => q.attribute === 'COLOR')
+        ?.options.map((option) => option.value.mode),
+    ).toEqual(['FREE', 'FIXED']);
+    expect(onSave.mock.calls[1]?.[1]).toBe('poll');
+  });
+
+  it('selects a single free colour and rejects duplicate complete poll options', async () => {
+    const { user, onSave } = setup(false, { fresh: true, finish: 'poll' });
+    await enterComposer(user);
+    await user.type(screen.getByLabelText('Tên Dresscode'), 'Chọn màu hoặc tự do');
+    await user.click(conceptSuggestions().getByRole('button', { name: 'Tự do' }));
+    const free = colorSuggestions().getByRole('button', { name: 'Tự do' });
+    expect(free).toHaveAttribute('aria-pressed', 'false');
+    await user.click(free);
+    await user.click(free);
+    expect(free).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'Thêm phương án' }));
+    expect(screen.getByRole('button', { name: 'Thêm phương án' })).toBeDisabled();
+    expect(pollDraft().getAllByRole('button', { name: /^Bỏ phương án/ })).toHaveLength(1);
+    await addCompleteOption(user, 'Tự do', 'Trắng #FFFFFF');
+    await user.click(conceptSuggestions().getByRole('button', { name: 'Tự do' }));
+    await user.click(free);
+    expect(screen.getByRole('button', { name: 'Thêm phương án' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Tạo bình chọn' }));
+    const options = onSave.mock.calls[0]?.[0].questions.find(
+      (q) => q.attribute === 'COLOR',
+    )?.options;
+    expect(options?.map((option) => option.value.mode)).toEqual(['FREE', 'FIXED']);
+    expect(options?.filter((option) => option.value.mode === 'FREE')).toHaveLength(1);
+  });
+
+  it('keeps the saved free colour selected when reopening a poll draft', async () => {
+    const { user, onSave } = setup(false, {
+      attributes: ['COLOR'],
+      finish: 'poll',
+      freeColor: true,
+    });
+    expect(colorSuggestions().getByRole('button', { name: 'Tự do' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Thêm phương án' })).toBeDisabled();
+    await user.click(conceptSuggestions().getByRole('button', { name: 'Tự do' }));
+    await user.click(screen.getByRole('button', { name: 'Thêm phương án' }));
+    await addCompleteOption(user, 'Tự do', 'Trắng #FFFFFF');
+    await user.click(screen.getByRole('button', { name: 'Tạo bình chọn' }));
+    expect(
+      onSave.mock.calls[0]?.[0].questions.find((q) => q.attribute === 'COLOR')?.options,
+    ).toEqual([
+      expect.objectContaining({ label: 'Tự do', value: { mode: 'FREE' } }),
+      expect.objectContaining({
+        label: 'Trắng',
+        value: { mode: 'FIXED', primary_color: { name_vi: 'Trắng', hex: '#FFFFFF' } },
+      }),
+    ]);
+  });
 
   it('preserves an explicit free outfit when switching direct creation to a poll', async () => {
     const { user, onSave } = setup(false, { fresh: true, finish: 'direct' });
+    await enterComposer(user);
     await user.type(screen.getByLabelText('Tên Dresscode'), 'Trang phục cả nhóm');
-    await user.click(screen.getByRole('checkbox', { name: 'Thay đổi màu' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Thay đổi trang phục' }));
-    await user.click(screen.getByRole('button', { name: 'Tự do' }));
+    await user.click(conceptSuggestions().getByRole('button', { name: 'Tự do' }));
     await user.click(screen.getByRole('button', { name: 'Bình chọn' }));
-    expect(screen.queryByLabelText('Tên kiểu trang phục')).not.toBeInTheDocument();
+    expect(conceptSuggestions().getByRole('button', { name: 'Tự do' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Thêm phương án' })).toBeDisabled();
+    await user.click(await colorSuggestions().findByRole('button', { name: 'Trắng #FFFFFF' }));
+    await user.click(screen.getByRole('button', { name: 'Thêm phương án' }));
     await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
-    expect(onSave.mock.calls[0]?.[0].questions).toEqual([
-      { attribute: 'GARMENT', options: [{ label: 'Tự do', value: { mode: 'FREE' } }] },
-    ]);
-    await user.click(screen.getByRole('button', { name: 'Gợi ý trang phục' }));
-    expect(screen.getByRole('button', { name: 'Tự do' })).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      onSave.mock.calls[0]?.[0].questions.find((q) => q.attribute === 'GARMENT')?.options,
+    ).toEqual([expect.objectContaining({ label: 'Tự do', value: { mode: 'FREE' } })]);
+  });
+
+  it('requires an explicit colour choice for each new outfit option after direct inheritance', async () => {
+    const { user, onSave } = setup(false, { fresh: true, finish: 'direct' });
+    await enterComposer(user);
+    await user.type(screen.getByLabelText('Tên Dresscode'), 'Bình chọn trang phục');
+    await user.click(screen.getByRole('button', { name: 'Theo quy ước chung' }));
+    await user.click(screen.getByRole('button', { name: 'Bình chọn' }));
+    await user.click(await conceptSuggestions().findByRole('button', { name: 'Áo dài' }));
+    expect(screen.getByRole('button', { name: 'Thêm phương án' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
+    expect(onSave).not.toHaveBeenCalled();
+    await user.click(colorSuggestions().getByRole('button', { name: 'Tự do' }));
+    await user.click(screen.getByRole('button', { name: 'Thêm phương án' }));
+    await addCompleteOption(user, 'Sơ mi', 'Tự do');
+    await user.click(screen.getByRole('button', { name: 'Tạo bình chọn' }));
+    const input = onSave.mock.calls[0]?.[0];
+    expect(input?.required_attributes).toEqual(['COLOR', 'GARMENT']);
+    expect(
+      input?.questions
+        .find((q) => q.attribute === 'COLOR')
+        ?.options.map((option) => option.value.mode),
+    ).toEqual(['FREE', 'FREE']);
+    expect(
+      input?.questions
+        .find((q) => q.attribute === 'GARMENT')
+        ?.options.map((option) => option.label),
+    ).toEqual(['Áo dài', 'Sơ mi']);
+  });
+
+  it('drops a newly added inherited colour when converting a saved outfit-only draft to a poll', async () => {
+    const { user, onSave } = setup(false, { attributes: ['GARMENT'], finish: 'direct' });
+    await user.click(screen.getByRole('button', { name: 'Theo quy ước chung' }));
+    await user.click(screen.getByRole('button', { name: 'Bình chọn' }));
+    expect(screen.getByRole('button', { name: 'Thêm phương án' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
+    expect(onSave).not.toHaveBeenCalled();
+    await addCompleteOption(user, 'Áo dài', 'Trắng #FFFFFF');
+    await addCompleteOption(user, 'Sơ mi', 'Trắng #FFFFFF');
+    await user.click(screen.getByRole('button', { name: 'Tạo bình chọn' }));
+    expect(onSave.mock.calls[0]?.[0].required_attributes).toEqual(['COLOR', 'GARMENT']);
+    expect(
+      onSave.mock.calls[0]?.[0].questions
+        .find((q) => q.attribute === 'COLOR')
+        ?.options.every((option) => option.value.mode === 'FIXED'),
+    ).toBe(true);
+  });
+
+  it('keeps a newly added free colour when converting a saved outfit-only draft to a poll', async () => {
+    const { user, onSave } = setup(false, { attributes: ['GARMENT'], finish: 'direct' });
+    await user.click(colorSuggestions().getByRole('button', { name: 'Tự do' }));
+    await user.click(screen.getByRole('button', { name: 'Bình chọn' }));
+    expect(colorSuggestions().getByRole('button', { name: 'Tự do' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await user.click(screen.getByRole('button', { name: 'Thêm phương án' }));
+    await addCompleteOption(user, 'Sơ mi', 'Trắng #FFFFFF');
+    await user.click(screen.getByRole('button', { name: 'Tạo bình chọn' }));
+    expect(onSave.mock.calls[0]?.[0].required_attributes).toEqual(['COLOR', 'GARMENT']);
+    expect(
+      onSave.mock.calls[0]?.[0].questions
+        .find((q) => q.attribute === 'COLOR')
+        ?.options.map((option) => option.value.mode),
+    ).toEqual(['FREE', 'FIXED']);
   });
 
   it('toggles named and free outfit suggestions without duplicate poll options', async () => {
     const { user, onSave } = setup(false, { fresh: true, finish: 'poll' });
+    await enterComposer(user);
     await user.type(screen.getByLabelText('Tên Dresscode'), 'Trang phục cả nhóm');
-    await user.click(screen.getByRole('checkbox', { name: 'Thay đổi màu' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Thay đổi trang phục' }));
-    await user.click(screen.getByRole('button', { name: 'Gợi ý trang phục' }));
-    const outfit = await screen.findByRole('button', { name: 'Áo dài' });
+    const outfit = await conceptSuggestions().findByRole('button', { name: 'Áo dài' });
     await user.click(outfit);
     expect(outfit).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getAllByLabelText('Tên kiểu trang phục')).toHaveLength(1);
     await user.click(outfit);
     expect(outfit).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.queryByLabelText('Tên kiểu trang phục')).not.toBeInTheDocument();
-    const free = screen.getByRole('button', { name: 'Tự do' });
+    const free = conceptSuggestions().getByRole('button', { name: 'Tự do' });
     await user.click(free);
     expect(free).toHaveAttribute('aria-pressed', 'true');
     await user.click(free);
     expect(free).toHaveAttribute('aria-pressed', 'false');
-    await user.click(outfit);
-    await user.click(screen.getByRole('button', { name: 'Sơ mi' }));
+    expect(screen.queryByLabelText('Tên concept / kiểu dáng')).not.toBeInTheDocument();
+    await addCompleteOption(user, 'Áo dài', 'Trắng #FFFFFF');
+    await addCompleteOption(user, 'Sơ mi', 'Trắng #FFFFFF');
     await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
-    const options = onSave.mock.calls[0]?.[0].questions[0]?.options;
-    expect(options).toHaveLength(2);
+    const options = onSave.mock.calls[0]?.[0].questions.find(
+      (q) => q.attribute === 'GARMENT',
+    )?.options;
     expect(options?.map((option) => option.value.mode)).toEqual(['REQUIRED', 'REQUIRED']);
     expect(options?.map((option) => option.label)).toEqual(['Áo dài', 'Sơ mi']);
   });
 
-  it('restores manual outfit entry when a direct suggestion is deselected', async () => {
+  it('opens a blank custom editor after a direct suggestion is deselected', async () => {
     const { user, onSave } = setup(false, { fresh: true, finish: 'direct' });
+    await enterComposer(user);
     await user.type(screen.getByLabelText('Tên Dresscode'), 'Trang phục cả nhóm');
-    await user.click(screen.getByRole('checkbox', { name: 'Thay đổi màu' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Thay đổi trang phục' }));
-    await user.click(screen.getByRole('button', { name: 'Gợi ý trang phục' }));
-    const outfit = await screen.findByRole('button', { name: 'Áo dài' });
+    await enterComposer(user);
+    const outfit = await conceptSuggestions().findByRole('button', { name: 'Áo dài' });
     await user.click(outfit);
-    expect(screen.getByLabelText('Tên kiểu trang phục')).toHaveValue('Áo dài');
+    expect(screen.queryByLabelText('Tên concept / kiểu dáng')).not.toBeInTheDocument();
     await user.click(outfit);
     expect(outfit).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByLabelText('Tên kiểu trang phục')).toHaveValue('');
-    await user.type(screen.getByLabelText('Tên kiểu trang phục'), 'Áo nhóm tự nhập');
+    await openCustomOutfit(user);
+    expect(screen.getByLabelText('Tên concept / kiểu dáng')).toHaveValue('');
+    await user.type(screen.getByLabelText('Tên concept / kiểu dáng'), 'Áo nhóm tự nhập');
+    await saveCustomOutfit(user);
     await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
     expect(onSave.mock.calls[0]?.[0].questions[0]?.options).toEqual([
-      expect.objectContaining({ value: { mode: 'RECOMMENDED', name: 'Áo nhóm tự nhập' } }),
+      expect.objectContaining({ value: { mode: 'REQUIRED', name: 'Áo nhóm tự nhập' } }),
     ]);
+  });
+
+  it('persists a catalog choice through poll conversion and removes its photo when replaced with a custom concept', async () => {
+    const { user, onSave, repository } = setup(false, {
+      fresh: true,
+      finish: 'direct',
+      repository: {
+        library: vi.fn(async () => ({
+          outfits: [
+            {
+              id: 'ao-dai',
+              name: 'Áo dài',
+              reference_image: {
+                url: 'https://images.example.test/outfit.jpg',
+                source_url: 'https://example.test/source',
+                attribution: 'Ảnh minh họa áo dài',
+                usage_status: 'REFERENCE_ONLY' as const,
+              },
+            },
+          ],
+          assets: [],
+        })),
+      },
+    });
+    await enterComposer(user);
+    await user.type(screen.getByLabelText('Tên Dresscode'), 'Trang phục cả nhóm');
+    await user.click(await conceptSuggestions().findByRole('button', { name: 'Áo dài' }));
+    expect(repository.library).toHaveBeenCalledWith(
+      'trip',
+      expect.objectContaining({ scope_type: 'TRIP', selection_mode: 'ALL' }),
+      expect.any(AbortSignal),
+      7,
+    );
+    await user.click(screen.getByRole('button', { name: 'Bình chọn' }));
+    await user.click(await colorSuggestions().findByRole('button', { name: 'Trắng #FFFFFF' }));
+    await user.click(screen.getByRole('button', { name: 'Thêm phương án' }));
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
+    expect(
+      onSave.mock.calls[0]?.[0].questions.find((q) => q.attribute === 'GARMENT')?.options[0],
+    ).toMatchObject({ outfit_id: 'ao-dai', value: { mode: 'REQUIRED', name: 'Áo dài' } });
+    expect(JSON.stringify(onSave.mock.calls[0]?.[0])).not.toContain('reference_image');
+    expect(JSON.stringify(onSave.mock.calls[0]?.[0])).not.toContain('https://');
+    await user.click(screen.getByRole('button', { name: 'Sửa phương án 1' }));
+    await openCustomOutfit(user);
+    await user.type(screen.getByLabelText('Tên concept / kiểu dáng'), 'Áo nhóm tự chọn');
+    await saveCustomOutfit(user);
+    await user.click(screen.getByRole('button', { name: 'Cập nhật phương án' }));
+    expect(conceptSuggestions().getByRole('button', { name: 'Áo dài' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
+    const replacement = onSave.mock.calls[1]?.[0].questions.find((q) => q.attribute === 'GARMENT')
+      ?.options[0];
+    expect(replacement).toMatchObject({ value: { mode: 'REQUIRED', name: 'Áo nhóm tự chọn' } });
+    expect(replacement).not.toHaveProperty('outfit_id');
+    expect(JSON.stringify(onSave.mock.calls[1]?.[0])).not.toContain('https://');
   });
 
   it('opens an outfit poll with an explicitly chosen free option and a concrete outfit', async () => {
     const { user, onSave } = setup(false, { fresh: true, finish: 'poll' });
+    await enterComposer(user);
     await user.type(screen.getByLabelText('Tên Dresscode'), 'Trang phục cả nhóm');
-    await user.click(screen.getByRole('checkbox', { name: 'Thay đổi màu' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Thay đổi trang phục' }));
-    await user.click(screen.getByRole('button', { name: 'Gợi ý trang phục' }));
-    await user.click(screen.getByRole('button', { name: 'Tự do' }));
-    await user.click(await screen.findByRole('button', { name: 'Áo dài' }));
+    await addCompleteOption(user, 'Tự do', 'Trắng #FFFFFF');
+    await addCompleteOption(user, 'Áo dài', 'Trắng #FFFFFF');
     await user.click(screen.getByRole('button', { name: 'Tạo bình chọn' }));
-    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
-    expect(onSave.mock.calls[0]?.[0].questions).toEqual([
-      {
-        attribute: 'GARMENT',
-        options: [
-          { label: 'Tự do', value: { mode: 'FREE' } },
-          expect.objectContaining({ label: 'Áo dài', value: { mode: 'REQUIRED', name: 'Áo dài' } }),
-        ],
-      },
+    expect(
+      onSave.mock.calls[0]?.[0].questions.find((q) => q.attribute === 'GARMENT')?.options,
+    ).toEqual([
+      expect.objectContaining({ label: 'Tự do', value: { mode: 'FREE' } }),
+      expect.objectContaining({ label: 'Áo dài', value: { mode: 'REQUIRED', name: 'Áo dài' } }),
     ]);
     expect(onSave.mock.calls[0]?.[1]).toBe('poll');
   });
 
+  it('shows the selected catalog image in the poll draft instead of a numbered placeholder', async () => {
+    const reference = {
+      url: 'https://images.example.test/poll-ao-dai.jpg',
+      source_url: 'https://example.test/ao-dai',
+      attribution: 'Nguồn ảnh áo dài',
+      usage_status: 'REFERENCE_ONLY' as const,
+    };
+    const { user } = setup(false, {
+      fresh: true,
+      finish: 'poll',
+      repository: {
+        library: vi.fn(async () => ({
+          outfits: [{ id: 'ao-dai', name: 'Áo dài', reference_image: reference }],
+          assets: [],
+        })),
+      },
+    });
+    await enterComposer(user);
+    await user.click(await conceptSuggestions().findByRole('button', { name: 'Áo dài' }));
+    await user.click(await colorSuggestions().findByRole('button', { name: 'Trắng #FFFFFF' }));
+    await user.click(screen.getByRole('button', { name: 'Thêm phương án' }));
+    const draft = screen.getByRole('complementary', { name: 'Bản nháp bình chọn' });
+    expect(within(draft).getByAltText('')).toHaveAttribute('src', reference.url);
+    expect(within(draft).queryByText('01', { exact: true })).not.toBeInTheDocument();
+    expect(within(draft).queryByRole('button', { name: 'Sửa Áo dài' })).not.toBeInTheDocument();
+    await user.click(within(draft).getByRole('button', { name: 'Bỏ phương án 1' }));
+    expect(within(draft).queryByAltText('')).not.toBeInTheDocument();
+    expect(conceptSuggestions().getByRole('button', { name: 'Áo dài' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+  });
+
+  it('uses a custom uploaded outfit image as the poll draft thumbnail', async () => {
+    const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:poll-custom-outfit');
+    const revokeUrl = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    try {
+      const media = vi.fn(async () => new Blob(['image'], { type: 'image/png' }));
+      const { user } = setup(false, {
+        fresh: true,
+        finish: 'poll',
+        repository: {
+          media,
+          uploadMedia: vi.fn(async () => ({
+            image_id: 'poll-image',
+            media_id: 'poll-image',
+            mime_type: 'image/png',
+            size_bytes: 5,
+          })),
+        },
+      });
+      await enterComposer(user);
+      await openCustomOutfit(user);
+      await user.type(screen.getByLabelText('Tên concept / kiểu dáng'), 'Áo nhóm có ảnh');
+      await user.upload(
+        screen.getByLabelText('Thêm ảnh'),
+        new File(['photo'], 'outfit.png', { type: 'image/png' }),
+      );
+      await waitFor(() => expect(screen.queryByLabelText('Thêm ảnh')).not.toBeInTheDocument());
+      await saveCustomOutfit(user);
+      await user.click(await colorSuggestions().findByRole('button', { name: 'Trắng #FFFFFF' }));
+      await user.click(screen.getByRole('button', { name: 'Thêm phương án' }));
+      const draft = screen.getByRole('complementary', { name: 'Bản nháp bình chọn' });
+      await waitFor(() =>
+        expect(within(draft).getByAltText('')).toHaveAttribute('src', 'blob:poll-custom-outfit'),
+      );
+      expect(media).toHaveBeenCalledWith('trip', 'poll-image', expect.any(AbortSignal));
+      expect(within(draft).queryByText('01', { exact: true })).not.toBeInTheDocument();
+      expect(within(draft).getByRole('button', { name: 'Bỏ phương án 1' })).toBeEnabled();
+    } finally {
+      createUrl.mockRestore();
+      revokeUrl.mockRestore();
+    }
+  });
+
+  it('shows visual free-choice placeholders for outfit and colour without sequence numbers', async () => {
+    const { user } = setup(false, { fresh: true, finish: 'poll' });
+    await enterComposer(user);
+    await addCompleteOption(user, 'Tự do', 'Tự do');
+    expect(pollDraft().getByTitle('Tự do · Tự do').querySelector('svg')).toBeInTheDocument();
+    expect(pollDraft().getByText('Màu tự do')).toBeVisible();
+    expect(pollDraft().queryByText('01', { exact: true })).not.toBeInTheDocument();
+    expect(pollDraft().queryByAltText('')).not.toBeInTheDocument();
+    expect(pollDraft().getAllByText('Tự do', { exact: true })).toHaveLength(1);
+  });
+
   it('keeps custom outfit entry and private image upload available without a catalog', async () => {
-    const uploadMedia = vi.fn(async () => ({
-      image_id: 'custom-image',
-      media_id: 'custom-image',
-      mime_type: 'image/png',
-      size_bytes: 5,
-    }));
+    const uploadMedia = vi
+      .fn<NonNullable<DresscodeRepository['uploadMedia']>>()
+      .mockResolvedValueOnce({
+        image_id: 'discarded-image',
+        media_id: 'discarded-image',
+        mime_type: 'image/png',
+        size_bytes: 5,
+      })
+      .mockResolvedValueOnce({
+        image_id: 'custom-image',
+        media_id: 'custom-image',
+        mime_type: 'image/png',
+        size_bytes: 5,
+      });
     const { user, onSave } = setup(false, {
       fresh: true,
       finish: 'poll',
@@ -549,15 +1559,29 @@ describe('dresscode creation choices', () => {
         uploadMedia,
       },
     });
+    await enterComposer(user);
     await user.type(screen.getByLabelText('Tên Dresscode'), 'Trang phục tự chọn');
-    await user.click(screen.getByRole('checkbox', { name: 'Thay đổi màu' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Thay đổi trang phục' }));
-    await user.type(screen.getByLabelText('Tên kiểu trang phục'), 'Áo nhóm tự thiết kế');
+    await enterComposer(user);
+    await openCustomOutfit(user);
+    await user.type(screen.getByLabelText('Tên concept / kiểu dáng'), 'Áo nhóm tự thiết kế');
     const photo = new File(['photo'], 'outfit.png', { type: 'image/png' });
     await user.upload(screen.getByLabelText('Thêm ảnh'), photo);
     await waitFor(() => expect(uploadMedia).toHaveBeenCalledWith('trip', photo));
+    await waitFor(() => expect(screen.queryByLabelText('Thêm ảnh')).not.toBeInTheDocument());
+    const sheet = screen.getByRole('dialog', { name: 'Tạo kiểu trang phục' });
+    await user.click(within(sheet).getByRole('button', { name: 'Bỏ ảnh' }));
+    expect(within(sheet).getByLabelText('Thêm ảnh')).toBeEnabled();
+    await user.upload(within(sheet).getByLabelText('Thêm ảnh'), photo);
+    await waitFor(() => expect(uploadMedia).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(within(sheet).queryByLabelText('Thêm ảnh')).not.toBeInTheDocument());
+    await saveCustomOutfit(user);
+    await user.click(colorSuggestions().getByRole('button', { name: 'Tự do' }));
+    await user.click(screen.getByRole('button', { name: 'Thêm phương án' }));
     await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
-    expect(onSave.mock.calls[0]?.[0].questions[0]?.options).toEqual([
+    expect(
+      onSave.mock.calls[0]?.[0].questions.find((question) => question.attribute === 'GARMENT')
+        ?.options,
+    ).toEqual([
       expect.objectContaining({
         label: 'Áo nhóm tự thiết kế',
         value: { mode: 'REQUIRED', name: 'Áo nhóm tự thiết kế' },
@@ -567,74 +1591,74 @@ describe('dresscode creation choices', () => {
   });
 
   it('converts an existing named outfit to required when switching into a poll', async () => {
-    const { user, onSave } = setup();
-    await user.click(screen.getByRole('checkbox', { name: 'Thay đổi màu' }));
-    expect(screen.getByLabelText('Tên kiểu trang phục')).toHaveValue('Áo dài');
+    const { user, onSave } = setup(false, { attributes: ['GARMENT'] });
+    expect(screen.queryByLabelText('Tên concept / kiểu dáng')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Bình chọn' }));
-    expect(screen.getByLabelText('Tên kiểu trang phục')).toHaveValue('Áo dài');
+    expect(screen.getByRole('button', { name: 'Thêm phương án' })).toBeDisabled();
+    await user.click(colorSuggestions().getByRole('button', { name: 'Tự do' }));
+    await user.click(screen.getByRole('button', { name: 'Thêm phương án' }));
     await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
-    expect(onSave.mock.calls[0]?.[0].questions).toEqual([
-      {
-        attribute: 'GARMENT',
-        options: [
-          expect.objectContaining({
-            id: 'aodai',
-            label: 'Áo dài',
-            value: { mode: 'REQUIRED', name: 'Áo dài' },
-          }),
-        ],
-      },
+    expect(
+      onSave.mock.calls[0]?.[0].questions.find((q) => q.attribute === 'GARMENT')?.options,
+    ).toEqual([
+      expect.objectContaining({ label: 'Áo dài', value: { mode: 'REQUIRED', name: 'Áo dài' } }),
     ]);
     expect(JSON.stringify(onSave.mock.calls[0]?.[0])).not.toContain('accepted_variants');
   });
 
-  it.each(['Theo quy ước chung'])(
-    'requires an outfit name after switching a direct %s placeholder into a poll',
-    async (mode) => {
-      const { user, onSave } = setup(false, { fresh: true, finish: 'direct' });
-      await user.type(screen.getByLabelText('Tên Dresscode'), 'Trang phục cả nhóm');
-      await user.click(screen.getByRole('checkbox', { name: 'Thay đổi màu' }));
-      await user.click(screen.getByRole('checkbox', { name: 'Thay đổi trang phục' }));
-      await user.click(screen.getByRole('button', { name: mode }));
-      expect(screen.queryByLabelText('Tên kiểu trang phục')).not.toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: 'Bình chọn' }));
-      expect(screen.getByLabelText('Tên kiểu trang phục')).toHaveValue('');
-      expect(screen.getByRole('button', { name: 'Tạo bình chọn' })).toBeDisabled();
-      await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
-      expect(onSave).not.toHaveBeenCalled();
-      expect(screen.getByRole('alert')).toHaveTextContent(/nội dung hợp lệ/);
-      await user.type(screen.getByLabelText('Tên kiểu trang phục'), 'Áo nhóm');
-      await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
-      expect(onSave.mock.calls[0]?.[0].questions).toEqual([
-        {
-          attribute: 'GARMENT',
-          options: [
-            expect.objectContaining({
-              label: 'Áo nhóm',
-              value: { mode: 'REQUIRED', name: 'Áo nhóm' },
-            }),
-          ],
-        },
-      ]);
-      expect(JSON.stringify(onSave.mock.calls[0]?.[0])).not.toContain('accepted_variants');
-    },
-  );
+  it('requires a real outfit name before converting a saved inherited placeholder into a complete poll option', async () => {
+    const { user, onSave } = setup(false, {
+      inheritedOutfit: true,
+      finish: 'direct',
+      attributes: ['GARMENT'],
+    });
+    expect(screen.getByText('Theo quy ước chung', { selector: 'p' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Bình chọn' }));
+    expect(screen.queryByLabelText('Tên concept / kiểu dáng')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tạo bình chọn' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(/nội dung hợp lệ/);
+    await openCustomOutfit(user);
+    await user.type(screen.getByLabelText('Tên concept / kiểu dáng'), 'Áo nhóm');
+    await saveCustomOutfit(user);
+    await user.click(colorSuggestions().getByRole('button', { name: 'Tự do' }));
+    await user.click(screen.getByRole('button', { name: 'Thêm phương án' }));
+    await user.click(screen.getByRole('button', { name: 'Lưu nháp' }));
+    expect(
+      onSave.mock.calls[0]?.[0].questions.find((q) => q.attribute === 'GARMENT')?.options,
+    ).toEqual([
+      expect.objectContaining({ label: 'Áo nhóm', value: { mode: 'REQUIRED', name: 'Áo nhóm' } }),
+    ]);
+    expect(JSON.stringify(onSave.mock.calls[0]?.[0])).not.toContain('accepted_variants');
+  });
 
   it('adds a custom colour only after the explicit colour choice button', async () => {
     const { user, onSave } = setup(false, { fresh: true, finish: 'poll' });
+    await enterComposer(user);
     await user.type(screen.getByLabelText('Tên Dresscode'), 'Màu riêng');
+    await user.click(conceptSuggestions().getByRole('button', { name: 'Tự do' }));
+    const draft = pollDraft();
+    await openCustomColor(user);
     fireEvent.change(screen.getByLabelText('Màu khác'), { target: { value: '#112233' } });
     fireEvent.change(screen.getByLabelText('Màu khác'), { target: { value: '#123456' } });
-    expect(screen.queryByLabelText('Màu đã chọn')).not.toBeInTheDocument();
+    expect(draft.queryByText('#123456')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Chọn màu này' }));
-    await user.click(screen.getByRole('button', { name: 'Gợi ý màu' }));
-    await user.click(await screen.findByRole('button', { name: 'Trắng #FFFFFF' }));
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Tạo bình chọn' })).toBeEnabled(),
-    );
+    expect(pollDraft().queryByText('#123456')).not.toBeInTheDocument();
+    const changeColor = colorSuggestions().getByRole('button', { name: /^Đổi màu:/ });
+    expect(changeColor).toHaveTextContent('Bấm để đổi màu');
+    expect(changeColor).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByLabelText('Màu đã chọn')).not.toBeInTheDocument();
+    await user.click(changeColor);
+    expect(screen.getByLabelText('Màu khác')).toHaveValue('#123456');
+    fireEvent.change(screen.getByLabelText('Màu khác'), { target: { value: '#654321' } });
+    await user.click(screen.getByRole('button', { name: 'Chọn màu này' }));
+    await user.click(screen.getByRole('button', { name: 'Thêm phương án' }));
+    await addCompleteOption(user, 'Tự do', 'Trắng #FFFFFF');
     await user.click(screen.getByRole('button', { name: 'Tạo bình chọn' }));
     const serialized = JSON.stringify(onSave.mock.calls[0]);
-    expect(serialized).toContain('#123456');
+    expect(serialized).toContain('#654321');
+    expect(serialized).not.toContain('#123456');
     expect(serialized).not.toContain('#112233');
   });
 
@@ -645,18 +1669,22 @@ describe('dresscode creation choices', () => {
     expect(screen.getByRole('button', { name: 'Tạo bình chọn' })).toBeInTheDocument();
   });
 
-  it('explains the option limit and keeps existing choices when another colour is added', async () => {
+  it('limits the poll to ten complete options and keeps them when another colour is selected', async () => {
     const { user } = setup(false, { fresh: true, finish: 'poll' });
+    await enterComposer(user);
     for (let index = 1; index <= 10; index++) {
+      await user.click(conceptSuggestions().getByRole('button', { name: 'Tự do' }));
+      await openCustomColor(user);
       fireEvent.change(screen.getByLabelText('Màu khác'), {
         target: { value: `#${String(index).padStart(6, '0')}` },
       });
       await user.click(screen.getByRole('button', { name: 'Chọn màu này' }));
+      await user.click(screen.getByRole('button', { name: 'Thêm phương án' }));
     }
-    expect(screen.getAllByRole('button', { name: /^Bỏ phương án Màu/ })).toHaveLength(10);
-    await user.click(screen.getByRole('button', { name: 'Gợi ý màu' }));
-    await user.click(await screen.findByRole('button', { name: 'Trắng #FFFFFF' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Tối đa 10 phương án');
-    expect(screen.getAllByRole('button', { name: /^Bỏ phương án Màu/ })).toHaveLength(10);
+    expect(pollDraft().getAllByRole('button', { name: /^Bỏ phương án/ })).toHaveLength(10);
+    await user.click(conceptSuggestions().getByRole('button', { name: 'Tự do' }));
+    await user.click(await colorSuggestions().findByRole('button', { name: 'Trắng #FFFFFF' }));
+    expect(screen.getByRole('button', { name: 'Thêm phương án' })).toBeDisabled();
+    expect(pollDraft().getAllByRole('button', { name: /^Bỏ phương án/ })).toHaveLength(10);
   });
 });

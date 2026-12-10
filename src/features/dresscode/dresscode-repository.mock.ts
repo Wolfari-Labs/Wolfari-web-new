@@ -1,10 +1,31 @@
 import { ApiError } from '@/lib/api/client';
-import { activityDate, localTime } from '@/features/plan/itinerary-model';
+import { activityDate, groupByDay, localTime, tripDates } from '@/features/plan/itinerary-model';
 import type { PlanRepository } from '@/features/plan/plan-repository';
 import type { TripsRepository } from '@/features/trips/trips-repository';
 import { COLOR_HEX, type ColorId } from '@/features/plan/dress-ideas';
 import { planToolsVi } from '@/locales/plan-tools.vi';
-import { canEnd, latestRound, leaders, missingAttributes, scopeVersion } from './dresscode-model';
+import {
+  canEnd,
+  combinedOptions,
+  hasCombinedOptions,
+  latestRound,
+  leaders,
+  matchedCombination,
+  missingAttributes,
+  scopeVersion,
+} from './dresscode-model';
+import {
+  mockOutfitById,
+  mockOutfitCatalog,
+  mockOutfitReference,
+  suggestMockOutfits,
+} from './outfit-catalog.mock';
+import { normalizeOutfitVisit } from './generated/concept-recommendation';
+import { findDresscodeScopeConflict } from './dresscode-scope-conflict';
+import {
+  DRESSCODE_V13_PLACE_TYPE_LABELS_VI as PLACE_TYPE_LABELS_VI,
+  v13Categories,
+} from './generated/dresscode-v13-policy';
 import type {
   Activity,
   Attribute,
@@ -12,7 +33,9 @@ import type {
   DraftInput,
   DresscodeRepository,
   MutationResult,
+  Option,
   Proposal,
+  Question,
   Round,
   Rule,
   Scope,
@@ -30,10 +53,91 @@ function storedRule(rule: Rule): Rule {
     : clone(rule);
 }
 function assertPollRule(attribute: Attribute, rule: Rule) {
-  if (attribute === 'COLOR' && rule.mode !== 'FIXED')
-    fail('VALIDATION_FAILED', 400, { reason: 'POLL_COLOR_MUST_BE_FIXED' });
+  if (attribute === 'COLOR' && rule.mode !== 'FIXED' && rule.mode !== 'FREE')
+    fail('VALIDATION_FAILED', 400, { reason: 'POLL_COLOR_MUST_BE_FIXED_OR_FREE' });
   if (attribute === 'GARMENT' && rule.mode !== 'REQUIRED' && rule.mode !== 'FREE')
     fail('VALIDATION_FAILED', 400, { reason: 'POLL_GARMENT_MUST_BE_REQUIRED_OR_FREE' });
+}
+function assertCombinations(questions: Question[], attributes: Attribute[]) {
+  if (!hasCombinedOptions(questions)) return;
+  const pairs = combinedOptions(questions);
+  if (
+    !pairs.length ||
+    pairs.length > 10 ||
+    attributes.length !== 2 ||
+    !attributes.includes('COLOR') ||
+    !attributes.includes('GARMENT') ||
+    pairs.some(
+      (pair) => !/^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i.test(pair.id),
+    )
+  )
+    fail('VALIDATION_FAILED', 400, { reason: 'COMPLETE_COMBINATIONS_REQUIRED' });
+  for (const question of questions)
+    for (const option of question.options) assertPollRule(question.attribute, option.value);
+}
+function assertCombinationSelection(
+  questions: Question[],
+  selections: Partial<Record<Attribute, string>>,
+) {
+  if (hasCombinedOptions(questions) && !matchedCombination(questions, selections))
+    fail('VALIDATION_FAILED', 400, { reason: 'COMBINATION_SELECTION_REQUIRED' });
+}
+const normalizedOutfitName = (name: string) =>
+  name.normalize('NFC').trim().replace(/\s+/gu, ' ').toLowerCase();
+function outfitReference(attribute: Attribute, rule: Rule, outfitId?: string | null) {
+  if (outfitId === undefined || outfitId === null)
+    return { outfit_id: null, reference_image: null };
+  const outfit = typeof outfitId === 'string' ? mockOutfitById(outfitId) : undefined;
+  if (
+    !outfit ||
+    attribute !== 'GARMENT' ||
+    (rule.mode !== 'REQUIRED' && rule.mode !== 'RECOMMENDED') ||
+    normalizedOutfitName(rule.name) !== normalizedOutfitName(outfit.name)
+  )
+    fail('VALIDATION_FAILED', 400, { reason: 'INVALID_OUTFIT_REFERENCE' });
+  return { outfit_id: outfit.id, reference_image: clone(mockOutfitReference(outfit.id)) };
+}
+type MediaOption = Pick<Option, 'label' | 'value' | 'media_ids' | 'description' | 'outfit_id'>;
+function ruleContent(rule: Rule, pollModeConversion = false) {
+  if (rule.mode === 'FIXED')
+    return [rule.mode, rule.primary_color.name_vi.trim(), rule.primary_color.hex.toUpperCase()];
+  if (rule.mode === 'REQUIRED' || rule.mode === 'RECOMMENDED')
+    return [
+      pollModeConversion ? 'RECOMMENDED' : rule.mode,
+      rule.name.trim(),
+      (rule.accepted_variants ?? []).map((variant) => variant.trim()),
+    ];
+  return [rule.mode];
+}
+function assertOptionMedia(attribute: Attribute, option: MediaOption, previous?: Option) {
+  const images = option.media_ids ?? [];
+  const sameImages = JSON.stringify(images) === JSON.stringify(previous?.media_ids ?? []);
+  const previousPreset = previous?.outfit_id ? mockOutfitById(previous.outfit_id) : undefined;
+  const pollModeConversion = Boolean(
+    previousPreset && previous?.value.mode === 'RECOMMENDED' && option.value.mode === 'REQUIRED',
+  );
+  const unchanged =
+    previous &&
+    previous.label.trim() === option.label.trim() &&
+    (previous.outfit_id ?? null) === (option.outfit_id ?? null) &&
+    (previous.description?.trim() || null) === (option.description?.trim() || null) &&
+    JSON.stringify(ruleContent(previous.value, pollModeConversion)) ===
+      JSON.stringify(ruleContent(option.value, pollModeConversion)) &&
+    sameImages;
+  if (previousPreset && !unchanged)
+    fail('VALIDATION_FAILED', 400, { reason: 'CATALOG_OUTFIT_READ_ONLY' });
+  if (unchanged) return;
+  if (option.outfit_id != null && images.length)
+    fail('VALIDATION_FAILED', 400, { reason: 'CATALOG_OUTFIT_MEDIA_NOT_ALLOWED' });
+  const incomingPreset = option.outfit_id ? mockOutfitById(option.outfit_id) : undefined;
+  if (
+    incomingPreset &&
+    (normalizedOutfitName(option.label) !== normalizedOutfitName(incomingPreset.name) ||
+      Boolean(option.description?.trim()))
+  )
+    fail('VALIDATION_FAILED', 400, { reason: 'CATALOG_OUTFIT_READ_ONLY' });
+  if (attribute === 'GARMENT' && images.length > 1)
+    fail('VALIDATION_FAILED', 400, { reason: 'CUSTOM_OUTFIT_SINGLE_IMAGE' });
 }
 function key(scope: Scope) {
   return scope.scope_type === 'TRIP'
@@ -54,15 +158,36 @@ function covers(scope: Scope, activity: Activity) {
     (scope.scope_type !== 'SESSION' || scope.session === activity.session)
   );
 }
+function assertSuggestionScope(state: Workflow, scope: Scope) {
+  if (
+    scope.scope_type === 'ACTIVITY' &&
+    !state.activities.some((activity) => activity.id === scope.target_id)
+  )
+    fail('RESOURCE_NOT_FOUND', 404);
+  if (
+    scope.selection_mode === 'SELECTED' &&
+    scope.scope_type !== 'ACTIVITY' &&
+    (!scope.activity_ids.length ||
+      new Set(scope.activity_ids).size !== scope.activity_ids.length ||
+      scope.activity_ids.some(
+        (id) =>
+          !state.activities.some(
+            (activity) =>
+              activity.id === id &&
+              covers({ ...scope, selection_mode: 'ALL', activity_ids: [] }, activity),
+          ),
+      ))
+  )
+    fail('VALIDATION_FAILED', 400);
+}
 function protectedAttributes(state: Workflow, input: Scope & { required_attributes: Attribute[] }) {
-  const affected = state.activities.filter((activity) => covers(input, activity));
   return input.required_attributes.filter((attribute) =>
-    state.decisions.some((decision) => {
-      if (!decision.active || decision.origins[attribute] !== 'POLL') return false;
-      if (decision.scope_key === key(input)) return true;
-      const proposal = state.proposals.find((item) => item.id === decision.proposal_id);
-      return proposal && affected.some((activity) => covers(proposal, activity));
-    }),
+    state.decisions.some(
+      (decision) =>
+        decision.active &&
+        decision.origins[attribute] === 'POLL' &&
+        decision.scope_key === key(input),
+    ),
   );
 }
 function assertReplacementSelection(
@@ -108,10 +233,10 @@ export function createMockDresscodeRepository(
     action: string;
     reason: string;
   }[] = [];
-  async function load(tripId: string) {
+  async function load(tripId: string, signal?: AbortSignal) {
     const [trip, plan, members] = await Promise.all([
-      trips.get(tripId),
-      plans.get(tripId),
+      trips.get(tripId, signal),
+      plans.get(tripId, signal),
       trips.members(tripId),
     ]);
     let state = states.get(tripId);
@@ -133,6 +258,7 @@ export function createMockDresscodeRepository(
     if (lastPlanVersions.has(tripId) && lastPlanVersions.get(tripId) !== plan.plan_version)
       state.plan_version += 1;
     lastPlanVersions.set(tripId, plan.plan_version);
+    state.legacy = clone(plan.dress_codes);
     const eligible = members.filter((member) => !member.left_at).map((member) => member.id);
     const memberId = trip.current_membership.id;
     const active = !trip.archived_at && eligible.includes(memberId);
@@ -225,7 +351,7 @@ export function createMockDresscodeRepository(
           ? canEnd(round) && missingAttributes(proposal).length === 0
           : proposal.requires_revote_attributes.length === 0);
     }
-    return { state, memberId };
+    return { state, memberId, plan, trip };
   }
   function freeze(proposal: Proposal, round: Round, cutoff: string) {
     round.status = 'CLOSED';
@@ -243,6 +369,16 @@ export function createMockDresscodeRepository(
   async function preview(tripId: string, input: DraftInput) {
     const { state } = await load(tripId);
     assertReplacementSelection(state, input);
+    assertCombinations(
+      input.questions.map((question) => ({
+        attribute: question.attribute,
+        options: question.options.map((option) => ({
+          ...option,
+          id: option.id ?? crypto.randomUUID(),
+        })),
+      })),
+      input.required_attributes,
+    );
     const affected = state.activities.filter((a) => covers(input, a));
     return {
       affected_activity_ids: affected.map((a) => a.id),
@@ -276,31 +412,129 @@ export function createMockDresscodeRepository(
       if (!asset || asset.tripId !== tripId || asset.hidden) fail('RESOURCE_NOT_FOUND', 404);
       return asset.file.slice(0, asset.file.size, asset.file.type);
     },
-    async library() {
-      return { outfits: [], assets: [], reason: 'CATALOG_EMPTY' };
+    async library(tripId, scope, signal, expectedPlanVersion, contexts) {
+      signal?.throwIfAborted();
+      const { state, plan, trip } = await load(tripId, signal);
+      signal?.throwIfAborted();
+      if (!state.permissions.can_vote) fail('PERMISSION_DENIED', 403);
+      if (expectedPlanVersion !== undefined && expectedPlanVersion !== state.plan_version)
+        fail('VERSION_CONFLICT');
+      assertSuggestionScope(state, scope);
+      const affected = new Set(
+        state.activities
+          .filter((activity) => covers(scope, activity))
+          .map((activity) => activity.id),
+      );
+      const locations = new Map(plan.selected_locations.map((location) => [location.id, location]));
+      const itinerary = groupByDay(plan, tripDates(trip), trip.timezone);
+      const orderedActivities = [...itinerary.days.values()].flat().concat(itinerary.unscheduled);
+      const context: Parameters<typeof suggestMockOutfits>[0][number][] = orderedActivities
+        .filter((activity) => affected.has(activity.id))
+        .map((activity) => {
+          const location = activity.selected_location_id
+            ? locations.get(activity.selected_location_id)
+            : undefined;
+          const workflowActivity = state.activities.find((item) => item.id === activity.id);
+          return {
+            id: activity.id,
+            activity_type: activity.activity_type,
+            provider: location?.provider ?? null,
+            provider_place_id: location?.provider_place_id ?? null,
+            name: location?.name ?? null,
+            address: location?.address ?? null,
+            metadata: location?.metadata ?? null,
+            planning_facts: location?.planning_facts ?? null,
+            plan_date: workflowActivity?.plan_date ?? null,
+            local_hour: workflowActivity?.local_hour ?? null,
+            visit_time_band: workflowActivity?.session?.toLowerCase() ?? null,
+            starts_at: activity.starts_at,
+            ends_at: activity.ends_at,
+            duration_minutes:
+              'duration_minutes' in activity && typeof activity.duration_minutes === 'number'
+                ? activity.duration_minutes
+                : null,
+          };
+        });
+      if (contexts?.length) {
+        if (!Number.isInteger(expectedPlanVersion) || !expectedPlanVersion)
+          fail('VALIDATION_FAILED', 400);
+        const seen = new Set<string>();
+        for (const supplement of contexts) {
+          const target = context.find((item) => item.id === supplement.activity_id);
+          if (!target || seen.has(supplement.activity_id))
+            fail('VALIDATION_FAILED', 400, { reason: 'INVALID_VISIT_CONTEXT' });
+          seen.add(supplement.activity_id);
+          const known = normalizeOutfitVisit(target);
+          for (const field of Object.keys(supplement)) {
+            if (field === 'activity_id') continue;
+            if (
+              ![
+                'plan_date',
+                'place_type_tags',
+                'planned_duration_hours',
+                'visit_time_band',
+              ].includes(field)
+            )
+              fail('VALIDATION_FAILED', 400, { reason: 'INVALID_VISIT_CONTEXT' });
+            if (field === 'plan_date') {
+              if (
+                known.plan_date ||
+                !supplement.plan_date ||
+                !/^\d{4}-\d{2}-\d{2}$/.test(supplement.plan_date) ||
+                !Number.isFinite(Date.parse(`${supplement.plan_date}T00:00:00Z`)) ||
+                new Date(`${supplement.plan_date}T00:00:00Z`).toISOString().slice(0, 10) !==
+                  supplement.plan_date ||
+                !tripDates(trip).includes(supplement.plan_date)
+              )
+                fail('VALIDATION_FAILED', 400, { reason: 'INVALID_VISIT_CONTEXT' });
+              target.plan_date = supplement.plan_date;
+            }
+            if (field === 'place_type_tags') {
+              if (
+                known.place_type_tags.length ||
+                v13Categories(target).length ||
+                !supplement.place_type_tags?.length ||
+                new Set(supplement.place_type_tags).size !== supplement.place_type_tags.length ||
+                supplement.place_type_tags.some((tag) => !(tag in PLACE_TYPE_LABELS_VI))
+              )
+                fail('VALIDATION_FAILED', 400, { reason: 'INVALID_VISIT_CONTEXT' });
+              target.place_type_tags = supplement.place_type_tags;
+            }
+            if (field === 'planned_duration_hours') {
+              if (
+                known.planned_duration_hours !== null ||
+                !Number.isFinite(supplement.planned_duration_hours) ||
+                !Number.isFinite((supplement.planned_duration_hours ?? 0) * 3_600_000) ||
+                (supplement.planned_duration_hours ?? 0) <= 0
+              )
+                fail('VALIDATION_FAILED', 400, { reason: 'INVALID_VISIT_CONTEXT' });
+              target.planned_duration_hours = supplement.planned_duration_hours;
+            }
+            if (field === 'visit_time_band') {
+              if (
+                known.visit_time_band !== null ||
+                !['morning', 'afternoon', 'evening'].includes(supplement.visit_time_band ?? '')
+              )
+                fail('VALIDATION_FAILED', 400, { reason: 'INVALID_VISIT_CONTEXT' });
+              target.visit_time_band = supplement.visit_time_band;
+            }
+          }
+        }
+      }
+      const suggestions = suggestMockOutfits(context, scope.scope_type);
+      return clone({
+        schema_version: 2 as const,
+        plan_version: state.plan_version,
+        scope: clone(scope),
+        ...suggestions,
+        catalog: mockOutfitCatalog(),
+        assets: [],
+        place_type_labels_vi: PLACE_TYPE_LABELS_VI,
+      });
     },
     async recommendations(tripId, scope) {
       const { state } = await load(tripId);
-      if (
-        scope.scope_type === 'ACTIVITY' &&
-        !state.activities.some((activity) => activity.id === scope.target_id)
-      )
-        fail('RESOURCE_NOT_FOUND', 404);
-      if (
-        scope.selection_mode === 'SELECTED' &&
-        scope.scope_type !== 'ACTIVITY' &&
-        (!scope.activity_ids.length ||
-          new Set(scope.activity_ids).size !== scope.activity_ids.length ||
-          scope.activity_ids.some(
-            (id) =>
-              !state.activities.some(
-                (activity) =>
-                  activity.id === id &&
-                  covers({ ...scope, selection_mode: 'ALL', activity_ids: [] }, activity),
-              ),
-          ))
-      )
-        fail('VALIDATION_FAILED', 400);
+      assertSuggestionScope(state, scope);
       if (!state.activities.some((activity) => covers(scope, activity)))
         return { colors: [], reason: 'NEED_ACTIVITIES' };
       const palette: ColorId[] = [
@@ -342,11 +576,13 @@ export function createMockDresscodeRepository(
       } else if (
         command.kind === 'vote' ||
         command.kind === 'add-option' ||
+        command.kind === 'add-combination' ||
         command.kind === 'media-report'
       ) {
         if (!state.permissions.can_vote) fail('PERMISSION_DENIED', 403);
       } else if (!state.permissions.can_edit) fail('PERMISSION_DENIED', 403);
       let proposalId: string | undefined;
+      let addedCombinationId: string | undefined;
       if (command.kind === 'save') {
         const existing = command.proposalId
           ? state.proposals.find((p) => p.id === command.proposalId)
@@ -359,29 +595,57 @@ export function createMockDresscodeRepository(
         const input = command.input;
         assertReplacementSelection(state, input);
         const scopeKey = key(input);
-        if (
-          state.proposals.some(
-            (p) =>
-              p.id !== existing?.id &&
-              p.scope_key === scopeKey &&
-              ['DRAFT', 'VOTING', 'CLOSED'].includes(p.status),
-          )
-        )
-          fail('DRESSCODE_SCOPE_OCCUPIED');
+        const baseDecisionId = Object.hasOwn(input, 'base_decision_id')
+          ? input.base_decision_id
+          : existing?.scope_key === scopeKey
+            ? existing.base_decision_id
+            : undefined;
+        const conflict = findDresscodeScopeConflict(input, state, {
+          excludeProposalId: existing?.id,
+          baseDecisionId,
+        });
+        if (conflict)
+          fail('DRESSCODE_SCOPE_OCCUPIED', 409, {
+            reason: 'DRESSCODE_SCOPE_OCCUPIED',
+            scope_key: scopeKey,
+            existing_id: conflict.id,
+            existing_status: conflict.status,
+          });
+        if (Object.hasOwn(input, 'base_decision_id')) {
+          const active = state.decisions.find(
+            (decision) => decision.active && decision.scope_key === scopeKey,
+          );
+          if ((input.base_decision_id ?? null) !== (active?.id ?? null))
+            fail('VERSION_CONFLICT', 409, { reason: 'BASE_DECISION_CHANGED' });
+        }
         if (!input.title.trim() || !input.required_attributes.length)
           fail('VALIDATION_FAILED', 400);
         const questions = input.questions.map((q) => ({
           attribute: q.attribute,
-          options: q.options.map((o) => ({
-            ...clone(o),
-            id: o.id ?? crypto.randomUUID(),
-            value: storedRule(o.value),
-          })),
+          options: q.options.map((o) => {
+            const previous = o.id
+              ? existing?.questions
+                  .find((question) => question.attribute === q.attribute)
+                  ?.options.find((option) => option.id === o.id)
+              : undefined;
+            assertOptionMedia(q.attribute, o, previous);
+            return {
+              id: o.id ?? crypto.randomUUID(),
+              ...(o.combination_id != null ? { combination_id: o.combination_id } : {}),
+              label: o.label,
+              value: storedRule(o.value),
+              media_ids: o.media_ids ? [...o.media_ids] : undefined,
+              description: o.description ?? null,
+              ...outfitReference(q.attribute, o.value, o.outfit_id),
+            };
+          }),
         }));
         if (questions.some((q) => !q.options.length || q.options.length > 10))
           fail('VALIDATION_FAILED', 400);
+        assertCombinations(questions, input.required_attributes);
         const proposal: Proposal = {
           ...clone(input),
+          ...(baseDecisionId !== undefined ? { base_decision_id: baseDecisionId } : {}),
           id: existing?.id ?? crypto.randomUUID(),
           scope_key: scopeKey,
           status: 'DRAFT',
@@ -421,6 +685,10 @@ export function createMockDresscodeRepository(
           )
             fail('VALIDATION_FAILED', 400);
         }
+        assertCombinationSelection(
+          round.questions ?? [],
+          Object.fromEntries(command.answers.map((answer) => [answer.attribute, answer.option_id])),
+        );
         const ledger = votes.get(round.id) ?? new Map<string, Partial<Record<Attribute, string>>>();
         ledger.set(memberId, {
           ...ledger.get(memberId),
@@ -456,10 +724,13 @@ export function createMockDresscodeRepository(
         if (!proposal) fail('RESOURCE_NOT_FOUND', 404);
         proposalId = proposal.id;
         if (command.kind === 'add-option') {
+          if (hasCombinedOptions(proposal.questions))
+            fail('VALIDATION_FAILED', 400, { reason: 'COMPLETE_COMBINATIONS_REQUIRED' });
           if (proposal.content_locked || !['DRAFT', 'VOTING'].includes(proposal.status))
             fail('DRESSCODE_CONTENT_LOCKED');
           const current = proposal.rounds.find((item) => item.status === 'OPEN');
           if (current) assertPollRule(command.attribute, command.value);
+          assertOptionMedia(command.attribute, command);
           const question = proposal.questions.find((item) => item.attribute === command.attribute);
           if (
             !question ||
@@ -478,15 +749,90 @@ export function createMockDresscodeRepository(
             value: storedRule(command.value),
             media_ids: [...command.media_ids],
             description: command.description ?? null,
+            ...outfitReference(command.attribute, command.value, command.outfit_id),
           };
           question.options.push(option);
           current?.questions
             ?.find((item) => item.attribute === command.attribute)
             ?.options.push(clone(option));
           proposal.version += 1;
-        } else if (command.kind === 'cancel') {
-          if (proposal.status === 'CONFIRMED') fail('REVOTE_REQUIRED');
+        } else if (command.kind === 'add-combination') {
+          if (proposal.content_locked || !['DRAFT', 'VOTING'].includes(proposal.status))
+            fail('STATE_CONFLICT', 409, { reason: 'QUESTION_LOCKED' });
+          if (proposal.status === 'DRAFT' && !state.permissions.can_edit)
+            fail('PERMISSION_DENIED', 403);
+          assertCombinations(proposal.questions, proposal.required_attributes);
+          if (!hasCombinedOptions(proposal.questions))
+            fail('VALIDATION_FAILED', 400, { reason: 'PAIRED_POLL_REQUIRED' });
+          const current = proposal.rounds.find((item) => item.status === 'OPEN');
+          if (current && Date.parse(current.closes_at) <= Date.now()) fail('POLL_CLOSED');
+          const combinationId = crypto.randomUUID();
+          addedCombinationId = combinationId;
+          const additions = (['COLOR', 'GARMENT'] as const).map((attribute) => {
+            const incoming = attribute === 'COLOR' ? command.color : command.garment;
+            const question = proposal.questions.find((item) => item.attribute === attribute);
+            if (!question)
+              fail('VALIDATION_FAILED', 400, { reason: 'COMPLETE_COMBINATIONS_REQUIRED' });
+            if (
+              question.options.length >= 10 ||
+              !incoming.label.trim() ||
+              (incoming.description?.length ?? 0) > 1000
+            )
+              fail('VALIDATION_FAILED', 400);
+            assertPollRule(attribute, incoming.value);
+            assertOptionMedia(attribute, incoming);
+            for (const id of incoming.media_ids ?? []) {
+              if (media.get(id)?.tripId !== tripId || media.get(id)?.hidden)
+                fail('VALIDATION_FAILED', 400);
+            }
+            return {
+              attribute,
+              question,
+              option: {
+                id: crypto.randomUUID(),
+                combination_id: combinationId,
+                label: incoming.label,
+                value: storedRule(incoming.value),
+                media_ids: [...(incoming.media_ids ?? [])],
+                description: incoming.description ?? null,
+                ...outfitReference(attribute, incoming.value, incoming.outfit_id),
+              },
+            };
+          });
+          const color = additions.find((addition) => addition.attribute === 'COLOR')?.option;
+          const garment = additions.find((addition) => addition.attribute === 'GARMENT')?.option;
+          if (!color || !garment)
+            fail('VALIDATION_FAILED', 400, { reason: 'COMPLETE_COMBINATIONS_REQUIRED' });
+          if (
+            combinedOptions(proposal.questions).some(
+              (pair) =>
+                JSON.stringify(storedRule(pair.color.value)) ===
+                  JSON.stringify(storedRule(color.value)) &&
+                JSON.stringify(storedRule(pair.garment.value)) ===
+                  JSON.stringify(storedRule(garment.value)),
+            )
+          )
+            fail('VALIDATION_FAILED', 400, { reason: 'DUPLICATE_COMBINATION' });
+          for (const { attribute, question, option } of additions) {
+            question.options.push(option);
+            current?.questions
+              ?.find((question) => question.attribute === attribute)
+              ?.options.push(clone(option));
+          }
+          proposal.version += 1;
+        } else if (command.kind === 'cancel' || command.kind === 'delete') {
+          if (command.kind === 'cancel' && proposal.status === 'CONFIRMED') fail('REVOTE_REQUIRED');
+          if (command.kind === 'delete' && proposal.status === 'CANCELLED')
+            fail('STATE_CONFLICT', 409, { reason: 'PROPOSAL_CANCELLED' });
           proposal.status = 'CANCELLED';
+          if (command.kind === 'delete') {
+            proposal.version += 1;
+            state.decisions
+              .filter((decision) => decision.proposal_id === proposal.id && decision.active)
+              .forEach((decision) => {
+                decision.active = false;
+              });
+          }
           proposal.rounds
             .filter((r) => r.status === 'OPEN')
             .forEach((r) => {
@@ -507,6 +853,10 @@ export function createMockDresscodeRepository(
           const questions = proposal.questions.filter((q) =>
             command.attributes.includes(q.attribute),
           );
+          if (hasCombinedOptions(proposal.questions)) {
+            assertCombinations(proposal.questions, command.attributes);
+            assertCombinations(questions, command.attributes);
+          }
           if (questions.some((q) => q.options.length < 2)) fail('VALIDATION_FAILED', 400);
           for (const question of questions)
             for (const option of question.options) assertPollRule(question.attribute, option.value);
@@ -529,6 +879,7 @@ export function createMockDresscodeRepository(
           votes.set(round.id, new Map());
           proposal.status = 'VOTING';
         } else if (command.kind === 'decide') {
+          assertCombinationSelection(proposal.questions, command.selections);
           assertReplacementSelection(state, proposal);
           if (command.expected_scope_version !== scopeVersion(state, proposal.scope_key))
             fail('VERSION_CONFLICT');
@@ -587,7 +938,12 @@ export function createMockDresscodeRepository(
       }
       state.plan_version += 1;
       states.set(tripId, state);
-      const result: MutationResult = { plan_version: state.plan_version, proposal_id: proposalId };
+      const result: MutationResult = {
+        plan_version: state.plan_version,
+        proposal_id: proposalId,
+        ...(addedCombinationId ? { combination_id: addedCombinationId } : {}),
+        ...(command.kind === 'delete' ? { deleted: true } : {}),
+      };
       receipts.set(requestId, { intent, result: clone(result) });
       return result;
     },

@@ -4,8 +4,10 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { useDresscodeCopy } from './dresscode-copy';
 import { RuleSummary } from './dresscode-workspace';
-import { originText, scopeText } from './dresscode-model';
+import { originText, outfitDisplayName, scopeText } from './dresscode-model';
 import { ReferenceGallery } from './reference-media';
+import { OutfitCard } from './outfit-card';
+import { OutfitDiscovery } from './outfit-discovery';
 import type {
   Activity,
   DresscodeRepository,
@@ -45,7 +47,7 @@ export function EffectiveDresscodeChip({
   activityId: string;
   onOpen: () => void;
 }) {
-  const { copy } = useDresscodeCopy();
+  const { copy, language } = useDresscodeCopy();
   const effective = state.effective_by_activity[activityId];
   const activity = state.activities.find((item) => item.id === activityId);
   const pending = activity
@@ -55,7 +57,9 @@ export function EffectiveDresscodeChip({
           coversActivity(proposal, activity),
       ).length
     : 0;
-  if (!effective?.color?.rule && !effective?.garment?.rule && !pending) return null;
+  const discoveryOnly = !effective?.color?.rule && !effective?.garment?.rule && !pending;
+  if (discoveryOnly && !activity) return null;
+  const discoveryLabel = language === 'en' ? 'Discover outfit concepts' : 'Khám phá trang phục';
   const color = effective?.color?.rule;
   const garment = effective?.garment?.rule;
   return (
@@ -63,7 +67,7 @@ export function EffectiveDresscodeChip({
       type="button"
       onClick={onOpen}
       className="mt-1 inline-flex min-h-8 max-w-full flex-wrap items-center gap-1.5 rounded-lg bg-primary-soft px-2 py-1 text-left text-xs text-primary-soft-foreground"
-      aria-label={`${copy.details}${activity ? `: ${activity.title}` : ''}`}
+      aria-label={`${discoveryOnly ? discoveryLabel : copy.details}${activity ? `: ${activity.title}` : ''}`}
     >
       <Shirt aria-hidden="true" className="size-3.5 shrink-0" />
       {color?.mode === 'FIXED' && (
@@ -75,14 +79,16 @@ export function EffectiveDresscodeChip({
       )}
       <span className="truncate">
         {garment && 'name' in garment
-          ? garment.name
+          ? outfitDisplayName(garment.name)
           : color?.mode === 'FIXED'
             ? color.primary_color.name_vi
             : garment
               ? copy.modes[garment.mode]
               : color
                 ? copy.modes[color.mode]
-                : copy.noOfficial}
+                : discoveryOnly
+                  ? discoveryLabel
+                  : copy.noOfficial}
       </span>
       {pending > 0 && (
         <span className="text-muted-foreground">
@@ -137,6 +143,7 @@ export function ActivityDresscodePanel({
         className="sm:w-[min(94vw,40rem)]"
       >
         <div className="grid gap-4">
+          <OutfitDiscovery state={state} activityId={activityId} repository={repository} />
           <section className="grid gap-3">
             <strong className="text-sm">{copy.effective}</strong>
             {(['color', 'garment'] as const).map((attribute) => {
@@ -204,6 +211,24 @@ export function ActivityDresscodePanel({
                       {option.description && (
                         <p className="text-sm whitespace-pre-wrap">{option.description}</p>
                       )}
+                      {question.attribute === 'GARMENT' &&
+                        option.reference_image &&
+                        !option.media_ids?.length && (
+                          <div className="grid max-w-64 gap-2">
+                            <OutfitCard
+                              name={'name' in option.value ? option.value.name : option.label}
+                              selected={false}
+                              onSelect={() => undefined}
+                              repository={repository}
+                              tripId={state.trip_id}
+                              referenceImage={option.reference_image}
+                              version={state.plan_version}
+                              disabled
+                              className="disabled:cursor-default disabled:opacity-100"
+                            />
+                            <p className="text-xs text-muted-foreground">{copy.outfitImageHint}</p>
+                          </div>
+                        )}
                       <ReferenceGallery
                         repository={repository}
                         tripId={state.trip_id}

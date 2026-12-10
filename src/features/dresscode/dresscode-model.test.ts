@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   canEnd,
+  combinedOptions,
+  hasCombinedOptions,
   leaders,
   missingAttributes,
   normalizeHex,
+  matchedCombination,
   validSelection,
 } from './dresscode-model';
 import type { Proposal, Round } from './dresscode-types';
@@ -37,6 +40,53 @@ const proposal = (extra: Partial<Proposal> = {}): Proposal => ({
 });
 
 describe('dress code confirmation boundaries', () => {
+  it('reads complete combinations without merging repeated colour or garment rules', () => {
+    const current = proposal({
+      questions: [
+        {
+          attribute: 'COLOR',
+          options: ['one', 'two'].map((combination_id, index) => ({
+            id: `color-${index}`,
+            combination_id,
+            label: 'Tự do',
+            value: { mode: 'FREE' },
+          })),
+        },
+        {
+          attribute: 'GARMENT',
+          options: ['one', 'two'].map((combination_id, index) => ({
+            id: `garment-${index}`,
+            combination_id,
+            label: 'Áo nhóm',
+            value: { mode: 'REQUIRED', name: 'Áo nhóm' },
+          })),
+        },
+      ],
+    });
+    expect(hasCombinedOptions(current.questions)).toBe(true);
+    expect(combinedOptions(current.questions).map((pair) => pair.id)).toEqual(['one', 'two']);
+    expect(
+      matchedCombination(current.questions, { COLOR: 'color-0', GARMENT: 'garment-1' }),
+    ).toBeUndefined();
+    expect(
+      matchedCombination(current.questions, { COLOR: 'color-1', GARMENT: 'garment-1' })?.id,
+    ).toBe('two');
+    current.ready_results = {
+      COLOR: { counts: { 'color-0': 1, 'color-1': 1 }, total_votes: 2, winning_option_ids: [] },
+      GARMENT: {
+        counts: { 'garment-0': 1, 'garment-1': 1 },
+        total_votes: 2,
+        winning_option_ids: [],
+      },
+    };
+    expect(validSelection(current, { COLOR: 'color-0', GARMENT: 'garment-1' })).toBe(false);
+    expect(validSelection(current, { COLOR: 'color-0', GARMENT: 'garment-0' })).toBe(true);
+    current.questions[1]!.options[1]!.combination_id = null;
+    expect(hasCombinedOptions(current.questions)).toBe(true);
+    expect(combinedOptions(current.questions)).toEqual([]);
+    expect(validSelection(current, { COLOR: 'color-0', GARMENT: 'garment-0' })).toBe(false);
+  });
+
   it('permits deadline or every eligible member, but never an empty electorate', () => {
     const before = Date.parse(deadline) - 1;
     expect(canEnd(round(), before)).toBe(false);

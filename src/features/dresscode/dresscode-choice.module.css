@@ -1,0 +1,366 @@
+.editor {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+
+.choiceToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.choiceToolbar h4 {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.choiceToolbar h4 svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+
+.choiceToolbar button {
+  flex-shrink: 0;
+  min-height: 30px;
+  padding: 4px 0 4px 8px;
+  color: var(--primary);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.choiceToolbar button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.libraryDialog {
+  inset: 50% auto auto 50%;
+  display: flex;
+  width: min(1000px, calc(100vw - 30px));
+  max-height: 92dvh;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 20px;
+  transform: translate(-50%, -50%);
+  translate: none;
+}
+
+.libraryDialog > div:first-child {
+  flex-shrink: 0;
+}
+
+.librarySearch {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.librarySearch input {
+  min-height: 42px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.librarySearch > span {
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.libraryResults {
+  display: grid;
+  min-height: 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 15px;
+  overflow: auto;
+  padding: 2px;
+}
+
+.libraryEmpty {
+  grid-column: 1 / -1;
+  padding: 24px 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+.strip {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+}
+
+.conceptTile {
+  min-width: 0;
+}
+
+.outfitButton,
+.tile {
+  display: flex;
+  min-width: 0;
+  width: 100%;
+  min-height: 0;
+  aspect-ratio: 1;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  position: relative;
+  border: 1px solid color-mix(in srgb, var(--primary) 15%, var(--surface));
+  border-radius: 13px;
+  background: var(--surface);
+  padding: 8px;
+  color: var(--ink);
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background 150ms,
+    border-color 150ms;
+}
+
+.outfitButton:hover,
+.tile:hover {
+  border-color: color-mix(in srgb, var(--primary) 50%, var(--surface));
+}
+
+.outfitButton[aria-pressed='true'],
+.tile[aria-pressed='true'] {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary-soft) 45%, var(--surface));
+  box-shadow:
+    inset 0 0 0 1px var(--primary),
+    0 2px 13px rgb(50 109 84 / 8%);
+}
+
+.outfitButton > span:first-child {
+  display: -webkit-box;
+  flex-shrink: 0;
+  overflow: hidden;
+  padding: 0 1px;
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 700;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.outfitButton > span:nth-child(2) {
+  order: -1;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  flex: 1 1 0;
+  aspect-ratio: auto;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--primary-soft) 40%, var(--surface));
+}
+
+.outfitButton img {
+  object-position: center 20%;
+}
+
+.outfitButton > span:nth-child(2) > span:first-child {
+  font-size: 10px;
+  line-height: 1.4;
+  padding: 8px;
+}
+
+.conceptTile > div > div {
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.iconPhoto {
+  display: grid;
+  min-height: 0;
+  flex: 1 1 0;
+  place-items: center;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--primary-soft) 45%, var(--surface));
+  color: color-mix(in srgb, var(--primary) 75%, var(--muted-foreground));
+}
+
+.customPhoto {
+  border: 1px dashed color-mix(in srgb, var(--primary) 35%, var(--surface));
+  background: color-mix(in srgb, var(--primary-soft) 12%, var(--surface));
+}
+
+.tile strong {
+  display: -webkit-box;
+  flex-shrink: 0;
+  overflow: hidden;
+  padding: 0 1px;
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.tile small {
+  display: -webkit-box;
+  flex-shrink: 0;
+  overflow: hidden;
+  margin-top: auto;
+  color: var(--muted-foreground);
+  font-size: 10px;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.check {
+  position: absolute;
+  top: 15px;
+  right: 15px;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.colorTile {
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px;
+  text-align: center;
+}
+
+.colorTile small {
+  max-width: 100%;
+  margin-top: 0;
+  -webkit-line-clamp: 1;
+}
+
+.swatch {
+  display: grid;
+  width: 43px;
+  height: 43px;
+  flex: 0 0 43px;
+  place-items: center;
+  border: 1px solid rgb(20 33 28 / 12%);
+  border-radius: 50%;
+  color: #fff;
+  box-shadow: 0 2px 7px rgb(0 0 0 / 6%);
+}
+
+.swatch svg {
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 70%));
+}
+
+.freeSwatch {
+  background: conic-gradient(#e7b4b0, #e9d6a1, #aacfb4, #b0c9df, #cfb8dc, #e7b4b0);
+}
+
+.addSwatch {
+  border: 1px dashed color-mix(in srgb, var(--primary) 35%, var(--surface));
+  background: color-mix(in srgb, var(--primary-soft) 35%, var(--surface));
+  color: var(--primary);
+  box-shadow: none;
+}
+
+.addSwatch svg {
+  filter: none;
+}
+
+.colorEdit {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--primary);
+}
+
+.colorEdit svg {
+  width: 13px;
+  height: 13px;
+}
+
+.feedback {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.feedback p + p {
+  margin-top: 4px;
+}
+
+.feedback button {
+  min-height: 32px;
+  font-size: 11px;
+}
+
+.guidance {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--primary-soft) 30%, var(--surface));
+  padding: 9px 11px;
+}
+
+.guidance > svg {
+  margin-top: 2px;
+  flex: none;
+  color: var(--primary);
+}
+
+@media (max-width: 710px) {
+  .libraryDialog {
+    inset: 0;
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    padding: 18px;
+    border-radius: 0;
+    transform: none;
+  }
+
+  .libraryResults {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .strip {
+    display: flex;
+    gap: 9px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    padding: 1px 1px 10px;
+    scrollbar-width: thin;
+  }
+
+  .strip > * {
+    flex: 0 0 144px;
+    min-width: 144px;
+    scroll-snap-align: start;
+  }
+
+  .strip > .customTile {
+    order: -1;
+  }
+}

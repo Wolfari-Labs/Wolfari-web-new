@@ -1,9 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMockPlanRepository } from '@/features/plan/plan-repository.mock';
+import { tripDates } from '@/features/plan/itinerary-model';
 import { MOCK_TRIPS } from '@/features/trips/trips-repository.mock';
 import type { Membership, Trip } from '@/features/trips/trips-repository';
 import { createMockDresscodeRepository } from './dresscode-repository.mock';
-import type { Attribute, Command, DraftInput, Rule, Workflow } from './dresscode-types';
+import { combinedOptions } from './dresscode-model';
+import { mockOutfitReference } from './outfit-catalog.mock';
+import type {
+  Attribute,
+  Command,
+  DraftInput,
+  OutfitVisitContext,
+  Rule,
+  Scope,
+  Workflow,
+} from './dresscode-types';
 
 afterEach(() => vi.restoreAllMocks());
 const draft = (both = false): DraftInput => ({
@@ -55,6 +66,8 @@ async function setup() {
     { ...structuredClone(trip.current_membership), display_name: 'Chủ chuyến' },
   ];
   const plan = await createMockPlanRepository().get(trip.id);
+  // Typed workflow tests start with an available scope; saved legacy occupancy is tested below.
+  plan.dress_codes = [];
   const repository = createMockDresscodeRepository(
     { get: async () => trip, members: async () => members },
     { get: async () => plan },
@@ -73,17 +86,1059 @@ async function setup() {
     trip.current_membership = { ...member, left_at: null };
     plan.permissions.can_edit = editor;
   }
-  return { trip, members, repository, get, run, create, actor };
+  return { trip, members, plan, repository, get, run, create, actor };
 }
 const firstOptions = (state: Workflow) =>
   Object.fromEntries(
     state.proposals[0]!.questions.map((question) => [question.attribute, question.options[0]!.id]),
   );
+const tripScope: Scope = { scope_type: 'TRIP', selection_mode: 'ALL', activity_ids: [] };
+async function setupOutfits() {
+  const test = await setup();
+  const activity = test.plan.activities[0]!;
+  const location = test.plan.selected_locations[0]!;
+  test.plan.selected_locations = [
+    {
+      ...location,
+      id: 'hoi-an-location',
+      name: 'Tên hiển thị có thể được đổi',
+      provider: 'WOLFARI',
+      provider_place_id: 'dn-pho-co-hoi-an',
+      metadata: {
+        place_type_tags: ['old_town'],
+        walking_level: 1,
+      } as unknown as typeof location.metadata,
+    },
+    {
+      ...location,
+      id: 'generic-location',
+      name: 'Đại Nội Huế, Bản Lác, Tả Phìn và miệt vườn',
+      provider: 'WOLFARI',
+      provider_place_id: 'unknown-cultural-place',
+      metadata: { category: 'museum', walking_level: 2 } as unknown as typeof location.metadata,
+    },
+  ];
+  test.plan.activities = [
+    {
+      ...activity,
+      id: 'trek-morning',
+      activity_type: '  tReKkInG  ',
+      starts_at: '2026-12-09T02:00:00.000Z',
+      ends_at: '2026-12-09T04:00:00.000Z',
+      scheduled_date: null,
+      selected_location_id: 'generic-location',
+    },
+    {
+      ...activity,
+      id: 'culture-evening',
+      activity_type: ' culture ',
+      starts_at: '2026-12-09T12:00:00.000Z',
+      ends_at: '2026-12-09T13:00:00.000Z',
+      scheduled_date: null,
+      selected_location_id: 'hoi-an-location',
+    },
+    {
+      ...activity,
+      id: 'hiking-next-day',
+      activity_type: ' hiKinG ',
+      starts_at: '2026-12-10T02:00:00.000Z',
+      ends_at: '2026-12-10T04:00:00.000Z',
+      scheduled_date: null,
+      selected_location_id: null,
+    },
+    {
+      ...activity,
+      id: 'generic-culture',
+      activity_type: 'CULTURE',
+      starts_at: '2026-12-10T07:00:00.000Z',
+      ends_at: '2026-12-10T08:00:00.000Z',
+      scheduled_date: null,
+      selected_location_id: 'generic-location',
+    },
+  ];
+  return test;
+}
 
 describe('demo dresscode semantics', () => {
+  it('reserves saved legacy scopes even when callers bypass editor validation', async () => {
+    const trip = structuredClone(MOCK_TRIPS[0]!);
+    const plan = await createMockPlanRepository().get(trip.id);
+    const saved = plan.dress_codes.find((item) => item.scope_type === 'TRIP')!;
+    const repository = createMockDresscodeRepository(
+      {
+        get: async () => trip,
+        members: async () => [{ ...trip.current_membership, display_name: null }],
+      },
+      { get: async () => plan },
+    );
+    const before = await repository.get(trip.id);
+    await expect(
+      repository.execute(
+        trip.id,
+        before.plan_version,
+        { kind: 'save', input: draft() },
+        'occupied-legacy',
+      ),
+    ).rejects.toMatchObject({
+      code: 'DRESSCODE_SCOPE_OCCUPIED',
+      details: { existing_id: saved.id, existing_status: 'CONFIRMED' },
+    });
+    expect(await repository.get(trip.id)).toEqual(before);
+  });
+
+  it('rejects a duplicate created from stale client state without changing the first draft', async () => {
+    const test = await setup();
+    const before = await test.get();
+    const saved = await test.run({ kind: 'save', input: draft() });
+    await expect(
+      test.repository.execute(
+        test.trip.id,
+        before.plan_version,
+        { kind: 'save', input: { ...draft(), title: 'Thêm từ màn hình cũ' } },
+        'stale-client',
+      ),
+    ).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
+    const current = await test.get();
+    await expect(test.run({ kind: 'save', input: draft() })).rejects.toMatchObject({
+      code: 'DRESSCODE_SCOPE_OCCUPIED',
+      details: { reason: 'DRESSCODE_SCOPE_OCCUPIED', existing_id: saved.proposal_id },
+    });
+    expect(await test.get()).toEqual(current);
+  });
+
+  it('rechecks saved legacy dresscodes added after the editor loaded', async () => {
+    const test = await setup();
+    await test.get();
+    const seed = await createMockPlanRepository().get(test.trip.id);
+    const saved = seed.dress_codes.find((item) => item.scope_type === 'TRIP')!;
+    test.plan.dress_codes.push(saved);
+    await expect(test.run({ kind: 'save', input: draft() })).rejects.toMatchObject({
+      code: 'DRESSCODE_SCOPE_OCCUPIED',
+      details: { existing_id: saved.id },
+    });
+    expect((await test.get()).proposals).toEqual([]);
+  });
+
+  it('blocks a second rule after confirmation while allowing an explicit replacement and its edits', async () => {
+    const test = await setup();
+    const first = await test.create();
+    await test.run({
+      kind: 'decide',
+      proposal_id: first.id,
+      direct: true,
+      selections: { GARMENT: first.questions[0]!.options[0]!.id },
+      expected_scope_version: 0,
+    });
+    const confirmed = await test.get();
+    const base = confirmed.decisions.find((item) => item.active)!;
+    await expect(test.run({ kind: 'save', input: draft() })).rejects.toMatchObject({
+      code: 'DRESSCODE_SCOPE_OCCUPIED',
+      details: { existing_id: base.id, existing_status: 'CONFIRMED' },
+    });
+    expect(await test.get()).toEqual(confirmed);
+
+    const saved = await test.run({
+      kind: 'save',
+      input: { ...draft(), base_decision_id: base.id },
+    });
+    const replacement = (await test.get()).proposals.find((item) => item.id === saved.proposal_id)!;
+    await expect(
+      test.run({
+        kind: 'save',
+        proposalId: replacement.id,
+        expected_version: replacement.version,
+        input: { ...draft(), title: 'Sửa bản thay thế' },
+      }),
+    ).resolves.toMatchObject({ proposal_id: replacement.id });
+    expect((await test.get()).decisions.find((item) => item.active)).toEqual(base);
+    await expect(
+      test.run({ kind: 'save', input: { ...draft(), base_decision_id: base.id } }),
+    ).rejects.toMatchObject({ code: 'DRESSCODE_SCOPE_OCCUPIED' });
+  });
+
+  const pairedDraft = (): DraftInput => {
+    const input = draft(true);
+    const ids = ['10000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002'];
+    for (const question of input.questions)
+      question.options.forEach((option, index) => {
+        option.combination_id = ids[index];
+      });
+    return input;
+  };
+
+  it('rejects incomplete pairs and one-question rounds without changing the mock state', async () => {
+    const test = await setup();
+    const malformed = pairedDraft();
+    delete malformed.questions[1]!.options[1]!.combination_id;
+    const before = await test.get();
+    await expect(test.run({ kind: 'save', input: malformed })).rejects.toMatchObject({
+      details: { reason: 'COMPLETE_COMBINATIONS_REQUIRED' },
+    });
+    await expect(
+      test.repository.preview(test.trip.id, malformed, before.plan_version),
+    ).rejects.toMatchObject({
+      details: { reason: 'COMPLETE_COMBINATIONS_REQUIRED' },
+    });
+    expect(await test.get()).toEqual(before);
+    const saved = await test.run({ kind: 'save', input: pairedDraft() });
+    const draftState = await test.get();
+    await expect(
+      test.run({
+        kind: 'open',
+        proposal_id: saved.proposal_id!,
+        attributes: ['GARMENT'],
+        closes_at: new Date(Date.now() + 60_000).toISOString(),
+      }),
+    ).rejects.toMatchObject({ details: { reason: 'COMPLETE_COMBINATIONS_REQUIRED' } });
+    expect(await test.get()).toEqual(draftState);
+  });
+
+  it('keeps repeated colour rules separate and rejects votes assembled from different pairs', async () => {
+    const test = await setup();
+    const input = pairedDraft();
+    input.questions[0]!.options[1]!.value = structuredClone(input.questions[0]!.options[0]!.value);
+    input.questions[0]!.options[1]!.label = input.questions[0]!.options[0]!.label;
+    const saved = await test.run({ kind: 'save', input });
+    await test.run({
+      kind: 'open',
+      proposal_id: saved.proposal_id!,
+      attributes: ['COLOR', 'GARMENT'],
+      closes_at: new Date(Date.now() + 60_000).toISOString(),
+    });
+    const state = await test.get();
+    const proposal = state.proposals[0]!;
+    const pairs = combinedOptions(proposal.questions);
+    expect(pairs).toHaveLength(2);
+    expect(proposal.rounds[0]!.questions).toEqual(proposal.questions);
+    await expect(
+      test.run({
+        kind: 'vote',
+        poll_id: proposal.rounds[0]!.id,
+        answers: [
+          { attribute: 'COLOR', option_id: pairs[0]!.color.id },
+          { attribute: 'GARMENT', option_id: pairs[1]!.garment.id },
+        ],
+      }),
+    ).rejects.toMatchObject({ details: { reason: 'COMBINATION_SELECTION_REQUIRED' } });
+    expect(await test.get()).toEqual(state);
+    await test.run({
+      kind: 'vote',
+      poll_id: proposal.rounds[0]!.id,
+      answers: [
+        { attribute: 'COLOR', option_id: pairs[1]!.color.id },
+        { attribute: 'GARMENT', option_id: pairs[1]!.garment.id },
+      ],
+    });
+    const voted = (await test.get()).proposals[0]!.rounds[0]!;
+    expect(voted.tally.COLOR?.counts).toEqual({
+      [pairs[0]!.color.id]: 0,
+      [pairs[1]!.color.id]: 1,
+    });
+    expect(voted.tally.GARMENT?.counts[pairs[1]!.garment.id]).toBe(1);
+  });
+
+  it('adds complete pairs atomically and locks contributions after the first vote', async () => {
+    const test = await setup();
+    const saved = await test.run({ kind: 'save', input: pairedDraft() });
+    await test.run({
+      kind: 'open',
+      proposal_id: saved.proposal_id!,
+      attributes: ['COLOR', 'GARMENT'],
+      closes_at: new Date(Date.now() + 60_000).toISOString(),
+    });
+    const command: Command = {
+      kind: 'add-combination',
+      proposal_id: saved.proposal_id!,
+      color: { label: 'Tự do', value: { mode: 'FREE' } },
+      garment: { label: 'Kiểu tự do', value: { mode: 'FREE' } },
+    };
+    const opened = await test.get();
+    const existingPair = combinedOptions(opened.proposals[0]!.questions)[0]!;
+    await expect(
+      test.run({
+        ...command,
+        color: existingPair.color,
+        garment: existingPair.garment,
+      }),
+    ).rejects.toMatchObject({ details: { reason: 'DUPLICATE_COMBINATION' } });
+    expect(await test.get()).toEqual(opened);
+    await expect(
+      test.run({
+        ...command,
+        garment: { label: 'Sai', value: { mode: 'INHERIT' } },
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect(await test.get()).toEqual(opened);
+    const result = await test.repository.execute(
+      test.trip.id,
+      opened.plan_version,
+      command,
+      'pair-once',
+    );
+    const replayed = await test.repository.execute(
+      test.trip.id,
+      opened.plan_version,
+      command,
+      'pair-once',
+    );
+    expect(replayed).toEqual(result);
+    expect(result.combination_id).toMatch(/^[a-f\d-]{36}$/i);
+    const updated = (await test.get()).proposals[0]!;
+    const pairs = combinedOptions(updated.questions);
+    expect(pairs).toHaveLength(3);
+    expect(pairs[2]!.id).toBe(result.combination_id);
+    expect(updated.rounds[0]!.questions).toEqual(updated.questions);
+    expect(pairs[2]!.color.value.mode).toBe('FREE');
+    expect(pairs[2]!.garment.value.mode).toBe('FREE');
+    await expect(
+      test.run({
+        kind: 'add-option',
+        proposal_id: saved.proposal_id!,
+        attribute: 'GARMENT',
+        label: 'Lẻ',
+        value: { mode: 'FREE' },
+        media_ids: [],
+      }),
+    ).rejects.toMatchObject({ details: { reason: 'COMPLETE_COMBINATIONS_REQUIRED' } });
+    await test.run({
+      kind: 'vote',
+      poll_id: updated.rounds[0]!.id,
+      answers: [
+        { attribute: 'COLOR', option_id: pairs[2]!.color.id },
+        { attribute: 'GARMENT', option_id: pairs[2]!.garment.id },
+      ],
+    });
+    await expect(test.run(command)).rejects.toMatchObject({
+      code: 'STATE_CONFLICT',
+      details: { reason: 'QUESTION_LOCKED' },
+    });
+  });
+
+  it('allows members to contribute a whole pair to a poll but reserves draft changes for editors', async () => {
+    const test = await setup();
+    const owner = test.members[0]!;
+    const member: Membership = {
+      ...structuredClone(owner),
+      id: crypto.randomUUID(),
+      role: 'MEMBER',
+      display_name: 'Bạn',
+    };
+    test.members.push(member);
+    const saved = await test.run({ kind: 'save', input: pairedDraft() });
+    const command: Command = {
+      kind: 'add-combination',
+      proposal_id: saved.proposal_id!,
+      color: { label: 'Tự do', value: { mode: 'FREE' } },
+      garment: { label: 'Kiểu tự do', value: { mode: 'FREE' } },
+    };
+    test.actor(member, false);
+    await expect(test.run(command)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    test.actor(owner);
+    await test.run({
+      kind: 'open',
+      proposal_id: saved.proposal_id!,
+      attributes: ['COLOR', 'GARMENT'],
+      closes_at: new Date(Date.now() + 60_000).toISOString(),
+    });
+    test.actor(member, false);
+    await test.run(command);
+    expect(combinedOptions((await test.get()).proposals[0]!.questions)).toHaveLength(3);
+  });
+
+  it('only confirms one whole pair when two pairs tie', async () => {
+    const test = await setup();
+    const owner = test.members[0]!;
+    const second = { ...structuredClone(owner), id: crypto.randomUUID(), display_name: 'Bạn' };
+    test.members.push(second);
+    const saved = await test.run({ kind: 'save', input: pairedDraft() });
+    await test.run({
+      kind: 'open',
+      proposal_id: saved.proposal_id!,
+      attributes: ['COLOR', 'GARMENT'],
+      closes_at: new Date(Date.now() + 60_000).toISOString(),
+    });
+    const proposal = (await test.get()).proposals[0]!;
+    const pairs = combinedOptions(proposal.questions);
+    for (const [index, member] of [owner, second].entries()) {
+      test.actor(member);
+      await test.run({
+        kind: 'vote',
+        poll_id: proposal.rounds[0]!.id,
+        answers: [
+          { attribute: 'COLOR', option_id: pairs[index]!.color.id },
+          { attribute: 'GARMENT', option_id: pairs[index]!.garment.id },
+        ],
+      });
+    }
+    test.actor(owner);
+    await expect(
+      test.run({
+        kind: 'decide',
+        proposal_id: proposal.id,
+        selections: { COLOR: pairs[0]!.color.id, GARMENT: pairs[1]!.garment.id },
+        direct: false,
+        expected_scope_version: 0,
+      }),
+    ).rejects.toMatchObject({ details: { reason: 'COMBINATION_SELECTION_REQUIRED' } });
+    await test.run({
+      kind: 'decide',
+      proposal_id: proposal.id,
+      selections: { COLOR: pairs[1]!.color.id, GARMENT: pairs[1]!.garment.id },
+      direct: false,
+      expected_scope_version: 0,
+    });
+    expect((await test.get()).decisions[0]!.values).toEqual({
+      COLOR: pairs[1]!.color.value,
+      GARMENT: pairs[1]!.garment.value,
+    });
+  });
+
+  it('deletes a confirmed activity rule, preserves its history and restores the shared outfit', async () => {
+    const test = await setup();
+    const shared = await test.create();
+    await test.run({
+      kind: 'decide',
+      proposal_id: shared.id,
+      direct: true,
+      selections: { GARMENT: shared.questions[0]!.options[0]!.id },
+      expected_scope_version: 0,
+    });
+    const activityId = (await test.get()).activities[0]!.id;
+    const input = { ...draft(), scope_type: 'ACTIVITY' as const, target_id: activityId };
+    const saved = await test.run({ kind: 'save', input });
+    const own = (await test.get()).proposals.find((proposal) => proposal.id === saved.proposal_id)!;
+    await test.run({
+      kind: 'decide',
+      proposal_id: own.id,
+      direct: true,
+      selections: { GARMENT: own.questions[0]!.options[1]!.id },
+      expected_scope_version: 0,
+    });
+    const before = await test.get();
+    const decision = before.decisions.find((item) => item.proposal_id === own.id)!;
+    const sharedDecision = before.decisions.find((item) => item.proposal_id === shared.id)!;
+    expect(before.effective_by_activity[activityId]?.garment?.source).toBe(decision.id);
+
+    const result = await test.run({ kind: 'delete', proposal_id: own.id });
+    const after = await test.get();
+
+    expect(result).toMatchObject({ deleted: true, plan_version: before.plan_version + 1 });
+    expect(after.proposals.find((proposal) => proposal.id === own.id)).toMatchObject({
+      status: 'CANCELLED',
+      version: own.version + 1,
+      questions: own.questions,
+    });
+    expect(after.decisions.find((item) => item.id === decision.id)).toMatchObject({
+      ...decision,
+      active: false,
+    });
+    expect(after.effective_by_activity[activityId]?.garment?.source).toBe(sharedDecision.id);
+    expect(after.decisions.find((item) => item.id === sharedDecision.id)?.active).toBe(true);
+  });
+
+  it('deletes an open poll without losing votes and replays only the same deletion receipt', async () => {
+    const test = await setup();
+    const proposal = await test.create();
+    await test.run({
+      kind: 'open',
+      proposal_id: proposal.id,
+      attributes: ['GARMENT'],
+      closes_at: new Date(Date.now() + 60_000).toISOString(),
+    });
+    const round = (await test.get()).proposals[0]!.rounds[0]!;
+    await test.run({
+      kind: 'vote',
+      poll_id: round.id,
+      answers: [{ attribute: 'GARMENT', option_id: proposal.questions[0]!.options[0]!.id }],
+    });
+    const before = await test.get();
+    const command = { kind: 'delete' as const, proposal_id: proposal.id };
+    const result = await test.repository.execute(
+      test.trip.id,
+      before.plan_version,
+      command,
+      'delete-poll',
+    );
+    const after = await test.get();
+    expect(after.proposals[0]).toMatchObject({
+      status: 'CANCELLED',
+      rounds: [
+        {
+          status: 'CANCELLED',
+          tally: before.proposals[0]!.rounds[0]!.tally,
+          my_answers: before.proposals[0]!.rounds[0]!.my_answers,
+        },
+      ],
+    });
+    await expect(
+      test.repository.execute(test.trip.id, before.plan_version, command, 'delete-poll'),
+    ).resolves.toEqual(result);
+    expect(await test.get()).toEqual(after);
+    await expect(test.run(command)).rejects.toMatchObject({
+      code: 'STATE_CONFLICT',
+      details: { reason: 'PROPOSAL_CANCELLED' },
+    });
+  });
+
+  it('requires current Plan editor permission and version before deleting a proposal', async () => {
+    const test = await setup();
+    const proposal = await test.create();
+    const member: Membership = {
+      ...test.members[0]!,
+      id: 'member-2',
+      user_id: 'user-2',
+      role: 'MEMBER',
+    };
+    test.members.push(member);
+    test.actor(member, false);
+    const before = await test.get();
+    const command = { kind: 'delete' as const, proposal_id: proposal.id };
+    await expect(test.run(command)).rejects.toMatchObject({
+      code: 'PERMISSION_DENIED',
+      status: 403,
+    });
+    expect(await test.get()).toEqual(before);
+    test.actor(member, true);
+    await expect(
+      test.repository.execute(test.trip.id, before.plan_version - 1, command, 'stale-delete'),
+    ).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
+    expect((await test.get()).proposals[0]!.status).toBe('DRAFT');
+    await expect(test.run(command)).resolves.toMatchObject({ deleted: true });
+  });
+
+  it('only accepts supplemental dates inside the trip and does not schedule the saved visit', async () => {
+    const test = await setupOutfits();
+    const visit = test.plan.activities[0]!;
+    test.plan.activities = [{ ...visit, starts_at: null, ends_at: null, scheduled_date: null }];
+    const before = await test.get();
+    for (const plan_date of ['2050-01-01', '2026-13-01']) {
+      await expect(
+        test.repository.library!(test.trip.id, tripScope, undefined, before.plan_version, [
+          {
+            activity_id: visit.id,
+            plan_date,
+          },
+        ]),
+      ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    }
+    await test.repository.library!(test.trip.id, tripScope, undefined, before.plan_version, [
+      {
+        activity_id: visit.id,
+        plan_date: tripDates(test.trip)[0]!,
+      },
+    ]);
+    expect(test.plan.activities[0]).toMatchObject({
+      starts_at: null,
+      ends_at: null,
+      scheduled_date: null,
+    });
+    expect(await test.get()).toEqual(before);
+  });
+
+  it('retains provider place categories for suggestions without inferring types for broad or manual places', async () => {
+    const trip = structuredClone(MOCK_TRIPS[0]!);
+    const plans = createMockPlanRepository([trip]);
+    const repository = createMockDresscodeRepository(
+      {
+        get: async () => trip,
+        members: async () => [{ ...trip.current_membership, display_name: null }],
+      },
+      plans,
+    );
+    async function missingFor(locationId: string) {
+      const before = await plans.get(trip.id);
+      const activity = await plans.createActivity(trip.id, before.plan_version, {
+        title: 'Tham quan điểm đã chọn',
+        activityType: 'SIGHTSEEING',
+        scheduledDate: null,
+        startsAt: `${tripDates(trip)[0]}T09:00:00+07:00`,
+        endsAt: `${tripDates(trip)[0]}T10:00:00+07:00`,
+        selectedLocationId: locationId,
+        position: before.activities.length,
+      });
+      const state = await repository.get(trip.id);
+      const result = await repository.library!(
+        trip.id,
+        { ...tripScope, scope_type: 'ACTIVITY', target_id: activity.id },
+        undefined,
+        state.plan_version,
+      );
+      const missing = result.missing_context?.find((item) => item.activity_id === activity.id);
+      expect(missing?.fields ?? []).not.toContain('walking_level');
+      return missing?.fields ?? [];
+    }
+    for (const [query, hasSpecificType] of [
+      ['Chợ Cồn', true],
+      ['Ngũ Hành Sơn', false],
+    ] as const) {
+      const [place] = await plans.searchPlaces(trip.id, { q: query });
+      expect(place).toBeDefined();
+      const before = await plans.get(trip.id);
+      await plans.selectPlace(trip.id, before.plan_version, place!.selection_token);
+      const saved = (await plans.get(trip.id)).selected_locations.find(
+        (item) => item.provider_place_id === place!.id,
+      )!;
+      expect(saved.metadata).toMatchObject({
+        category: place!.category,
+        category_group: place!.category_group,
+      });
+      const missing = await missingFor(saved.id);
+      if (hasSpecificType) expect(missing).not.toContain('place_type_tags');
+      else expect(missing).toContain('place_type_tags');
+    }
+    const beforePin = await plans.get(trip.id);
+    const manual = await plans.createPin(trip.id, beforePin.plan_version, {
+      name: 'Chợ Cồn',
+      address: null,
+      latitude: '16.0681',
+      longitude: '108.2135',
+    });
+    expect(manual.metadata).toEqual({});
+    expect(await missingFor(manual.id)).toContain('place_type_tags');
+  });
+
+  it('previews only missing facts with the shared v13 engine and never writes them to the Plan', async () => {
+    const test = await setupOutfits();
+    const before = await test.get();
+    const planBefore = structuredClone(test.plan);
+    const scope: Scope = { ...tripScope, scope_type: 'ACTIVITY', target_id: 'hiking-next-day' };
+    const result = await test.repository.library!(
+      test.trip.id,
+      scope,
+      undefined,
+      before.plan_version,
+      [
+        {
+          activity_id: 'hiking-next-day',
+          place_type_tags: ['mountain_trail'],
+        },
+      ],
+    );
+    expect(result.outfits.length).toBeGreaterThan(0);
+    expect(result.outfits.length).toBeLessThanOrEqual(6);
+    expect(result.discovery_outfits).toEqual([]);
+    expect(result.model_version).toBe('dresscode-v13-three-factors-editorial-v1');
+    expect(test.plan).toEqual(planBefore);
+    expect(await test.get()).toEqual(before);
+    expect((await test.repository.library!(test.trip.id, scope)).reason).toBe('NEED_CONTEXT');
+    for (const contexts of [
+      [{ activity_id: 'culture-evening', place_type_tags: ['old_town'] }],
+      [{ activity_id: 'hiking-next-day', planned_duration_hours: 100 }],
+      [
+        { activity_id: 'hiking-next-day', place_type_tags: ['mountain_trail'] },
+        { activity_id: 'hiking-next-day', place_type_tags: ['forest'] },
+      ],
+      [{ activity_id: 'hiking-next-day', verified_weather_band: 'hot' }],
+    ] as OutfitVisitContext[][]) {
+      await expect(
+        test.repository.library!(test.trip.id, scope, undefined, before.plan_version, contexts),
+      ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    }
+  });
+
+  it('uses a saved visit duration for day-only activities without inventing missing place facts', async () => {
+    const test = await setupOutfits();
+    const visit = test.plan.activities.find((activity) => activity.id === 'culture-evening')!;
+    const dayOnlyVisit = {
+      ...visit,
+      starts_at: null,
+      ends_at: null,
+      scheduled_date: tripDates(test.trip)[0]!,
+      duration_minutes: 60,
+    };
+    test.plan.activities = [dayOnlyVisit];
+    const planBefore = structuredClone(test.plan);
+    const before = await test.get();
+
+    const result = await test.repository.library!(
+      test.trip.id,
+      tripScope,
+      undefined,
+      before.plan_version,
+    );
+
+    expect(result.reason).toBe('READY');
+    expect(result.outfits).toHaveLength(5);
+    expect(result.outfits).toContainEqual(expect.objectContaining({ id: 'clean_fit' }));
+    expect(result.outfits.every((outfit) => outfit.matched_activity_ids?.includes(visit.id))).toBe(
+      true,
+    );
+    expect(result.missing_context).not.toContainEqual(
+      expect.objectContaining({
+        activity_id: visit.id,
+        fields: expect.arrayContaining(['planned_duration_hours']),
+      }),
+    );
+    expect(test.plan).toEqual(planBefore);
+    expect(await test.get()).toEqual(before);
+
+    const location = test.plan.selected_locations.find((item) => item.id === 'hoi-an-location')!;
+    location.metadata = {} as typeof location.metadata;
+    const exact = await test.repository.library!(test.trip.id, tripScope);
+    expect(exact.reason).toBe('READY');
+    expect(exact.outfits.map((outfit) => outfit.id)).toEqual(
+      result.outfits.map((outfit) => outfit.id),
+    );
+    expect(exact.missing_context).not.toContainEqual(
+      expect.objectContaining({
+        activity_id: visit.id,
+        fields: expect.arrayContaining(['place_type_tags']),
+      }),
+    );
+    expect(test.plan.activities).toEqual([dayOnlyVisit]);
+  });
+
+  it('accepts v13 category supplements only when the saved category is unknown', async () => {
+    const test = await setupOutfits();
+    const before = await test.get();
+    const planBefore = structuredClone(test.plan);
+    const scope: Scope = { ...tripScope, scope_type: 'ACTIVITY', target_id: 'hiking-next-day' };
+    const result = await test.repository.library!(
+      test.trip.id,
+      scope,
+      undefined,
+      before.plan_version,
+      [{ activity_id: 'hiking-next-day', place_type_tags: ['wellness'] }],
+    );
+    expect(result.place_type_labels_vi).toHaveProperty('wellness');
+    expect(result.missing_context).not.toContainEqual(
+      expect.objectContaining({
+        activity_id: 'hiking-next-day',
+        fields: expect.arrayContaining(['place_type_tags']),
+      }),
+    );
+    expect(test.plan).toEqual(planBefore);
+    test.plan.selected_locations.find((location) => location.id === 'generic-location')!.metadata =
+      {
+        category: 'wellness',
+      } as unknown as (typeof test.plan.selected_locations)[number]['metadata'];
+    await expect(
+      test.repository.library!(
+        test.trip.id,
+        { ...scope, target_id: 'generic-culture' },
+        undefined,
+        before.plan_version,
+        [{ activity_id: 'generic-culture', place_type_tags: ['beach'] }],
+      ),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect(await test.get()).toEqual(before);
+  });
+
+  it('reads all 76 selectable v13 styles without publishing unapproved images or changing the workflow', async () => {
+    const test = await setupOutfits();
+    const before = await test.get();
+    const result = await test.repository.library!(
+      test.trip.id,
+      tripScope,
+      undefined,
+      before.plan_version,
+    );
+    expect(result).toMatchObject({
+      schema_version: 2,
+      plan_version: before.plan_version,
+      scope: tripScope,
+      reason: 'NEED_CONTEXT',
+    });
+    expect(result.outfits).toEqual([]);
+    expect(result.missing_context).toContainEqual(
+      expect.objectContaining({
+        activity_id: 'hiking-next-day',
+        fields: expect.arrayContaining(['place_type_tags']),
+      }),
+    );
+    expect(result.outfits.length).toBeLessThanOrEqual(6);
+    expect(new Set(result.outfits.map((outfit) => outfit.id)).size).toBe(result.outfits.length);
+    expect(result.catalog).toHaveLength(76);
+    expect(result.catalog).toContainEqual(expect.objectContaining({ id: 'ao_ngu_than' }));
+    expect(result.catalog).not.toContainEqual(
+      expect.objectContaining({ id: 'retro_tracksuit_90s' }),
+    );
+    expect(mockOutfitReference('retro_tracksuit_90s')).toMatchObject({
+      usage_status: 'REFERENCE_ONLY',
+    });
+    expect(result.catalog?.every((outfit) => outfit.recommended_colors?.length === 0)).toBe(true);
+    expect(
+      result.catalog?.every((outfit) => outfit.reference_image?.usage_status === 'REFERENCE_ONLY'),
+    ).toBe(true);
+    expect(result.assets).toEqual([]);
+    expect(await test.get()).toEqual(before);
+    result.catalog![0]!.name = 'Tên sửa riêng ở client';
+    expect((await test.repository.library!(test.trip.id, tripScope)).catalog![0]!.name).not.toBe(
+      'Tên sửa riêng ở client',
+    );
+  });
+
+  it('keeps outfit matching inside the selected day, session and activity scope', async () => {
+    const test = await setupOutfits();
+    const day: Scope = {
+      scope_type: 'DAY',
+      plan_date: '2026-12-09',
+      selection_mode: 'ALL',
+      activity_ids: [],
+    };
+    const dayResult = await test.repository.library!(test.trip.id, day);
+    expect(dayResult.outfits.length).toBeGreaterThan(0);
+    expect(dayResult.outfits.length).toBeLessThanOrEqual(6);
+    expect(
+      dayResult.outfits.every((outfit) =>
+        outfit.matched_activity_ids?.every((id) =>
+          ['trek-morning', 'culture-evening'].includes(id),
+        ),
+      ),
+    ).toBe(true);
+    const session: Scope = { ...day, scope_type: 'SESSION', session: 'EVENING' };
+    expect(
+      (await test.repository.library!(test.trip.id, session)).outfits.every(
+        (outfit) =>
+          JSON.stringify(outfit.matched_activity_ids) === JSON.stringify(['culture-evening']),
+      ),
+    ).toBe(true);
+    expect(
+      (
+        await test.repository.library!(test.trip.id, {
+          ...tripScope,
+          selection_mode: 'SELECTED',
+          activity_ids: ['trek-morning'],
+        })
+      ).outfits,
+    ).toEqual(
+      expect.arrayContaining([expect.objectContaining({ matched_activity_ids: ['trek-morning'] })]),
+    );
+    expect(
+      (
+        await test.repository.library!(test.trip.id, {
+          ...tripScope,
+          scope_type: 'ACTIVITY',
+          target_id: 'culture-evening',
+        })
+      ).outfits,
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ matched_activity_ids: ['culture-evening'] }),
+      ]),
+    );
+    for (const scope of [
+      { ...session, selection_mode: 'SELECTED' as const, activity_ids: ['trek-morning'] },
+      { ...day, selection_mode: 'SELECTED' as const, activity_ids: ['hiking-next-day'] },
+      { ...tripScope, selection_mode: 'SELECTED' as const, activity_ids: [] },
+      {
+        ...tripScope,
+        selection_mode: 'SELECTED' as const,
+        activity_ids: ['trek-morning', 'trek-morning'],
+      },
+    ])
+      await expect(test.repository.library!(test.trip.id, scope)).rejects.toMatchObject({
+        code: 'VALIDATION_FAILED',
+      });
+    await expect(
+      test.repository.library!(test.trip.id, {
+        ...tripScope,
+        scope_type: 'ACTIVITY',
+        target_id: 'missing-activity',
+      }),
+    ).rejects.toMatchObject({ code: 'RESOURCE_NOT_FOUND', status: 404 });
+  });
+
+  it('keeps the 76-style catalog when facts are missing and checks the current version', async () => {
+    const test = await setupOutfits();
+    test.plan.selected_locations.find((location) => location.id === 'generic-location')!.metadata =
+      {} as (typeof test.plan.selected_locations)[number]['metadata'];
+    const before = await test.get();
+    const noMatch = await test.repository.library!(test.trip.id, {
+      ...tripScope,
+      scope_type: 'ACTIVITY',
+      target_id: 'generic-culture',
+    });
+    expect(noMatch).toMatchObject({ outfits: [], reason: 'NEED_CONTEXT' });
+    expect(noMatch.catalog).toHaveLength(76);
+    const empty = await test.repository.library!(test.trip.id, {
+      ...tripScope,
+      scope_type: 'DAY',
+      plan_date: '2026-12-11',
+    });
+    expect(empty).toMatchObject({ outfits: [], reason: 'NEED_ACTIVITIES' });
+    expect(empty.catalog).toHaveLength(76);
+    await expect(
+      test.repository.library!(test.trip.id, tripScope, undefined, before.plan_version - 1),
+    ).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
+    expect(await test.get()).toEqual(before);
+    test.members[0]!.left_at = new Date().toISOString();
+    await expect(test.repository.library!(test.trip.id, tripScope)).rejects.toMatchObject({
+      code: 'PERMISSION_DENIED',
+      status: 403,
+    });
+  });
+
+  it('exposes exact-destination cultural clothing with its sourced reference image', async () => {
+    const test = await setupOutfits();
+    const result = await test.repository.library!(test.trip.id, {
+      ...tripScope,
+      scope_type: 'ACTIVITY',
+      target_id: 'culture-evening',
+    });
+    expect(result.discovery_outfits).toContainEqual(
+      expect.objectContaining({
+        id: 'ao_dai',
+        kind: 'special',
+        reference_image: expect.objectContaining({ usage_status: 'REFERENCE_ONLY' }),
+        matched_activity_ids: ['culture-evening'],
+      }),
+    );
+    expect(result.outfits.some((outfit) => outfit.id === 'ao_dai')).toBe(false);
+    expect(result.outfits.length + (result.discovery_outfits?.length ?? 0)).toBeLessThanOrEqual(6);
+  });
+
+  it('matches exact provider identities without guessing from names or activity types', async () => {
+    const test = await setupOutfits();
+    test.plan.activities = [
+      test.plan.activities.find((activity) => activity.id === 'culture-evening')!,
+    ];
+    const location = test.plan.selected_locations.find((item) => item.id === 'hoi-an-location')!;
+    location.metadata = {} as typeof location.metadata;
+    for (const change of [
+      { provider: null, provider_place_id: 'dn-pho-co-hoi-an', type: 'CULTURE' },
+      { provider: 'GEOAPIFY', provider_place_id: 'dn-pho-co-hoi-an', type: 'SHOW' },
+      { provider: 'WOLFARI', provider_place_id: 'unknown-hoi-an', type: 'SIGHTSEEING' },
+    ]) {
+      location.provider = change.provider;
+      location.provider_place_id = change.provider_place_id;
+      test.plan.activities[0]!.activity_type = change.type;
+      expect((await test.repository.library!(test.trip.id, tripScope)).outfits).toEqual([]);
+    }
+    location.provider = 'WOLFARI';
+    location.provider_place_id = 'dn-pho-co-hoi-an';
+    location.metadata = {
+      place_type_tags: ['old_town'],
+      walking_level: 1,
+    } as unknown as typeof location.metadata;
+    const ids = (await test.repository.library!(test.trip.id, tripScope)).outfits.map(
+      (outfit) => outfit.id,
+    );
+    expect(ids).toHaveLength(5);
+    expect(ids).toContain('clean_fit');
+    for (const type of ['WALKING', 'SIGHTSEEING', 'FOOD', ' culture ', ' sHoW ']) {
+      test.plan.activities[0]!.activity_type = type;
+      expect(
+        (await test.repository.library!(test.trip.id, tripScope)).outfits.map(
+          (outfit) => outfit.id,
+        ),
+      ).toEqual(ids);
+    }
+  });
+
+  it('preserves a v13 catalog reference through voting and refuses private image overrides', async () => {
+    const test = await setupOutfits();
+    const library = await test.repository.library!(test.trip.id, tripScope);
+    const outfit = library.catalog!.find((item) => item.id === 'ao_ngu_than')!;
+    expect(library.outfits.some((item) => item.id === outfit.id)).toBe(false);
+    const uploaded = await test.repository.uploadMedia!(
+      test.trip.id,
+      new File(['image'], 'reference.png', { type: 'image/png' }),
+    );
+    const input = draft();
+    const requested = {
+      label: outfit.name,
+      outfit_id: outfit.id,
+      value: { mode: 'REQUIRED' as const, name: outfit.name },
+      media_ids: [uploaded.media_id],
+      reference_image: { ...outfit.reference_image!, url: 'https://invalid.example/injected.jpg' },
+    };
+    input.questions[0]!.options[0] = requested;
+    await expect(test.run({ kind: 'save', input })).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+      details: { reason: 'CATALOG_OUTFIT_MEDIA_NOT_ALLOWED' },
+    });
+    requested.media_ids = [];
+    const saved = await test.run({ kind: 'save', input });
+    let state = await test.get();
+    const proposal = state.proposals.find((item) => item.id === saved.proposal_id)!;
+    const expected = {
+      outfit_id: outfit.id,
+      reference_image: outfit.reference_image,
+      media_ids: [],
+    };
+    expect(proposal.questions[0]!.options[0]).toMatchObject(expected);
+    expect(await test.repository.media!(test.trip.id, uploaded.media_id)).toBeInstanceOf(Blob);
+    await test.run({
+      kind: 'open',
+      proposal_id: proposal.id,
+      attributes: ['GARMENT'],
+      closes_at: new Date(Date.now() + 60_000).toISOString(),
+    });
+    state = await test.get();
+    const round = state.proposals[0]!.rounds[0]!;
+    expect(round.questions?.[0]?.options[0]).toMatchObject(expected);
+    await test.run({
+      kind: 'vote',
+      poll_id: round.id,
+      answers: [{ attribute: 'GARMENT', option_id: proposal.questions[0]!.options[0]!.id }],
+    });
+    state = await test.get();
+    expect(state.proposals[0]!.questions[0]!.options[0]).toMatchObject(expected);
+    expect(state.proposals[0]!.rounds[0]!.questions?.[0]?.options[0]).toMatchObject(expected);
+    expect(state.proposals[0]!.rounds[0]!.tally.GARMENT?.total_votes).toBe(1);
+  });
+
+  it('rejects stale or invalid outfit links and detaches images when a garment becomes manual', async () => {
+    const test = await setup();
+    const input = draft();
+    for (const option of [
+      { outfit_id: 'not-in-catalog', value: { mode: 'REQUIRED' as const, name: 'Áo dài' } },
+      { outfit_id: 'ao-dai', value: { mode: 'REQUIRED' as const, name: 'Áo nhóm riêng' } },
+      { outfit_id: 'ao-dai', value: { mode: 'FREE' as const } },
+    ]) {
+      input.questions[0]!.options[0] = {
+        label: 'Trang phục',
+        ...option,
+      } as DraftInput['questions'][number]['options'][number];
+      const before = await test.get();
+      await expect(test.run({ kind: 'save', input })).rejects.toMatchObject({
+        code: 'VALIDATION_FAILED',
+      });
+      expect(await test.get()).toEqual(before);
+    }
+    input.questions[0]!.options[0] = {
+      label: 'Áo dài',
+      outfit_id: 'ao-dai',
+      value: { mode: 'REQUIRED', name: ' ÁO   DÀI ' },
+    };
+    const saved = await test.run({ kind: 'save', input });
+    let proposal = (await test.get()).proposals.find((item) => item.id === saved.proposal_id)!;
+    expect(proposal.questions[0]!.options[0]!.reference_image).toBeTruthy();
+    input.questions[0]!.options[0] = {
+      label: 'Áo nhóm riêng',
+      outfit_id: null,
+      value: { mode: 'REQUIRED', name: 'Áo nhóm riêng' },
+    };
+    await test.run({
+      kind: 'save',
+      proposalId: proposal.id,
+      expected_version: proposal.version,
+      input,
+    });
+    proposal = (await test.get()).proposals.find((item) => item.id === saved.proposal_id)!;
+    expect(proposal.questions[0]!.options[0]).toMatchObject({
+      outfit_id: null,
+      reference_image: null,
+      value: { name: 'Áo nhóm riêng' },
+    });
+    await test.run({
+      kind: 'add-option',
+      proposal_id: proposal.id,
+      attribute: 'GARMENT',
+      label: 'Áo bà ba',
+      value: { mode: 'REQUIRED', name: 'Áo bà ba' },
+      outfit_id: 'ao-ba-ba',
+      media_ids: [],
+    });
+    expect((await test.get()).proposals[0]!.questions[0]!.options.at(-1)).toMatchObject({
+      outfit_id: 'ao-ba-ba',
+      reference_image: { usage_status: 'REFERENCE_ONLY' },
+    });
+  });
+
   it.each<{ attribute: Attribute; value: Rule; reason: string }>([
-    { attribute: 'COLOR', value: { mode: 'FREE' }, reason: 'POLL_COLOR_MUST_BE_FIXED' },
-    { attribute: 'COLOR', value: { mode: 'INHERIT' }, reason: 'POLL_COLOR_MUST_BE_FIXED' },
+    { attribute: 'COLOR', value: { mode: 'INHERIT' }, reason: 'POLL_COLOR_MUST_BE_FIXED_OR_FREE' },
     {
       attribute: 'GARMENT',
       value: { mode: 'RECOMMENDED', name: 'Áo nhóm', accepted_variants: [] },
@@ -165,6 +1220,49 @@ describe('demo dresscode semantics', () => {
       origins: { GARMENT: 'DIRECT' },
     });
     expect(confirmed.proposals[0]!.questions[0]!.options[0]!.value).toEqual(value);
+  });
+
+  it('accepts a FREE color contribution before the first vote and locks it after voting', async () => {
+    const test = await setup();
+    const proposal = await test.create(true);
+    await test.run({
+      kind: 'open',
+      proposal_id: proposal.id,
+      attributes: ['COLOR', 'GARMENT'],
+      closes_at: new Date(Date.now() + 60_000).toISOString(),
+    });
+    await test.run({
+      kind: 'add-option',
+      proposal_id: proposal.id,
+      attribute: 'COLOR',
+      label: 'Tự do',
+      value: { mode: 'FREE' },
+      media_ids: [],
+    });
+    const current = await test.get();
+    const round = current.proposals[0]!.rounds[0]!;
+    const color = round
+      .questions!.find((question) => question.attribute === 'COLOR')!
+      .options.at(-1)!;
+    expect(color.value).toEqual({ mode: 'FREE' });
+    await test.run({
+      kind: 'vote',
+      poll_id: round.id,
+      answers: [
+        { attribute: 'COLOR', option_id: color.id },
+        { attribute: 'GARMENT', option_id: firstOptions(current).GARMENT! },
+      ],
+    });
+    await expect(
+      test.run({
+        kind: 'add-option',
+        proposal_id: proposal.id,
+        attribute: 'COLOR',
+        label: 'Một lựa chọn mới',
+        value: { mode: 'FREE' },
+        media_ids: [],
+      }),
+    ).rejects.toMatchObject({ code: 'DRESSCODE_CONTENT_LOCKED' });
   });
 
   it('publishes named required garments without variants and accepts the same member contribution', async () => {
@@ -276,75 +1374,85 @@ describe('demo dresscode semantics', () => {
     ]);
   });
 
-  it('requires both answers, keeps separate tallies and applies a free outfit with the winning colour', async () => {
-    const now = Date.now();
-    const time = vi.spyOn(Date, 'now').mockReturnValue(now);
-    const test = await setup();
-    const input = draft(true);
-    input.questions[1]!.options[1] = { label: 'Tự do', value: { mode: 'FREE' } };
-    const saved = await test.run({ kind: 'save', input });
-    const proposal = (await test.get()).proposals[0]!;
-    await test.run({
-      kind: 'open',
-      proposal_id: proposal.id,
-      attributes: ['COLOR', 'GARMENT'],
-      closes_at: new Date(now + 1000).toISOString(),
-    });
-    let state = await test.get();
-    const selections = firstOptions(state);
-    selections.GARMENT = proposal.questions[1]!.options[1]!.id;
-    await expect(
-      test.run({
+  it.each(['COLOR', 'GARMENT'] as const)(
+    'requires both answers, keeps separate tallies and applies a free %s with the other winning choice',
+    async (attribute) => {
+      const now = Date.now();
+      const time = vi.spyOn(Date, 'now').mockReturnValue(now);
+      const test = await setup();
+      const input = draft(true);
+      input.questions.find((question) => question.attribute === attribute)!.options[1] = {
+        label: 'Tự do',
+        value: { mode: 'FREE' },
+      };
+      const saved = await test.run({ kind: 'save', input });
+      const proposal = (await test.get()).proposals[0]!;
+      await test.run({
+        kind: 'open',
+        proposal_id: proposal.id,
+        attributes: ['COLOR', 'GARMENT'],
+        closes_at: new Date(now + 1000).toISOString(),
+      });
+      let state = await test.get();
+      const selections = firstOptions(state);
+      selections[attribute] = proposal.questions.find(
+        (question) => question.attribute === attribute,
+      )!.options[1]!.id;
+      await expect(
+        test.run({
+          kind: 'vote',
+          poll_id: state.proposals[0]!.rounds[0]!.id,
+          answers: [{ attribute: 'COLOR', option_id: selections.COLOR! }],
+        }),
+      ).rejects.toMatchObject({
+        code: 'VALIDATION_FAILED',
+        details: { reason: 'ALL_ROUND_ANSWERS_REQUIRED' },
+      });
+      expect(await test.get()).toEqual(state);
+      expect(state.proposals[0]!.content_locked).toBe(false);
+      await test.run({
         kind: 'vote',
         poll_id: state.proposals[0]!.rounds[0]!.id,
-        answers: [{ attribute: 'COLOR', option_id: selections.COLOR! }],
-      }),
-    ).rejects.toMatchObject({
-      code: 'VALIDATION_FAILED',
-      details: { reason: 'ALL_ROUND_ANSWERS_REQUIRED' },
-    });
-    expect(await test.get()).toEqual(state);
-    expect(state.proposals[0]!.content_locked).toBe(false);
-    await test.run({
-      kind: 'vote',
-      poll_id: state.proposals[0]!.rounds[0]!.id,
-      answers: [
-        { attribute: 'COLOR', option_id: selections.COLOR! },
-        { attribute: 'GARMENT', option_id: selections.GARMENT! },
-      ],
-    });
-    state = await test.get();
-    expect(state.proposals[0]!.rounds[0]!.tally.COLOR).toMatchObject({
-      counts: { [selections.COLOR!]: 1 },
-      total_votes: 1,
-    });
-    expect(state.proposals[0]!.rounds[0]!.tally.GARMENT).toMatchObject({
-      counts: { [selections.GARMENT!]: 1 },
-      total_votes: 1,
-    });
-    expect(state.proposals[0]!.rounds[0]!.completed_member_count).toBe(1);
-    expect(state.proposals[0]!.rounds[0]!.status).toBe('OPEN');
-    expect(state.decisions).toHaveLength(0);
-    time.mockReturnValue(now + 2000);
-    await test.run({
-      kind: 'decide',
-      proposal_id: saved.proposal_id!,
-      direct: false,
-      selections,
-      expected_scope_version: 0,
-    });
-    const confirmed = await test.get();
-    expect(confirmed.decisions[0]!.origins).toEqual({ COLOR: 'POLL', GARMENT: 'POLL' });
-    expect(confirmed.decisions[0]!.values).toEqual({
-      COLOR: proposal.questions[0]!.options[0]!.value,
-      GARMENT: { mode: 'FREE' },
-    });
-    expect(
-      Object.values(confirmed.effective_by_activity).every(
-        (effective) => effective.garment?.rule?.mode === 'FREE',
-      ),
-    ).toBe(true);
-  });
+        answers: [
+          { attribute: 'COLOR', option_id: selections.COLOR! },
+          { attribute: 'GARMENT', option_id: selections.GARMENT! },
+        ],
+      });
+      state = await test.get();
+      expect(state.proposals[0]!.rounds[0]!.tally.COLOR).toMatchObject({
+        counts: { [selections.COLOR!]: 1 },
+        total_votes: 1,
+      });
+      expect(state.proposals[0]!.rounds[0]!.tally.GARMENT).toMatchObject({
+        counts: { [selections.GARMENT!]: 1 },
+        total_votes: 1,
+      });
+      expect(state.proposals[0]!.rounds[0]!.completed_member_count).toBe(1);
+      expect(state.proposals[0]!.rounds[0]!.status).toBe('OPEN');
+      expect(state.decisions).toHaveLength(0);
+      time.mockReturnValue(now + 2000);
+      await test.run({
+        kind: 'decide',
+        proposal_id: saved.proposal_id!,
+        direct: false,
+        selections,
+        expected_scope_version: 0,
+      });
+      const confirmed = await test.get();
+      expect(confirmed.decisions[0]!.origins).toEqual({ COLOR: 'POLL', GARMENT: 'POLL' });
+      expect(confirmed.decisions[0]!.values).toEqual({
+        COLOR: attribute === 'COLOR' ? { mode: 'FREE' } : proposal.questions[0]!.options[0]!.value,
+        GARMENT:
+          attribute === 'GARMENT' ? { mode: 'FREE' } : proposal.questions[1]!.options[0]!.value,
+      });
+      expect(
+        Object.values(confirmed.effective_by_activity).every(
+          (effective) =>
+            effective[attribute === 'COLOR' ? 'color' : 'garment']?.rule?.mode === 'FREE',
+        ),
+      ).toBe(true);
+    },
+  );
 
   it('rejects empty, duplicate and invalid answers without changing any votes', async () => {
     const test = await setup();
@@ -511,6 +1619,7 @@ describe('demo dresscode semantics', () => {
     await expect(test.run({ kind: 'save', input })).rejects.toMatchObject(conflict);
     input.selection_mode = 'ALL';
     input.activity_ids = [];
+    input.base_decision_id = state.decisions.find((decision) => decision.active)!.id;
     await expect(test.run({ kind: 'save', input })).resolves.toMatchObject({
       proposal_id: expect.any(String),
     });
@@ -575,6 +1684,7 @@ describe('demo dresscode semantics', () => {
       label: second.name_vi,
       value: { mode: 'FIXED', primary_color: { name_vi: second.name_vi, hex: second.hex } },
     });
+    input.base_decision_id = state.decisions.find((decision) => decision.active)!.id;
     saved = await test.run({ kind: 'save', input });
     state = await test.get();
     proposal = state.proposals.find((item) => item.id === saved.proposal_id)!;

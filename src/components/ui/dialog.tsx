@@ -17,20 +17,51 @@ export function DialogContent({
   title,
   description,
   icon: Icon,
+  closeDisabled = false,
   variant = 'default',
   ...props
-}: ComponentProps<typeof DialogPrimitive.Content> & {
+}: Omit<ComponentProps<typeof DialogPrimitive.Content>, 'title'> & {
   title: ReactNode;
   description?: ReactNode;
   /**
    * `panel`: a large settings window. The title is a small eyebrow over the description in large
    * type, on a tinted band with `icon`; children lay out their own scrolling body.
+   * `cover`: children provide the visual heading; the accessible title is hidden and the close
+   * control floats over the cover.
    */
-  variant?: 'default' | 'panel';
+  variant?: 'default' | 'panel' | 'cover';
   icon?: LucideIcon;
+  closeDisabled?: boolean;
 }) {
   const { t } = useTranslation();
   const describe = description ? {} : { 'aria-describedby': undefined };
+
+  if (variant === 'cover')
+    return (
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px]" />
+        <DialogPrimitive.Content
+          className={cn(base, 'overflow-y-auto sm:rounded-2xl', className)}
+          {...describe}
+          {...props}
+        >
+          <div className="sr-only">
+            <DialogPrimitive.Title>{title}</DialogPrimitive.Title>
+            {description && (
+              <DialogPrimitive.Description>{description}</DialogPrimitive.Description>
+            )}
+          </div>
+          <DialogPrimitive.Close
+            disabled={closeDisabled}
+            className="absolute top-4 right-4 z-10 inline-flex size-9 items-center justify-center rounded-full border border-white/25 bg-black/20 text-white backdrop-blur-sm hover:bg-black/35 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+            aria-label={t('common.close')}
+          >
+            <X className="size-4" aria-hidden="true" />
+          </DialogPrimitive.Close>
+          {children}
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    );
 
   if (variant === 'panel')
     return (
@@ -58,6 +89,7 @@ export function DialogContent({
               )}
             </div>
             <DialogPrimitive.Close
+              disabled={closeDisabled}
               className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-muted-foreground shadow-sm hover:text-foreground"
               aria-label={t('common.close')}
             >
@@ -87,6 +119,7 @@ export function DialogContent({
             )}
           </div>
           <DialogPrimitive.Close
+            disabled={closeDisabled}
             className="-mt-1 -mr-1 inline-flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-surface-muted"
             aria-label={t('common.close')}
           >

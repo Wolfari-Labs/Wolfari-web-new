@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams } from 'react-router';
+import { useLocation, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Clock3, Lock, MoreHorizontal, Pencil, Plus, Shirt, Sparkles, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -26,6 +26,7 @@ import type { DressCode, DressScope } from '../plan-repository';
 import { isVersionConflict, useDeleteDressCode, usePlan } from '../queries';
 import { useRepositories } from '@/app/repositories';
 import { DresscodeWorkspace } from '@/features/dresscode/dresscode-workspace';
+import { readOutfitDiscoveryIntent } from '@/features/dresscode/outfit-discovery-model';
 
 type Filter = 'ALL' | DressScope;
 const FILTERS: Filter[] = ['ALL', 'TRIP', 'DAY', 'ACTIVITY'];
@@ -158,12 +159,14 @@ function LookCard({
 export function DressCodePage() {
   const { dresscode } = useRepositories();
   const { tripId = '' } = useParams();
+  const location = useLocation();
   const trip = useTrip(tripId);
   if (dresscode && trip.data)
     return (
       <DresscodeWorkspace
         repository={dresscode}
         trip={trip.data}
+        initialDiscovery={readOutfitDiscoveryIntent(location.state)}
         fallback={<LegacyDressCodePage readOnly />}
       />
     );

@@ -15,14 +15,31 @@ export interface Scope {
 }
 export interface Option {
   id: string;
+  combination_id?: string | null;
   label: string;
   value: Rule;
   media_ids?: string[];
   description?: string | null;
+  outfit_id?: string | null;
+  reference_image?: OutfitReferenceImage | null;
 }
 export interface Question {
   attribute: Attribute;
   options: Option[];
+}
+export interface CombinedOption {
+  id: string;
+  color: Option;
+  garment: Option;
+}
+export interface DraftOptionInput {
+  id?: string;
+  combination_id?: string | null;
+  label: string;
+  value: Rule;
+  media_ids?: string[];
+  description?: string | null;
+  outfit_id?: string | null;
 }
 export interface Tally {
   counts: Record<string, number>;
@@ -100,13 +117,7 @@ export interface DraftInput extends Scope {
   required_attributes: Attribute[];
   questions: {
     attribute: Attribute;
-    options: {
-      id?: string;
-      label: string;
-      value: Rule;
-      media_ids?: string[];
-      description?: string | null;
-    }[];
+    options: DraftOptionInput[];
   }[];
   base_decision_id?: string | null;
 }
@@ -122,6 +133,7 @@ export type Command =
       expected_scope_version: number;
     }
   | { kind: 'cancel'; proposal_id: string }
+  | { kind: 'delete'; proposal_id: string }
   | {
       kind: 'add-option';
       proposal_id: string;
@@ -130,6 +142,13 @@ export type Command =
       value: Rule;
       media_ids: string[];
       description?: string | null;
+      outfit_id?: string | null;
+    }
+  | {
+      kind: 'add-combination';
+      proposal_id: string;
+      color: DraftOptionInput;
+      garment: DraftOptionInput;
     }
   | { kind: 'media-hide'; media_id: string; reason: string }
   | { kind: 'media-report'; media_id: string; reason: string }
@@ -140,10 +159,64 @@ export interface MediaAsset {
   mime_type: string;
   size_bytes: number;
 }
+export interface OutfitReferenceImage {
+  url: string | null;
+  source_url: string;
+  attribution: string;
+  usage_status: 'REFERENCE_ONLY' | 'LINK_ONLY';
+  review_status?: string;
+  license_url?: string | null;
+  review_notes?: string | null;
+}
+export interface OutfitColor {
+  name_vi: string;
+  hex: string;
+}
+export interface OutfitSuggestion {
+  id: string;
+  name: string;
+  recognition?: string;
+  outfit_examples?: string[];
+  catalog_only?: boolean;
+  accepted_variants?: string[];
+  media_ids?: string[];
+  reference_image?: OutfitReferenceImage | null;
+  matched_activity_ids?: string[];
+  reason?: string;
+  recommended_colors?: OutfitColor[];
+  kind?: 'normal' | 'special';
+  score?: number | null;
+  coverage?: number | null;
+  review_required?: boolean;
+  provisional?: boolean;
+  suggested_wear_duration_minutes?: number | null;
+  not_recommended_activity_ids?: string[];
+  warnings?: string[];
+}
+export interface OutfitVisitContext {
+  activity_id: string;
+  plan_date?: string;
+  place_type_tags?: string[];
+  planned_duration_hours?: number;
+  visit_time_band?: 'morning' | 'afternoon' | 'evening';
+}
+export interface MissingOutfitContext {
+  activity_id: string;
+  fields: string[];
+}
 export interface OutfitLibrary {
-  outfits: { id: string; name: string; accepted_variants?: string[]; media_ids?: string[] }[];
+  schema_version?: 2;
+  plan_version?: number;
+  scope?: Scope;
+  outfits: OutfitSuggestion[];
+  catalog?: OutfitSuggestion[];
   assets: unknown[];
   reason?: string;
+  discovery_outfits?: OutfitSuggestion[];
+  missing_context?: MissingOutfitContext[];
+  model_version?: string;
+  catalog_version?: string;
+  place_type_labels_vi?: Record<string, string>;
 }
 export interface ColorSuggestion {
   id: string;
@@ -160,6 +233,7 @@ export interface MutationResult {
   plan_version: number;
   id?: string;
   proposal_id?: string;
+  combination_id?: string;
   [key: string]: unknown;
 }
 export interface DresscodeRepository {
@@ -177,7 +251,13 @@ export interface DresscodeRepository {
   }>;
   uploadMedia?(tripId: string, file: File): Promise<MediaAsset>;
   media?(tripId: string, mediaId: string, signal?: AbortSignal): Promise<Blob>;
-  library?(tripId: string, signal?: AbortSignal): Promise<OutfitLibrary>;
+  library?(
+    tripId: string,
+    scope: Scope,
+    signal?: AbortSignal,
+    expectedPlanVersion?: number,
+    contexts?: readonly OutfitVisitContext[],
+  ): Promise<OutfitLibrary>;
   /** Read-only single-colour choices for the current scope; never confirms or creates a draft. */
   recommendations?(
     tripId: string,
