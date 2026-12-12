@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { CalendarPlus, ChevronLeft, ChevronRight, MousePointerClick, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MousePointerClick, X } from 'lucide-react';
+import { CalendarPlus } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { Trip } from '../trips-repository';

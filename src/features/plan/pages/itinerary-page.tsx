@@ -1,15 +1,14 @@
 import { useCallback, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { MapPinned, MapPinPlus } from 'lucide-react';
 import {
   AlertTriangle,
   CalendarDays,
   Map as MapIcon,
-  MapPinned,
-  MapPinPlus,
   Pencil,
   Route,
-} from 'lucide-react';
+} from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/states';

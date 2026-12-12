@@ -1,7 +1,8 @@
 import { useState, type KeyboardEvent } from 'react';
 import { Popover } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
-import { CalendarDays, ChevronLeft, ChevronRight, Keyboard, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Keyboard, X } from 'lucide-react';
+import { CalendarDays } from '@/components/brand/icons';
 import { addDays, holidayMap, monthGrid, toDay } from '@/features/trips/trip-calendar-model';
 import { intlLocale } from '@/lib/format';
 import { cn } from '@/lib/utils';

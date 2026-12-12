@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Receipt, Send, Trash2, X } from 'lucide-react';
+import { Check, Send, X } from 'lucide-react';
+import { Receipt, Trash2 } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toaster';
 import { cn } from '@/lib/utils';

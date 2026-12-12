@@ -1,19 +1,16 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Bell,
   Bookmark,
-  CloudSun,
   Coffee,
   FileSpreadsheet,
   FileText,
   Landmark,
-  MapPin,
   Plane,
-  Search,
   Sun,
   Waves,
 } from 'lucide-react';
+import { Bell, CloudSun, MapPin, Search } from '@/components/brand/icons';
 import { Avatar } from '@/components/ui/avatar';
 import { Photo } from './media';
 import { cn } from '@/lib/utils';

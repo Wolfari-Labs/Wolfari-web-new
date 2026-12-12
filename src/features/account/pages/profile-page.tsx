@@ -1,16 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import {
-  BadgeCheck,
-  Bell,
-  ChevronRight,
-  Lock,
-  MailWarning,
-  Plus,
-  Settings,
-  type LucideIcon,
-} from 'lucide-react';
+import { ChevronRight, MailWarning, Plus, type LucideIcon } from 'lucide-react';
+import { BadgeCheck, Bell, Lock, Settings } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/states';

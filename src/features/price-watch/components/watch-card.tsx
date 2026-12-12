@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import { ChartLine, Pause, Pencil, Play, Plane, Square } from 'lucide-react';
+import { ChartLine, Pause, Play, Plane, Square } from 'lucide-react';
+import { Pencil } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { cn } from '@/lib/utils';

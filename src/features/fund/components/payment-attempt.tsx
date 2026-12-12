@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import { ExternalLink, RefreshCw, SearchCheck } from 'lucide-react';
+import { ExternalLink, SearchCheck } from 'lucide-react';
+import { RefreshCw } from '@/components/brand/icons';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/states';

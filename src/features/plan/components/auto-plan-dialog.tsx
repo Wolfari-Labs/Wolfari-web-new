@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Clock3, MapPin, Wand2 } from 'lucide-react';
+import { Wand2 } from 'lucide-react';
+import { Clock3, MapPin } from '@/components/brand/icons';
 import { useRepositories } from '@/app/repositories';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
@@ -19,6 +20,7 @@ import {
 import { formatPlanDay } from '../format';
 import type { Plan } from '../plan-repository';
 import { planKeys } from '../queries';
+import { PlaneProgress } from '@/components/brand/motion';
 
 const PACES: Pace[] = ['relaxed', 'balanced', 'packed'];
 
@@ -173,6 +175,7 @@ export function AutoPlanButton({
           )}
 
           <p className="text-xs text-muted-foreground">{t('autoPlan.note')}</p>
+          {add.isPending && <PlaneProgress className="mx-auto max-w-xs" />}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setOpen(false)}>
               {draft.length ? t('common.cancel') : t('common.close')}

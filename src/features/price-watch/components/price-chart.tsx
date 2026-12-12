@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { BellRing, Check } from 'lucide-react';
+import { Check } from 'lucide-react';
+import { BellRing } from '@/components/brand/icons';
 import { cn } from '@/lib/utils';
 import { CHART_COLOURS, niceTicks, smoothPath, type ChartPoint } from '../chart-model';
 

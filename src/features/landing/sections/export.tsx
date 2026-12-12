@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import { FileSpreadsheet, FileText, LockKeyhole } from 'lucide-react';
+import { FileSpreadsheet, FileText } from 'lucide-react';
+import { LockKeyhole } from '@/components/brand/icons';
 import { PANEL, PANEL_CONTAINER } from '@/components/layout/page-grid';
 import { cn } from '@/lib/utils';
 import { Photo, Reveal } from '../media';

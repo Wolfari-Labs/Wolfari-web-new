@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Download, FileText, Paperclip, Receipt, X } from 'lucide-react';
+import { Download, FileText, Paperclip, X } from 'lucide-react';
+import { Receipt } from '@/components/brand/icons';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';

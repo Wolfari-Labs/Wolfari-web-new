@@ -1,4 +1,5 @@
-import { BedDouble, Bus, Camera, MoreHorizontal, ShoppingBag, UtensilsCrossed } from 'lucide-react';
+import { Bus, MoreHorizontal, ShoppingBag } from 'lucide-react';
+import { BedDouble, Camera, UtensilsCrossed } from '@/components/brand/icons';
 import type { Contribution, ContributionRequest, Expense } from './fund-repository';
 
 /** Expense categories the web offers; the server stores any short label. */

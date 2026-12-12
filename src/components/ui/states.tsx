@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, Compass } from 'lucide-react';
+import { AlertTriangle, Compass } from '@/components/brand/icons';
+import { BrandLoader } from '@/components/brand/motion';
 import { Button } from './button';
 import { isApiError } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
@@ -21,9 +22,14 @@ export function errorMessageKey(error: unknown): ErrorKey {
 export function LoadingState({ label, className }: { label?: string; className?: string }) {
   const { t } = useTranslation();
   return (
-    <div role="status" className={cn('flex items-center justify-center gap-3 py-16', className)}>
-      <span className="size-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-      <span className="text-muted-foreground">{label ?? t('common.loading')}</span>
+    <div
+      role="status"
+      className={cn('flex flex-col items-center justify-center gap-3 py-16', className)}
+    >
+      <BrandLoader size={56} />
+      <span className="text-sm font-medium text-muted-foreground">
+        {label ?? t('common.loading')}
+      </span>
     </div>
   );
 }

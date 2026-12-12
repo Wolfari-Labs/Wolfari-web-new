@@ -2,20 +2,16 @@ import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Activity,
-  AlertTriangle,
-  CalendarClock,
   Cog,
   History,
   LayoutDashboard,
-  Lock,
   LockOpen,
   RotateCw,
-  Search,
   Server,
   ShieldCheck,
-  Users,
   type LucideIcon,
 } from 'lucide-react';
+import { AlertTriangle, CalendarClock, Lock, Search, Users } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Badge, Skeleton } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';

@@ -1,7 +1,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Lock, Plus, Search, UserRound, Users, X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
+import { Lock, Search, UserRound, Users } from '@/components/brand/icons';
 import { useRepositories } from '@/app/repositories';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';

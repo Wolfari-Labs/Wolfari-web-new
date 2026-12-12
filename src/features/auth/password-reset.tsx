@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { KeyRound, Mail, MailCheck, ShieldCheck, TriangleAlert } from 'lucide-react';
+import { KeyRound, MailCheck, ShieldCheck } from 'lucide-react';
+import { Mail, TriangleAlert } from '@/components/brand/icons';
 import { useRepositories } from '@/app/repositories';
 import { Button } from '@/components/ui/button';
 import { errorMessageKey } from '@/components/ui/states';

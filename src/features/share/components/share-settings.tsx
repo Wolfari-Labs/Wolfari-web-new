@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import { Check, ExternalLink, Info, Link2Off, RefreshCw, Share2, X } from 'lucide-react';
+import { Check, ExternalLink, Link2Off, X } from 'lucide-react';
+import { Info, RefreshCw, Share2 } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { errorMessageKey, ErrorState } from '@/components/ui/states';

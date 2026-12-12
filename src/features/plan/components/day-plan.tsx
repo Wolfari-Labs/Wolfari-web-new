@@ -23,21 +23,8 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  AlertTriangle,
-  ArrowDown,
-  ArrowUp,
-  Check,
-  Clock3,
-  GripVertical,
-  Loader2,
-  MapPin,
-  Pencil,
-  Plus,
-  Sparkles,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, GripVertical, Loader2, Plus, Sparkles, X } from 'lucide-react';
+import { AlertTriangle, Clock3, MapPin, Pencil, Trash2 } from '@/components/brand/icons';
 import { toast } from '@/components/ui/toaster';
 import { errorMessageKey } from '@/components/ui/states';
 import { cn } from '@/lib/utils';

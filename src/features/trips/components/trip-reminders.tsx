@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Backpack, BellRing, CalendarClock, Info, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
+import { Backpack, BellRing, CalendarClock, Info } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Badge, Skeleton } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/input';

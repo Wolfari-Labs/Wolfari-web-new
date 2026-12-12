@@ -1,7 +1,8 @@
 import { useId, useState, type ComponentProps, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog as DialogPrimitive } from 'radix-ui';
-import { Eye, EyeOff, LockKeyhole, X, type LucideIcon } from 'lucide-react';
+import { EyeOff, X, type LucideIcon } from 'lucide-react';
+import { Eye, LockKeyhole } from '@/components/brand/icons';
 import { cn } from '@/lib/utils';
 
 /** Close button and two-tone title shared by every step of the auth dialog. */

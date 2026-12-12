@@ -2,20 +2,16 @@ import { useRef, useState, type ComponentType } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { NavigationMenu } from 'radix-ui';
+import { ArrowUpRight, ChevronDown, Menu, Plane, type LucideIcon } from 'lucide-react';
 import {
-  ArrowUpRight,
   Backpack,
-  ChevronDown,
   CloudSun,
   Compass,
   FileDown,
-  Menu,
-  Plane,
   Route,
   Users,
   Wallet,
-  type LucideIcon,
-} from 'lucide-react';
+} from '@/components/brand/icons';
 import { Logo } from '@/components/brand/logo';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';

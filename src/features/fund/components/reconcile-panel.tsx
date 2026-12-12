@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CreditCard, Eye, EyeOff, Landmark, Search, ShieldCheck } from 'lucide-react';
+import { CreditCard, EyeOff, Landmark, ShieldCheck } from 'lucide-react';
+import { Eye, Search } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';

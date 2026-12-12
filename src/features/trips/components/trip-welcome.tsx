@@ -2,18 +2,15 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
-  AlertTriangle,
   Check,
   ChevronRight,
-  ImagePlus,
   MapPinned,
   PartyPopper,
-  Route,
   UserPlus,
-  Wallet,
   X,
   type LucideIcon,
 } from 'lucide-react';
+import { AlertTriangle, ImagePlus, Route, Wallet } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { isPending } from '@/features/crew/crew-model';
 import { InviteDialog } from '@/features/crew/components/crew-dialogs';

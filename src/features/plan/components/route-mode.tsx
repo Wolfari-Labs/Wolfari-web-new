@@ -1,6 +1,7 @@
 import { useRef, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Bike, Car, Footprints, type LucideIcon } from 'lucide-react';
+import { Bike, Footprints, type LucideIcon } from 'lucide-react';
+import { Car } from '@/components/brand/icons';
 import { cn } from '@/lib/utils';
 import { ROUTE_MODES, type RouteMode, type RouteResult } from '../plan-repository';
 

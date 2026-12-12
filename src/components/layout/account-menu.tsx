@@ -1,17 +1,15 @@
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { LogOut, ShieldCheck, Sun } from 'lucide-react';
 import {
   Bell,
   CalendarDays,
   Compass,
-  LogOut,
   Map,
   Moon,
   Settings,
-  ShieldCheck,
-  Sun,
   UserRound,
-} from 'lucide-react';
+} from '@/components/brand/icons';
 import {
   DropdownMenu,
   DropdownMenuContent,

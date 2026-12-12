@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, BellRing, CalendarDays, Info, ChartLine, Plane, Route } from 'lucide-react';
+import { ArrowDown, ChartLine, Plane } from 'lucide-react';
+import { BellRing, CalendarDays, Info, Route } from '@/components/brand/icons';
 import { CONTAINER } from '@/components/layout/page-grid';
 import { formatVnd } from '@/lib/format';
 import { cn } from '@/lib/utils';

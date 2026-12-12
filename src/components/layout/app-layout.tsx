@@ -1,7 +1,9 @@
 import { Link, NavLink, Outlet, useMatch } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { CalendarDays, Compass, FlaskConical, Map } from 'lucide-react';
+import { FlaskConical } from 'lucide-react';
+import { CalendarDays, Compass, Trips } from '@/components/brand/icons';
 import { Logo } from '@/components/brand/logo';
+import { NavigationProgress, PageTransition } from '@/components/brand/motion';
 import { config } from '@/lib/config';
 import { cn } from '@/lib/utils';
 import { NotificationBell } from '@/features/account/components/notification-bell';
@@ -29,6 +31,7 @@ export function AppLayout() {
   return (
     <div className={cn('flex min-h-dvh flex-col', inTrip && 'lg:h-dvh')}>
       <SkipLink />
+      <NavigationProgress />
       <MockModeBanner />
       {!inTrip && (
         <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur">
@@ -38,7 +41,7 @@ export function AppLayout() {
             </Link>
             <nav aria-label={t('nav.mainMenu')} className="hidden sm:flex sm:items-center sm:gap-1">
               {[
-                { to: '/app', label: t('nav.myTrips'), icon: Map },
+                { to: '/app', label: t('nav.myTrips'), icon: Trips },
                 { to: '/app/calendar', label: t('nav.calendar'), icon: CalendarDays },
                 ...(config.features.discover
                   ? [{ to: '/app/discover', label: t('nav.discover'), icon: Compass }]
@@ -51,12 +54,13 @@ export function AppLayout() {
                   className={({ isActive }) =>
                     cn(
                       'inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-sm font-semibold text-muted-foreground hover:text-foreground',
+                      !isActive && 'brand-quiet',
                       isActive &&
                         'bg-primary-soft text-primary-soft-foreground hover:text-primary-soft-foreground',
                     )
                   }
                 >
-                  <item.icon className="size-4" aria-hidden="true" />
+                  <item.icon className="size-5" aria-hidden="true" />
                   {item.label}
                 </NavLink>
               ))}
@@ -69,7 +73,15 @@ export function AppLayout() {
         </header>
       )}
       <main id="main" className={cn('flex-1', inTrip && 'lg:min-h-0')}>
-        <Outlet />
+        {inTrip ? (
+          <PageTransition depth={3} className="lg:h-full">
+            <Outlet />
+          </PageTransition>
+        ) : (
+          <PageTransition>
+            <Outlet />
+          </PageTransition>
+        )}
       </main>
     </div>
   );

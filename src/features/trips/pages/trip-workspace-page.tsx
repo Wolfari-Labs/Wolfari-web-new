@@ -2,30 +2,33 @@ import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
-  Backpack,
-  CalendarDays,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
+  UserPlus,
+  type LucideIcon,
+} from 'lucide-react';
+import {
+  Backpack,
+  CalendarDays,
+  Overview,
+  PriceWatch,
+  Settings,
   Compass,
-  LayoutDashboard,
   ListChecks,
   Route,
   Pencil,
-  Plane,
-  Settings,
   Shirt,
-  UserPlus,
   Users,
   Wallet,
-  type LucideIcon,
-} from 'lucide-react';
+} from '@/components/brand/icons';
 import { AccountMenu } from '@/components/layout/account-menu';
 import { NotificationBell } from '@/features/account/components/notification-bell';
 import { Logo } from '@/components/brand/logo';
+import { PageTransition } from '@/components/brand/motion';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Badge, Skeleton } from '@/components/ui/card';
@@ -64,10 +67,10 @@ type Group = 'plan' | 'together' | 'discover';
 type TabId = WorkspaceTab | 'dress-code';
 
 const TABS: { id: TabId; icon: LucideIcon; group: Group; flag?: MockOnlyFeature }[] = [
-  { id: 'overview', icon: LayoutDashboard, group: 'plan' },
+  { id: 'overview', icon: Overview, group: 'plan' },
   { id: 'itinerary', icon: Route, group: 'plan' },
   { id: 'packing', icon: Backpack, group: 'plan' },
-  { id: 'prices', icon: Plane, group: 'plan' },
+  { id: 'prices', icon: PriceWatch, group: 'plan' },
   { id: 'dress-code', icon: Shirt, group: 'plan' },
   { id: 'tasks', icon: ListChecks, group: 'plan', flag: 'tasks' },
   { id: 'crew', icon: Users, group: 'together' },
@@ -362,12 +365,13 @@ function Sidebar({
                         cn(
                           'relative flex min-h-10 items-center gap-3 rounded-xl px-3 text-sm font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground lg:min-h-11',
                           collapsed && 'lg:justify-center lg:px-0',
+                          !isActive && 'brand-quiet',
                           isActive &&
                             'bg-primary-soft text-primary-soft-foreground hover:bg-primary-soft hover:text-primary-soft-foreground',
                         )
                       }
                     >
-                      <tab.icon className="size-[18px] shrink-0" aria-hidden="true" />
+                      <tab.icon className="size-5 shrink-0" aria-hidden="true" />
                       <span className={cn(collapsed && 'lg:sr-only')}>{label}</span>
                       {count > 0 && (
                         <>
@@ -459,7 +463,9 @@ export function TripWorkspacePage() {
       />
       <section className="min-h-0 min-w-0 lg:col-start-2 lg:row-start-2">
         {trip.data && <ArchivedTripNotice trip={trip.data} />}
-        <Outlet context={{ openSettings: setSettings } satisfies WorkspaceContext} />
+        <PageTransition>
+          <Outlet context={{ openSettings: setSettings } satisfies WorkspaceContext} />
+        </PageTransition>
       </section>
       {trip.data && (
         <TripSettingsDialog trip={trip.data} section={settings} onSectionChange={setSettings} />

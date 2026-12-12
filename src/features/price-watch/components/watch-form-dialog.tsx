@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeftRight, Info } from 'lucide-react';
+import { ArrowLeftRight } from 'lucide-react';
+import { Info } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Dialog, DialogContent } from '@/components/ui/dialog';

@@ -1,23 +1,25 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Bell,
-  CloudSun,
-  Compass,
   FileSpreadsheet,
   FileText,
   GripVertical,
+  PiggyBank,
+  QrCode,
+  Sun,
+  type LucideIcon,
+} from 'lucide-react';
+import {
+  Bell,
+  CloudSun,
+  Compass,
   Link2,
   ListChecks,
   Map as MapIcon,
-  PiggyBank,
-  QrCode,
   Route,
   Search,
-  Sun,
   Wallet,
-  type LucideIcon,
-} from 'lucide-react';
+} from '@/components/brand/icons';
 import { CONTAINER } from '@/components/layout/page-grid';
 import { LoopVideo, Reveal, type VideoName } from '../media';
 import { CrewScreen, DiscoverScreen, GoScreen, KeepScreen, PlanScreen } from '../mockups';

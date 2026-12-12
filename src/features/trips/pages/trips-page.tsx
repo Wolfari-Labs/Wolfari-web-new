@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Archive, ChevronDown, LayoutGrid, List, Map, Plus, Search } from 'lucide-react';
+import { Archive, ChevronDown, LayoutGrid, List, Plus } from 'lucide-react';
+import { Map, Search } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/states';
