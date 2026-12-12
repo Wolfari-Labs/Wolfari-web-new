@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Loader2, MapPin, Plus, Search, X } from 'lucide-react';
-import { toast } from '@/components/ui/toaster';
+import { Check, Loader2, Plus, X } from 'lucide-react';
+import { MapPin, Search } from '@/components/brand/icons';
+import { retryAction, toast } from '@/components/ui/toaster';
 import { errorMessageKey } from '@/components/ui/states';
 import { foldText } from '@/features/trips/dashboard-model';
 import { cn } from '@/lib/utils';
@@ -73,6 +74,8 @@ export function PlaceSearch({
         toast({
           title: t(isVersionConflict(error) ? 'itinerary.conflict' : errorMessageKey(error)),
           tone: 'error',
+          // A changed plan needs a reload first; anything else can simply be sent again.
+          action: isVersionConflict(error) ? undefined : retryAction(() => add(place)),
         }),
       onSettled: () => setAdding(null),
     });

@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import { BadgeCheck, Landmark, ShieldAlert } from 'lucide-react';
+import { Landmark, ShieldAlert } from 'lucide-react';
+import { BadgeCheck } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toaster';
 import { cn } from '@/lib/utils';

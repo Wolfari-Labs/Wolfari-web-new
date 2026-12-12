@@ -1,14 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import {
-  AlertTriangle,
-  Eye,
-  Pause,
-  SearchX,
-  Square,
-  TimerOff,
-  TrendingDown,
-  type LucideIcon,
-} from 'lucide-react';
+import { Pause, SearchX, Square, TimerOff, TrendingDown, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, Eye } from '@/components/brand/icons';
 import { Badge } from '@/components/ui/card';
 import type { CheckState, PriceWatch, WatchStatus } from '../price-watch-repository';
 

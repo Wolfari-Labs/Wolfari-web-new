@@ -5,20 +5,17 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowDownCircle,
   BookOpen,
-  Clock3,
   HandCoins,
   History,
-  Info,
   PiggyBank,
   Plus,
-  Receipt,
   ShieldCheck,
   Undo2,
   UserRoundCog,
-  Wallet,
   X,
   type LucideIcon,
 } from 'lucide-react';
+import { Clock3, Info, Receipt, Wallet } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/states';
@@ -416,7 +413,7 @@ export function FundPage() {
             <div
               role="tablist"
               aria-label={t('fund.tabs.label')}
-              className="mb-5 inline-flex max-w-full flex-wrap gap-1 rounded-2xl border border-border bg-surface p-1"
+              className="mb-5 flex gap-1 rounded-2xl border border-border bg-surface-muted p-1"
             >
               {tabs.map((item) => (
                 <button
@@ -424,17 +421,20 @@ export function FundPage() {
                   type="button"
                   role="tab"
                   aria-selected={tab === item.id}
+                  title={tabLabel(item.id)}
                   onClick={() =>
                     setParams(item.id === 'expenses' ? {} : { tab: item.id }, { replace: true })
                   }
                   className={cn(
-                    'inline-flex h-9 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold whitespace-nowrap text-muted-foreground hover:text-foreground',
+                    'inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:bg-surface/60 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/25 focus-visible:outline-none',
                     tab === item.id &&
-                      'bg-primary-soft text-primary-soft-foreground hover:text-primary-soft-foreground',
+                      'bg-surface text-primary shadow-sm ring-1 ring-border hover:bg-surface hover:text-primary',
                   )}
                 >
-                  <item.icon className="size-4" aria-hidden="true" />
-                  {tabLabel(item.id)}
+                  <item.icon className="size-4 shrink-0" aria-hidden="true" />
+                  <span className={cn('truncate', tab !== item.id && 'sr-only md:not-sr-only')}>
+                    {tabLabel(item.id)}
+                  </span>
                 </button>
               ))}
             </div>

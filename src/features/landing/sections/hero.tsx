@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Backpack, Check, FileDown, Plane, Users, Wallet, type LucideIcon } from 'lucide-react';
+import { Check, Plane, type LucideIcon } from 'lucide-react';
+import { Backpack, FileDown, Users, Wallet } from '@/components/brand/icons';
 import { CONTAINER } from '@/components/layout/page-grid';
 import { useSession } from '@/features/auth/session';
 import { cn } from '@/lib/utils';

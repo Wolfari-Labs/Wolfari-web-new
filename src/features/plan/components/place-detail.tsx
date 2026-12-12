@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CalendarDays, Check, Clock, MapPin, MapPinOff, Plus, X } from 'lucide-react';
+import { Check, MapPinOff, Plus, X } from 'lucide-react';
+import { CalendarDays, Clock, MapPin } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { errorMessageKey } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';

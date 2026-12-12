@@ -57,7 +57,7 @@ describe('trip overview', () => {
     // Each section card reads its own data and opens that section.
     const fund = await screen.findByRole('link', { name: /Quỹ chung.*Số dư/ });
     expect(fund).toHaveAttribute('href', `/app/trips/${first?.id}/budget`);
-    expect(screen.getByRole('link', { name: /Lịch trình.*ngày đã lên kế hoạch/ })).toBeVisible();
+    expect(screen.getByRole('link', { name: /Lịch trình.*Đã lên kế hoạch.*ngày/ })).toBeVisible();
 
     await user.click(await todos.findByRole('link', { name: '1 khoản chi chờ bạn duyệt' }));
     await waitFor(() => expect(window.location.pathname).toBe(`/app/trips/${first?.id}/budget`));
@@ -99,7 +99,7 @@ describe('trip overview', () => {
       `/app/trips/${completed?.id}/crew`,
     );
     // Preparation no longer matters once the trip is over.
-    expect(screen.queryByText(/món đã sẵn sàng/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/ngày đã lên kế hoạch/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('progressbar', { name: 'Hành lý' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('progressbar', { name: 'Lịch trình' })).not.toBeInTheDocument();
   });
 });

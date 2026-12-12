@@ -29,5 +29,6 @@ export const tasksEn: typeof tasksVi = {
   remove: 'Delete task: {{title}}',
   due: 'Due {{date}}',
   late: 'Overdue {{date}}',
+  removed: 'Deleted “{{title}}”',
   failed: 'Could not save the change. Please try again.',
 };

@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { CalendarDays, Clock3, Link2Off, MapPin, Plus, Users } from 'lucide-react';
+import { Link2Off, Plus } from 'lucide-react';
+import { CalendarDays, Clock3, MapPin, Users } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { EmptyState, ErrorState } from '@/components/ui/states';

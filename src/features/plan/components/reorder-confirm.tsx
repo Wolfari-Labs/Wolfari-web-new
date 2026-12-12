@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { Dialog, DialogActions, DialogContent } from '@/components/ui/dialog';
 import { localTime } from '../itinerary-model';
 import type { Activity } from '../plan-repository';
 
@@ -28,6 +28,8 @@ export function ReorderConfirm({
       <DialogContent
         title={t('planTools.move.confirmTitle')}
         description={t('planTools.move.confirmBody', { count: cleared.length })}
+
+        badge={{ icon: 'clock', tone: 'warning' }}
       >
         <ul className="mb-5 grid gap-1.5 text-sm">
           {cleared.map((activity) => (
@@ -41,14 +43,14 @@ export function ReorderConfirm({
             </li>
           ))}
         </ul>
-        <div className="flex flex-wrap justify-end gap-2">
+        <DialogActions>
           <Button variant="ghost" onClick={onCancel}>
             {t('common.cancel')}
           </Button>
           <Button loading={pending} onClick={onConfirm}>
             {t('planTools.move.confirm')}
           </Button>
-        </div>
+        </DialogActions>
       </DialogContent>
     </Dialog>
   );

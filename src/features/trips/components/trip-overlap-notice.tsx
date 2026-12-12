@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { CalendarClock } from 'lucide-react';
+import { CalendarClock } from '@/components/brand/icons';
 import { formatTripRange } from '@/lib/format';
 import { useTripOverlaps } from '../queries';
 

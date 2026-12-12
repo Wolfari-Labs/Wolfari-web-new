@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useLocation, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Clock3, Lock, MoreHorizontal, Pencil, Plus, Shirt, Sparkles, Trash2 } from 'lucide-react';
+import { MoreHorizontal, Plus, Sparkles } from 'lucide-react';
+import { Clock3, Lock, Pencil, Shirt, Trash2 } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import {
@@ -11,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { EmptyState, ErrorState, errorMessageKey } from '@/components/ui/states';
-import { toast } from '@/components/ui/toaster';
+import { retryAction, toast } from '@/components/ui/toaster';
 import { useTrip } from '@/features/trips/queries';
 import { cn } from '@/lib/utils';
 import { DressCodeDialog, type DressDraft } from '../components/dress-code-dialog';
@@ -105,15 +106,19 @@ function LookCard({
               <DropdownMenuItem
                 disabled={remove.isPending}
                 className="text-danger"
-                onSelect={() =>
+                onSelect={function removeDress() {
                   remove.mutate(dress.id, {
                     onSuccess: () =>
                       toast({ title: t('planTools.dress.deleted', { label: dress.label }) }),
                     onError: (error) =>
                       !isVersionConflict(error) &&
-                      toast({ title: t(errorMessageKey(error)), tone: 'error' }),
-                  })
-                }
+                      toast({
+                        title: t(errorMessageKey(error)),
+                        tone: 'error',
+                        action: retryAction(removeDress),
+                      }),
+                  });
+                }}
               >
                 <Trash2 aria-hidden="true" />
                 {t('planTools.dress.deleteShort')}

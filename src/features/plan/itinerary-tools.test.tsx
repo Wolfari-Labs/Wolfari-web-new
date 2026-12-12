@@ -130,10 +130,10 @@ describe('editing activities', () => {
     await user.type(within(day).getByLabelText('Tên hoạt động'), ' sớm');
     await user.click(within(day).getByRole('button', { name: 'Lưu thay đổi' }));
 
-    const notice = await screen.findByRole('alert');
+    const notice = await screen.findByRole('alertdialog');
     expect(notice).toHaveTextContent('Lịch trình vừa được người khác thay đổi');
     expect(await within(day).findByText('Ghé tiệm bánh')).toBeInTheDocument();
-    await user.click(within(notice).getByRole('button', { name: 'Ẩn thông báo' }));
+    await user.click(within(notice).getByRole('button', { name: 'Xem bản mới nhất' }));
     expect(screen.queryByText('Lịch trình vừa được người khác thay đổi')).not.toBeInTheDocument();
   });
 

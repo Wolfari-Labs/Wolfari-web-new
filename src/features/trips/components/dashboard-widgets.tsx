@@ -1,11 +1,15 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Bookmark, Clock3, Plus, X } from 'lucide-react';
-import { formatCompactVnd, tripDayCount } from '@/lib/format';
+import { Plus, X } from 'lucide-react';
+import { BrandIcon, type BrandIconName } from '@/components/brand/brand-icon';
+import { Button } from '@/components/ui/button';
+import { formatCompactVnd, formatTripRange, tripDayCount } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { daysTravelled, fallbackPhoto, tripCountdown } from '../dashboard-model';
 import type { Trip } from '../trips-repository';
+import { CreateTripDialog } from './create-trip-dialog';
+import { Cover, LiveDot } from './trip-card';
 
 /* ---------- stats row under the spotlight ---------- */
 
@@ -222,17 +226,17 @@ function Widget({
   children,
 }: {
   title: string;
-  icon: ReactNode;
+  icon: BrandIconName;
   action?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-[26px] border border-border bg-surface p-6 shadow-[0_1px_3px_rgb(var(--shadow-color)/0.05)]">
-      <div className="mb-4 flex min-h-7 items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase [&_svg]:size-3.5">
-          {icon}
-          {title}
-        </h2>
+    <section className="rounded-[26px] border border-border bg-surface p-5 shadow-[0_1px_3px_rgb(var(--shadow-color)/0.05)]">
+      <div className="mb-4 flex min-h-8 items-center gap-2.5">
+        <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-surface-muted">
+          <BrandIcon name={icon} className="size-5" />
+        </span>
+        <h2 className="min-w-0 flex-1 truncate text-[15px] font-extrabold text-ink">{title}</h2>
         {action}
       </div>
       {children}
@@ -243,69 +247,225 @@ function Widget({
 const iconButton =
   'grid size-7 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground [&_svg]:size-3.5';
 
-/* Upcoming trips, shown as photo strips */
+function Chip({
+  children,
+  tone,
+  live = false,
+}: {
+  children: ReactNode;
+  tone: 'live' | 'sun' | 'muted';
+  live?: boolean;
+}) {
+  return (
+    <span
+      className={cn(
+        'inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-extrabold whitespace-nowrap',
+        tone === 'live' && 'bg-white/92 text-[#2E6B12]',
+        tone === 'sun' && 'bg-sun-soft text-sun-soft-foreground',
+        tone === 'muted' && 'bg-surface-muted text-muted-foreground',
+      )}
+    >
+      {live && <LiveDot className="[&_span]:bg-success" />}
+      {children}
+    </span>
+  );
+}
+
+/* Upcoming trips: the next (or current) one as a photo card, then up to three as calendar leaves */
+
+function useCountdownText() {
+  const { t } = useTranslation();
+  return (trip: Trip) => {
+    const countdown = tripCountdown(trip);
+    if (countdown.kind === 'ongoing')
+      return t('dashboard.dayOf', { day: countdown.day, total: countdown.total });
+    return t(`dashboard.countdown.${countdown.kind}`, {
+      count: 'count' in countdown ? countdown.count : 0,
+    });
+  };
+}
+
+function AgendaHero({ trip }: { trip: Trip }) {
+  const { t, i18n } = useTranslation();
+  const countdownText = useCountdownText();
+  const countdown = tripCountdown(trip);
+  const ongoing = countdown.kind === 'ongoing';
+  const soon = countdown.kind === 'today' || countdown.kind === 'tomorrow';
+  const range = formatTripRange(trip.start_at, trip.end_at, trip.timezone, i18n.language);
+  return (
+    <Link
+      to={`/app/trips/${trip.id}`}
+      aria-label={t('dashboard.openSchedule', { name: trip.name })}
+      className="group relative block h-[150px] overflow-hidden rounded-[20px] text-white"
+    >
+      <Cover trip={trip} className="transition-transform duration-500 group-hover:scale-105" />
+      <span
+        aria-hidden="true"
+        className="absolute inset-0 bg-linear-to-b from-black/25 via-transparent via-35% to-[rgb(4_40_40/0.85)]"
+      />
+      <span className="absolute top-3 left-3.5">
+        {ongoing ? (
+          <Chip tone="live" live>
+            {t('dashboard.countdown.ongoing')} · {countdownText(trip)}
+          </Chip>
+        ) : (
+          <Chip tone={soon ? 'sun' : 'muted'}>{countdownText(trip)}</Chip>
+        )}
+      </span>
+      <span className="absolute inset-x-4 bottom-3.5 flex flex-col gap-2">
+        <span className="block">
+          <span className="block truncate text-lg font-extrabold tracking-[-0.01em] [text-shadow:0_1px_10px_rgb(0_0_0/0.3)]">
+            {trip.name}
+          </span>
+          <span className="block truncate text-xs text-white/85">
+            {trip.description ? `${range} · ${trip.description}` : range}
+          </span>
+        </span>
+        {ongoing && (
+          <span aria-hidden="true" className="flex gap-1">
+            {Array.from({ length: Math.min(countdown.total, 14) }, (_, index) => (
+              <span
+                key={index}
+                className={cn(
+                  'h-1 flex-1 rounded-full',
+                  index <
+                    Math.round((countdown.day / countdown.total) * Math.min(countdown.total, 14))
+                    ? 'bg-white'
+                    : 'bg-white/35',
+                )}
+              />
+            ))}
+          </span>
+        )}
+      </span>
+    </Link>
+  );
+}
+
+function AgendaRow({ trip, last }: { trip: Trip; last: boolean }) {
+  const { t, i18n } = useTranslation();
+  const countdownText = useCountdownText();
+  const countdown = tripCountdown(trip);
+  const start = new Date(trip.start_at);
+  // A short, fixed-width leaf label: "THG 12" in Vietnamese, "DEC" otherwise.
+  const month = i18n.language.startsWith('vi')
+    ? `THG ${new Intl.DateTimeFormat('en-US', { month: 'numeric', timeZone: trip.timezone }).format(start)}`
+    : new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: trip.timezone })
+        .format(start)
+        .toUpperCase();
+  const day = new Intl.DateTimeFormat(i18n.language, {
+    day: '2-digit',
+    timeZone: trip.timezone,
+  }).format(start);
+  const days = tripDayCount(trip.start_at, trip.end_at, trip.timezone);
+  return (
+    <li className="relative">
+      {!last && (
+        <span
+          aria-hidden="true"
+          className="absolute top-[58px] -bottom-3.5 left-[25px] border-l-2 border-dashed border-border"
+        />
+      )}
+      <Link
+        to={`/app/trips/${trip.id}`}
+        aria-label={t('dashboard.openSchedule', { name: trip.name })}
+        className="group flex items-center gap-3 rounded-2xl"
+      >
+        <span
+          aria-hidden="true"
+          className="relative z-[1] w-[52px] shrink-0 overflow-hidden rounded-[14px] border border-border bg-surface text-center"
+        >
+          <span className="block bg-[#1BA6A8] py-0.5 text-[9px] font-extrabold tracking-[0.08em] text-white">
+            {month}
+          </span>
+          <span className="block pt-0.5 pb-1 text-xl font-extrabold text-ink tabular-nums">
+            {day}
+          </span>
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="truncate text-sm font-bold text-ink group-hover:text-primary">
+            {trip.name}
+          </span>
+          <span className="truncate text-xs text-muted-foreground">
+            {t('dashboard.agendaDays', { count: days })}
+            {trip.description ? ` · ${trip.description}` : ''}
+          </span>
+        </span>
+        <span className="flex shrink-0 flex-col items-end gap-1.5">
+          <Chip
+            tone={countdown.kind === 'tomorrow' || countdown.kind === 'today' ? 'sun' : 'muted'}
+          >
+            {countdownText(trip)}
+          </Chip>
+          <img
+            src={`/media/img/${fallbackPhoto(trip)}-640.webp`}
+            alt=""
+            loading="lazy"
+            className="h-[30px] w-11 rounded-lg object-cover"
+          />
+        </span>
+      </Link>
+    </li>
+  );
+}
 
 function TripStrips({ trips }: { trips: Trip[] }) {
   const { t } = useTranslation();
-  const upcoming = trips.filter(
-    (trip) => trip.lifecycle === 'UPCOMING' || trip.lifecycle === 'ONGOING',
-  );
-  const schedule = (
-    upcoming.length ? upcoming : trips.filter((trip) => trip.lifecycle === 'COMPLETED')
-  ).slice(0, 4);
+  const byStart = (a: Trip, b: Trip) => a.start_at.localeCompare(b.start_at);
+  const upcoming = trips
+    .filter((trip) => trip.lifecycle === 'UPCOMING' || trip.lifecycle === 'ONGOING')
+    .sort(
+      (a, b) =>
+        Number(b.lifecycle === 'ONGOING') - Number(a.lifecycle === 'ONGOING') || byStart(a, b),
+    );
+  const recent = trips.filter((trip) => trip.lifecycle === 'COMPLETED').slice(0, 3);
+  const [next, ...later] = upcoming;
+  const rows = next ? later.slice(0, 3) : recent;
   return (
     <Widget
-      title={t(upcoming.length ? 'dashboard.agenda' : 'dashboard.recent')}
-      icon={<Bookmark />}
+      title={t(next || !recent.length ? 'dashboard.agenda' : 'dashboard.recent')}
+      icon="plan"
+      action={
+        <Link
+          to="/app/calendar"
+          className="shrink-0 rounded-lg px-1 text-xs font-bold text-primary hover:underline"
+        >
+          {t('dashboard.agendaAll')}
+        </Link>
+      }
     >
-      {schedule.length ? (
-        <ul className="grid grid-cols-1 gap-2">
-          {schedule.map((trip) => {
-            const countdown = tripCountdown(trip);
-            const badge =
-              countdown.kind === 'ongoing'
-                ? t('dashboard.dayOf', { day: countdown.day, total: countdown.total })
-                : t(`dashboard.countdown.${countdown.kind}`, {
-                    count: 'count' in countdown ? countdown.count : 0,
-                  });
-            return (
-              <li key={trip.id}>
-                <Link
-                  to={`/app/trips/${trip.id}`}
-                  aria-label={t('dashboard.openSchedule', { name: trip.name })}
-                  className="group relative flex h-[60px] items-center gap-2 overflow-hidden rounded-xl px-3.5 text-white"
-                >
-                  <img
-                    src={`/media/img/${fallbackPhoto(trip)}-640.webp`}
-                    alt=""
-                    className="absolute inset-0 size-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-0 bg-linear-to-r from-primary/90 via-primary/70 to-primary/20"
-                  />
-                  <span className="relative min-w-0 flex-1 truncate text-[13px] font-bold [text-shadow:0_1px_2px_rgb(0_0_0/0.3)]">
-                    {trip.name}
-                  </span>
-                  <span className="relative shrink-0 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold backdrop-blur-sm">
-                    {badge}
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
+      {next && <AgendaHero trip={next} />}
+      {rows.length > 0 && (
+        <ul className={cn('flex flex-col gap-3.5', next && 'mt-4')}>
+          {rows.map((trip, index) => (
+            <AgendaRow key={trip.id} trip={trip} last={index === rows.length - 1} />
+          ))}
         </ul>
-      ) : (
-        <p className="flex gap-2 text-sm text-muted-foreground">
-          <Clock3 className="size-4 shrink-0" aria-hidden="true" />
-          {t('dashboard.noSchedule')}
-        </p>
+      )}
+      {!next && !rows.length && (
+        <div className="flex flex-col items-center gap-2.5 px-2 pt-3 pb-1 text-center">
+          <span className="grid size-[76px] place-items-center rounded-full bg-primary-soft">
+            <BrandIcon name="trips" className="size-10" />
+          </span>
+          <p className="mt-1.5 text-[15px] font-extrabold text-ink">
+            {t('dashboard.noScheduleTitle')}
+          </p>
+          <p className="max-w-64 text-[13px] text-muted-foreground">{t('dashboard.noSchedule')}</p>
+          <CreateTripDialog
+            trigger={
+              <Button size="sm" className="mt-1.5">
+                <Plus aria-hidden="true" />
+                {t('dashboard.noScheduleAction')}
+              </Button>
+            }
+          />
+        </div>
       )}
     </Widget>
   );
 }
 
-/* Time zones */
+/* Time zones: yours pinned on top, then each city with how far ahead or behind it is */
 
 const popularZones = [
   'Asia/Ho_Chi_Minh',
@@ -332,7 +492,23 @@ function savedZones(): string[] {
   } catch {
     // Unreadable storage falls back to the defaults.
   }
-  return ['Asia/Ho_Chi_Minh', 'Europe/London', 'Asia/Tokyo'];
+  return ['Europe/London', 'Asia/Tokyo', 'America/New_York'];
+}
+
+/** Old names some browsers still report, mapped to the ones the city list uses. */
+const zoneAliases: Record<string, string> = {
+  'Asia/Saigon': 'Asia/Ho_Chi_Minh',
+  'Asia/Calcutta': 'Asia/Kolkata',
+  'Asia/Rangoon': 'Asia/Yangon',
+};
+
+function homeZone() {
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Ho_Chi_Minh';
+    return zoneAliases[zone] ?? zone;
+  } catch {
+    return 'Asia/Ho_Chi_Minh';
+  }
 }
 
 function gmtOffset(zone: string, now: Date) {
@@ -341,16 +517,85 @@ function gmtOffset(zone: string, now: Date) {
       new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'shortOffset' })
         .formatToParts(now)
         .find((part) => part.type === 'timeZoneName')?.value ?? ''
-    );
+    ).replace('-', '−');
   } catch {
     return '';
   }
 }
 
+/** Wall clock in a zone: its calendar day key, the hour as a fraction, and minutes from UTC. */
+function wallClock(zone: string, now: Date) {
+  try {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-US', {
+        timeZone: zone,
+        hourCycle: 'h23',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+        .formatToParts(now)
+        .map((part) => [part.type, part.value]),
+    );
+    const [year, month, day, hour, minute] = ['year', 'month', 'day', 'hour', 'minute'].map((key) =>
+      Number(parts[key]),
+    ) as [number, number, number, number, number];
+    const asUtc = Date.UTC(year, month - 1, day, hour, minute);
+    const offset = Math.round((asUtc - Math.floor(now.getTime() / 60_000) * 60_000) / 60_000);
+    return { dayKey: year * 10_000 + month * 100 + day, hour: hour + minute / 60, offset };
+  } catch {
+    return { dayKey: 0, hour: now.getHours(), offset: 0 };
+  }
+}
+
+/** Night, dawn, day, dusk, night across 24 hours, with a dot at the current hour. */
+function DayRuler({ hour }: { hour: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="relative mt-2.5 block h-1 rounded-full bg-[linear-gradient(90deg,#2B3F6B_0%,#2B3F6B_20%,#F28A21_27%,#F7D774_35%,#9FE3F5_50%,#F7D774_66%,#F28A21_74%,#2B3F6B_80%,#2B3F6B_100%)] opacity-85"
+    >
+      <span
+        className="absolute -top-[3px] size-2.5 -translate-x-1/2 rounded-full border-[2.5px] border-ink bg-surface"
+        style={{ left: `${(hour / 24) * 100}%` }}
+      />
+    </span>
+  );
+}
+
+function Sky({ hour, className }: { hour: number; className?: string }) {
+  const { t } = useTranslation();
+  const day = hour >= 6 && hour < 18;
+  return (
+    <span
+      role="img"
+      aria-label={t(day ? 'dashboard.timezones.day' : 'dashboard.timezones.night')}
+      className={cn(
+        'grid size-[34px] shrink-0 place-items-center rounded-xl',
+        day
+          ? 'bg-[linear-gradient(160deg,#BDEBF7,#FEF3D9)]'
+          : 'bg-[linear-gradient(160deg,#1E2C4F,#3B4F80)]',
+        className,
+      )}
+    >
+      <BrandIcon name={day ? 'weather' : 'moon'} className="size-[22px]" />
+    </span>
+  );
+}
+
 function TimezoneWidget() {
   const { t, i18n } = useTranslation();
+  const [home] = useState(homeZone);
   const [zones, setZones] = useState(savedZones);
   const [adding, setAdding] = useState(false);
+  const [query, setQuery] = useState('');
+  const search = useRef<HTMLInputElement>(null);
+  // Opening the picker puts the cursor in its search box.
+  useEffect(() => {
+    if (adding) search.current?.focus();
+  }, [adding]);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 15000);
@@ -361,6 +606,25 @@ function TimezoneWidget() {
     t(`dashboard.cities.${zone}`, {
       defaultValue: zone.split('/').at(-1)?.replaceAll('_', ' ') ?? zone,
     });
+  const time = (zone: string) =>
+    now.toLocaleTimeString(i18n.language, {
+      timeZone: zone,
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+  const mine = wallClock(home, now);
+  const relative = (zone: string) => {
+    const clock = wallClock(zone, now);
+    const hours = Math.round(((clock.offset - mine.offset) / 60) * 2) / 2;
+    const gap =
+      hours === 0
+        ? t('dashboard.timezones.same')
+        : t(hours > 0 ? 'dashboard.timezones.ahead' : 'dashboard.timezones.behind', {
+            count: Math.abs(hours),
+          });
+    return { clock, text: `${gmtOffset(zone, now)} · ${gap}` };
+  };
 
   function save(next: string[]) {
     setZones(next);
@@ -371,80 +635,170 @@ function TimezoneWidget() {
     }
   }
 
+  const listed = zones.filter((zone) => zone !== home);
+  const needle = query.trim().toLocaleLowerCase(i18n.language);
+  const suggestions = popularZones.filter(
+    (zone) =>
+      zone !== home &&
+      !listed.includes(zone) &&
+      (!needle || city(zone).toLocaleLowerCase(i18n.language).includes(needle)),
+  );
+
   return (
     <Widget
-      title={t('dashboard.timezones.title')}
-      icon={<Clock3 />}
+      title={t(adding ? 'dashboard.timezones.add' : 'dashboard.timezones.title')}
+      icon="clock"
       action={
         <button
           type="button"
-          aria-label={t('dashboard.timezones.add')}
           aria-expanded={adding}
-          onClick={() => setAdding((open) => !open)}
-          className={iconButton}
+          onClick={() => {
+            setAdding((open) => !open);
+            setQuery('');
+          }}
+          className="inline-flex h-[30px] shrink-0 items-center gap-1 rounded-full border border-border bg-surface px-3 text-xs font-bold text-ink transition-colors hover:bg-surface-muted"
         >
-          <Plus className={cn('transition-transform', adding && 'rotate-45')} aria-hidden="true" />
+          {adding ? (
+            t('common.close')
+          ) : (
+            <>
+              <Plus className="size-3.5" aria-hidden="true" />
+              {t('dashboard.timezones.addShort')}
+            </>
+          )}
         </button>
       }
     >
-      <ul className="grid gap-1">
-        {zones.map((zone) => (
-          <li key={zone} className="group flex items-center gap-3 py-1.5">
-            <span
-              aria-hidden="true"
-              className="grid size-8 shrink-0 place-items-center rounded-full bg-surface-muted text-[11px] font-bold text-muted-foreground"
-            >
-              {city(zone).charAt(0)}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-semibold text-ink">{city(zone)}</span>
-              <span className="text-[11px] text-muted-foreground">{gmtOffset(zone, now)}</span>
-            </span>
-            <time
-              dateTime={now.toISOString()}
-              className="text-xl font-bold tracking-[-0.02em] text-ink tabular-nums"
-            >
-              {now.toLocaleTimeString(i18n.language, {
-                timeZone: zone,
-                hour: '2-digit',
-                minute: '2-digit',
-                hourCycle: 'h23',
-              })}
-            </time>
-            <button
-              type="button"
-              aria-label={t('dashboard.timezones.remove', { city: city(zone) })}
-              onClick={() => save(zones.filter((item) => item !== zone))}
-              className={cn(
-                iconButton,
-                'size-6 opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
-              )}
-            >
-              <X aria-hidden="true" />
-            </button>
-          </li>
-        ))}
-      </ul>
-      {adding && (
-        <ul className="mt-3 grid max-h-56 gap-0.5 overflow-y-auto rounded-xl bg-surface-muted p-1.5">
-          {popularZones
-            .filter((zone) => !zones.includes(zone))
-            .map((zone) => (
-              <li key={zone}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    save([...zones, zone]);
-                    setAdding(false);
-                  }}
-                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-surface"
-                >
-                  <span className="font-semibold">{city(zone)}</span>
-                  <span className="text-muted-foreground tabular-nums">{gmtOffset(zone, now)}</span>
-                </button>
+      {adding ? (
+        <div>
+          <label className="flex h-[42px] items-center gap-2 rounded-[14px] border-2 border-input bg-surface px-3.5 focus-within:border-[#2CCFD3]">
+            <BrandIcon name="search" className="size-[18px]" />
+            <input
+              ref={search}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={t('dashboard.timezones.search')}
+              aria-label={t('dashboard.timezones.search')}
+              className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted-foreground"
+            />
+          </label>
+          <ul className="mt-2.5 grid max-h-72 gap-0.5 overflow-y-auto rounded-2xl bg-surface-muted p-1.5">
+            {suggestions.map((zone) => {
+              const { clock, text } = relative(zone);
+              return (
+                <li key={zone}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      save([...listed, zone]);
+                      setAdding(false);
+                    }}
+                    className="group flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left hover:bg-surface"
+                  >
+                    <Sky hour={clock.hour} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-bold text-ink">
+                        {city(zone)}
+                      </span>
+                      <span className="block truncate text-[11px] text-muted-foreground">
+                        {text}
+                      </span>
+                    </span>
+                    <span className="text-sm font-extrabold text-ink tabular-nums">
+                      {time(zone)}
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="grid size-6 place-items-center rounded-lg bg-primary-soft text-primary group-hover:bg-primary group-hover:text-primary-foreground"
+                    >
+                      <Plus className="size-3.5" />
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+            {suggestions.length === 0 && (
+              <li className="px-2.5 py-3 text-center text-xs text-muted-foreground">
+                {t('dashboard.timezones.noMatch')}
               </li>
-            ))}
-        </ul>
+            )}
+          </ul>
+        </div>
+      ) : (
+        <>
+          <div className="rounded-[20px] bg-primary-soft/70 p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-extrabold tracking-[0.08em] text-primary uppercase">
+                  {t('dashboard.timezones.yours')}
+                </p>
+                <p className="mt-1 truncate text-[15px] font-bold text-ink">{city(home)}</p>
+                <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                  {now.toLocaleDateString(i18n.language, {
+                    timeZone: home,
+                    weekday: 'long',
+                    day: 'numeric',
+                    month: 'short',
+                  })}{' '}
+                  · {gmtOffset(home, now)}
+                </p>
+              </div>
+              <time
+                dateTime={now.toISOString()}
+                className="text-[38px] leading-none font-extrabold tracking-[-0.03em] text-ink tabular-nums"
+              >
+                {time(home)}
+              </time>
+            </div>
+            <DayRuler hour={mine.hour} />
+          </div>
+          <ul>
+            {listed.map((zone) => {
+              const { clock, text } = relative(zone);
+              const shift = Math.sign(clock.dayKey - mine.dayKey);
+              return (
+                <li key={zone} className="group border-t border-border py-3 first:border-t-0">
+                  <div className="flex items-center gap-3">
+                    <Sky hour={clock.hour} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-bold text-ink">
+                        {city(zone)}
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">{text}</span>
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={t('dashboard.timezones.remove', { city: city(zone) })}
+                      onClick={() => save(listed.filter((item) => item !== zone))}
+                      className={cn(
+                        iconButton,
+                        'opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
+                      )}
+                    >
+                      <X aria-hidden="true" />
+                    </button>
+                    {shift !== 0 && (
+                      <span className="rounded-md bg-surface-muted px-1.5 py-0.5 text-[10px] font-extrabold text-muted-foreground">
+                        {t(
+                          shift > 0
+                            ? 'dashboard.timezones.tomorrow'
+                            : 'dashboard.timezones.yesterday',
+                        )}
+                      </span>
+                    )}
+                    <time
+                      dateTime={now.toISOString()}
+                      className="text-[22px] font-extrabold tracking-[-0.02em] text-ink tabular-nums"
+                    >
+                      {time(zone)}
+                    </time>
+                  </div>
+                  <DayRuler hour={clock.hour} />
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
     </Widget>
   );

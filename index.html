@@ -2,9 +2,10 @@
 <html lang="vi" data-theme="light">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0e7c66" />
+    <meta name="theme-color" content="#0b6763" />
     <meta
       name="description"
       content="Wolfari — lên kế hoạch du lịch cùng bạn bè: lịch trình, bản đồ, quỹ chung và hành lý trong một nơi."
@@ -22,8 +23,206 @@
         } catch (e) {}
       })();
     </script>
+    <style>
+      /* Splash shown until the app mounts (src/main.tsx fades it out). */
+      #splash {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483647;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: radial-gradient(circle at 50% 42%, #ffffff 0%, #e6f7f6 60%, #cff0f2 100%);
+        font-family: 'Be Vietnam Pro', system-ui, sans-serif;
+        transition: opacity 220ms ease;
+      }
+      [data-theme='dark'] #splash {
+        background: radial-gradient(circle at 50% 42%, #173338 0%, #0e1416 65%);
+      }
+      #splash.splash-out {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .splash-mark {
+        position: relative;
+        width: 168px;
+        height: 168px;
+        display: grid;
+        place-items: center;
+      }
+      .splash-ring {
+        position: absolute;
+        inset: 0;
+        animation: splash-spin 6s linear infinite;
+      }
+      .splash-ring path {
+        stroke-dasharray: 1;
+        stroke-dashoffset: 1;
+        animation: splash-draw 700ms ease-out forwards;
+      }
+      .splash-ring path:nth-of-type(2) {
+        animation-delay: 120ms;
+      }
+      .splash-ring path:nth-of-type(3) {
+        animation-delay: 240ms;
+      }
+      .splash-ring path:nth-of-type(4) {
+        animation-delay: 360ms;
+      }
+      .splash-logo {
+        width: 108px;
+        height: auto;
+        animation: splash-pop 600ms 250ms cubic-bezier(0.3, 1.4, 0.5, 1) both;
+      }
+      .splash-word {
+        height: 34px;
+        width: auto;
+        animation: splash-up 500ms 450ms ease-out both;
+      }
+      .splash-word-dark,
+      [data-theme='dark'] .splash-word-light {
+        display: none;
+      }
+      [data-theme='dark'] .splash-word-dark {
+        display: block;
+      }
+      .splash-track {
+        position: relative;
+        width: 200px;
+        height: 24px;
+        margin-top: 18px;
+        animation: splash-up 500ms 600ms ease-out both;
+      }
+      .splash-track::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 10px;
+        height: 4px;
+        border-radius: 999px;
+        background: repeating-linear-gradient(
+          90deg,
+          rgba(11, 103, 99, 0.18) 0 8px,
+          transparent 8px 14px
+        );
+      }
+      .splash-plane {
+        position: absolute;
+        top: 0;
+        left: 0;
+        height: 24px;
+        animation: splash-fly 1.8s ease-in-out infinite;
+      }
+      .splash-plane::before {
+        content: '';
+        position: absolute;
+        right: 18px;
+        top: 10px;
+        width: 200px;
+        height: 4px;
+        border-radius: 999px;
+        background: linear-gradient(90deg, rgba(247, 181, 44, 0), #f7b52c);
+      }
+      @keyframes splash-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @keyframes splash-draw {
+        to {
+          stroke-dashoffset: 0;
+        }
+      }
+      @keyframes splash-pop {
+        from {
+          opacity: 0;
+          transform: scale(0.6) rotate(-12deg);
+        }
+      }
+      @keyframes splash-up {
+        from {
+          opacity: 0;
+          transform: translateY(10px);
+        }
+      }
+      @keyframes splash-fly {
+        from {
+          transform: translateX(-24px);
+          opacity: 0;
+        }
+        15% {
+          opacity: 1;
+        }
+        85% {
+          opacity: 1;
+        }
+        to {
+          transform: translateX(200px);
+          opacity: 0;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #splash *,
+        #splash *::before {
+          animation: none !important;
+          stroke-dashoffset: 0 !important;
+        }
+      }
+    </style>
   </head>
   <body>
+    <div id="splash" role="status" aria-label="Đang mở Wolfari">
+      <div class="splash-mark">
+        <svg class="splash-ring" viewBox="0 0 80 80" aria-hidden="true">
+          <path
+            d="M21.1 13A33 33 0 0 1 58.9 13"
+            fill="none"
+            stroke="#3BA5E3"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            pathLength="1"
+          />
+          <path
+            d="M67 21.1A33 33 0 0 1 67 58.9"
+            fill="none"
+            stroke="#2CCFD3"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            pathLength="1"
+          />
+          <path
+            d="M58.9 67A33 33 0 0 1 21.1 67"
+            fill="none"
+            stroke="#F7B52C"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            pathLength="1"
+          />
+          <path
+            d="M13 58.9A33 33 0 0 1 13 21.1"
+            fill="none"
+            stroke="#6CB33F"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            pathLength="1"
+          />
+        </svg>
+        <img class="splash-logo" src="/brand/wolfari-mark.png" alt="" />
+      </div>
+      <img class="splash-word splash-word-light" src="/brand/wolfari-wordmark.png" alt="" />
+      <img class="splash-word splash-word-dark" src="/brand/wolfari-wordmark-dark.png" alt="" />
+      <div class="splash-track" aria-hidden="true">
+        <svg class="splash-plane" viewBox="0 0 48 48" width="24" height="24">
+          <path
+            fill="#1BA6A8"
+            d="M39 22.3c2 0 3.6.8 3.6 1.7s-1.6 1.7-3.6 1.7H29.2l-7.6 10.6h-3.9l3.6-10.6h-6.6l-3 3.8H8.4l1.8-5.5-1.8-5.5h3.3l3 3.8h6.6l-3.6-10.6h3.9l7.6 10.6z"
+          />
+        </svg>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

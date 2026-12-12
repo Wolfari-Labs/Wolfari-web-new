@@ -1,11 +1,13 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Copy, Link2, Mail } from 'lucide-react';
+import { Check, Copy } from 'lucide-react';
+import { Link2, Mail } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogActions, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { Field, Input, Textarea } from '@/components/ui/input';
 import { toast } from '@/components/ui/toaster';
 import { EMAIL_PATTERN } from '@/features/auth/auth-links';
+import type { BrandIconName } from '@/components/brand/brand-icons';
 import { cn } from '@/lib/utils';
 import type { CreatedInvitation } from '../crew-repository';
 import { crewError } from '../crew-model';
@@ -87,7 +89,11 @@ export function InviteDialog({ tripId, trigger }: { tripId: string; trigger: Rea
       }}
     >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent title={t('crew.invite.title')} description={t('crew.invite.description')}>
+      <DialogContent
+        badge={{ icon: 'invitation' }}
+        title={t('crew.invite.title')}
+        description={t('crew.invite.description')}
+      >
         <div
           role="tablist"
           aria-label={t('crew.invite.how')}
@@ -176,6 +182,7 @@ export function DepartureDialog({
   defaultReason,
   pending,
   error,
+  icon = 'logout',
   onConfirm,
 }: {
   open: boolean;
@@ -186,6 +193,7 @@ export function DepartureDialog({
   defaultReason: string;
   pending: boolean;
   error: string | null;
+  icon?: BrandIconName;
   onConfirm: (reason: string) => void;
 }) {
   const { t } = useTranslation();
@@ -198,7 +206,7 @@ export function DepartureDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent title={title} description={body}>
+      <DialogContent title={title} description={body} badge={{ icon, tone: 'danger' }}>
         <form
           className="grid gap-4"
           onSubmit={(event) => {
@@ -223,14 +231,14 @@ export function DepartureDialog({
               {error}
             </p>
           )}
-          <div className="flex justify-end gap-2">
+          <DialogActions>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               {t('common.cancel')}
             </Button>
             <Button type="submit" variant="danger" loading={pending}>
               {confirm}
             </Button>
-          </div>
+          </DialogActions>
         </form>
       </DialogContent>
     </Dialog>

@@ -1,18 +1,20 @@
 import { useState, type FormEvent } from 'react';
 import { useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { CalendarClock, Info, ListChecks, Plus, Trash2, UserRound } from 'lucide-react';
+import { Plus } from 'lucide-react';
+import { CalendarClock, Info, ListChecks, Trash2, UserRound } from '@/components/brand/icons';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Input } from '@/components/ui/input';
 import { ErrorState } from '@/components/ui/states';
-import { toast } from '@/components/ui/toaster';
+import { retryAction, toast, undoAction } from '@/components/ui/toaster';
 import { localDate } from '@/features/plan/itinerary-model';
 import { formatPlanDay } from '@/features/plan/format';
 import { useTrip, useTripMembers } from '@/features/trips/queries';
 import type { Membership } from '@/features/trips/trips-repository';
+import type { TaskChange, TripTask } from '../tasks-repository';
 import { config } from '@/lib/config';
 import { cn } from '@/lib/utils';
 import { useTaskWrites, useTasks } from '../queries';
@@ -69,7 +71,39 @@ export function TasksPage() {
         ? !task.done && task.assignee_member_id === me
         : !task.done,
   );
-  const failed = () => toast({ title: t('tasks.failed'), tone: 'error' });
+  const failed = (retry?: () => void) =>
+    toast({
+      title: t('tasks.failed'),
+      tone: 'error',
+      action: retry ? retryAction(retry) : undefined,
+    });
+  const update = (id: string, change: TaskChange) =>
+    writes.update.mutate({ id, change }, { onError: () => failed(() => update(id, change)) });
+
+  /** Deletes a task; "Undo" puts it back with the same title, owner, due date and state. */
+  function remove(task: TripTask) {
+    writes.remove.mutate(task.id, {
+      onSuccess: () =>
+        toast({
+          title: t('tasks.removed', { title: task.title }),
+          tone: 'success',
+          action: undoAction(() =>
+            writes.create.mutate(
+              {
+                title: task.title,
+                assigneeMemberId: task.assignee_member_id,
+                dueDate: task.due_date,
+              },
+              {
+                onSuccess: (created) => task.done && update(created.id, { done: true }),
+                onError: () => failed(),
+              },
+            ),
+          ),
+        }),
+      onError: () => failed(() => remove(task)),
+    });
+  }
 
   function add(event: FormEvent) {
     event.preventDefault();
@@ -83,7 +117,7 @@ export function TasksPage() {
           setDue('');
           setFilter('open');
         },
-        onError: failed,
+        onError: () => failed(),
       },
     );
   }
@@ -206,12 +240,7 @@ export function TasksPage() {
                     aria-label={t(task.done ? 'tasks.reopen' : 'tasks.complete', {
                       title: task.title,
                     })}
-                    onChange={() =>
-                      writes.update.mutate(
-                        { id: task.id, change: { done: !task.done } },
-                        { onError: failed },
-                      )
-                    }
+                    onChange={() => update(task.id, { done: !task.done })}
                     className="size-5 shrink-0 accent-primary"
                   />
                   <span className="grid min-w-[12rem] flex-1 gap-0.5">
@@ -266,12 +295,7 @@ export function TasksPage() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() =>
-                          writes.update.mutate(
-                            { id: task.id, change: { assignee_member_id: me } },
-                            { onError: failed },
-                          )
-                        }
+                        onClick={() => update(task.id, { assignee_member_id: me })}
                       >
                         {t('tasks.take')}
                       </Button>
@@ -281,7 +305,7 @@ export function TasksPage() {
                         size="sm"
                         variant="ghost"
                         aria-label={t('tasks.remove', { title: task.title })}
-                        onClick={() => writes.remove.mutate(task.id, { onError: failed })}
+                        onClick={() => remove(task)}
                       >
                         <Trash2 aria-hidden="true" />
                       </Button>

@@ -2,15 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useMutation } from '@tanstack/react-query';
-import {
-  FlaskConical,
-  KeyRound,
-  MailCheck,
-  MailWarning,
-  ShieldCheck,
-  TriangleAlert,
-  X,
-} from 'lucide-react';
+import { FlaskConical, KeyRound, MailCheck, MailWarning, ShieldCheck, X } from 'lucide-react';
+import { TriangleAlert } from '@/components/brand/icons';
 import { useRepositories } from '@/app/repositories';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/input';

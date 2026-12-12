@@ -1,16 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Check,
-  ChevronDown,
-  Minus,
-  MoreHorizontal,
-  Pencil,
-  Plus,
-  Trash2,
-  UserRound,
-  UserRoundCheck,
-} from 'lucide-react';
+import { Check, ChevronDown, Minus, MoreHorizontal, Plus, UserRoundCheck } from 'lucide-react';
+import { Pencil, Trash2, UserRound } from '@/components/brand/icons';
 import { Avatar } from '@/components/ui/avatar';
 import {
   DropdownMenu,

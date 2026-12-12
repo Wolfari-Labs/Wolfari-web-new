@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { CheckCircle2, ChevronRight, Circle, ClipboardCheck } from 'lucide-react';
+import { ChevronRight, Circle } from 'lucide-react';
+import { CheckCircle2, ClipboardCheck } from '@/components/brand/icons';
 import { Skeleton } from '@/components/ui/card';
 import { SuggestionsButton } from '@/features/plan/components/suggestions-dialog';
 import { tripDates } from '@/features/plan/itinerary-model';

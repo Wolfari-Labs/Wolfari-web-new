@@ -1,15 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  BadgeCheck,
-  CalendarClock,
-  Check,
-  HandCoins,
-  Landmark,
-  QrCode,
-  Send,
-  X,
-} from 'lucide-react';
+import { Check, HandCoins, Landmark, QrCode, Send, X } from 'lucide-react';
+import { BadgeCheck, CalendarClock } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toaster';
 import { isApiError } from '@/lib/api/client';
@@ -23,6 +15,7 @@ import { useFundWrite, usePaymentAttempt } from '../queries';
 import { Money, Person, ReasonDialog, StatusChip } from './fund-shared';
 import { useFailureToast, type People } from '../fund-helpers';
 import { PaymentDialog } from './payment-dialog';
+import { celebrate } from '@/components/brand/confetti';
 
 type Tracker = ReturnType<typeof usePaymentTracker>;
 
@@ -76,7 +69,10 @@ function ContributionRow({
     act.mutate(
       { action },
       {
-        onSuccess: () => toast({ title: t(`fund.contributions.done.${action}`), tone: 'success' }),
+        onSuccess: () => {
+          toast({ title: t(`fund.contributions.done.${action}`), tone: 'success' });
+          if (action === 'confirm') celebrate();
+        },
         onError: failed,
       },
     );

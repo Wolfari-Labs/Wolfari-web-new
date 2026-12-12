@@ -2,11 +2,13 @@ import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
-import { Archive, ArchiveRestore, Crown, Trash2, type LucideIcon } from 'lucide-react';
+import { Archive, ArchiveRestore, Crown, type LucideIcon } from 'lucide-react';
+import { Trash2 } from '@/components/brand/icons';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
-import { Dialog, DialogContent } from '@/components/ui/dialog';
+import type { BrandIconName } from '@/components/brand/brand-icons';
+import { Dialog, DialogActions, DialogContent } from '@/components/ui/dialog';
 import { Field, Input, Textarea } from '@/components/ui/input';
 import { errorMessageKey } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
@@ -53,6 +55,7 @@ function LifecycleDialog({
   body,
   confirm,
   danger = false,
+  icon,
   defaultReason,
   pending,
   error,
@@ -66,6 +69,7 @@ function LifecycleDialog({
   body: string;
   confirm: string;
   danger?: boolean;
+  icon: BrandIconName;
   defaultReason: string;
   pending: boolean;
   error: string | null;
@@ -84,7 +88,11 @@ function LifecycleDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent title={title} description={body}>
+      <DialogContent
+        title={title}
+        description={body}
+        badge={{ icon, tone: danger ? 'danger' : 'primary' }}
+      >
         <form
           noValidate
           className="grid gap-4"
@@ -114,7 +122,7 @@ function LifecycleDialog({
               {error}
             </p>
           )}
-          <div className="flex flex-wrap justify-end gap-2">
+          <DialogActions>
             <Button
               type="button"
               variant="ghost"
@@ -131,7 +139,7 @@ function LifecycleDialog({
             >
               {confirm}
             </Button>
-          </div>
+          </DialogActions>
         </form>
       </DialogContent>
     </Dialog>
@@ -230,6 +238,7 @@ function ArchiveCard({ trip, onDone }: { trip: Trip; onDone: () => void }) {
         {t(`tripAccount.lifecycle.${key}.action`)}
       </Button>
       <LifecycleDialog
+        icon={archived ? 'sync' : 'trips'}
         open={command.open}
         onOpenChange={command.setOpen}
         title={t(`tripAccount.lifecycle.${key}.confirmTitle`, { name: trip.name })}
@@ -283,6 +292,7 @@ function TransferCard({ trip, onDone }: { trip: Trip; onDone: () => void }) {
         {t('tripAccount.lifecycle.transfer.action')}
       </Button>
       <LifecycleDialog
+        icon="crew"
         open={command.open}
         onOpenChange={command.setOpen}
         title={t('tripAccount.lifecycle.transfer.confirmTitle', { name: trip.name })}
@@ -365,6 +375,7 @@ function DeleteCard({ trip, onDone }: { trip: Trip; onDone: () => void }) {
         {t('tripAccount.lifecycle.delete.action')}
       </Button>
       <LifecycleDialog
+        icon="trash"
         open={command.open}
         onOpenChange={command.setOpen}
         title={t('tripAccount.lifecycle.delete.confirmTitle', { name: trip.name })}
@@ -437,6 +448,7 @@ export function ArchivedTripNotice({ trip }: { trip: Trip }) {
             {t('tripAccount.lifecycle.reopen.action')}
           </Button>
           <LifecycleDialog
+            icon="sync"
             open={command.open}
             onOpenChange={command.setOpen}
             title={t('tripAccount.lifecycle.reopen.confirmTitle', { name: trip.name })}

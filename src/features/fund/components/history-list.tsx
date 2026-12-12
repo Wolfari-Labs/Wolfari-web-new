@@ -1,16 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Bot,
-  HandCoins,
-  History,
-  Landmark,
-  Receipt,
-  Undo2,
-  UserRound,
-  Users,
-  type LucideIcon,
-} from 'lucide-react';
+import { Bot, HandCoins, History, Landmark, Undo2, type LucideIcon } from 'lucide-react';
+import { Receipt, UserRound, Users } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/states';

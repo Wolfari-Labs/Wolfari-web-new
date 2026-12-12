@@ -12,3 +12,10 @@ afterEach(async () => {
   // The i18n instance is shared across tests; a language switch must not leak.
   await i18n.changeLanguage('vi');
 });
+
+// jsdom has no pointer capture; Radix toasts (swipe to dismiss) call it when a toast is clicked.
+if (!Element.prototype.hasPointerCapture) {
+  Element.prototype.hasPointerCapture = () => false;
+  Element.prototype.setPointerCapture = () => undefined;
+  Element.prototype.releasePointerCapture = () => undefined;
+}

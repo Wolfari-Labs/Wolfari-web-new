@@ -1,5 +1,6 @@
 import { Suspense, lazy } from 'react';
 import { Link, Outlet, useSearchParams } from 'react-router';
+import { NavigationProgress, PageTransition } from '@/components/brand/motion';
 import { useTranslation } from 'react-i18next';
 import { Logo } from '@/components/brand/logo';
 import { PublicHeader } from './public-header';
@@ -31,7 +32,10 @@ export function PublicLayout() {
       <SkipLink />
       <PublicHeader />
       <main id="main" className="flex-1">
-        <Outlet />
+        <NavigationProgress />
+        <PageTransition>
+          <Outlet />
+        </PageTransition>
       </main>
       <SiteFooter />
       {authMode(params.get('auth')) && (

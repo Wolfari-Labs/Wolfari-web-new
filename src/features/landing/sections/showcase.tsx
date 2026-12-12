@@ -1,26 +1,21 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { ArrowRight, Languages, Plane, ShieldCheck, UserPlus, type LucideIcon } from 'lucide-react';
 import {
-  ArrowRight,
   Backpack,
   Bell,
   CalendarDays,
   CloudSun,
   FileDown,
-  Languages,
   Map as MapIcon,
   MapPin,
-  Plane,
   Receipt,
   Route as RouteIcon,
   Shirt,
-  ShieldCheck,
-  UserPlus,
   Users,
   Wallet,
-  type LucideIcon,
-} from 'lucide-react';
+} from '@/components/brand/icons';
 import { CONTAINER, PANEL, PANEL_CONTAINER } from '@/components/layout/page-grid';
 import { Avatar } from '@/components/ui/avatar';
 import { useSession } from '@/features/auth/session';

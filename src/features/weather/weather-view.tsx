@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import { CloudRain, CloudSun, Droplets, Sun } from 'lucide-react';
+import { Droplets, Sun } from 'lucide-react';
+import { CloudRain, CloudSun } from '@/components/brand/icons';
 import { formatPlanDay } from '@/features/plan/format';
 import { cn } from '@/lib/utils';
 import type { Credit, DailyForecast, WeatherResult } from './weather-repository';

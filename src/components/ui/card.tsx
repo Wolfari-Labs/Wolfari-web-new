@@ -42,7 +42,7 @@ export function Skeleton({ className, ...props }: ComponentProps<'div'>) {
   return (
     <div
       aria-hidden="true"
-      className={cn('animate-pulse rounded-md bg-surface-sunken', className)}
+      className={cn('brand-shimmer animate-pulse rounded-md bg-surface-sunken', className)}
       {...props}
     />
   );

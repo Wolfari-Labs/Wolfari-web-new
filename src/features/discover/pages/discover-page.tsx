@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CalendarRange, Compass, Leaf, MapPin, Plus, Sun, Wallet } from 'lucide-react';
+import { Leaf, Plus, Sun } from 'lucide-react';
+import { CalendarRange, Compass, MapPin, Wallet } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Photo } from '@/features/landing/media';
 import { CreateTripDialog } from '@/features/trips/components/create-trip-dialog';

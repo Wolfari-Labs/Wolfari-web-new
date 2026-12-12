@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { Dialog, DialogActions, DialogContent } from '@/components/ui/dialog';
 import { Field, Textarea } from '@/components/ui/input';
 import { formatVnd } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -88,7 +88,7 @@ export function ReasonDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent title={title}>
+      <DialogContent title={title} badge={{ icon: 'error', tone: 'danger' }}>
         <form
           className="grid gap-4"
           onSubmit={(event) => {
@@ -107,14 +107,14 @@ export function ReasonDialog({
               />
             )}
           </Field>
-          <div className="flex justify-end gap-2">
+          <DialogActions>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               {t('common.cancel')}
             </Button>
             <Button type="submit" variant="danger" loading={pending} disabled={!reason.trim()}>
               {t('fund.rejectConfirm')}
             </Button>
-          </div>
+          </DialogActions>
         </form>
       </DialogContent>
     </Dialog>

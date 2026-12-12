@@ -14,7 +14,13 @@ self.addEventListener('push', (event) => {
   }
   const title = typeof data.title === 'string' && data.title ? data.title : FALLBACK.title;
   const body = typeof data.body === 'string' && data.body ? data.body : FALLBACK.body;
-  event.waitUntil(self.registration.showNotification(title, { body, icon: '/favicon.svg' }));
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: '/brand/wolfari-icon-192.png',
+      badge: '/brand/wolfari-badge.png',
+    }),
+  );
 });
 
 self.addEventListener('notificationclick', (event) => {

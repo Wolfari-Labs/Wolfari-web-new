@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import { FileDown, FileText, Info } from 'lucide-react';
+import { FileText } from 'lucide-react';
+import { FileDown, Info } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { pdfErrorKey, pdfFileName, usePlanPdf } from '../plan-pdf';
 import type { Trip } from '../trips-repository';

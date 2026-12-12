@@ -1,18 +1,8 @@
-import {
-  Bell,
-  CalendarClock,
-  HandCoins,
-  Lock,
-  MailPlus,
-  Plane,
-  Users,
-  Backpack,
-  type LucideIcon,
-} from 'lucide-react';
+import type { BrandIconName } from '@/components/brand/brand-icon';
 import type { AppNotification } from './account-repository';
 
 interface Kind {
-  icon: LucideIcon;
+  icon: BrandIconName;
   tone: string;
   /** Workspace section the notification is about, if it belongs to a trip. */
   section: string | null;
@@ -22,26 +12,26 @@ interface Kind {
 const KINDS: [prefix: RegExp, kind: Kind][] = [
   [
     /^(CONTRIBUTION|EXPENSE|FUND|REFUND)/,
-    { icon: HandCoins, tone: 'bg-success-soft text-success', section: 'budget' },
+    { icon: 'fund', tone: 'bg-success-soft text-success', section: 'budget' },
   ],
-  [/^CLOSURE/, { icon: Lock, tone: 'bg-warning-soft text-warning', section: 'budget' }],
+  [/^CLOSURE/, { icon: 'closure', tone: 'bg-warning-soft text-warning', section: 'budget' }],
   [
     /^(TRIP_INVITATION|INVITATION)/,
-    { icon: MailPlus, tone: 'bg-info-soft text-info', section: 'crew' },
+    { icon: 'invitation', tone: 'bg-info-soft text-info', section: 'crew' },
   ],
-  [/^MEMBER/, { icon: Users, tone: 'bg-info-soft text-info', section: 'crew' }],
+  [/^MEMBER/, { icon: 'crew', tone: 'bg-info-soft text-info', section: 'crew' }],
   [
     /^(ACTIVITY|PLAN|REMINDER)/,
-    { icon: CalendarClock, tone: 'bg-primary-soft text-primary', section: 'itinerary' },
+    { icon: 'plan', tone: 'bg-primary-soft text-primary', section: 'itinerary' },
   ],
   [
     /^PACKING/,
-    { icon: Backpack, tone: 'bg-accent-soft text-accent-soft-foreground', section: 'packing' },
+    { icon: 'packing', tone: 'bg-accent-soft text-accent-soft-foreground', section: 'packing' },
   ],
-  [/^PRICE/, { icon: Plane, tone: 'bg-sun-soft text-sun-soft-foreground', section: 'itinerary' }],
+  [/^PRICE/, { icon: 'price', tone: 'bg-sun-soft text-sun-soft-foreground', section: 'itinerary' }],
 ];
 const FALLBACK: Kind = {
-  icon: Bell,
+  icon: 'bell',
   tone: 'bg-surface-muted text-muted-foreground',
   section: null,
 };

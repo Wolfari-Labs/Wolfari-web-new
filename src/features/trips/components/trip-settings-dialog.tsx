@@ -1,23 +1,18 @@
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { ArrowRight, Crown, FolderCog, Send, X, type LucideIcon } from 'lucide-react';
 import {
-  ArrowRight,
   BellRing,
-  Crown,
   FileDown,
-  FolderCog,
   ImagePlus,
   Info,
   Link2,
   PencilLine,
-  Send,
   Settings,
   Share2,
   Users,
-  X,
-  type LucideIcon,
-} from 'lucide-react';
+} from '@/components/brand/icons';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';

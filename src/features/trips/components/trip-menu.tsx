@@ -1,15 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Archive,
-  ArchiveRestore,
-  BellRing,
-  FileDown,
-  Loader2,
-  MoreHorizontal,
-  Settings,
-  Share2,
-} from 'lucide-react';
+import { Archive, ArchiveRestore, Loader2, MoreHorizontal } from 'lucide-react';
+import { BellRing, FileDown, Settings, Share2 } from '@/components/brand/icons';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,7 +9,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { toast } from '@/components/ui/toaster';
+import { retryAction, toast } from '@/components/ui/toaster';
 import { config } from '@/lib/config';
 import { pdfErrorKey, usePlanPdf } from '../plan-pdf';
 import type { TripSettingsSection } from '../trip-settings-sections';
@@ -40,7 +32,12 @@ export function TripMenu({
   function download() {
     pdf.mutate(undefined, {
       onSuccess: () => toast({ title: t('tripAccount.pdf.done'), tone: 'success' }),
-      onError: (failure) => toast({ title: t(pdfErrorKey(failure)), tone: 'error' }),
+      onError: (failure) =>
+        toast({
+          title: t(pdfErrorKey(failure)),
+          tone: 'error',
+          action: retryAction(download),
+        }),
       onSettled: () => setOpen(false),
     });
   }

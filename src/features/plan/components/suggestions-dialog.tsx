@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Info, Loader2, Plus, Sparkles } from 'lucide-react';
+import { Check, Loader2, Plus, Sparkles } from 'lucide-react';
+import { Info } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { errorMessageKey } from '@/components/ui/states';

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Copy, Landmark, Send, Wallet } from 'lucide-react';
+import { Copy, Landmark, Send } from 'lucide-react';
+import { Wallet } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
@@ -25,7 +26,7 @@ function CopyRow({ label, value, copyLabel }: { label: string; value: string; co
       return;
     }
     void navigator.clipboard.writeText(value).then(
-      () => toast({ title: t('fundAdvanced.pay.copied'), tone: 'success' }),
+      () => toast({ title: t('fundAdvanced.pay.copied'), tone: 'success', variant: 'pill' }),
       () => toast({ title: t('fundAdvanced.pay.copyFailed'), tone: 'error' }),
     );
   };
@@ -111,6 +112,7 @@ export function PaymentDialog({
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent
         title={t('fundAdvanced.pay.title', { amount })}
+        badge={{ icon: 'qr' }}
         description={t('fundAdvanced.pay.description')}
       >
         <div className="grid gap-5">

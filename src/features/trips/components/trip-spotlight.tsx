@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, Backpack, MapPin, Route, Users, Wallet, type LucideIcon } from 'lucide-react';
+import { ArrowRight, type LucideIcon } from 'lucide-react';
+import { Backpack, MapPin, Route, Users, Wallet } from '@/components/brand/icons';
 import { Avatar } from '@/components/ui/avatar';
 import { tripDayCount } from '@/lib/format';
 import { cn } from '@/lib/utils';

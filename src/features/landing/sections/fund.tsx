@@ -1,15 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import {
-  BadgeCheck,
-  BellRing,
-  Check,
-  CircleDashed,
-  Clock,
-  History,
-  QrCode,
-  Receipt,
-  ShieldCheck,
-} from 'lucide-react';
+import { Check, CircleDashed, History, QrCode, ShieldCheck } from 'lucide-react';
+import { BadgeCheck, BellRing, Clock, Receipt } from '@/components/brand/icons';
 import { PANEL, PANEL_CONTAINER } from '@/components/layout/page-grid';
 import { Avatar } from '@/components/ui/avatar';
 import { formatVnd } from '@/lib/format';
