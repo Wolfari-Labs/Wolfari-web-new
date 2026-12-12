@@ -34,6 +34,9 @@ import {
 import type { AdminRepository } from '@/features/admin/admin-repository';
 import { createMockAdminRepository } from '@/features/admin/admin-repository.mock';
 import { config } from '@/lib/config';
+import type { DresscodeRepository } from '@/features/dresscode/dresscode-types';
+import { createApiDresscodeRepository } from '@/features/dresscode/dresscode-repository';
+import { createMockDresscodeRepository } from '@/features/dresscode/dresscode-repository.mock';
 
 /** Every data source the UI uses. Each has a real (Gateway) and a mock implementation. */
 export interface Repositories {
@@ -44,6 +47,7 @@ export interface Repositories {
   crew: CrewRepository;
   account: AccountRepository;
   weather: WeatherRepository;
+  dresscode?: DresscodeRepository;
   /** Optional so test set-ups that predate it still type-check; both modes always provide it. */
   priceWatch?: PriceWatchRepository;
   /** Mock-only (no backend): seeded in memory in the demo, kept in this browser otherwise. */
@@ -64,6 +68,7 @@ export function createRepositories(mode: DataMode): Repositories {
       auth: createMockAuthRepository({ signedIn: false, remember: browserStorage() }),
       trips,
       plan,
+      dresscode: createMockDresscodeRepository(trips, plan),
       fund: createMockFundRepository(),
       crew: createMockCrewRepository(trips),
       account: createMockAccountRepository(),
@@ -80,6 +85,7 @@ export function createRepositories(mode: DataMode): Repositories {
     auth: createApiAuthRepository(),
     trips,
     plan,
+    dresscode: createApiDresscodeRepository(),
     fund: createApiFundRepository(),
     crew: createApiCrewRepository(),
     account: createApiAccountRepository(),

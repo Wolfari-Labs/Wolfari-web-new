@@ -156,31 +156,7 @@ const PACKING: Record<number, [string, string, string, boolean, number | null][]
 const DRESS: Record<
   number,
   [DressCode['scope_type'], number | null, string, string, string[] | null][]
-> = {
-  1: [
-    [
-      'TRIP',
-      null,
-      'Gọn nhẹ ngày mưa',
-      'Tông màu: xanh navy, xám, xanh rêu. Tháng 12 miền Trung hay mưa: đồ nhanh khô, áo mưa mỏng, dép quai hậu.',
-      null,
-    ],
-    [
-      'DAY',
-      1,
-      'Đồ bơi và áo khoác mỏng',
-      'Sáng tắm biển Mỹ Khê, chiều lên Bà Nà. Trên núi lạnh hơn dưới biển, nhớ mang áo khoác.',
-      null,
-    ],
-    [
-      'ACTIVITY',
-      7,
-      'Áo dài phố cổ',
-      'Tông màu: vàng, trắng, be. Áo dài hoặc váy sáng màu cho ảnh đêm hoa đăng.',
-      null,
-    ],
-  ],
-};
+> = {};
 
 const tripIndex = (tripId: string) => Number(tripId.slice(-12));
 const mockId = (prefix: string, trip: number, index: number) =>
@@ -225,6 +201,7 @@ function placeResult(tripId: string, seed: Seed): PlaceResult {
 const placeId = (seed: Seed) => `wolfari:${foldText(seed[0]).replaceAll(' ', '-')}`;
 
 function location(trip: Trip, seed: Seed, id: string, version: number): Location {
+  const place = placeResult(trip.id, seed);
   return {
     id,
     trip_id: trip.id,
@@ -232,7 +209,11 @@ function location(trip: Trip, seed: Seed, id: string, version: number): Location
     address: null,
     latitude: String(seed[1]),
     longitude: String(seed[2]),
-    metadata: {},
+    metadata: {
+      category: place.category,
+      ...(place.categories ? { categories: [...place.categories] } : {}),
+      category_group: place.category_group,
+    } as unknown as Location['metadata'],
     opening_hours: null,
     fetched_at: null,
     plan_version: version,

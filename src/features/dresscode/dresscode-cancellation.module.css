@@ -1,0 +1,100 @@
+.dialog {
+  inset: 50% auto auto 50%;
+  width: min(600px, calc(100vw - 32px));
+  max-height: 92dvh;
+  padding: 28px;
+  border-radius: 24px;
+  transform: none;
+  translate: -50% -50%;
+}
+
+.dialog > div:first-child {
+  align-items: flex-start;
+  margin-bottom: 28px;
+}
+
+.dialog > div:first-child > div {
+  min-width: 0;
+  gap: 0;
+}
+
+.dialog > div:first-child h2 {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+}
+
+.dialog > div:first-child > button {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.label {
+  margin-bottom: 10px;
+  color: var(--foreground);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.name {
+  border-radius: 16px;
+  padding: 16px 18px;
+  background: var(--surface-muted);
+  color: var(--foreground);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.description {
+  margin-top: 20px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 1.7;
+  white-space: pre-line;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+.actions > button {
+  min-height: 44px;
+  border-radius: 999px;
+  padding-right: 22px;
+  padding-left: 22px;
+}
+
+@media (max-width: 540px) {
+  .dialog {
+    padding: 22px 20px;
+    border-radius: 20px;
+  }
+
+  .dialog > div:first-child {
+    margin-bottom: 22px;
+  }
+
+  .dialog > div:first-child h2 {
+    font-size: 23px;
+  }
+
+  .name {
+    padding: 14px 16px;
+    font-size: 16px;
+  }
+
+  .actions {
+    flex-direction: column-reverse;
+    gap: 10px;
+    margin-top: 24px;
+  }
+}

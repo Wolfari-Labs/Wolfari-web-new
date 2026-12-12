@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams } from 'react-router';
+import { useLocation, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Clock3, Lock, MoreHorizontal, Pencil, Plus, Shirt, Sparkles, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -24,6 +24,9 @@ import { activityDate, byTimeThenPosition, localTime, tripDates } from '../itine
 import { pill, pillState } from '../map-model';
 import type { DressCode, DressScope } from '../plan-repository';
 import { isVersionConflict, useDeleteDressCode, usePlan } from '../queries';
+import { useRepositories } from '@/app/repositories';
+import { DresscodeWorkspace } from '@/features/dresscode/dresscode-workspace';
+import { readOutfitDiscoveryIntent } from '@/features/dresscode/outfit-discovery-model';
 
 type Filter = 'ALL' | DressScope;
 const FILTERS: Filter[] = ['ALL', 'TRIP', 'DAY', 'ACTIVITY'];
@@ -137,7 +140,7 @@ function LookCard({
             ))}
           </p>
         )}
-        <h4 className="text-lg leading-tight font-extrabold tracking-tight text-balance">
+        <h4 className="text-lg leading-tight font-bold tracking-tight text-balance">
           {dress.label}
         </h4>
         {palette.text && (
@@ -154,6 +157,36 @@ function LookCard({
  * fill the form, and the server can suggest dress codes for planned activities.
  */
 export function DressCodePage() {
+  const { dresscode } = useRepositories();
+  const { tripId = '' } = useParams();
+  const location = useLocation();
+  const trip = useTrip(tripId);
+  if (dresscode && trip.data)
+    return (
+      <DresscodeWorkspace
+        repository={dresscode}
+        trip={trip.data}
+        initialDiscovery={readOutfitDiscoveryIntent(location.state)}
+        fallback={<LegacyDressCodePage readOnly />}
+        renderLegacyCover={(dress, version) => (
+          <DressCover
+            tripId={tripId}
+            dressCode={{
+              id: dress.id,
+              label: dress.title,
+              plan_version: version,
+              reference_image_available: dress.reference_image_available,
+            }}
+            style={dressStyle(dress.title, dress.description ?? dress.public_description)}
+            className="size-full object-cover"
+          />
+        )}
+      />
+    );
+  return <LegacyDressCodePage />;
+}
+
+function LegacyDressCodePage({ readOnly = false }: { readOnly?: boolean }) {
   const { t, i18n } = useTranslation();
   const { tripId = '' } = useParams();
   const trip = useTrip(tripId);
@@ -179,7 +212,7 @@ export function DressCodePage() {
   const timeZone = trip.data.timezone;
   const dates = tripDates(trip.data);
   const writer = plan.data.capabilities.dress_codes_write;
-  const canEdit = plan.data.permissions.can_edit && writer;
+  const canEdit = !readOnly && plan.data.permissions.can_edit && writer;
   const activities = new Map(plan.data.activities.map((activity) => [activity.id, activity]));
   const all = plan.data.dress_codes;
   const shown = all.filter((dress) => filter === 'ALL' || dress.scope_type === filter);
@@ -235,7 +268,7 @@ export function DressCodePage() {
     <div className="h-full overflow-y-auto">
       <div className="mx-auto grid max-w-[1200px] grid-cols-1 gap-5 p-4 sm:p-6 lg:p-8">
         <header className="flex flex-wrap items-center gap-3">
-          <h2 className="min-w-48 flex-1 text-[32px] leading-tight font-extrabold tracking-[-0.03em] text-ink">
+          <h2 className="min-w-48 flex-1 text-[32px] leading-tight font-bold tracking-[-0.03em] text-ink">
             {t('planTools.dress.title')}
           </h2>
           <SuggestionsButton

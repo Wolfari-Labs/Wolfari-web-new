@@ -1,0 +1,12 @@
+{
+  "dresscode": {
+    "source": "Wolfari-backend/docs/api/dresscode.openapi.json",
+    "sha256": "9dbf3f36e091b4d32a3860640db03d5404e597f4aecd634c1bdca43823aed473",
+    "ref_label": "unknown"
+  },
+  "plan": {
+    "source": "Wolfari-backend/docs/api/plan.openapi.json",
+    "sha256": "c5a6389ac7d9cf4d3edc06d1bb63747e70381eebb987195c2d7e86faf3c8340d",
+    "ref_label": "6e87c730858f668175a9ba584d1944c202161f78"
+  }
+}

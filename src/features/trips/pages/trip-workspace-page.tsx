@@ -443,7 +443,7 @@ export function TripWorkspacePage() {
     );
 
   return (
-    <div className="grid min-h-dvh grid-rows-[auto_auto_1fr] bg-background lg:h-full lg:min-h-0 lg:grid-cols-[auto_minmax(0,1fr)] lg:grid-rows-[auto_minmax(0,1fr)]">
+    <div className="grid min-h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_1fr] bg-background lg:h-full lg:min-h-0 lg:grid-cols-[auto_minmax(0,1fr)] lg:grid-rows-[auto_minmax(0,1fr)]">
       {trip.isPending ? (
         <div className="flex items-center border-b border-border bg-surface px-6 py-4 lg:col-start-2 lg:row-start-1 lg:min-h-16">
           <Skeleton className="h-6 w-1/3" />
