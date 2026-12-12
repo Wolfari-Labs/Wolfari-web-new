@@ -21,3 +21,16 @@ createRoot(root).render(
     <App />
   </StrictMode>,
 );
+
+/** Fades out the splash from index.html once the app has painted, after a short minimum. */
+function hideSplash() {
+  const splash = document.getElementById('splash');
+  if (!splash) return;
+  const wait = Math.max(0, 900 - performance.now());
+  window.setTimeout(() => {
+    splash.classList.add('splash-out');
+    splash.addEventListener('transitionend', () => splash.remove(), { once: true });
+    window.setTimeout(() => splash.remove(), 400);
+  }, wait);
+}
+requestAnimationFrame(() => requestAnimationFrame(hideSplash));
