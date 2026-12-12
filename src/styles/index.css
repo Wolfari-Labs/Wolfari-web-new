@@ -811,3 +811,188 @@ svg[data-icon] {
     display: none;
   }
 }
+
+/* Toasts: new ones slide in, a stack of up to three folds into a deck until pointed at */
+.toast-stack {
+  --toast-dir: -1;
+}
+@media (min-width: 40rem) {
+  .toast-stack {
+    --toast-dir: 1;
+  }
+}
+.toast-stack > li {
+  grid-area: 1 / 1;
+  z-index: calc(10 - var(--toast-depth, 0));
+  transform-origin: 50% calc(50% + 50% * var(--toast-dir));
+  transform: translateY(calc(var(--toast-depth, 0) * 10px * var(--toast-dir)))
+    scale(calc(1 - var(--toast-depth, 0) * 0.04));
+  opacity: calc(1 - var(--toast-depth, 0) * 0.25);
+  transition:
+    transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.1),
+    opacity 0.3s ease;
+}
+.toast-stack:is(:hover, :focus-within) > li {
+  grid-area: auto;
+  transform: none;
+  opacity: 1;
+}
+.toast-stack:is(:hover, :focus-within) .toast-more {
+  display: none;
+}
+.toast-item[data-state='open'] {
+  animation: toast-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+}
+.toast-item[data-state='open'] .toast-icon {
+  animation: toast-icon 0.5s 0.1s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+}
+.toast-item[data-state='closed'] {
+  animation: toast-out 0.2s ease-in both;
+}
+.toast-item[data-swipe='move'] {
+  transform: translateX(var(--radix-toast-swipe-move-x));
+  transition: none;
+}
+.toast-item[data-swipe='cancel'] {
+  transform: none;
+}
+.toast-item[data-swipe='end'] {
+  animation: toast-swipe 0.2s ease-out both;
+}
+.toast-ring {
+  stroke-dasharray: 100 100;
+  animation: toast-ring linear forwards;
+}
+.toast-stack:is(:hover, :focus-within) .toast-ring {
+  animation-play-state: paused;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    translate: 0 calc(24px * var(--toast-dir) * -1);
+  }
+}
+@media (min-width: 40rem) {
+  @keyframes toast-in {
+    0% {
+      opacity: 0;
+      translate: 48px 0;
+    }
+    70% {
+      opacity: 1;
+      translate: -4px 0;
+    }
+    100% {
+      translate: 0 0;
+    }
+  }
+}
+@keyframes toast-icon {
+  0% {
+    scale: 0.3;
+    rotate: -20deg;
+    opacity: 0;
+  }
+  60% {
+    scale: 1.14;
+    opacity: 1;
+  }
+}
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+@keyframes toast-swipe {
+  from {
+    transform: translateX(var(--radix-toast-swipe-end-x));
+  }
+  to {
+    transform: translateX(110%);
+    opacity: 0;
+  }
+}
+@keyframes toast-ring {
+  to {
+    stroke-dasharray: 0 100;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast-item[data-state],
+  .toast-item .toast-icon,
+  .toast-stack > li {
+    animation: none !important;
+    transition: none;
+  }
+  .toast-ring {
+    animation: none;
+  }
+}
+
+/* Dialog badge: the compass ring draws itself, the dots pop, then the icon springs in */
+.dialog-badged[data-state='open'] {
+  animation: dialog-badge-in 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+.dialog-badged .dialog-actions {
+  margin-top: 0.5rem;
+}
+.dialog-badged .dialog-actions > * {
+  flex: 1 1 0;
+  height: 2.875rem;
+  border-radius: 1rem;
+}
+.compass-badge-arc {
+  stroke-dasharray: 1;
+  animation: compass-badge-arc 0.6s 0.08s ease-out both;
+}
+.compass-badge-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: compass-badge-dot 0.4s 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
+}
+.compass-badge-icon {
+  animation: compass-badge-icon 0.5s 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+}
+@keyframes dialog-badge-in {
+  from {
+    opacity: 0;
+    scale: 0.92;
+  }
+}
+@media (max-width: 39.99rem) {
+  @keyframes dialog-badge-in {
+    from {
+      opacity: 0;
+      translate: 0 40px;
+    }
+  }
+}
+@keyframes compass-badge-arc {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes compass-badge-dot {
+  from {
+    scale: 0;
+  }
+}
+@keyframes compass-badge-icon {
+  from {
+    opacity: 0;
+    scale: 0.3;
+    rotate: -20deg;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dialog-badged[data-state='open'],
+  .compass-badge-arc,
+  .compass-badge-dot,
+  .compass-badge-icon {
+    animation: none;
+  }
+}

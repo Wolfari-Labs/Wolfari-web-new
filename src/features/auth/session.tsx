@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -25,6 +26,9 @@ interface SessionValue {
   logout(): Promise<void>;
   /** Shows a profile the server just returned (after editing it) everywhere at once. */
   setProfile(profile: Profile): void;
+  /** The session ended on its own (the refresh failed), not by signing out: say so once. */
+  expired: boolean;
+  dismissExpired(): void;
 }
 
 const SessionContext = createContext<SessionValue | null>(null);
@@ -34,6 +38,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [status, setStatus] = useState<Status>('loading');
+  const [expired, setExpired] = useState(false);
+  const leaving = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -55,6 +61,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     () =>
       tokens.subscribe(() => {
         if (!tokens.get() && status === 'authenticated') {
+          if (!leaving.current) setExpired(true);
           setProfile(null);
           setStatus('anonymous');
           queryClient.clear();
@@ -68,11 +75,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const next = await auth.login(email, password);
       setProfile(next);
       setStatus('authenticated');
+      setExpired(false);
     },
     [auth],
   );
   const register = useCallback((input: RegisterInput) => auth.register(input), [auth]);
   const logout = useCallback(async () => {
+    // Signing out on purpose clears the token too; that is not an expired session.
+    leaving.current = true;
     try {
       // This browser stops receiving the account's pushes before the session ends (bounded).
       await forgetBrowserPush(account, profile?.id).catch(() => undefined);
@@ -81,12 +91,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setProfile(null);
       setStatus('anonymous');
       queryClient.clear();
+      leaving.current = false;
     }
   }, [account, auth, profile, queryClient]);
 
+  const dismissExpired = useCallback(() => setExpired(false), []);
   const value = useMemo(
-    () => ({ status, profile, login, register, logout, setProfile }),
-    [status, profile, login, register, logout],
+    () => ({ status, profile, login, register, logout, setProfile, expired, dismissExpired }),
+    [status, profile, login, register, logout, expired, dismissExpired],
   );
   return <SessionContext value={value}>{children}</SessionContext>;
 }

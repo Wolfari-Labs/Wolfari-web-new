@@ -50,6 +50,9 @@ describe('browser push', () => {
     expect(ask).not.toHaveBeenCalled();
 
     await user.click(section.getByRole('button', { name: 'Bật cho trình duyệt này' }));
+    // Our own explanation comes first; the browser is asked only after "Allow".
+    expect(ask).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole('button', { name: 'Cho phép' }));
     expect(await section.findByText('Đã đăng ký trình duyệt này.')).toBeInTheDocument();
     expect(ask).toHaveBeenCalledOnce();
     expect(register).toHaveBeenCalledOnce();
@@ -68,6 +71,7 @@ describe('browser push', () => {
     const register = vi.spyOn(account, 'registerDevice');
     const section = within(await panel());
     await user.click(await section.findByRole('button', { name: 'Bật cho trình duyệt này' }));
+    await user.click(await screen.findByRole('button', { name: 'Cho phép' }));
     expect(await section.findByText(/Bạn đã chặn thông báo của Wolfari/)).toBeInTheDocument();
     expect(
       section.queryByRole('button', { name: 'Bật cho trình duyệt này' }),

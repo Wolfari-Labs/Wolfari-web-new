@@ -1,8 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Popover } from 'radix-ui';
-import { ArrowRight, Bell, CheckCheck } from 'lucide-react';
+import { ArrowRight, CheckCheck } from 'lucide-react';
+import { Bell } from '@/components/brand/icons';
+import { BrandIcon } from '@/components/brand/brand-icon';
+import { useRepositories } from '@/app/repositories';
+import { toast } from '@/components/ui/toaster';
 import { cn } from '@/lib/utils';
 import type { AppNotification } from '../account-repository';
 import { notificationKind, notificationLink, relativeTime } from '../notification-model';
@@ -30,7 +34,7 @@ export function NotificationItem({
       )}
     >
       <span className={cn('grid size-11 shrink-0 place-items-center rounded-2xl', kind.tone)}>
-        <kind.icon className="size-5" aria-hidden="true" />
+        <BrandIcon name={kind.icon} className="size-7" />
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex items-start gap-2">
@@ -76,6 +80,53 @@ export function NotificationItem({
   );
 }
 
+/**
+ * When the unread count goes up after the first load, the newest notification slides in as a
+ * popup with "View" (opens its trip page and marks it read). Only one, however many arrived.
+ */
+function usePopupOnNew(count: number | undefined, onOpen: (item: AppNotification) => void) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { account } = useRepositories();
+  const last = useRef<number | undefined>(undefined);
+  const shown = useRef<string | null>(null);
+  const open = useRef(onOpen);
+  useEffect(() => {
+    open.current = onOpen;
+  });
+  useEffect(() => {
+    const before = last.current;
+    last.current = count;
+    if (before === undefined || count === undefined || count <= before) return;
+    const controller = new AbortController();
+    void account
+      .notifications({ unread: true, limit: 1 }, controller.signal)
+      .then(({ items: [item] }) => {
+        if (!item || item.id === shown.current) return;
+        shown.current = item.id;
+        const kind = notificationKind(item.type);
+        const link = notificationLink(item);
+        toast({
+          title: item.title,
+          description: item.body,
+          variant: 'notice',
+          notice: { icon: kind.icon, tile: kind.tone, eyebrow: t('notifications.popupEyebrow') },
+          action: link
+            ? {
+                label: t('notifications.popupOpen'),
+                onClick: () => {
+                  open.current(item);
+                  void navigate(link);
+                },
+              }
+            : undefined,
+        });
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [account, count, navigate, t]);
+}
+
 /** Header bell: unread count, and the latest notifications in a panel. */
 export function NotificationBell() {
   const { t } = useTranslation();
@@ -87,6 +138,14 @@ export function NotificationBell() {
   const items = latest.data?.pages.flatMap((page) => page.items) ?? [];
   const count = unread.data?.count ?? 0;
   const label = count > 99 || unread.data?.more ? '99+' : String(count);
+  usePopupOnNew(unread.data?.count, (item) => markRead.mutate([item]));
+  // Ring the bell (and pop the badge) each time the unread count goes up.
+  const [seen, setSeen] = useState(count);
+  const [rings, setRings] = useState(0);
+  if (count !== seen) {
+    if (count > seen) setRings(rings + 1);
+    setSeen(count);
+  }
 
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
@@ -94,11 +153,14 @@ export function NotificationBell() {
         aria-label={count ? t('notifications.bellUnread', { count }) : t('notifications.title')}
         className="relative grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-surface-muted hover:text-foreground"
       >
-        <Bell className="size-5" aria-hidden="true" />
+        <span key={rings} className={rings ? 'icon-ring-once grid' : 'grid'}>
+          <Bell className="size-5" aria-hidden="true" />
+        </span>
         {count > 0 && (
           <span
+            key={`badge-${rings}`}
             aria-hidden="true"
-            className="absolute -top-0.5 -right-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-danger px-1 text-[10px] font-extrabold text-white ring-2 ring-surface"
+            className="absolute -top-0.5 -right-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-danger px-1 text-[10px] font-extrabold text-white ring-2 ring-surface motion-safe:animate-[icon-pop_420ms_ease-out]"
           >
             {label}
           </span>

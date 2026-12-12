@@ -18,8 +18,11 @@ export const vi = {
     appName: 'Wolfari',
     tagline: 'Lên kế hoạch thông minh. Đi cùng nhau.',
     loading: 'Đang tải…',
+    undo: 'Hoàn tác',
     retry: 'Thử lại',
     cancel: 'Huỷ',
+    moreCount_one: '+{{count}} khác',
+    moreCount_other: '+{{count}} khác',
     close: 'Đóng',
     save: 'Lưu',
     create: 'Tạo',
@@ -62,6 +65,31 @@ export const vi = {
     label: 'Ngôn ngữ',
     vi: 'Tiếng Việt',
     en: 'English',
+  },
+  system: {
+    expired: {
+      title: 'Phiên đăng nhập đã hết hạn',
+      body: 'Để giữ an toàn cho tài khoản, bạn cần đăng nhập lại. Những gì đã lưu vẫn còn nguyên.',
+      action: 'Đăng nhập lại',
+    },
+    offline: {
+      title: 'Mất kết nối mạng',
+      body: 'Wolfari sẽ tự kết nối lại khi có mạng. Thay đổi chưa lưu vẫn ở trên máy, đừng đóng trang nhé.',
+      action: 'Đã hiểu',
+      back: 'Đã kết nối lại',
+    },
+    update: {
+      title: 'Có phiên bản mới',
+      body: 'Wolfari vừa được cập nhật. Tải lại trang để dùng bản mới nhất.',
+      later: 'Để sau',
+      reload: 'Tải lại',
+    },
+    push: {
+      title: 'Bật thông báo cho chuyến đi?',
+      body: 'Wolfari sẽ báo khi có lời mời, lịch trình thay đổi, góp quỹ hay giá vé giảm. Trình duyệt sẽ hỏi bạn thêm một lần nữa.',
+      allow: 'Cho phép',
+      later: 'Để sau',
+    },
   },
   auth: {
     loginTitle: 'Chào mừng trở lại',
@@ -1037,6 +1065,8 @@ export const vi = {
     },
   },
   notifications: {
+    popupEyebrow: 'Thông báo mới · vừa xong',
+    popupOpen: 'Xem',
     title: 'Thông báo',
     latest: 'Thông báo mới nhất',
     bellUnread_one: 'Thông báo, {{count}} chưa đọc',

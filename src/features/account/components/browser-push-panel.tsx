@@ -1,17 +1,17 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   BellOff,
-  BellRing,
   FlaskConical,
-  Info,
   Loader2,
   MonitorSmartphone,
   ShieldAlert,
-  TriangleAlert,
   type LucideIcon,
 } from 'lucide-react';
+import { BellRing, Info, TriangleAlert } from '@/components/brand/icons';
 import { useRepositories } from '@/app/repositories';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogActions, DialogContent } from '@/components/ui/dialog';
 import { config } from '@/lib/config';
 import { cn } from '@/lib/utils';
 import { isMockPush, type PushDemo } from '../browser-push';
@@ -51,6 +51,7 @@ export function BrowserPushPanel({ pushEnabled }: { pushEnabled: boolean }) {
   const { t } = useTranslation();
   const { account } = useRepositories();
   const push = useBrowserPush();
+  const [asking, setAsking] = useState(false);
   const Icon = ICON[push.state];
   const canEnable = ['idle', 'error'].includes(push.state);
   const canDisable = ['registered', 'error'].includes(push.state);
@@ -101,10 +102,35 @@ export function BrowserPushPanel({ pushEnabled }: { pushEnabled: boolean }) {
         )}
         <div className="flex flex-wrap gap-2">
           {canEnable && (
-            <Button loading={push.busy} onClick={push.enable}>
+            <Button
+              loading={push.busy}
+              // A first time is explained in our own words before the browser's prompt.
+              onClick={() => (push.state === 'idle' ? setAsking(true) : void push.enable())}
+            >
               {push.state === 'error' ? t('tripAccount.push.retry') : t('tripAccount.push.enable')}
             </Button>
           )}
+          <Dialog open={asking} onOpenChange={setAsking}>
+            <DialogContent
+              title={t('system.push.title')}
+              description={t('system.push.body')}
+              badge={{ icon: 'bell', tone: 'primary' }}
+            >
+              <DialogActions>
+                <Button variant="outline" onClick={() => setAsking(false)}>
+                  {t('system.push.later')}
+                </Button>
+                <Button
+                  onClick={() => {
+                    setAsking(false);
+                    void push.enable();
+                  }}
+                >
+                  {t('system.push.allow')}
+                </Button>
+              </DialogActions>
+            </DialogContent>
+          </Dialog>
           {canDisable && (
             <Button variant="outline" disabled={push.busy} onClick={() => void push.disable()}>
               {t('tripAccount.push.disable')}

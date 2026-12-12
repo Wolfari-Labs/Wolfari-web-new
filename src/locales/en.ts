@@ -18,8 +18,11 @@ export const en: Messages = {
     appName: 'Wolfari',
     tagline: 'Plan smarter. Travel together.',
     loading: 'Loading…',
+    undo: 'Undo',
     retry: 'Try again',
     cancel: 'Cancel',
+    moreCount_one: '+{{count}} more',
+    moreCount_other: '+{{count}} more',
     close: 'Close',
     save: 'Save',
     create: 'Create',
@@ -62,6 +65,31 @@ export const en: Messages = {
     label: 'Language',
     vi: 'Tiếng Việt',
     en: 'English',
+  },
+  system: {
+    expired: {
+      title: 'Your session has expired',
+      body: 'To keep your account safe, please sign in again. Everything you saved is still there.',
+      action: 'Sign in again',
+    },
+    offline: {
+      title: 'You are offline',
+      body: 'Wolfari will reconnect when the network is back. Unsaved changes stay on this device, so keep the page open.',
+      action: 'Got it',
+      back: 'Back online',
+    },
+    update: {
+      title: 'A new version is available',
+      body: 'Wolfari has just been updated. Reload the page to use the latest version.',
+      later: 'Later',
+      reload: 'Reload',
+    },
+    push: {
+      title: 'Turn on trip notifications?',
+      body: 'Wolfari will tell you about invitations, plan changes, contributions and price drops. Your browser will ask you once more.',
+      allow: 'Allow',
+      later: 'Not now',
+    },
   },
   auth: {
     loginTitle: 'Welcome back',
@@ -1036,6 +1064,8 @@ export const en: Messages = {
     },
   },
   notifications: {
+    popupEyebrow: 'New · just now',
+    popupOpen: 'View',
     title: 'Notifications',
     latest: 'Latest notifications',
     bellUnread_one: 'Notifications, {{count}} unread',
