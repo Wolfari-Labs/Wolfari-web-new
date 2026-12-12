@@ -2,24 +2,29 @@ import { useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useOutletContext, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
-  AlertTriangle,
-  CalendarPlus,
-  Backpack,
-  CheckCircle2,
+  BellOff,
   ChevronRight,
-  Clock3,
-  CloudSun,
   HandCoins,
   MailQuestion,
-  MapPin,
   Plane,
   Plus,
   ReceiptText,
+  type LucideIcon,
+} from 'lucide-react';
+import {
+  AlertTriangle,
+  CalendarPlus,
+  Backpack,
+  BellRing,
+  CheckCircle2,
+  Clock3,
+  CloudSun,
+  ListChecks,
+  MapPin,
   Route,
   Users,
   Wallet,
-  type LucideIcon,
-} from 'lucide-react';
+} from '@/components/brand/icons';
 import { useRepositories } from '@/app/repositories';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge, Skeleton } from '@/components/ui/card';
@@ -331,17 +336,27 @@ function FundCard({ trip }: { trip: Trip }) {
       ) : !fund.data ? (
         t('overview.fund.none')
       ) : (
-        <>
-          <span>
-            {t('overview.fund.balance')}{' '}
-            <span className={strong}>{formatVnd(fund.data.current_balance, i18n.language)}</span>
+        <span className="mt-1 grid gap-3">
+          <span className="grid gap-0.5">
+            <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+              {t('overview.fund.balance')}
+            </span>
+            <span className="text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-ink tabular-nums">
+              {formatVnd(fund.data.current_balance, i18n.language)}
+            </span>
           </span>
-          <span>
-            {owed?.amount
-              ? t('overview.fund.owe', { amount: formatVnd(owed.amount, i18n.language) })
-              : t('overview.fund.settled')}
-          </span>
-        </>
+          {owed?.amount ? (
+            <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-1 text-xs font-semibold text-warning">
+              <HandCoins className="size-3.5 shrink-0" aria-hidden="true" />
+              {t('overview.fund.owe', { amount: formatVnd(owed.amount, i18n.language) })}
+            </span>
+          ) : (
+            <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 text-xs font-semibold text-success">
+              <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
+              {t('overview.fund.settled')}
+            </span>
+          )}
+        </span>
       )}
     </StatusCard>
   );
@@ -363,27 +378,47 @@ function PackingCard({ trip, plan }: { trip: Trip; plan: ReturnType<typeof usePl
       ) : items.length === 0 ? (
         t('overview.packing.none')
       ) : (
-        <>
-          <span className={strong}>
-            {t('overview.packing.progress', { done, total: items.length })}
-          </span>
-          <span
-            role="progressbar"
-            aria-label={t('workspace.tabs.packing')}
-            aria-valuemin={0}
-            aria-valuemax={items.length}
-            aria-valuenow={done}
-            className="h-1.5 overflow-hidden rounded-full bg-surface-muted"
-          >
+        <span className="mt-1 grid gap-3">
+          <span className="grid gap-2">
+            <span className="flex items-end justify-between gap-3">
+              <span className="grid gap-0.5">
+                <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                  {t('overview.packing.ready')}
+                </span>
+                <span className="text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-ink tabular-nums">
+                  {t('overview.packing.progress', { done, total: items.length })}
+                </span>
+              </span>
+              <span className="pb-1 text-sm font-bold text-primary tabular-nums">
+                {Math.round((done / items.length) * 100)}%
+              </span>
+            </span>
             <span
-              className="block h-full rounded-full bg-primary"
-              style={{ width: `${(done / items.length) * 100}%` }}
-            />
+              role="progressbar"
+              aria-label={t('workspace.tabs.packing')}
+              aria-valuemin={0}
+              aria-valuemax={items.length}
+              aria-valuenow={done}
+              className="h-1 overflow-hidden rounded-full bg-surface-muted"
+            >
+              <span
+                className="block h-full rounded-full bg-primary transition-[width]"
+                style={{ width: `${(done / items.length) * 100}%` }}
+              />
+            </span>
           </span>
-          <span>
-            {mine ? t('overview.packing.mine', { count: mine }) : t('overview.packing.mineDone')}
-          </span>
-        </>
+          {mine ? (
+            <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-1 text-xs font-semibold text-warning">
+              <Clock3 className="size-3.5 shrink-0" aria-hidden="true" />
+              {t('overview.packing.mine', { count: mine })}
+            </span>
+          ) : (
+            <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 text-xs font-semibold text-success">
+              <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
+              {t('overview.packing.mineDone')}
+            </span>
+          )}
+        </span>
       )}
     </StatusCard>
   );
@@ -404,16 +439,46 @@ function PlanCard({ trip, plan }: { trip: Trip; plan: ReturnType<typeof usePlan>
       ) : plan.isError ? (
         t('overview.unavailable')
       ) : (
-        <>
-          <span className={strong}>
-            {t('workspace.daysPlanned', { planned, total: dates.length })}
+        <span className="mt-1 grid gap-3">
+          <span className="grid gap-2">
+            <span className="flex items-end justify-between gap-3">
+              <span className="grid gap-0.5">
+                <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                  {t('overview.plan.planned')}
+                </span>
+                <span className="text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-ink tabular-nums">
+                  {t('overview.plan.days', { planned, total: dates.length })}
+                </span>
+              </span>
+              <span className="pb-1 text-sm font-bold text-primary tabular-nums">
+                {dates.length ? Math.round((planned / dates.length) * 100) : 0}%
+              </span>
+            </span>
+            <span
+              role="progressbar"
+              aria-label={t('workspace.tabs.itinerary')}
+              aria-valuemin={0}
+              aria-valuemax={dates.length}
+              aria-valuenow={planned}
+              className="h-1 overflow-hidden rounded-full bg-surface-muted"
+            >
+              <span
+                className="block h-full rounded-full bg-primary transition-[width]"
+                style={{ width: `${dates.length ? (planned / dates.length) * 100 : 0}%` }}
+              />
+            </span>
           </span>
-          <span>
-            {t('overview.plan.activities', { count: plan.data.activities.length })}
-            {' · '}
-            {t('overview.plan.places', { count: plan.data.selected_locations.length })}
+          <span className="flex flex-wrap gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-muted px-2.5 py-1 text-xs font-semibold text-foreground">
+              <ListChecks className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+              {t('overview.plan.activities', { count: plan.data.activities.length })}
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-muted px-2.5 py-1 text-xs font-semibold text-foreground">
+              <MapPin className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+              {t('overview.plan.places', { count: plan.data.selected_locations.length })}
+            </span>
           </span>
-        </>
+        </span>
       )}
     </StatusCard>
   );
@@ -436,17 +501,35 @@ function PricesCard({ trip }: { trip: Trip }) {
       ) : all.length === 0 ? (
         t('overview.prices.none')
       ) : (
-        <>
-          <span className={strong}>{t('overview.prices.live', { count: live.length })}</span>
-          <span>
-            {alerted
-              ? t('overview.prices.alert', {
-                  route: routeOf(alerted),
-                  price: formatVnd(alerted.last_alert_price ?? '0', i18n.language),
-                })
-              : t('overview.prices.noAlert')}
+        <span className="mt-1 grid gap-3">
+          <span className="grid gap-0.5">
+            <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+              {t('overview.prices.watching')}
+            </span>
+            <span className="text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-ink tabular-nums">
+              {t('overview.prices.live', { count: live.length })}
+            </span>
           </span>
-        </>
+          {alerted ? (
+            <span className="flex items-center gap-3 rounded-2xl bg-primary-soft/60 px-3 py-2.5">
+              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-surface text-primary">
+                <BellRing className="size-4" aria-hidden="true" />
+              </span>
+              <span className="grid min-w-0 flex-1 gap-0.5">
+                <span className="text-xs text-muted-foreground">{t('overview.prices.alert')}</span>
+                <span className="truncate font-bold text-ink">{routeOf(alerted)}</span>
+              </span>
+              <span className="shrink-0 font-extrabold text-primary tabular-nums">
+                {formatVnd(alerted.last_alert_price ?? '0', i18n.language)}
+              </span>
+            </span>
+          ) : (
+            <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-surface-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">
+              <BellOff className="size-3.5 shrink-0" aria-hidden="true" />
+              {t('overview.prices.noAlert')}
+            </span>
+          )}
+        </span>
       )}
     </StatusCard>
   );

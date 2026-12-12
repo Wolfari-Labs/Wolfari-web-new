@@ -9,7 +9,8 @@ import {
 } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, ImagePlus, MapPin, Plus, UserPlus, X } from 'lucide-react';
+import { ArrowRight, Plus, UserPlus, X } from 'lucide-react';
+import { ImagePlus, MapPin } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
@@ -242,7 +243,7 @@ export function CreateTripDialog({
       <span className="text-sm font-semibold">{t('trips.form.cover')}</span>
       {coverUrl ? (
         <div className="relative overflow-hidden rounded-2xl">
-          <img src={coverUrl} alt="" className="aspect-[4/3] w-full object-cover" />
+          <img src={coverUrl} alt="" className="aspect-[16/9] w-full object-cover" />
           <div className="absolute inset-x-0 bottom-0 flex justify-end gap-1.5 bg-gradient-to-t from-black/50 to-transparent p-3 pt-10">
             <Button
               type="button"
@@ -266,9 +267,9 @@ export function CreateTripDialog({
             event.preventDefault();
             pickCover(event.dataTransfer.files[0]);
           }}
-          className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-border bg-surface px-6 text-center text-sm font-semibold text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+          className="flex aspect-[16/9] w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-surface px-5 text-center text-sm font-semibold text-muted-foreground transition-colors hover:border-primary hover:text-primary"
         >
-          <span className="grid size-12 place-items-center rounded-full bg-primary-soft text-primary">
+          <span className="grid size-10 place-items-center rounded-full bg-primary-soft text-primary">
             <ImagePlus className="size-6" aria-hidden="true" />
           </span>
           {t('trips.form.coverPick')}
@@ -291,7 +292,7 @@ export function CreateTripDialog({
   );
 
   const invitePanel = (
-    <section aria-labelledby="create-trip-invite" className="grid content-start gap-3">
+    <section aria-labelledby="create-trip-invite" className="grid content-start gap-2.5">
       <h3 id="create-trip-invite" className="flex items-center gap-2 text-sm font-semibold">
         <UserPlus className="size-4 text-muted-foreground" aria-hidden="true" />
         {t('trips.form.inviteTitle')}
@@ -342,11 +343,11 @@ export function CreateTripDialog({
       <DialogContent
         title={t('trips.form.title')}
         description={t('trips.form.description')}
-        className="sm:w-[min(94vw,64rem)] lg:p-9"
+        className="sm:max-h-[96dvh] sm:w-[min(94vw,62rem)]"
       >
         <form noValidate onSubmit={submit}>
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_23rem] lg:gap-8">
-            <div className="grid min-w-0 content-start gap-5">
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-6">
+            <div className="grid min-w-0 content-start gap-4">
               {errors.form && (
                 <p
                   role="alert"
@@ -436,7 +437,7 @@ export function CreateTripDialog({
                     )}
                   </Field>
                   <ArrowRight
-                    className="hidden size-5 text-muted-foreground sm:mt-10 sm:block"
+                    className="hidden size-5 text-muted-foreground sm:mt-9 sm:block"
                     aria-hidden="true"
                   />
                   <Field label={t('trips.form.endDate')} error={errors.endDate}>
@@ -460,29 +461,32 @@ export function CreateTripDialog({
                 <TripOverlapNotice startDate={startDate} endDate={endDate} />
               </div>
 
-              <Field label={t('trips.form.budget')} error={errors.budget}>
-                {(control) => <BudgetInput {...control} value={budget} onChange={setBudget} />}
-              </Field>
+              <div className="grid gap-4 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+                <Field label={t('trips.form.budget')} error={errors.budget}>
+                  {(control) => <BudgetInput {...control} value={budget} onChange={setBudget} />}
+                </Field>
 
-              <Field label={t('trips.form.notes')}>
-                {(control) => (
-                  <Textarea
-                    {...control}
-                    rows={4}
-                    value={description}
-                    onChange={(event) => setDescription(event.target.value)}
-                  />
-                )}
-              </Field>
+                <Field label={t('trips.form.notes')}>
+                  {(control) => (
+                    <Textarea
+                      {...control}
+                      rows={1}
+                      className="min-h-11 resize-y"
+                      value={description}
+                      onChange={(event) => setDescription(event.target.value)}
+                    />
+                  )}
+                </Field>
+              </div>
             </div>
 
-            <aside className="grid min-w-0 content-start gap-6 rounded-2xl bg-surface-muted p-5">
+            <aside className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-5 rounded-2xl bg-surface-muted p-4">
               {coverPanel}
               {invitePanel}
             </aside>
           </div>
 
-          <div className="mt-7 flex flex-col-reverse gap-2 border-t border-border pt-5 sm:flex-row sm:justify-end">
+          <div className="mt-5 flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end">
             <Button variant="ghost" disabled={busy} onClick={() => changeOpen(false)}>
               {t('common.cancel')}
             </Button>
