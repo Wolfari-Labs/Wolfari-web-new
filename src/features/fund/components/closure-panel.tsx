@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BellRing, CheckCircle2, Circle, Lock, XCircle } from 'lucide-react';
+import { Circle } from 'lucide-react';
+import { BellRing, CheckCircle2, Lock, XCircle } from '@/components/brand/icons';
 import { Skeleton } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/states';
 import { formatVnd } from '@/lib/format';
@@ -161,12 +162,14 @@ function ClosureItem({
         <div className="flex flex-wrap justify-end gap-2">
           {mine && !mine.confirmed_at && (
             <ActionButton
+              badge="closure"
               tripId={tripId}
               variant="primary"
               label={t(`${action('confirm')}.label`)}
               title={t(`${action('confirm')}.title`)}
               description={t(`${action('confirm')}.body`)}
               ready={reviewed}
+              celebrateOnDone
               done={t(`${action('confirm')}.done`)}
               onOpenChange={(open) => {
                 if (!open) setReviewed(false);
@@ -190,6 +193,7 @@ function ClosureItem({
           {viewer.isOwner && (
             <>
               <ActionButton
+                badge="closure"
                 tripId={tripId}
                 icon={BellRing}
                 label={t(`${action('remind')}.label`)}
@@ -199,6 +203,7 @@ function ClosureItem({
                 run={(repository) => repository.closureAction(closure, 'remind')}
               />
               <ActionButton
+                badge="closure"
                 tripId={tripId}
                 tone="danger"
                 label={t(`${action('cancel')}.label`)}
@@ -297,6 +302,7 @@ export function ClosurePanel({
                 </p>
                 {viewer.isOwner && (
                   <ActionButton
+                    badge="closure"
                     tripId={tripId}
                     icon={Lock}
                     variant="primary"

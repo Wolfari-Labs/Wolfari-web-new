@@ -27,5 +27,6 @@ export const tasksVi = {
   remove: 'Xoá việc: {{title}}',
   due: 'Hạn {{date}}',
   late: 'Quá hạn {{date}}',
+  removed: 'Đã xoá “{{title}}”',
   failed: 'Chưa lưu được thay đổi. Thử lại nhé.',
 };

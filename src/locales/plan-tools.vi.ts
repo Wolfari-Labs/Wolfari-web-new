@@ -15,7 +15,7 @@ export const planToolsVi = {
   conflict: {
     title: 'Lịch trình vừa được người khác thay đổi',
     body: 'Thay đổi vừa rồi của bạn chưa được lưu. Đã tải bản mới nhất, bạn xem lại rồi làm lại nếu vẫn cần.',
-    reload: 'Tải lại',
+    reload: 'Xem bản mới nhất',
     dismiss: 'Ẩn thông báo',
   },
   edit: {

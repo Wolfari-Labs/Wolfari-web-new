@@ -512,8 +512,8 @@ export function EnableFundDialog({
                       {banks.isPending ? t('common.loading') : t('fund.enableForm.pickBank')}
                     </option>
                     {banks.data?.map((item) => (
-                      <option key={item.code} value={item.code}>
-                        {item.short_name} — {item.name}
+                      <option key={item.code} value={item.code} title={item.name}>
+                        {item.short_name}
                       </option>
                     ))}
                   </select>

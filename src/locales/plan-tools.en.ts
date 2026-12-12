@@ -16,7 +16,7 @@ export const planToolsEn: Widen<typeof planToolsVi> = {
   conflict: {
     title: 'Someone else just changed the plan',
     body: 'Your last change was not saved. The latest plan is loaded; check it and try again if you still need to.',
-    reload: 'Reload',
+    reload: 'See the latest plan',
     dismiss: 'Hide notice',
   },
   edit: {

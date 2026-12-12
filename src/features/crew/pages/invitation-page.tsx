@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { CalendarDays, MailOpen, UserRound } from 'lucide-react';
+import { MailOpen } from 'lucide-react';
+import { CalendarDays, UserRound } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/input';
 import { LoadingState } from '@/components/ui/states';
@@ -12,6 +13,7 @@ import { formatTripRange } from '@/lib/format';
 import { crewError } from '../crew-model';
 import type { InvitationKey } from '../crew-repository';
 import { useAnswerInvitation, useInvitationPreview } from '../queries';
+import { celebrate } from '@/components/brand/confetti';
 
 const stashKey = 'wolfari.invitation';
 
@@ -64,6 +66,7 @@ export function InvitationPage() {
         onSuccess: (tripId) => {
           forget();
           if (accept && tripId) {
+            celebrate();
             toast({
               title: t('invitation.joined', { trip: preview.data?.trip_name }),
               tone: 'success',

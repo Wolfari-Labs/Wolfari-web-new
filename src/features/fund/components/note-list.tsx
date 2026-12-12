@@ -1,9 +1,10 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, NotebookPen, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, NotebookPen, Plus } from 'lucide-react';
+import { Pencil, Trash2 } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogActions, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { Field, Textarea } from '@/components/ui/input';
 import { ErrorState } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
@@ -156,8 +157,10 @@ function DeleteNote({ tripId, note }: { tripId: string; note: FinancialNote }) {
       <DialogContent
         title={t('fundAdvanced.notes.deleteTitle')}
         description={t('fundAdvanced.notes.deleteBody')}
+
+        badge={{ icon: 'trash', tone: 'danger' }}
       >
-        <div className="flex justify-end gap-2">
+        <DialogActions>
           <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
             {t('common.cancel')}
           </Button>
@@ -177,7 +180,7 @@ function DeleteNote({ tripId, note }: { tripId: string; note: FinancialNote }) {
           >
             {t('fundAdvanced.notes.deleteConfirm')}
           </Button>
-        </div>
+        </DialogActions>
       </DialogContent>
     </Dialog>
   );

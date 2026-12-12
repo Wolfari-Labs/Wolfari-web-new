@@ -2,12 +2,13 @@ import { useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Info, Plane, Plus, RotateCw } from 'lucide-react';
+import { Plane, Plus, RotateCw } from 'lucide-react';
+import { Info } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
-import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { Dialog, DialogActions, DialogContent } from '@/components/ui/dialog';
 import { EmptyState, ErrorState } from '@/components/ui/states';
-import { toast } from '@/components/ui/toaster';
+import { retryAction, toast, undoAction } from '@/components/ui/toaster';
 import { useSession } from '@/features/auth/session';
 import { useTrip } from '@/features/trips/queries';
 import { PriceHistory } from '../components/price-history';
@@ -90,6 +91,10 @@ export function PriceWatchPage() {
       setStoppingId(watch.id);
       return;
     }
+    send(watch, action);
+  }
+
+  function send(watch: PriceWatch, action: WatchCommand) {
     command.mutate(
       { watch, command: action },
       {
@@ -98,11 +103,20 @@ export function PriceWatchPage() {
           toast({
             title: t(`priceWatch.done.${action}`, { route: routeOf(saved) }),
             tone: 'success',
+            // Pausing and resuming undo each other; stopping is final.
+            action:
+              action === 'stop'
+                ? undefined
+                : undoAction(() => send(saved, action === 'pause' ? 'resume' : 'pause')),
           });
         },
         onError: (error) => {
           setStoppingId(null);
-          toast({ title: t(watchErrorKey(error)), tone: 'error' });
+          toast({
+            title: t(watchErrorKey(error)),
+            tone: 'error',
+            action: retryAction(() => send(watch, action)),
+          });
         },
       },
     );
@@ -245,8 +259,10 @@ export function PriceWatchPage() {
           <DialogContent
             title={t('priceWatch.stop.title', { route: routeOf(stopping) })}
             description={t('priceWatch.stop.body')}
+
+            badge={{ icon: 'price', tone: 'danger' }}
           >
-            <div className="flex flex-wrap justify-end gap-2">
+            <DialogActions>
               <Button
                 variant="ghost"
                 onClick={() => setStoppingId(null)}
@@ -261,7 +277,7 @@ export function PriceWatchPage() {
               >
                 {t('priceWatch.stop.confirm')}
               </Button>
-            </div>
+            </DialogActions>
           </DialogContent>
         )}
       </Dialog>

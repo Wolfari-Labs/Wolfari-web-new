@@ -108,5 +108,10 @@ describe('tasks page', () => {
     await user.click(await done.findByRole('button', { name: 'Xoá việc: Mua sim du lịch' }));
     await waitFor(() => expect(done.queryByText('Mua sim du lịch')).not.toBeInTheDocument());
     expect(screen.getByText(/^Đã xong \d\/\d việc$/)).toBeVisible();
+
+    // "Undo" in the toast puts the deleted task back, still done.
+    await user.click(await screen.findByRole('button', { name: 'Hoàn tác' }));
+    expect(await done.findByText('Mua sim du lịch')).toBeVisible();
+    expect(done.getByRole('checkbox', { name: 'Mở lại: Mua sim du lịch' })).toBeChecked();
   });
 });

@@ -1,16 +1,7 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  BadgeCheck,
-  ChevronDown,
-  Landmark,
-  Pencil,
-  Plus,
-  Power,
-  PowerOff,
-  Star,
-  TriangleAlert,
-} from 'lucide-react';
+import { ChevronDown, Landmark, Plus, Power, PowerOff, Star } from 'lucide-react';
+import { BadgeCheck, Pencil, TriangleAlert } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/input';
 import { receivingState, type Viewer } from '../advanced-model';
@@ -73,8 +64,8 @@ function RecipientFields({
                 {loading ? t('common.loading') : t('fund.enableForm.pickBank')}
               </option>
               {banks.map((bank) => (
-                <option key={bank.code} value={bank.code}>
-                  {bank.short_name} — {bank.name}
+                <option key={bank.code} value={bank.code} title={bank.name}>
+                  {bank.short_name}
                 </option>
               ))}
             </select>

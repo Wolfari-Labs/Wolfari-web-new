@@ -1,9 +1,11 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { RefreshCw, type LucideIcon } from 'lucide-react';
+import { type LucideIcon } from 'lucide-react';
+import { RefreshCw } from '@/components/brand/icons';
 import { Button, type ButtonProps } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogActions, DialogContent, DialogTrigger } from '@/components/ui/dialog';
+import type { BrandIconName } from '@/components/brand/brand-icons';
 import { Field, Textarea } from '@/components/ui/input';
 import { ErrorState } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
@@ -11,6 +13,7 @@ import { cn } from '@/lib/utils';
 import type { Fund, FundRepository } from '../fund-repository';
 import { fundError } from '../fund-helpers';
 import { useFundWrite } from '../queries';
+import { celebrate } from '@/components/brand/confetti';
 
 /**
  * One Finance action behind a confirmation dialog: says plainly what will happen, asks for a reason
@@ -25,6 +28,7 @@ export function ActionButton({
   description,
   confirmLabel,
   tone = 'primary',
+  badge,
   reason,
   ready = true,
   children,
@@ -32,6 +36,7 @@ export function ActionButton({
   done,
   disabled,
   onOpenChange,
+  celebrateOnDone = false,
 }: {
   tripId: string;
   label: string;
@@ -41,6 +46,8 @@ export function ActionButton({
   description: ReactNode;
   confirmLabel?: string;
   tone?: 'primary' | 'danger';
+  /** The icon in the compass ring; the fund by default, a warning for what is hard to undo. */
+  badge?: BrandIconName;
   /** Ask for a reason (required, trimmed). `readOnly` keeps a server-required wording. */
   reason?: { label: string; initial?: string; readOnly?: boolean; maxLength?: number };
   /** Extra fields rendered by the caller are valid. */
@@ -50,6 +57,8 @@ export function ActionButton({
   done: string;
   disabled?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Fire confetti on success: only for group milestones. */
+  celebrateOnDone?: boolean;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -72,6 +81,7 @@ export function ActionButton({
     act.mutate(text.trim(), {
       onSuccess: () => {
         toast({ title: done, tone: 'success' });
+        if (celebrateOnDone) celebrate();
         change(false);
       },
       onError: (failure) => setError(t(fundError(failure))),
@@ -86,7 +96,14 @@ export function ActionButton({
           {label}
         </Button>
       </DialogTrigger>
-      <DialogContent title={title} description={description}>
+      <DialogContent
+        title={title}
+        description={description}
+        badge={{
+          icon: badge ?? (tone === 'danger' ? 'warning' : 'fund'),
+          tone: tone === 'danger' ? 'danger' : 'primary',
+        }}
+      >
         <form className="grid gap-4" onSubmit={submit} noValidate>
           {children}
           {reason && (
@@ -108,7 +125,7 @@ export function ActionButton({
               {error}
             </p>
           )}
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <DialogActions>
             <Button type="button" variant="ghost" onClick={() => change(false)}>
               {t('fundAdvanced.common.cancel')}
             </Button>
@@ -120,7 +137,7 @@ export function ActionButton({
             >
               {confirmLabel ?? label}
             </Button>
-          </div>
+          </DialogActions>
         </form>
       </DialogContent>
     </Dialog>

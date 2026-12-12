@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { MailPlus } from 'lucide-react';
+import { MailPlus } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { errorMessageKey } from '@/components/ui/states';
-import { toast } from '@/components/ui/toaster';
+import { retryAction, toast } from '@/components/ui/toaster';
 import { formatTripRange } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { InvitationPreview } from '../crew-repository';
 import { useAnswerInvitation, useMyInvitations } from '../queries';
+import { celebrate } from '@/components/brand/confetti';
 
 /** The browser's own time zone: an invitation preview does not carry the trip's. */
 const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -38,9 +39,15 @@ export function PendingInvitations({ className }: { className?: string }) {
               : t('invitation.declined'),
             tone: 'success',
           });
+          if (accept) celebrate();
           if (accept && tripId) void navigate(`/app/trips/${tripId}`);
         },
-        onError: (error) => toast({ title: t(errorMessageKey(error)), tone: 'error' }),
+        onError: (error) =>
+          toast({
+            title: t(errorMessageKey(error)),
+            tone: 'error',
+            action: retryAction(() => respond(invite, accept)),
+          }),
         onSettled: () => setPending(null),
       },
     );

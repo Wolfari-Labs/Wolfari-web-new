@@ -4,26 +4,20 @@ import { useTranslation } from 'react-i18next';
 import {
   CircleCheck,
   CircleX,
-  Clock3,
   Crown,
-  Link2,
   LogOut,
-  Mail,
-  PencilLine,
-  Search,
   ShieldCheck,
   UserMinus,
   UserPlus,
-  Users,
-  Wallet,
   X,
   type LucideIcon,
 } from 'lucide-react';
+import { Clock3, Link2, Mail, PencilLine, Search, Users, Wallet } from '@/components/brand/icons';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/states';
-import { toast } from '@/components/ui/toaster';
+import { retryAction, toast } from '@/components/ui/toaster';
 import { useSession } from '@/features/auth/session';
 import { useFund } from '@/features/fund/queries';
 import { useTrip, useTripMembers } from '@/features/trips/queries';
@@ -143,6 +137,7 @@ function MemberRow({
       {(canRemove || canLeave) && (
         <DepartureDialog
           open={confirming}
+          icon={self ? 'logout' : 'crew'}
           onOpenChange={(open) => {
             setConfirming(open);
             if (!open) setError(null);
@@ -186,7 +181,12 @@ function InvitationRow({ trip, invitation }: { trip: Trip; invitation: Invitatio
   const run = (action: 'revoke' | 'resend') =>
     act.mutate(action, {
       onSuccess: () => toast({ title: t(`crew.pending.${action}Done`), tone: 'success' }),
-      onError: (failure) => toast({ title: t(crewError(failure)), tone: 'error' }),
+      onError: (failure) =>
+        toast({
+          title: t(crewError(failure)),
+          tone: 'error',
+          action: retryAction(() => run(action)),
+        }),
     });
 
   return (

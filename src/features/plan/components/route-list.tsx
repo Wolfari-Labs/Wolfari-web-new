@@ -23,20 +23,16 @@ import {
 import { restrictToVerticalAxis, restrictToParentElement } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
 import { useQueryClient } from '@tanstack/react-query';
+import { ArrowDown, ArrowUp, GripVertical, ListTodo, MoreVertical } from 'lucide-react';
 import {
   AlertTriangle,
-  ArrowDown,
-  ArrowUp,
   CalendarDays,
   CalendarPlus,
   CheckCircle2,
-  GripVertical,
-  ListTodo,
   MapPin,
-  MoreVertical,
   Pencil,
   Trash2,
-} from 'lucide-react';
+} from '@/components/brand/icons';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -44,7 +40,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { toast } from '@/components/ui/toaster';
+import { retryAction, toast } from '@/components/ui/toaster';
 import { errorMessageKey } from '@/components/ui/states';
 import { isApiError } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
@@ -366,10 +362,11 @@ export function RouteList({
   const draggable = canEdit && !reorder.isPending && !conflicted;
   const dragging = dragId ? stops.find((stop) => stop.location.id === dragId) : undefined;
 
-  const failed = (error: unknown) =>
+  const failed = (error: unknown, retry?: () => void) =>
     toast({
       title: t(isVersionConflict(error) ? 'itinerary.conflict' : errorMessageKey(error)),
       tone: 'error',
+      action: retry && !isVersionConflict(error) ? retryAction(retry) : undefined,
     });
 
   /** Moves the stop at `from` to `to`; the list changes at once and is re-read after saving. */
@@ -391,7 +388,7 @@ export function RouteList({
             total: stops.length,
           }),
         ),
-      onError: failed,
+      onError: (error) => failed(error),
     });
   }
 
@@ -491,15 +488,15 @@ export function RouteList({
                     }
                     onEdit={onEdit}
                     onMove={(offset) => move(index, index + offset)}
-                    onRemove={() =>
+                    onRemove={function removeStop() {
                       remove.mutate(stop.location.id, {
                         onSuccess: () =>
                           toast({
                             title: t('itinerary.route.removed', { name: stop.location.name }),
                           }),
-                        onError: failed,
-                      })
-                    }
+                        onError: (error) => failed(error, removeStop),
+                      });
+                    }}
                   />
                 );
               })}

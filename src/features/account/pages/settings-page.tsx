@@ -4,31 +4,33 @@ import { useTranslation } from 'react-i18next';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
-  BadgeCheck,
-  Bell,
-  Camera,
   Check,
   KeyRound,
   Languages,
   Laptop,
-  Lock,
   LogOut,
-  Mail,
   MailWarning,
-  Moon,
   Palette,
   Smartphone,
   Sun,
-  Trash2,
-  UserRound,
   type LucideIcon,
 } from 'lucide-react';
+import {
+  BadgeCheck,
+  Bell,
+  Camera,
+  Lock,
+  Mail,
+  Moon,
+  Trash2,
+  UserRound,
+} from '@/components/brand/icons';
 import { useRepositories } from '@/app/repositories';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/input';
 import { ErrorState, errorMessageKey } from '@/components/ui/states';
-import { toast } from '@/components/ui/toaster';
+import { retryAction, toast } from '@/components/ui/toaster';
 import { setTheme, useTheme } from '@/components/layout/preferences';
 import { authPath } from '@/features/auth/auth-links';
 import { EmailVerificationDemo, EmailVerificationPanel } from '@/features/auth/email-verification';
@@ -209,7 +211,12 @@ function ProfileTab() {
       { avatar: file },
       {
         onSuccess: () => toast({ title: t('settings.avatar.saved'), tone: 'success' }),
-        onError: (failure) => toast({ title: t(errorMessageKey(failure)), tone: 'error' }),
+        onError: (failure) =>
+          toast({
+            title: t(errorMessageKey(failure)),
+            tone: 'error',
+            action: retryAction(() => pick(file)),
+          }),
       },
     );
   }
@@ -389,7 +396,7 @@ function Toggle({
     >
       <span
         className={cn(
-          'absolute top-0.5 left-0.5 size-6 rounded-full bg-white shadow transition-transform',
+          'absolute top-0.5 left-0.5 size-6 rounded-full bg-white shadow transition-transform duration-200 ease-[cubic-bezier(0.4,1.5,0.5,1)]',
           checked && 'translate-x-5',
         )}
       />
