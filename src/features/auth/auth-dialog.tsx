@@ -254,6 +254,7 @@ function AuthContent({
             <Button
               type="submit"
               size="lg"
+              disabled={status === 'loading'}
               loading={pending}
               className="mt-2 min-h-14 w-full rounded-full text-base"
             >

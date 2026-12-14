@@ -3,12 +3,11 @@ import { RouterProvider } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Tooltip } from 'radix-ui';
 import { isApiError } from '@/lib/api/client';
-import { config } from '@/lib/config';
 import { ConfettiHost } from '@/components/brand/confetti-host';
 import { SystemDialogs } from '@/components/layout/system-dialogs';
 import { Toaster } from '@/components/ui/toaster';
 import { SessionProvider } from '@/features/auth/session';
-import { createRepositories, RepositoriesProvider, type Repositories } from './repositories';
+import { RepositoriesProvider, type Repositories } from './repositories';
 import { createAppRouter } from './router';
 
 export function createQueryClient() {
@@ -25,13 +24,12 @@ export function createQueryClient() {
   });
 }
 
-export function App({ repositories }: { repositories?: Repositories }) {
+export function App({ repositories }: { repositories: Repositories }) {
   const [queryClient] = useState(createQueryClient);
-  const [sources] = useState(() => repositories ?? createRepositories(config.dataMode));
   const [router] = useState(createAppRouter);
   return (
     <QueryClientProvider client={queryClient}>
-      <RepositoriesProvider repositories={sources}>
+      <RepositoriesProvider repositories={repositories}>
         <SessionProvider>
           <Tooltip.Provider delayDuration={300}>
             <RouterProvider router={router} />

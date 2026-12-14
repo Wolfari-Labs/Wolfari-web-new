@@ -15,6 +15,7 @@ import {
 export const tripKeys = {
   all: ['trips'] as const,
   list: () => [...tripKeys.all, 'list'] as const,
+  overlaps: () => [...tripKeys.all, 'overlaps'] as const,
   archived: () => [...tripKeys.all, 'archived'] as const,
   detail: (tripId: string) => [...tripKeys.all, 'detail', tripId] as const,
   reminders: (tripId: string) => [...tripKeys.all, 'detail', tripId, 'reminders'] as const,
@@ -51,10 +52,23 @@ export function useArchivedTrips(enabled = true) {
 export function useTripOverlaps(startDate: string, endDate: string, excludeId?: string) {
   const { trips } = useRepositories();
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(startDate) && /^\d{4}-\d{2}-\d{2}$/.test(endDate);
-  const ready = valid && endDate >= startDate;
+  const days = valid ? (Date.parse(endDate) - Date.parse(startDate)) / 86_400_000 + 1 : 0;
+  const ready = valid && days > 0 && days <= 400;
   const query = useQuery({
-    queryKey: [...tripKeys.all, 'overlaps', startDate, endDate] as const,
-    queryFn: ({ signal }) => {
+    queryKey: [...tripKeys.overlaps(), startDate, endDate] as const,
+    queryFn: async ({ signal }) => {
+      // Date pickers can update both ends in succession. Only submit the settled window.
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(resolve, 200);
+        signal.addEventListener(
+          'abort',
+          () => {
+            clearTimeout(timer);
+            reject(signal.reason);
+          },
+          { once: true },
+        );
+      });
       const window = tripRange(startDate, endDate);
       return trips.list({
         limit: 20,
@@ -64,8 +78,17 @@ export function useTripOverlaps(startDate: string, endDate: string, excludeId?: 
     },
     enabled: ready,
     staleTime: 30_000,
+    retry: false,
+    retryOnMount: false,
   });
-  return ready ? (query.data?.items ?? []).filter((trip) => trip.id !== excludeId) : [];
+  return {
+    items:
+      ready && !query.isError
+        ? (query.data?.items ?? []).filter((trip) => trip.id !== excludeId)
+        : [],
+    more: Boolean(query.data?.nextCursor),
+    unavailable: days > 400 || (ready && query.isError),
+  };
 }
 
 export function useTrip(tripId: string) {
@@ -115,6 +138,7 @@ export function useCreateTrip() {
     onSuccess: (trip) => {
       queryClient.setQueryData(tripKeys.detail(trip.id), trip);
       void queryClient.invalidateQueries({ queryKey: tripKeys.list() });
+      void queryClient.invalidateQueries({ queryKey: tripKeys.overlaps(), refetchType: 'none' });
     },
   });
 }
@@ -165,6 +189,7 @@ export function useTripLifecycle(tripId: string) {
         // The page leaves the trip; its cached detail is dropped once nothing shows it.
         void queryClient.invalidateQueries({ queryKey: tripKeys.list() });
         void queryClient.invalidateQueries({ queryKey: tripKeys.archived() });
+        void queryClient.invalidateQueries({ queryKey: tripKeys.overlaps(), refetchType: 'none' });
         return;
       }
       // Roles, permissions, invitations and what can be edited all change: read everything again.

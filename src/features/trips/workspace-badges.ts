@@ -28,7 +28,10 @@ export function useTripTodos(trip: Trip | undefined) {
   const tripId = trip?.id ?? '';
   const me = profile?.id ?? trip?.current_membership.user_id;
   const plan = usePlan(tripId, Boolean(trip));
-  const conflicts = usePlanConflicts(tripId, Boolean(trip) && !trip?.archived_at);
+  const conflicts = usePlanConflicts(
+    tripId,
+    trip?.archived_at ? undefined : plan.data?.plan_version,
+  );
   const invitations = useInvitations(
     tripId,
     Boolean(trip?.permissions.can_invite) && !trip?.archived_at,

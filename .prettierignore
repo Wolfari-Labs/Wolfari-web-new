@@ -1,5 +1,6 @@
 dist
 coverage
+.local/readiness
 node_modules
 package-lock.json
 src/lib/api/generated

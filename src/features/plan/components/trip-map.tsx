@@ -119,6 +119,9 @@ export function TripMap({
     let cancelled = false;
     let ready = false;
     let failed = false;
+    // MapLibre creates a Map before its style exists. Hold the loading instance locally
+    // for cleanup and only expose it to the update effects once both sources exist.
+    let created: MapLibreMap | undefined;
     const fail = () => {
       if (cancelled || ready || failed) return;
       failed = true;
@@ -140,9 +143,10 @@ export function TripMap({
           zoom: 4.6,
           attributionControl: { compact: true },
         });
+        created = instance;
         instance.addControl(new maplibre.NavigationControl({ showCompass: false }), 'top-right');
         instance.on('load', () => {
-          if (cancelled || failed) return;
+          if (cancelled || failed || ready) return;
           ready = true;
           window.clearTimeout(timeout);
           instance.addSource('route', {
@@ -192,6 +196,7 @@ export function TripMap({
             mapClick.current?.({ latitude: event.lngLat.lat, longitude: event.lngLat.lng });
           });
           const report = () => {
+            if (cancelled) return;
             const bounds = instance.getBounds();
             viewChange.current?.([
               bounds.getWest(),
@@ -202,12 +207,12 @@ export function TripMap({
           };
           instance.on('moveend', report);
           if (!cancelled) {
+            map.current = instance;
             setState('ready');
             report();
           }
         });
         instance.on('error', fail);
-        map.current = instance;
       } catch {
         fail();
       }
@@ -216,8 +221,8 @@ export function TripMap({
     return () => {
       cancelled = true;
       window.clearTimeout(timeout);
-      map.current?.remove();
-      map.current = null;
+      if (map.current === created) map.current = null;
+      created?.remove();
       placed.clear();
       draft.current = null;
       crosshair.current = false;
@@ -299,8 +304,9 @@ export function TripMap({
 
   const routeKey = JSON.stringify([showRoute, route.map((leg) => leg?.length ?? 0), stopKey]);
   useEffect(() => {
+    if (state !== 'ready') return;
     const source = map.current?.getSource('route') as GeoJSONSource | undefined;
-    if (state !== 'ready' || !source) return;
+    if (!source) return;
     const features = showRoute
       ? stops.slice(1).flatMap((stop, index) => {
           const from = stops[index]?.coordinate;
@@ -325,8 +331,9 @@ export function TripMap({
 
   const pointKey = JSON.stringify([points.map((point) => point.id), activePointId]);
   useEffect(() => {
+    if (state !== 'ready') return;
     const source = map.current?.getSource('points') as GeoJSONSource | undefined;
-    if (state !== 'ready' || !source) return;
+    if (!source) return;
     source.setData({
       type: 'FeatureCollection',
       features: points.map((point) => ({

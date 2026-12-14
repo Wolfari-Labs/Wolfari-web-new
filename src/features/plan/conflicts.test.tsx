@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/lib/api/client';
 import { App } from '@/app/app';
 import { createMockAuthRepository } from '@/features/auth/auth-repository.mock';
 import { createMockAccountRepository } from '@/features/account/account-repository.mock';
@@ -15,15 +16,18 @@ import type { Activity } from './plan-repository';
 
 const trip = MOCK_TRIPS[0]!;
 
-function renderAt(url: string) {
+function renderAt(
+  url: string,
+  plan = createMockPlanRepository(),
+  trips = createMockTripsRepository(),
+) {
   window.history.pushState({}, '', url);
-  const trips = createMockTripsRepository();
   render(
     <App
       repositories={{
         auth: createMockAuthRepository(),
         trips,
-        plan: createMockPlanRepository(),
+        plan,
         fund: createMockFundRepository(),
         crew: createMockCrewRepository(trips),
         account: createMockAccountRepository(),
@@ -66,6 +70,40 @@ describe('schedule conflict rules', () => {
 });
 
 describe('schedule conflicts in the itinerary', () => {
+  it.each([404, 503])('still allows editing when the conflicts API returns %i', async (status) => {
+    const plan = createMockPlanRepository();
+    const read = vi
+      .spyOn(plan, 'conflicts')
+      .mockRejectedValue(new ApiError({ status, code: 'UNAVAILABLE' }));
+    renderAt(`/app/trips/${trip.id}/itinerary?view=days`, plan);
+    expect(await screen.findByText(/Chưa kiểm tra được xung đột lịch trình/)).toBeInTheDocument();
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole('button', { name: 'Thêm hoạt động' })[0]).toBeEnabled();
+  });
+
+  it('does not display a stale conflict against a new plan', async () => {
+    const plan = createMockPlanRepository();
+    const prior = await plan.conflicts(trip.id);
+    const read = vi
+      .spyOn(plan, 'conflicts')
+      .mockResolvedValue({ ...prior, plan_version: prior.plan_version - 1 });
+    renderAt(`/app/trips/${trip.id}/itinerary?view=days`, plan);
+    expect(await screen.findByText(/Chưa kiểm tra được xung đột lịch trình/)).toBeInTheDocument();
+    expect(screen.queryByText(/chỗ trong lịch trình cần xem lại/)).toBeNull();
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('warns even when there are no known conflicts but travel was unavailable', async () => {
+    const plan = createMockPlanRepository();
+    const { plan_version } = await plan.get(trip.id);
+    const read = vi
+      .spyOn(plan, 'conflicts')
+      .mockResolvedValue({ plan_version, travel_checked: false, items: [] });
+    renderAt(`/app/trips/${trip.id}/itinerary?view=days`, plan);
+    expect(await screen.findByText(/Chưa kiểm tra được thời gian di chuyển/)).toBeInTheDocument();
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   it('warns about a clash and a tight transfer on the day they happen', async () => {
     renderAt(`/app/trips/${trip.id}/itinerary?view=days`);
     expect(await screen.findByText('2 chỗ trong lịch trình cần xem lại')).toBeInTheDocument();
@@ -110,6 +148,26 @@ describe('schedule conflicts in the itinerary', () => {
 });
 
 describe('trip date clashes', () => {
+  it('keeps Save available with a useful notice on a Gateway that lacks the date filters', async () => {
+    const trips = createMockTripsRepository();
+    const list = trips.list.bind(trips);
+    const read = vi.spyOn(trips, 'list').mockImplementation((options) => {
+      if (options?.overlaps)
+        return Promise.reject(new ApiError({ status: 400, code: 'VALIDATION_FAILED' }));
+      return list(options);
+    });
+    const user = renderAt('/app', createMockPlanRepository(), trips);
+    await user.click(await screen.findByRole('button', { name: 'Tạo chuyến đi' }));
+    const dialog = await screen.findByRole('dialog');
+    await typeDate(user, dialog, 'Ngày đi', '2027-01-31');
+    await typeDate(user, dialog, 'Ngày về', '2027-01-31');
+    expect(await within(dialog).findByText(/Chưa kiểm tra được ngày trùng/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Tạo chuyến đi' })).toBeEnabled();
+    expect(read.mock.calls.flatMap(([opts]) => (opts?.overlaps ? [opts.overlaps] : []))).toEqual([
+      { from: '2027-01-31T00:00:00+07:00', to: '2027-02-01T00:00:00+07:00' },
+    ]);
+  });
+
   it('names the trip you already have on the chosen days', async () => {
     const user = renderAt('/app');
     await user.click(await screen.findByRole('button', { name: 'Tạo chuyến đi' }));

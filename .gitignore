@@ -3,6 +3,7 @@ dist
 coverage
 *.tsbuildinfo
 .vite
+.local/readiness/
 
 # Local environment (never commit secrets)
 .env

@@ -5,7 +5,10 @@
  * A 401 triggers one single-flight refresh (GET /auth/csrf, then POST /auth/refresh with the CSRF
  * header) and the request is retried once.
  */
+import type { components } from './generated/identity';
+
 export const API_BASE = '/api/v1';
+type AuthData = components['schemas']['AuthResponse']['data'];
 
 export interface ErrorEnvelope {
   error?: {
@@ -61,15 +64,31 @@ type Listener = () => void;
 
 function createSessionStore() {
   let tokens: SessionTokens | null = null;
+  // A token rotation stays in the same generation. Login and logout never do.
+  let generation = 0;
+  let owner: string | undefined;
   const listeners = new Set<Listener>();
   const emit = () => listeners.forEach((listener) => listener());
   return {
     get: () => tokens,
-    set(next: SessionTokens) {
+    generation: () => generation,
+    set(next: SessionTokens, userId?: string) {
+      generation++;
+      owner = userId;
       tokens = next;
       emit();
     },
+    rotate(data: AuthData) {
+      // Another tab may have signed in with a different account since our last request.
+      if (owner && owner !== data.profile?.id) return false;
+      owner = data.profile?.id;
+      tokens = { accessToken: data.access_token, sessionId: data.session_id };
+      emit();
+      return true;
+    },
     clear() {
+      generation++;
+      owner = undefined;
       if (!tokens) return;
       tokens = null;
       emit();
@@ -84,6 +103,47 @@ function createSessionStore() {
 }
 export const session = createSessionStore();
 
+let changes: BroadcastChannel | undefined;
+
+/** Cookies are shared between tabs; credentials and profile data are never broadcast. */
+export function watchSessionChanges() {
+  if (!window.BroadcastChannel) return;
+  try {
+    const channel = new window.BroadcastChannel('wolfari-session');
+    changes = channel;
+    channel.onmessage = (event) => {
+      if (event.data === 'signed-out' || event.data === 'signed-in') session.clear();
+    };
+    return () => {
+      channel.close();
+      if (changes === channel) changes = undefined;
+    };
+  } catch {
+    // Storage isolation may block BroadcastChannel. The normal 401 handling still applies.
+    return;
+  }
+}
+
+export function acceptLogin(data: AuthData) {
+  session.set({ accessToken: data.access_token, sessionId: data.session_id }, data.profile.id);
+  changes?.postMessage('signed-in');
+}
+
+// Serialize cookie mutations even in browsers without Web Locks. On supported browsers
+// the lock also covers other tabs, from reading CSRF through receiving the rotated cookie.
+let pending = Promise.resolve();
+export function withSessionLock<T>(run: () => Promise<T>): Promise<T> {
+  const next = pending.then(async () => {
+    if (navigator.locks?.request) return await navigator.locks.request('wolfari-web-session', run);
+    return run();
+  });
+  pending = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next;
+}
+
 // ---------- requests ----------
 export type QueryValue = string | number | boolean | null | undefined;
 export interface RequestOptions {
@@ -96,6 +156,8 @@ export interface RequestOptions {
   csrfToken?: string;
   /** Attach the bearer token and refresh once on 401. Default true. */
   auth?: boolean;
+  /** Logout owns the session lock and handles expiry itself. */
+  skipRefresh?: boolean;
 }
 export interface ApiResult<T> {
   data: T;
@@ -138,6 +200,9 @@ async function send(path: string, options: RequestOptions, accept: string): Prom
             : JSON.stringify(options.body),
       credentials: 'same-origin',
       signal: options.signal,
+      // Reloading a tab while Identity rotates its one-use cookie must not cancel
+      // delivery of Set-Cookie. Only this small POST needs to survive page teardown.
+      keepalive: path === '/auth/refresh' && options.method === 'POST',
     });
   } catch (cause) {
     if (options.signal?.aborted) throw cause;
@@ -165,10 +230,26 @@ async function toError(response: Response): Promise<ApiError> {
 }
 
 async function withRefresh(path: string, options: RequestOptions, accept: string) {
+  const initial = session.get();
+  const generation = session.generation();
   let response = await send(path, options, accept);
-  if (response.status === 401 && options.auth !== false && session.get()) {
-    if (await refreshSession()) response = await send(path, options, accept);
+  const sameLogin = () => session.generation() === generation;
+  if (
+    response.status === 401 &&
+    options.auth !== false &&
+    !options.skipRefresh &&
+    initial &&
+    sameLogin()
+  ) {
+    options.signal?.throwIfAborted();
+    // Late 401s from the previous access token should use an already rotated token.
+    if ((session.get() !== initial || (await refreshSession(options.signal))) && sameLogin()) {
+      options.signal?.throwIfAborted();
+      response = await send(path, options, accept);
+    }
   }
+  if (options.auth !== false && initial && !sameLogin() && response.ok)
+    throw new DOMException('Session changed', 'AbortError');
   if (!response.ok) throw await toError(response);
   return response;
 }
@@ -201,32 +282,93 @@ export async function apiBlob(path: string, options: RequestOptions = {}): Promi
 }
 
 // ---------- session refresh ----------
-let refreshFlight: Promise<boolean> | null = null;
+type Rotation = Promise<AuthData | null>;
+let refreshFlight: { generation: number; promise: Rotation } | undefined;
 
-/**
- * Restores or rotates the web session from the refresh cookie. Resolves false (and clears the
- * in-memory session) when there is no valid cookie. Concurrent callers share one request.
- */
-export function refreshSession(signal?: AbortSignal): Promise<boolean> {
-  refreshFlight ??= (async () => {
-    try {
-      const csrf = await apiRequest<{ csrf_token: string }>('/auth/csrf', { auth: false, signal });
-      const refreshed = await apiRequest<{ access_token: string; session_id: string }>(
-        '/auth/refresh',
-        { method: 'POST', body: {}, csrfToken: csrf.data.csrf_token, auth: false, signal },
-      );
-      session.set({
-        accessToken: refreshed.data.access_token,
-        sessionId: refreshed.data.session_id,
+async function csrfToken(signal: AbortSignal) {
+  return (await apiRequest<{ csrf_token: string }>('/auth/csrf', { auth: false, signal })).data
+    .csrf_token;
+}
+
+/** Called only while holding the cookie lock. Never attach a component's AbortSignal here. */
+async function rotate(generation: number): Rotation {
+  if (generation !== session.generation()) return null;
+  const signal = AbortSignal.timeout(15_000);
+  try {
+    const csrf = await csrfToken(signal);
+    if (generation !== session.generation()) return null;
+    const { data } = await apiRequest<AuthData>('/auth/refresh', {
+      method: 'POST',
+      body: {},
+      csrfToken: csrf,
+      auth: false,
+      signal,
+    });
+    if (generation !== session.generation()) return null;
+    if (session.rotate(data)) return data;
+  } catch (error) {
+    if (!isApiError(error) || (error.status !== 401 && error.status !== 403)) throw error;
+  }
+  if (generation === session.generation()) session.clear();
+  return null;
+}
+
+/** Aborting a waiter (including React's StrictMode cleanup) leaves the shared rotation intact. */
+async function sharedRotation(signal?: AbortSignal): Rotation {
+  signal?.throwIfAborted();
+  const generation = session.generation();
+  if (refreshFlight?.generation !== generation) {
+    const promise = withSessionLock(() => rotate(generation)).finally(() => {
+      if (refreshFlight?.promise === promise) refreshFlight = undefined;
+    });
+    refreshFlight = { generation, promise };
+  }
+  const { promise } = refreshFlight;
+  if (!signal) return promise;
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener('abort', abort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
+  });
+}
+
+export async function refreshSession(signal?: AbortSignal) {
+  return Boolean(await sharedRotation(signal));
+}
+
+export async function restoreProfile(signal?: AbortSignal) {
+  const generation = session.generation();
+  const data = await sharedRotation(signal);
+  signal?.throwIfAborted();
+  return generation === session.generation() ? (data?.profile ?? null) : null;
+}
+
+/** A refresh in another request can rotate both the CSRF binding and the session row id. */
+export function logoutSession() {
+  return withSessionLock(async () => {
+    const generation = session.generation();
+    const revoke = async () => {
+      const signal = AbortSignal.timeout(15_000);
+      const current = session.get();
+      if (!current?.sessionId) return;
+      const csrf = await csrfToken(signal);
+      if (generation !== session.generation()) return;
+      await apiRequest('/auth/logout', {
+        method: 'POST',
+        body: { session_id: current.sessionId },
+        csrfToken: csrf,
+        skipRefresh: true,
+        signal,
       });
-      return true;
+      changes?.postMessage('signed-out');
+    };
+    try {
+      await revoke();
     } catch (error) {
-      session.clear();
-      if (isApiError(error) && (error.status === 401 || error.status === 403)) return false;
-      throw error;
+      if (!isApiError(error) || error.status !== 401) throw error;
+      if (await rotate(generation)) await revoke();
     } finally {
-      refreshFlight = null;
+      if (generation === session.generation()) session.clear();
     }
-  })();
-  return refreshFlight;
+  });
 }

@@ -40,9 +40,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>('loading');
   const [expired, setExpired] = useState(false);
   const leaving = useRef(false);
+  const restoring = useRef<AbortController | null>(null);
+
+  useEffect(() => auth.watchSessionChanges?.(), [auth]);
 
   useEffect(() => {
     const controller = new AbortController();
+    restoring.current = controller;
     auth
       .restore(controller.signal)
       .then((restored) => {
@@ -72,17 +76,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(
     async (email: string, password: string) => {
+      restoring.current?.abort();
       const next = await auth.login(email, password);
+      queryClient.clear();
       setProfile(next);
       setStatus('authenticated');
       setExpired(false);
     },
-    [auth],
+    [auth, queryClient],
   );
   const register = useCallback((input: RegisterInput) => auth.register(input), [auth]);
   const logout = useCallback(async () => {
     // Signing out on purpose clears the token too; that is not an expired session.
     leaving.current = true;
+    restoring.current?.abort();
     try {
       // This browser stops receiving the account's pushes before the session ends (bounded).
       await forgetBrowserPush(account, profile?.id).catch(() => undefined);
