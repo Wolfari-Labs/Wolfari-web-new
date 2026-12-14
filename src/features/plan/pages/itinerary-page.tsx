@@ -133,7 +133,10 @@ export function ItineraryPage() {
   const mapStops = mapDay ? stopsOnDay(stops, mapDay, timeZone) : stops;
   const mapLegs = useRouteLegs(mapStops, mode);
   const detailStop = stops.find((stop) => stop.location.id === detailId);
-  const conflicts = usePlanConflicts(tripId, Boolean(plan.data));
+  const conflicts = usePlanConflicts(
+    tripId,
+    trip.data?.archived_at ? undefined : plan.data?.plan_version,
+  );
   const conflictItems = conflicts.data?.items ?? [];
   const canPin = Boolean(plan.data?.permissions.can_edit && plan.data.capabilities.locations_write);
   const canPlan = Boolean(plan.data?.permissions.can_edit);
@@ -240,6 +243,15 @@ export function ItineraryPage() {
           )}
         >
           <PlanConflictNotice tripId={tripId} className="mx-4 mt-4 sm:mx-5" />
+          {plan.data &&
+            (conflicts.unavailable ||
+              (conflictItems.length === 0 && conflicts.data?.travel_checked === false)) && (
+              <p role="status" className="mx-4 mt-4 text-sm text-muted-foreground sm:mx-5">
+                {conflicts.unavailable
+                  ? t('itinerary.conflicts.unavailable')
+                  : t('itinerary.conflicts.travelUnchecked')}
+              </p>
+            )}
           {plan.data && conflictItems.length > 0 && (
             <div
               role="status"

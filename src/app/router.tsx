@@ -3,6 +3,7 @@ import { Navigate, createBrowserRouter, type RouteObject } from 'react-router';
 import { config } from '@/lib/config';
 import { PublicLayout } from '@/components/layout/public-layout';
 import { AppLayout } from '@/components/layout/app-layout';
+import { LoadingState } from '@/components/ui/states';
 import { RequireAuth } from '@/features/auth/session';
 import { AuthRedirect, ResetPasswordRedirect } from '@/features/auth/pages/auth-redirect';
 import { VerifyEmailRedirect } from '@/features/auth/pages/auth-redirect';
@@ -17,6 +18,7 @@ const lazyPage = <K extends string>(load: () => Promise<Record<K, ComponentType>
 export const routes: RouteObject[] = [
   {
     errorElement: <RouteError />,
+    hydrateFallbackElement: <LoadingState className="min-h-[50dvh]" />,
     children: [
       {
         element: <PublicLayout />,

@@ -73,6 +73,51 @@ afterEach(() => {
 });
 
 describe('trip map loading', () => {
+  it('waits for the style when route and point data arrive during a reload', async () => {
+    const view = renderMap();
+    const primary = await mapAt(0);
+    const read = vi.spyOn(primary, 'getSource');
+    const report = vi.fn();
+    const point = { id: '1', name: 'Hội An', coordinate: { longitude: 108, latitude: 16 } };
+
+    view.rerender(
+      <TripMap
+        stops={[]}
+        route={[null]}
+        showRoute
+        activeId={null}
+        onSelect={() => undefined}
+        points={[point]}
+        onViewChange={report}
+      />,
+    );
+    // A real MapLibre map throws if getSource runs before it has a style.
+    expect(read).not.toHaveBeenCalled();
+    act(() => primary.emit('load'));
+    expect(primary.sources.get('route')?.setData).toHaveBeenCalledOnce();
+    expect(primary.sources.get('points')?.setData).toHaveBeenCalledWith({
+      type: 'FeatureCollection',
+      features: [
+        expect.objectContaining({ properties: { id: '1', name: 'Hội An', active: false } }),
+      ],
+    });
+    expect(report).toHaveBeenCalledOnce();
+
+    view.unmount();
+    act(() => primary.emit('moveend'));
+    expect(primary.remove).toHaveBeenCalledOnce();
+    expect(report).toHaveBeenCalledOnce();
+  });
+
+  it('discards the pending map and ignores a late load after navigation', async () => {
+    const view = renderMap();
+    const primary = await mapAt(0);
+    view.unmount();
+    act(() => primary.emit('load'));
+    expect(primary.remove).toHaveBeenCalledOnce();
+    expect(primary.sources.size).toBe(0);
+  });
+
   it('uses the raster fallback when the initial style request fails, including with no stops', async () => {
     renderMap();
     const primary = await mapAt(0);

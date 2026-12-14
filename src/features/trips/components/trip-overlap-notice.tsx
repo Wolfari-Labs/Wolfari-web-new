@@ -15,7 +15,14 @@ export function TripOverlapNotice({
 }) {
   const { t, i18n } = useTranslation();
   const overlaps = useTripOverlaps(startDate, endDate, excludeId);
-  const [first, ...rest] = overlaps;
+  if (overlaps.unavailable) {
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        {t('trips.form.overlapUnavailable')}
+      </p>
+    );
+  }
+  const [first, ...rest] = overlaps.items;
   if (!first) return null;
   return (
     <div
@@ -30,8 +37,12 @@ export function TripOverlapNotice({
             dates: formatTripRange(first.start_at, first.end_at, first.timezone, i18n.language),
           })}
         </p>
-        {rest.length > 0 && (
-          <p className="text-xs">{t('trips.form.overlapMore', { count: rest.length })}</p>
+        {overlaps.more ? (
+          <p className="text-xs">{t('trips.form.overlapMorePages')}</p>
+        ) : (
+          rest.length > 0 && (
+            <p className="text-xs">{t('trips.form.overlapMore', { count: rest.length })}</p>
+          )
         )}
       </div>
     </div>

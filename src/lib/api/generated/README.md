@@ -1,6 +1,6 @@
 Types generated from Wolfari-backend `docs/api`.
 
-Per-module source hashes and ref labels are recorded in `source-manifest.json`. Modules without a manifest entry retain their earlier generated header. A ref label does not pin filesystem content.
+Per-module source hashes and ref labels are recorded in `source-manifest.json`. Run `corepack pnpm run gen:api --check` from the Web root to verify all source hashes and generated types.
 
 - `dresscode`
 - `finance-bank-transfers`
@@ -25,6 +25,7 @@ Per-module source hashes and ref labels are recorded in `source-manifest.json`. 
 - `price-watch`
 - `qr-sandbox`
 - `recommendations`
+- `travel-dss`
 - `travel-places`
 - `travel-route`
 - `travel-weather`

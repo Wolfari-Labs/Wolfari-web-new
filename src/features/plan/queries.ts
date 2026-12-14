@@ -23,8 +23,8 @@ import type { SuggestionKind } from './suggestions-model';
 
 export const planKeys = {
   plan: (tripId: string) => ['plan', tripId] as const,
-  // Under the plan key, so every Plan write (which refreshes the plan) also re-checks conflicts.
-  conflicts: (tripId: string) => ['plan', tripId, 'conflicts'] as const,
+  // Do not refetch the old revision when a write invalidates the Plan.
+  conflicts: (tripId: string, version?: number) => ['plan-conflicts', tripId, version] as const,
   search: (tripId: string, q: string) => ['plan', tripId, 'search', q] as const,
   route: (mode: RouteMode, points: string) => ['route', mode, points] as const,
   // Outside the plan key: a Plan refresh must not clear the notice, nor refetch every image.
@@ -42,15 +42,44 @@ export function usePlan(tripId: string, enabled = true) {
   });
 }
 
-/** Schedule conflicts for the current Plan; re-read whenever the plan is. */
-export function usePlanConflicts(tripId: string, enabled = true) {
+/** Sidebar, overview and itinerary share one advisory read per loaded Plan revision. */
+export function usePlanConflicts(tripId: string, version?: number) {
   const { plan } = useRepositories();
-  return useQuery({
-    queryKey: planKeys.conflicts(tripId),
-    queryFn: ({ signal }) => plan.conflicts(tripId, signal),
-    enabled: enabled && Boolean(tripId),
-    staleTime: 60_000,
+  const queryClient = useQueryClient();
+  const result = useQuery({
+    queryKey: planKeys.conflicts(tripId, version),
+    queryFn: async ({ signal }) => {
+      // An error without cached data is immediately stale in TanStack Query. Cache the
+      // unavailable state briefly so each panel does not call a failing service in turn.
+      const data = await plan.conflicts(tripId, signal).catch((error: unknown) => {
+        if (signal.aborted || !isApiError(error)) throw error;
+        return null;
+      });
+      if (data === null) return null;
+      if (data.plan_version === version) return data;
+      // A collaborator may have edited the plan between our two GETs. A read from a
+      // lagging replica must never replace newer data or attach warnings to the wrong rows.
+      const key = planKeys.plan(tripId);
+      if (
+        version !== undefined &&
+        data.plan_version > version &&
+        queryClient.getQueryData<Plan>(key)?.plan_version === version &&
+        !signal.aborted
+      ) {
+        void queryClient.invalidateQueries({ queryKey: key, exact: true });
+      }
+      return null;
+    },
+    enabled: version !== undefined && Boolean(tripId),
+    staleTime: (query) => (query.state.data === null ? 10_000 : 60_000),
+    gcTime: 60_000,
+    retry: false,
+    retryOnMount: false,
   });
+  return {
+    data: result.isError ? undefined : result.data,
+    unavailable: result.isError || result.data === null,
+  };
 }
 
 export const isVersionConflict = (error: unknown) => isApiError(error, 'VERSION_CONFLICT');

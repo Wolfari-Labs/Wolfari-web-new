@@ -10,17 +10,13 @@ import '@fontsource/fraunces/600.css';
 import '@fontsource/fraunces/400-italic.css';
 import '@fontsource/fraunces/600-italic.css';
 import './styles/index.css';
-import './i18n';
+import i18n from './i18n';
 import { App } from './app/app';
+import { createRepositories } from './app/repositories';
+import { config } from './lib/config';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root element');
-
-createRoot(root).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
 
 /** Fades out the splash from index.html once the app has painted, after a short minimum. */
 function hideSplash() {
@@ -33,4 +29,27 @@ function hideSplash() {
     window.setTimeout(() => splash.remove(), 400);
   }, wait);
 }
-requestAnimationFrame(() => requestAnimationFrame(hideSplash));
+void createRepositories(config.dataMode)
+  .then((repositories) => {
+    createRoot(root).render(
+      <StrictMode>
+        <App repositories={repositories} />
+      </StrictMode>,
+    );
+    requestAnimationFrame(() => requestAnimationFrame(hideSplash));
+  })
+  .catch(() => {
+    hideSplash();
+    createRoot(root).render(
+      <main role="alert" className="p-6">
+        <p>{i18n.t('errors.generic')}</p>
+        <button
+          type="button"
+          className="mt-4 min-h-11 underline"
+          onClick={() => window.location.reload()}
+        >
+          {i18n.t('common.retry')}
+        </button>
+      </main>,
+    );
+  });
