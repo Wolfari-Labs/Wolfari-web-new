@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type * as ConfigModule from '@/lib/config';
@@ -26,6 +26,7 @@ describe('production invitations', () => {
       const repositories = createMockRepositories();
       repositories.auth = createMockAuthRepository({ signedIn: false, emailVerified: false });
       const preview = vi.spyOn(repositories.crew, 'preview');
+      const decline = vi.spyOn(repositories.crew, 'decline');
       render(<App repositories={repositories} />);
       const user = userEvent.setup();
       const link = await screen.findByRole('link', { name: 'Đăng nhập để tiếp tục' });
@@ -45,7 +46,8 @@ describe('production invitations', () => {
       expect(preview).toHaveBeenCalledWith({ [field]: MOCK_INVITE[field] });
       expect(window.location.href).not.toContain(MOCK_INVITE[field]);
       await user.click(screen.getByRole('button', { name: 'Từ chối' }));
-      expect(await screen.findByText('Đã từ chối lời mời.')).toBeVisible();
+      await waitFor(() => expect(window.location.pathname).toBe('/app'));
+      expect(decline).toHaveBeenCalledExactlyOnceWith({ [field]: MOCK_INVITE[field] });
       expect(sessionStorage.getItem('wolfari.invitation')).toBeNull();
     },
     40_000,

@@ -280,7 +280,9 @@ describe('app shell', () => {
       expect(heading.closest('section')).toHaveAttribute('id', id);
     }
     expect(screen.getByText('Wolfari không giữ tiền của nhóm.')).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: /Ba trang PDF/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', { name: /trang bìa và lịch trình theo ngày trong tệp PDF/ }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Canh giá vé' })).toHaveAttribute(
       'href',
       '#price-watch',
