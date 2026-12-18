@@ -88,7 +88,7 @@ export function PaymentAttemptCard({
         <code className="font-mono break-all text-ink select-all">{row.id}</code>
       </p>
       <div className="mt-1 flex flex-wrap gap-2">
-        {paymentLinkOpen(row) && row.payment_url && (
+        {(__WOLFARI_DEMO__ || payos) && paymentLinkOpen(row) && row.payment_url && (
           <a
             href={row.payment_url}
             target="_blank"

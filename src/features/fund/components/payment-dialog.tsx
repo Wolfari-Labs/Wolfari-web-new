@@ -88,7 +88,11 @@ export function PaymentDialog({
     repository.createPayment(fund, contribution, provider, returnUrl),
   );
   const amount = formatVnd(contribution.amount, i18n.language);
-  const offersPayos = Boolean(instruction.data?.online_payment_providers.includes('PAYOS'));
+  const offersPayos =
+    vietqr &&
+    !instruction.isError &&
+    Boolean(instruction.data?.online_payment_providers.includes('PAYOS'));
+  const offersMomo = __WOLFARI_DEMO__ && contribution.destination_type === 'MOMO_SANDBOX';
 
   const pay = (provider: PaymentProvider) => {
     setError(null);
@@ -178,7 +182,7 @@ export function PaymentDialog({
             </p>
           )}
 
-          {(attemptId || offersPayos || !vietqr) && (
+          {(attemptId || offersPayos || offersMomo || inFlight) && (
             <section aria-labelledby={`pay-online-${contribution.id}`} className="grid gap-3">
               <h3
                 id={`pay-online-${contribution.id}`}
@@ -207,7 +211,7 @@ export function PaymentDialog({
                   </p>
                 </div>
               )}
-              {!inFlight && contribution.destination_type === 'MOMO_SANDBOX' && (
+              {!inFlight && offersMomo && (
                 <div className="grid gap-2">
                   <Button onClick={() => pay('MOMO_SANDBOX')} loading={start.isPending}>
                     <Wallet aria-hidden="true" />

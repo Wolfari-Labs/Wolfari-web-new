@@ -23,8 +23,8 @@ export const landingEn: Widen<typeof landingVi> = {
         crew: { label: 'Invite your crew', tagline: 'Bring everyone in with one link.' },
         fund: { label: 'Shared fund', tagline: 'Clear contributions, no chasing.' },
         packing: { label: 'Shared packing', tagline: 'Who brings what, at a glance.' },
-        prices: { label: 'Fare watch', tagline: 'Hear the moment fares drop.' },
-        export: { label: 'PDF & Excel export', tagline: 'Print it, share it, keep it.' },
+        prices: { label: 'Fare watch', tagline: 'Track fare history by route.' },
+        export: { label: 'PDF export', tagline: 'Print it, share it, keep it.' },
       },
     },
   },
@@ -41,7 +41,7 @@ export const landingEn: Widen<typeof landingVi> = {
       invite: 'Bring the crew',
       fund: 'Start a shared fund',
       prices: 'Watch fares',
-      export: 'Export PDF & Excel',
+      export: 'Export PDF',
     },
     proof: {
       free: 'Free',
@@ -169,8 +169,8 @@ export const landingEn: Widen<typeof landingVi> = {
       },
       keep: {
         title: 'Keep it.',
-        body: 'Export the trip as a PDF to print, or Excel to edit.',
-        features: { a: 'PDF', b: 'Excel', c: 'Fund summary' },
+        body: 'Save the plan as a PDF to print or read offline.',
+        features: { a: 'PDF', b: 'Packing', c: 'Outfits' },
       },
     },
   },
@@ -185,8 +185,8 @@ export const landingEn: Widen<typeof landingVi> = {
         body: 'Each code carries the amount and reference. Scan it with any banking app.',
       },
       auto: {
-        title: 'Confirmed automatically',
-        body: 'Pay through payOS and the contribution turns “Paid” by itself. Everyone is notified.',
+        title: 'Confirm contributions',
+        body: 'The fund holder checks the transfer and confirms the contribution.',
       },
       spend: {
         title: 'Expenses & refunds',
@@ -213,14 +213,14 @@ export const landingEn: Widen<typeof landingVi> = {
       toastBody: 'Just now',
       qrTitle: 'Contribute',
       qrMemo: 'Reference {{memo}}',
-      payos: 'Pay via payOS',
+      payos: 'View transfer details',
     },
   },
   prices: {
     eyebrow: 'Fare watch',
     titleLead: 'Name your price.',
     titleAccent: 'Wolfari keeps watch.',
-    body: 'Set a threshold for a flight. When the fare drops below it, you hear about it.',
+    body: 'When a fare source is available, set a threshold to receive alerts for your flight.',
     features: {
       route: {
         title: 'By route',
@@ -253,25 +253,21 @@ export const landingEn: Widen<typeof landingVi> = {
     },
   },
   exports: {
-    eyebrow: 'PDF & Excel export',
+    eyebrow: 'PDF export',
     titleLead: 'Print it like a journal,',
-    titleAccent: 'edit it like a sheet.',
-    body: 'Itinerary, members, packing, dress codes and the fund, in one file.',
+    titleAccent: 'take it on the road.',
+    body: 'Your itinerary, packing list and outfits in one PDF.',
     features: {
       pdf: {
         title: 'A4 PDF',
-        body: 'Cover photo, day-by-day plan and the shared fund page.',
-      },
-      excel: {
-        title: 'Excel with up to 7 sheets',
-        body: 'One sheet per part, ready to edit.',
+        body: 'Read the plan for each day of your trip.',
       },
       private: {
         title: 'Members only',
-        body: 'Members appear by name only, never by email.',
+        body: 'The PDF excludes shared fund figures.',
       },
     },
-    pagesAlt: 'Three PDF pages: the cover, the day-by-day plan and the shared fund page.',
+    pagesAlt: 'Sample PDF cover and daily itinerary.',
   },
   everything: {
     eyebrow: 'All in one app',
@@ -296,7 +292,7 @@ export const landingEn: Widen<typeof landingVi> = {
       dress: 'Dress codes',
       reminders: 'Reminders',
       prices: 'Fare watch',
-      export: 'PDF & Excel export',
+      export: 'PDF export',
       bilingual: 'Vietnamese & English',
     },
   },
@@ -376,7 +372,7 @@ export const landingEn: Widen<typeof landingVi> = {
       },
       export: {
         q: 'Can I print or export the itinerary?',
-        a: 'Yes. Export a PDF to print, or Excel to edit.',
+        a: 'Yes. Download your plan as a PDF to read or print.',
       },
       data: {
         q: 'Where do maps and places come from?',

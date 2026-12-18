@@ -2,7 +2,7 @@ import { useQueries } from '@tanstack/react-query';
 import { useRepositories } from '@/app/repositories';
 import { localDate } from '@/features/plan/itinerary-model';
 import type { Coordinate } from '@/features/plan/plan-repository';
-import { FORECAST_DAYS } from './weather-repository.mock';
+import { FORECAST_DAYS } from './weather-repository';
 
 /** Dates the provider can forecast: today (in the trip's time zone) and the next 15 days. */
 export function inForecastWindow(date: string, timeZone: string, now = Date.now()) {

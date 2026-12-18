@@ -1,18 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRepositories, type Repositories } from '@/app/repositories';
-import { createLocalShareRepository, type ShareRepository } from './share-repository';
+import { useRepositories } from '@/app/repositories';
+import type { ShareRepository } from './share-repository';
 
-/** Set-ups without a share source (older tests) get an in-memory one over their own data. */
-const fallbacks = new WeakMap<Repositories, ShareRepository>();
-function useShareRepository() {
-  const repositories = useRepositories();
-  if (repositories.share) return repositories.share;
-  let local = fallbacks.get(repositories);
-  if (!local) {
-    local = createLocalShareRepository(repositories);
-    fallbacks.set(repositories, local);
-  }
-  return local;
+function useShareRepository(): ShareRepository {
+  const { share } = useRepositories();
+  if (!share) throw new Error('Repositories.share is not provided');
+  return share;
 }
 
 export const shareKeys = {

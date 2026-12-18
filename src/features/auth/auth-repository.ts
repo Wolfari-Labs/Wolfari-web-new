@@ -27,6 +27,13 @@ export type EmailConfirmation = { token: string } | { email: string; code: strin
 
 /** Account and session operations; the UI never talks to fetch directly. */
 export interface AuthRepository {
+  /** Present only on the explicit offline demo repository. */
+  readonly demo?: {
+    login: { email: string; password: string };
+    reset: { code: string };
+    verify: { code: string; token: string };
+    setEmailVerified(verified: boolean): Profile | null;
+  };
   /** Clear stale in-memory credentials when another tab replaces the browser cookie. */
   watchSessionChanges?(): (() => void) | undefined;
   /** Restores the session from the refresh cookie; null when signed out. */

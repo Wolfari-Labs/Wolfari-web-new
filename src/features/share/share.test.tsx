@@ -126,7 +126,7 @@ describe('public link', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Chia sẻ công khai' }));
     const settings = within(await screen.findByRole('dialog', { name: 'Cài đặt chuyến đi' }));
     expect(settings.getByRole('tab', { name: 'Chia sẻ' })).toHaveAttribute('aria-selected', 'true');
-    await user.click(settings.getByRole('button', { name: 'Tạo liên kết công khai' }));
+    await user.click(await settings.findByRole('button', { name: 'Tạo liên kết công khai' }));
     const link = await settings.findByText(/\/share\/[\w-]+$/);
     const shareId = link.textContent!.split('/share/')[1]!;
     expect(settings.getByRole('link', { name: 'Mở trang chia sẻ' })).toHaveAttribute(

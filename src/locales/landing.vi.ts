@@ -19,8 +19,8 @@ export const landingVi = {
         crew: { label: 'Mời bạn đồng hành', tagline: 'Rủ cả nhóm chỉ bằng một đường link.' },
         fund: { label: 'Quỹ chung', tagline: 'Góp quỹ rõ ràng, không ai phải nhắc.' },
         packing: { label: 'Hành lý chung', tagline: 'Ai mang gì, nhìn là biết.' },
-        prices: { label: 'Theo dõi giá vé', tagline: 'Vé xuống giá là báo ngay.' },
-        export: { label: 'Xuất PDF & Excel', tagline: 'In ra, gửi đi, giữ lại.' },
+        prices: { label: 'Theo dõi giá vé', tagline: 'Xem lịch sử giá vé theo chặng.' },
+        export: { label: 'Xuất PDF', tagline: 'In ra, gửi đi, giữ lại.' },
       },
     },
   },
@@ -37,7 +37,7 @@ export const landingVi = {
       invite: 'Rủ cả nhóm',
       fund: 'Lập quỹ chung',
       prices: 'Canh giá vé',
-      export: 'Xuất PDF & Excel',
+      export: 'Xuất PDF',
     },
     proof: {
       free: 'Miễn phí',
@@ -160,8 +160,8 @@ export const landingVi = {
       },
       keep: {
         title: 'Giữ lại.',
-        body: 'Xuất chuyến đi ra PDF để in, hoặc Excel để sửa.',
-        features: { a: 'PDF', b: 'Excel', c: 'Tổng kết quỹ' },
+        body: 'Tải kế hoạch dưới dạng PDF để in hoặc đọc khi không có mạng.',
+        features: { a: 'PDF', b: 'Hành lý', c: 'Trang phục' },
       },
     },
   },
@@ -176,8 +176,8 @@ export const landingVi = {
         body: 'Mã có sẵn số tiền và nội dung, quét bằng app ngân hàng nào cũng được.',
       },
       auto: {
-        title: 'Tự xác nhận',
-        body: 'Trả qua payOS là khoản góp tự chuyển “Đã góp”, cả nhóm được báo.',
+        title: 'Xác nhận khoản góp',
+        body: 'Người giữ quỹ kiểm tra giao dịch và xác nhận khoản góp.',
       },
       spend: {
         title: 'Chi tiêu & hoàn tiền',
@@ -204,14 +204,14 @@ export const landingVi = {
       toastBody: 'Vừa xong',
       qrTitle: 'Góp quỹ',
       qrMemo: 'Nội dung {{memo}}',
-      payos: 'Trả qua payOS',
+      payos: 'Xem thông tin chuyển khoản',
     },
   },
   prices: {
     eyebrow: 'Theo dõi giá vé',
     titleLead: 'Đặt giá mong muốn.',
     titleAccent: 'Wolfari canh giúp bạn.',
-    body: 'Đặt ngưỡng cho chặng bay. Giá xuống dưới ngưỡng là bạn được báo.',
+    body: 'Khi nguồn giá hoạt động, bạn có thể đặt ngưỡng để nhận thông báo cho chặng bay.',
     features: {
       route: {
         title: 'Theo chặng bay',
@@ -244,25 +244,21 @@ export const landingVi = {
     },
   },
   exports: {
-    eyebrow: 'Xuất PDF & Excel',
+    eyebrow: 'Xuất PDF',
     titleLead: 'In ra như sổ tay,',
-    titleAccent: 'sửa được như bảng tính.',
-    body: 'Lịch trình, thành viên, hành lý, trang phục và quỹ, trong một file.',
+    titleAccent: 'mang theo khi đi xa.',
+    body: 'Xem lịch trình, hành lý và trang phục trong một tệp PDF.',
     features: {
       pdf: {
         title: 'PDF khổ A4',
-        body: 'Ảnh bìa, lịch từng ngày và trang quỹ chung.',
-      },
-      excel: {
-        title: 'Excel tới 7 trang tính',
-        body: 'Mỗi phần một trang tính, sửa thoải mái.',
+        body: 'Xem kế hoạch từng ngày trong chuyến đi.',
       },
       private: {
         title: 'Chỉ thành viên tải được',
-        body: 'Thành viên chỉ hiện tên, không có email.',
+        body: 'Tệp không chứa số liệu quỹ chung.',
       },
     },
-    pagesAlt: 'Ba trang PDF: trang bìa, lịch trình theo ngày và trang quỹ chung.',
+    pagesAlt: 'Minh họa trang bìa và lịch trình theo ngày trong tệp PDF.',
   },
   everything: {
     eyebrow: 'Trong một ứng dụng',
@@ -287,7 +283,7 @@ export const landingVi = {
       dress: 'Trang phục',
       reminders: 'Nhắc nhở',
       prices: 'Theo dõi giá vé',
-      export: 'Xuất PDF & Excel',
+      export: 'Xuất PDF',
       bilingual: 'Tiếng Việt & English',
     },
   },
@@ -368,7 +364,7 @@ export const landingVi = {
       },
       export: {
         q: 'Có in hoặc xuất lịch trình được không?',
-        a: 'Có. Xuất PDF để in, hoặc Excel để sửa.',
+        a: 'Có. Tải kế hoạch PDF về máy để xem hoặc in.',
       },
       data: {
         q: 'Bản đồ và địa điểm lấy từ đâu?',

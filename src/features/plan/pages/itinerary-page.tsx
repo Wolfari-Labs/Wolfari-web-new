@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { lazy, Suspense, useCallback, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { MapPinned, MapPinPlus } from 'lucide-react';
@@ -16,7 +16,6 @@ import { useTrip } from '@/features/trips/queries';
 import { config } from '@/lib/config';
 import { cn } from '@/lib/utils';
 import { DayPlan, type AddRequest } from '../components/day-plan';
-import { AutoPlanButton } from '../components/auto-plan-dialog';
 import { PinDialog, type PinDraft } from '../components/pin-dialog';
 import { StopDetail } from '../components/place-detail';
 import { PlaceSearch } from '../components/place-search';
@@ -29,6 +28,10 @@ import { pill, pillState, stopsOnDay } from '../map-model';
 import { formatDegrees, parseDegrees } from '../pin-model';
 import { ROUTE_MODES, type BBox, type Coordinate, type RouteMode } from '../plan-repository';
 import { usePlan, usePlanConflicts, useRouteLegs } from '../queries';
+
+const AutoPlanButton = __WOLFARI_DEMO__
+  ? lazy(async () => ({ default: (await import('../components/auto-plan-dialog')).AutoPlanButton }))
+  : null;
 
 type View = 'route' | 'days';
 const mapKey = 'wolfari.itinerary.map';
@@ -214,9 +217,11 @@ export function ItineraryPage() {
         {(view === 'route' || showMap) && (
           <RouteModePicker value={mode} onChange={changeMode} className="sm:ml-2" />
         )}
-        {config.features.aiPlanner && plan.data && canPlan && (
+        {AutoPlanButton && config.features.aiPlanner && plan.data && canPlan && (
           <span className="ml-auto">
-            <AutoPlanButton tripId={tripId} plan={plan.data} dates={dates} timeZone={timeZone} />
+            <Suspense>
+              <AutoPlanButton tripId={tripId} plan={plan.data} dates={dates} timeZone={timeZone} />
+            </Suspense>
           </span>
         )}
         <button
@@ -224,7 +229,7 @@ export function ItineraryPage() {
           onClick={toggleMap}
           aria-pressed={showMap}
           className={cn(
-            !(config.features.aiPlanner && plan.data && canPlan) && 'ml-auto',
+            !(AutoPlanButton && config.features.aiPlanner && plan.data && canPlan) && 'ml-auto',
             'inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-ink hover:bg-surface-muted',
           )}
         >

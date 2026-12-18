@@ -60,7 +60,7 @@ export function PriceWatchPage() {
   const me = profile?.id ?? current.current_membership.user_id;
   const isOwner = current.current_membership.role === 'OWNER';
   const writable = !current.archived_at && current.lifecycle !== 'ARCHIVED';
-  const source = capabilities.data;
+  const source = capabilities.isError ? undefined : capabilities.data;
   const createBlocked = !writable
     ? null
     : capabilities.isError
@@ -68,7 +68,7 @@ export function PriceWatchPage() {
       : source && !source.available
         ? 'sourceUnavailable'
         : null;
-  const canCreate = writable && Boolean(source?.available);
+  const canCreate = writable && !createBlocked && Boolean(source?.available);
 
   const all = [
     ...new Map(

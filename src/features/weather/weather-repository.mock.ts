@@ -1,7 +1,4 @@
-import type { WeatherRepository } from './weather-repository';
-
-/** Same reach as the real provider: today and the next 15 days. */
-export const FORECAST_DAYS = 16;
+import { FORECAST_DAYS, type WeatherRepository } from './weather-repository';
 
 function seed(text: string) {
   let hash = 0;

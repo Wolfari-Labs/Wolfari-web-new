@@ -37,5 +37,7 @@ export function authPath(mode: AuthMode, next?: string | null) {
 /** Link target that opens the dialog over the public page the visitor is already on. */
 export function useAuthLink() {
   const { pathname } = useLocation();
-  return (mode: AuthMode) => ({ pathname, search: authSearch(mode) });
+  const next =
+    pathname === '/invitations' || pathname === '/invitations/local' ? '/invitations' : undefined;
+  return (mode: AuthMode) => ({ pathname, search: authSearch(mode, next) });
 }

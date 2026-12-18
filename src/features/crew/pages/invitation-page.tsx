@@ -15,47 +15,33 @@ import type { InvitationKey } from '../crew-repository';
 import { useAnswerInvitation, useInvitationPreview } from '../queries';
 import { celebrate } from '@/components/brand/confetti';
 
-const stashKey = 'wolfari.invitation';
-
-/**
- * The link token arrives in the URL fragment so it never reaches server logs. Keep it for this tab
- * only (signing in may reload the page), and take it out of the address bar straight away.
- */
-function readToken(): string | null {
-  const fromHash = new URLSearchParams(window.location.hash.slice(1)).get('token');
-  try {
-    if (fromHash) {
-      sessionStorage.setItem(stashKey, fromHash);
-      window.history.replaceState(null, '', window.location.pathname + window.location.search);
-      return fromHash;
-    }
-    return sessionStorage.getItem(stashKey);
-  } catch {
-    return fromHash;
-  }
-}
-
-function forget() {
-  try {
-    sessionStorage.removeItem(stashKey);
-  } catch {
-    // Nothing kept.
-  }
-}
+import { VerificationGate } from '@/features/auth/verification-gate';
+import { readInvitation, forgetInvitation } from '../invitation-link';
 
 export function InvitationPage() {
+  const [initial] = useState(readInvitation);
+  return (
+    <VerificationGate>
+      <InvitationContent initial={initial} />
+    </VerificationGate>
+  );
+}
+
+function InvitationContent({ initial }: { initial: InvitationKey | null }) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { status } = useSession();
-  const [token] = useState(readToken);
   const [code, setCode] = useState('');
-  const [key, setKey] = useState<InvitationKey | null>(token ? { token } : null);
+  const [key, setKey] = useState(initial);
   const preview = useInvitationPreview(status === 'authenticated' ? key : null);
   const answer = useAnswerInvitation();
 
   function submitCode(event: FormEvent) {
     event.preventDefault();
-    if (code.trim()) setKey({ code: code.trim() });
+    if (code.trim()) {
+      forgetInvitation();
+      setKey({ code: code.trim() });
+    }
   }
 
   function respond(accept: boolean) {
@@ -64,7 +50,7 @@ export function InvitationPage() {
       { key, accept },
       {
         onSuccess: (tripId) => {
-          forget();
+          forgetInvitation();
           if (accept && tripId) {
             celebrate();
             toast({
@@ -91,8 +77,8 @@ export function InvitationPage() {
         <Button asChild>
           <Link
             to={{
-              pathname: '/invitations/local',
-              search: authSearch('login', '/invitations/local'),
+              pathname: '/invitations',
+              search: authSearch('login', '/invitations'),
             }}
           >
             <UserRound aria-hidden="true" />

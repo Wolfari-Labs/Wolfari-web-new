@@ -1,13 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRepositories } from '@/app/repositories';
 import type { NewTask, TaskChange, TasksRepository } from './tasks-repository';
-import { createMockTasksRepository } from './tasks-repository.mock';
 
-/** Set-ups without a tasks source (older tests) get an in-memory one. */
-let fallback: TasksRepository | null = null;
-function useTasksRepository() {
-  const repositories = useRepositories();
-  return repositories.tasks ?? (fallback ??= createMockTasksRepository());
+function useTasksRepository(): TasksRepository {
+  const { tasks } = useRepositories();
+  if (!tasks) throw new Error('Repositories.tasks is not provided');
+  return tasks;
 }
 
 export const taskKeys = { list: (tripId: string) => ['tasks', tripId] as const };

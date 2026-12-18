@@ -11,7 +11,7 @@ import { Faq, FinalCta } from './sections/closing';
 
 /**
  * Story-led landing page: hero, destinations and city guides, the five steps of a group trip,
- * close-ups of the shared fund, fare watch and PDF/Excel export, everything in the app, sample
+ * close-ups of the shared fund, fare watch and PDF export, everything in the app, sample
  * itineraries, FAQ and a closing call to action. Open sections and rounded panels alternate, and
  * all of them sit on the same page grid (see components/layout/page-grid.ts).
  */

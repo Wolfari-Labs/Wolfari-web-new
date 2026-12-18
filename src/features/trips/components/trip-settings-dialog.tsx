@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, Crown, FolderCog, Send, X, type LucideIcon } from 'lucide-react';
@@ -27,7 +27,6 @@ import { CopyField } from '@/features/crew/components/crew-dialogs';
 import { crewError } from '@/features/crew/crew-model';
 import type { CreatedInvitation } from '@/features/crew/crew-repository';
 import { useCrewWrite } from '@/features/crew/queries';
-import { ShareSettings } from '@/features/share/components/share-settings';
 import { localDate } from '@/features/plan/itinerary-model';
 import { isApiError } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
@@ -40,6 +39,12 @@ import { Cover as CoverImage } from './trip-card';
 import { TripManagement } from './trip-lifecycle';
 import { TripReminders } from './trip-reminders';
 import { TripOverlapNotice } from './trip-overlap-notice';
+
+const ShareSettings = __WOLFARI_DEMO__
+  ? lazy(async () => ({
+      default: (await import('@/features/share/components/share-settings')).ShareSettings,
+    }))
+  : null;
 
 const ICONS: Record<TripSettingsSection, LucideIcon> = {
   details: PencilLine,
@@ -557,10 +562,12 @@ export function TripSettingsDialog({
                 />
                 <PlanPdfExport trip={trip} />
               </Body>
-            ) : section === 'share' ? (
+            ) : ShareSettings && section === 'share' ? (
               <Body>
                 <SectionHeading title={t('share.title')} hint={t('share.hint')} />
-                <ShareSettings trip={trip} />
+                <Suspense>
+                  <ShareSettings trip={trip} />
+                </Suspense>
               </Body>
             ) : section === 'reminders' ? (
               <Body>

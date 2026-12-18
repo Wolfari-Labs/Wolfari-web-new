@@ -130,5 +130,12 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 
 /** Only allow same-app relative paths as post-login destinations. */
 export function safeNext(value: string | null): string {
-  return value && value.startsWith('/') && !value.startsWith('//') ? value : '/app';
+  if (
+    !value?.startsWith('/') ||
+    value.startsWith('//') ||
+    value.includes('\\') ||
+    /[\r\n\t]/.test(value)
+  )
+    return '/app';
+  return value;
 }

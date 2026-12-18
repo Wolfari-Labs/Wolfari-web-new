@@ -18,12 +18,8 @@ import {
   type PriceWatchRepository,
 } from '@/features/price-watch/price-watch-repository';
 import type { TasksRepository } from '@/features/tasks/tasks-repository';
-import {
-  createLocalShareRepository,
-  type ShareRepository,
-} from '@/features/share/share-repository';
+import type { ShareRepository } from '@/features/share/share-repository';
 import type { AdminRepository } from '@/features/admin/admin-repository';
-import { config } from '@/lib/config';
 import type { DresscodeRepository } from '@/features/dresscode/dresscode-types';
 import { createApiDresscodeRepository } from '@/features/dresscode/dresscode-repository';
 
@@ -48,10 +44,11 @@ export interface Repositories {
 }
 
 export async function createRepositories(mode: DataMode): Promise<Repositories> {
-  if (mode === 'mock') {
+  if (__WOLFARI_DEMO__ && mode === 'mock') {
     const { createMockRepositories } = await import('./repositories.mock');
     return createMockRepositories(browserStorage());
   }
+  if (mode !== 'api') throw new Error('Demo repositories are not part of this build.');
   const trips = createApiTripsRepository();
   const plan = createApiPlanRepository();
   return {
@@ -64,23 +61,6 @@ export async function createRepositories(mode: DataMode): Promise<Repositories> 
     account: createApiAccountRepository(),
     weather: createApiWeatherRepository(),
     priceWatch: createApiPriceWatchRepository(),
-    ...(config.features.tasks
-      ? {
-          tasks: (await import('@/features/tasks/tasks-repository.mock')).createMockTasksRepository(
-            { storage: browserStorage() },
-          ),
-        }
-      : {}),
-    ...(config.features.share
-      ? { share: createLocalShareRepository({ trips, plan, storage: browserStorage() }) }
-      : {}),
-    ...(config.features.admin
-      ? {
-          admin: (
-            await import('@/features/admin/admin-repository.mock')
-          ).createMockAdminRepository(),
-        }
-      : {}),
   };
 }
 

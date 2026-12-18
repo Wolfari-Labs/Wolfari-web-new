@@ -77,7 +77,9 @@ const text = (value: unknown) => (typeof value === 'string' ? value : null);
 export function createApiPriceWatchRepository(): PriceWatchRepository {
   return {
     async capabilities(signal) {
-      return (await apiRequest<Capabilities>('/price-watch-capabilities', { signal })).data;
+      const { data } = await apiRequest<Capabilities>('/price-watch-capabilities', { signal });
+      // A test provider must never be advertised as a live source by the API build.
+      return data.provider === 'MOCK_FLIGHT' ? { ...data, available: false } : data;
     },
     async list(tripId, cursor, signal) {
       const result = await apiRequest<PriceWatch[]>(`/trips/${enc(tripId)}/price-watches`, {

@@ -5,6 +5,7 @@ import { PublicLayout } from '@/components/layout/public-layout';
 import { AppLayout } from '@/components/layout/app-layout';
 import { LoadingState } from '@/components/ui/states';
 import { RequireAuth } from '@/features/auth/session';
+import { VerificationGate } from '@/features/auth/verification-gate';
 import { AuthRedirect, ResetPasswordRedirect } from '@/features/auth/pages/auth-redirect';
 import { VerifyEmailRedirect } from '@/features/auth/pages/auth-redirect';
 import { NotFoundPage } from './not-found-page';
@@ -28,6 +29,10 @@ export const routes: RouteObject[] = [
             ...lazyPage(() => import('@/features/landing/landing-page'), 'LandingPage'),
           },
           {
+            path: 'invitations',
+            ...lazyPage(() => import('@/features/crew/pages/invitation-page'), 'InvitationPage'),
+          },
+          {
             path: 'invitations/local',
             ...lazyPage(() => import('@/features/crew/pages/invitation-page'), 'InvitationPage'),
           },
@@ -39,7 +44,7 @@ export const routes: RouteObject[] = [
           // Target of the verification email's link (backend IDENTITY_VERIFY_LINK_PATH).
           { path: 'verify-email', element: <VerifyEmailRedirect /> },
           // Public, read-only trip links: only while their mock-only flag is on.
-          ...(config.features.share
+          ...(__WOLFARI_DEMO__ && config.features.share
             ? [
                 {
                   path: 'share/:shareId',
@@ -57,7 +62,9 @@ export const routes: RouteObject[] = [
         path: 'app',
         element: (
           <RequireAuth>
-            <AppLayout />
+            <VerificationGate>
+              <AppLayout />
+            </VerificationGate>
           </RequireAuth>
         ),
         children: [
@@ -69,7 +76,7 @@ export const routes: RouteObject[] = [
             path: 'calendar',
             ...lazyPage(() => import('@/features/trips/pages/calendar-page'), 'CalendarPage'),
           },
-          ...(config.features.discover
+          ...(__WOLFARI_DEMO__ && config.features.discover
             ? [
                 {
                   path: 'discover',
@@ -141,7 +148,7 @@ export const routes: RouteObject[] = [
                 ...lazyPage(() => import('@/features/plan/pages/dress-code-page'), 'DressCodePage'),
               },
               // Mock-only modules exist as routes only when their feature flag is on.
-              ...(config.features.tasks
+              ...(__WOLFARI_DEMO__ && config.features.tasks
                 ? [
                     {
                       path: 'tasks',
@@ -155,13 +162,15 @@ export const routes: RouteObject[] = [
         ],
       },
       // The operator console: mock data only while the backend has no admin API.
-      ...(config.features.admin
+      ...(__WOLFARI_DEMO__ && config.features.admin
         ? [
             {
               path: 'admin',
               element: (
                 <RequireAuth>
-                  <AppLayout />
+                  <VerificationGate>
+                    <AppLayout />
+                  </VerificationGate>
                 </RequireAuth>
               ),
               children: [

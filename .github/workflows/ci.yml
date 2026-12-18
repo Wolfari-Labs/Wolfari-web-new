@@ -52,6 +52,8 @@ jobs:
 
       # Built last so the uploaded dist is the production (API) build.
       - name: Build (API)
+        env:
+          VITE_REQUIRE_VERIFIED_EMAIL: 'true'
         run: pnpm build
 
       - name: Upload build

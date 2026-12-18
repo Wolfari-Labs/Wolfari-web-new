@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -39,9 +39,14 @@ import { LANGUAGES, setLanguage, type Language } from '@/i18n';
 import { isApiError, session as tokens } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import type { NotificationGroup, NotificationPreference } from '../account-repository';
-import { BrowserPushPanel } from '../components/browser-push-panel';
 import { MyAvatar } from '../components/profile-avatar';
 import { accountKeys, usePreferences, useSavePreferences, useSessions } from '../queries';
+
+const BrowserPushPanel = __WOLFARI_DEMO__
+  ? lazy(async () => ({
+      default: (await import('../components/browser-push-panel')).BrowserPushPanel,
+    }))
+  : null;
 
 type Tab = 'profile' | 'security' | 'notifications' | 'appearance';
 const SECTIONS: { id: 'account' | 'app'; tabs: { id: Tab; icon: LucideIcon }[] }[] = [
@@ -454,7 +459,11 @@ function NotificationsTab() {
         </div>
       </Panel>
 
-      <BrowserPushPanel pushEnabled={saved.data.push_enabled} />
+      {BrowserPushPanel && (
+        <Suspense>
+          <BrowserPushPanel pushEnabled={saved.data.push_enabled} />
+        </Suspense>
+      )}
 
       <Panel
         id="settings-topics"

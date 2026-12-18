@@ -11,7 +11,7 @@ import { Photo, type ImageName } from '@/features/landing/media';
 import { isApiError } from '@/lib/api/client';
 import { config } from '@/lib/config';
 import { cn } from '@/lib/utils';
-import { MOCK_LOGIN } from './auth-repository.mock';
+import { useRepositories } from '@/app/repositories';
 import { AuthField, AuthHeading, FormAlert, PasswordField, TextAction } from './auth-fields';
 import { EMAIL_PATTERN, authMode, type AuthMode } from './auth-links';
 import { VerifyEmailContent } from './email-verification';
@@ -22,7 +22,7 @@ import { safeNext, useSession } from './session';
  * Log in / sign up / password reset / email verification dialog over the current public page,
  * opened by `?auth=login|register|forgot|reset|verify`. A reset or verification link's token
  * travels in history state, never the URL.
- * Email and password only: Google sign-in is shown as coming soon until the backend supports it.
+ * Email and password only.
  */
 export function AuthDialog() {
   const [params, setParams] = useSearchParams();
@@ -124,6 +124,7 @@ function AuthContent({
 }) {
   const { t } = useTranslation();
   const { login, register, status } = useSession();
+  const demoLogin = useRepositories().auth.demo?.login;
   const navigate = useNavigate();
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
@@ -198,23 +199,7 @@ function AuthContent({
         </div>
       ) : (
         <>
-          <button
-            type="button"
-            disabled
-            className="mt-6 flex min-h-14 w-full cursor-not-allowed items-center justify-center gap-3 rounded-full border-2 border-border bg-surface px-5 font-bold text-foreground/55"
-          >
-            <GoogleMark className="size-5 opacity-60" />
-            {t('auth.google')}
-            <span className="rounded-full bg-sun-soft px-2 py-0.5 text-xs font-bold text-sun-soft-foreground">
-              {t('auth.soon')}
-            </span>
-          </button>
-          <p className="my-5 flex items-center gap-4 text-sm text-muted-foreground">
-            <span className="h-px flex-1 bg-border" />
-            {t('auth.or')}
-            <span className="h-px flex-1 bg-border" />
-          </p>
-          <form noValidate onSubmit={submit} className="grid gap-3">
+          <form noValidate onSubmit={submit} className="mt-6 grid gap-3">
             {errors.form && <FormAlert>{errors.form}</FormAlert>}
             {!isLogin && (
               <AuthField
@@ -264,14 +249,14 @@ function AuthContent({
           {!isLogin && (
             <p className="mt-3 text-center text-sm text-muted-foreground">{t('auth.free')}</p>
           )}
-          {isLogin && config.dataMode === 'mock' && (
+          {__WOLFARI_DEMO__ && isLogin && config.dataMode === 'mock' && demoLogin && (
             <p className="mt-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-2xl bg-sun-soft px-4 py-2.5 text-center text-sm text-sun-soft-foreground">
-              {t('auth.demoHint', MOCK_LOGIN)}
+              {t('auth.demoHint', demoLogin)}
               <button
                 type="button"
                 onClick={() => {
-                  onEmailChange(MOCK_LOGIN.email);
-                  setPassword(MOCK_LOGIN.password);
+                  onEmailChange(demoLogin.email);
+                  setPassword(demoLogin.password);
                   setErrors({});
                 }}
                 className="inline-flex min-h-9 items-center font-bold underline underline-offset-4"
@@ -381,30 +366,6 @@ function VietnamFlag({ className }: { className?: string }) {
       <path
         d="M15 7.5 16.91 13.37 23.08 13.37 18.09 17 20 22.88 15 19.25 10 22.88 11.91 17 6.92 13.37 13.09 13.37Z"
         fill="#ffcd00"
-      />
-    </svg>
-  );
-}
-
-/** Google's "G" for the (not yet available) sign-in button. */
-function GoogleMark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-      <path
-        fill="#FFC107"
-        d="M43.6 20.1H42V20H24v8h11.3c-1.6 4.7-6.1 8-11.3 8-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"
-      />
-      <path
-        fill="#FF3D00"
-        d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"
-      />
-      <path
-        fill="#4CAF50"
-        d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2A11.9 11.9 0 0 1 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"
-      />
-      <path
-        fill="#1976D2"
-        d="M43.6 20.1H42V20H24v8h11.3a12 12 0 0 1-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"
       />
     </svg>
   );

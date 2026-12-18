@@ -1,6 +1,6 @@
 import { activityDate, tripDates } from '@/features/plan/itinerary-model';
 import type { Plan } from '@/features/plan/plan-repository';
-import { FORECAST_DAYS } from '@/features/weather/weather-repository.mock';
+import { FORECAST_DAYS } from '@/features/weather/weather-repository';
 import { daysUntilStart } from './dashboard-model';
 import type { Trip } from './trips-repository';
 

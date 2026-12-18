@@ -37,10 +37,24 @@ export function readConfig(env: Env): AppConfig {
   const features = Object.fromEntries(
     (Object.keys(FLAG_KEYS) as MockOnlyFeature[]).map((name) => [
       name,
-      flag(env[FLAG_KEYS[name]], dataMode === 'mock'),
+      dataMode === 'mock' && flag(env[FLAG_KEYS[name]], true),
     ]),
   ) as Record<MockOnlyFeature, boolean>;
   return { dataMode, features };
 }
 
-export const config: AppConfig = readConfig(import.meta.env as Env);
+// Reference only individual, public keys. Never include the whole environment object.
+export const config: AppConfig = readConfig(
+  __WOLFARI_DEMO__
+    ? {
+        VITE_DATA_MODE: import.meta.env.MODE === 'mock' ? 'mock' : 'api',
+        VITE_FEATURE_TASKS: import.meta.env.VITE_FEATURE_TASKS,
+        VITE_FEATURE_AI_PLANNER: import.meta.env.VITE_FEATURE_AI_PLANNER,
+        VITE_FEATURE_DISCOVER: import.meta.env.VITE_FEATURE_DISCOVER,
+        VITE_FEATURE_SHARE: import.meta.env.VITE_FEATURE_SHARE,
+        VITE_FEATURE_ADMIN: import.meta.env.VITE_FEATURE_ADMIN,
+      }
+    : {},
+);
+export const requireVerifiedEmail =
+  config.dataMode === 'api' && import.meta.env.VITE_REQUIRE_VERIFIED_EMAIL === 'true';

@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button';
 import { errorMessageKey } from '@/components/ui/states';
 import { isApiError } from '@/lib/api/client';
 import { config } from '@/lib/config';
-import { MOCK_RESET } from './auth-repository.mock';
 import { AuthField, AuthHeading, FormAlert, PasswordField, TextAction } from './auth-fields';
 import { EMAIL_PATTERN, type AuthMode } from './auth-links';
 import { useSession } from './session';
@@ -254,9 +253,9 @@ export function PasswordResetContent({
       </form>
       {step === 'code' && (
         <>
-          {config.dataMode === 'mock' && (
+          {__WOLFARI_DEMO__ && config.dataMode === 'mock' && auth.demo && (
             <p className="mt-3 rounded-2xl bg-sun-soft px-4 py-2.5 text-center text-sm text-sun-soft-foreground">
-              {t('auth.reset.demoCode', { code: MOCK_RESET.code })}
+              {t('auth.reset.demoCode', { code: auth.demo.reset.code })}
             </p>
           )}
           <p className="mt-4 flex flex-wrap items-center justify-center gap-x-5 text-center">

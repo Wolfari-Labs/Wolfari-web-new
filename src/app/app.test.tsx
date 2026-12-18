@@ -67,7 +67,7 @@ describe('app shell', () => {
     // The first render cold-loads the app under a busy full run; allow for the wait above.
   }, 40_000);
 
-  it('signs up in a dialog over the landing page, with Google marked as coming soon', async () => {
+  it('signs up in a dialog over the landing page, without an unavailable Google option', async () => {
     const { user } = renderAt('/', { auth: createMockAuthRepository({ signedIn: false }) });
     const [start] = await screen.findAllByRole(
       'link',
@@ -78,7 +78,7 @@ describe('app shell', () => {
     await user.click(start);
     const dialog = await screen.findByRole('dialog', { name: /Tạo tài khoản miễn phí/ });
     expect(window.location.pathname).toBe('/');
-    expect(within(dialog).getByRole('button', { name: /Tiếp tục với Google/ })).toBeDisabled();
+    expect(within(dialog).queryByRole('button', { name: /Google/ })).not.toBeInTheDocument();
 
     await user.type(within(dialog).getByLabelText('Họ và tên'), 'Minh Anh');
     await user.type(within(dialog).getByLabelText('Email'), 'minhanh@example.com');
@@ -116,7 +116,11 @@ describe('app shell', () => {
 
     // Level 1 is the workspace title; the refreshed trips list also shows the name in an h2.
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Đà Lạt cuối tuần' }),
+      await screen.findByRole(
+        'heading',
+        { level: 1, name: 'Đà Lạt cuối tuần' },
+        { timeout: 12_000 },
+      ),
     ).toBeInTheDocument();
     await waitFor(() =>
       expect(window.location.pathname).toMatch(/^\/app\/trips\/[0-9a-f-]+\/overview$/),

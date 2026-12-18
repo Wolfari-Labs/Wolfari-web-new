@@ -1,12 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRepositories } from '@/app/repositories';
 import type { AdminRepository, ProviderId, UserStatus } from './admin-repository';
-import { createMockAdminRepository } from './admin-repository.mock';
 
-/** Set-ups without an admin source (older tests) get an in-memory one. */
-let fallback: AdminRepository | null = null;
-function useAdminRepository() {
-  return useRepositories().admin ?? (fallback ??= createMockAdminRepository());
+function useAdminRepository(): AdminRepository {
+  const { admin } = useRepositories();
+  if (!admin) throw new Error('Repositories.admin is not provided');
+  return admin;
 }
 
 const all = ['admin'] as const;

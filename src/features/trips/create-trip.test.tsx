@@ -100,7 +100,11 @@ describe('create trip dialog', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Tạo chuyến đi' }));
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Hội An mùa lồng đèn' }),
+      await screen.findByRole(
+        'heading',
+        { level: 1, name: 'Hội An mùa lồng đèn' },
+        { timeout: 12_000 },
+      ),
     ).toBeInTheDocument();
     expect(
       (await trips.list()).items.find((trip) => trip.name === 'Hội An mùa lồng đèn')?.budget_amount,

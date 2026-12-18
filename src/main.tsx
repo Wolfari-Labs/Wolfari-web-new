@@ -14,6 +14,9 @@ import i18n from './i18n';
 import { App } from './app/app';
 import { createRepositories } from './app/repositories';
 import { config } from './lib/config';
+import { recoverStaleChunk } from './lib/stale-chunk';
+
+window.addEventListener('vite:preloadError', recoverStaleChunk);
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root element');

@@ -21,7 +21,7 @@ describe('readConfig', () => {
       share: true,
       admin: true,
     });
-    expect(readConfig({ VITE_FEATURE_DISCOVER: 'true' }).features.discover).toBe(true);
+    expect(readConfig({ VITE_FEATURE_DISCOVER: 'true' }).features.discover).toBe(false);
   });
 });
 

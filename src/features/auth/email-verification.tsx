@@ -13,10 +13,10 @@ import { isApiError } from '@/lib/api/client';
 import { config } from '@/lib/config';
 import { cn } from '@/lib/utils';
 import type { EmailConfirmation } from './auth-repository';
-import { isMockAuth, MOCK_VERIFY } from './auth-repository.mock';
 import { AuthHeading, FormAlert } from './auth-fields';
 import type { AuthMode } from './auth-links';
 import { useSession } from './session';
+import { invitationReturnPath } from '@/features/crew/invitation-link';
 
 /** The Gateway sends five verification emails per hour; a pause between resends keeps clear of it. */
 const RESEND_COOLDOWN_SECONDS = 60;
@@ -176,7 +176,8 @@ function DemoVerificationToggle({ verified }: { verified: boolean }) {
   const { t } = useTranslation();
   const { auth } = useRepositories();
   const { setProfile } = useSession();
-  if (config.dataMode !== 'mock' || !isMockAuth(auth)) return null;
+  const demo = auth.demo;
+  if (!__WOLFARI_DEMO__ || config.dataMode !== 'mock' || !demo) return null;
   return (
     <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-sun-soft px-4 py-2.5 text-sm text-sun-soft-foreground">
       <FlaskConical className="size-4 shrink-0" aria-hidden="true" />
@@ -185,7 +186,7 @@ function DemoVerificationToggle({ verified }: { verified: boolean }) {
         <button
           type="button"
           onClick={() => {
-            const next = auth.setEmailVerified(false);
+            const next = demo.setEmailVerified(false);
             if (next) setProfile(next);
           }}
           className="inline-flex min-h-9 items-center font-bold underline underline-offset-4"
@@ -194,9 +195,9 @@ function DemoVerificationToggle({ verified }: { verified: boolean }) {
         </button>
       ) : (
         <>
-          <span>{t('tripAccount.verify.demoCode', { code: MOCK_VERIFY.code })}</span>
+          <span>{t('tripAccount.verify.demoCode', { code: demo.verify.code })}</span>
           <Link
-            to={`/verify-email?token=${MOCK_VERIFY.token}`}
+            to={`/verify-email?token=${demo.verify.token}`}
             className="inline-flex min-h-9 items-center font-bold underline underline-offset-4"
           >
             {t('tripAccount.verify.demoLink')}
@@ -355,9 +356,9 @@ export function VerifyEmailContent({
     <Button
       size="lg"
       className="min-h-14 rounded-full text-base"
-      onClick={() => navigate('/app', { replace: true })}
+      onClick={() => navigate(invitationReturnPath() ?? '/app', { replace: true })}
     >
-      {t('tripAccount.verify.toTrips')}
+      {t(invitationReturnPath() ? 'invitation.open' : 'tripAccount.verify.toTrips')}
     </Button>
   ) : (
     <Button size="lg" className="min-h-14 rounded-full text-base" onClick={() => onSwitch('login')}>

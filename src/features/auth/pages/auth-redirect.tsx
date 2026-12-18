@@ -1,4 +1,5 @@
 import { Navigate, useSearchParams } from 'react-router';
+import { invitationReturnPath } from '@/features/crew/invitation-link';
 import { authPath, type AuthMode } from '../auth-links';
 
 /** Old `/login`, `/register` and `/forgot-password` links open the auth dialog over the landing page. */
@@ -24,5 +25,11 @@ export function ResetPasswordRedirect() {
 export function VerifyEmailRedirect() {
   const [params] = useSearchParams();
   const token = params.get('token');
-  return <Navigate to={authPath('verify')} state={token ? { verifyToken: token } : null} replace />;
+  return (
+    <Navigate
+      to={authPath('verify', invitationReturnPath())}
+      state={token ? { verifyToken: token } : null}
+      replace
+    />
+  );
 }

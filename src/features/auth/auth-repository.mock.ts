@@ -31,10 +31,6 @@ export interface MockAuthRepository extends AuthRepository {
   setEmailVerified(verified: boolean): Profile | null;
 }
 
-export function isMockAuth(auth: AuthRepository): auth is MockAuthRepository {
-  return 'setEmailVerified' in auth;
-}
-
 /**
  * Offline account (MOCK_LOGIN). Signed in unless `signedIn: false`; with `remember`, the last
  * log in / log out (and the demo's email verification state) survives reloads, like a real
@@ -80,7 +76,13 @@ export function createMockAuthRepository(
     save(VERIFIED_KEY, true);
   };
 
-  return {
+  const repository: MockAuthRepository = {
+    demo: {
+      login: MOCK_LOGIN,
+      reset: MOCK_RESET,
+      verify: MOCK_VERIFY,
+      setEmailVerified: (verified) => repository.setEmailVerified(verified),
+    },
     async restore() {
       return signedIn ? profile() : null;
     },
@@ -146,4 +148,5 @@ export function createMockAuthRepository(
       return signedIn ? profile() : null;
     },
   };
+  return repository;
 }

@@ -9,6 +9,7 @@ configure({ asyncUtilTimeout: 4000 });
 afterEach(async () => {
   cleanup();
   localStorage.clear();
+  sessionStorage.clear();
   // The i18n instance is shared across tests; a language switch must not leak.
   await i18n.changeLanguage('vi');
 });

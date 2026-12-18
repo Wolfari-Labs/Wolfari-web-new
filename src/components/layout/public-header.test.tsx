@@ -18,7 +18,7 @@ const featureLinks = [
   ['Quỹ chung', '/#fund'],
   ['Hành lý chung', '/#step-go'],
   ['Theo dõi giá vé', '/#price-watch'],
-  ['Xuất PDF & Excel', '/#export'],
+  ['Xuất PDF', '/#export'],
 ] as const;
 
 function renderHome(signedIn = false) {
@@ -154,9 +154,9 @@ describe('public header', () => {
     ).toHaveAttribute('href', '/#fund');
     expect(within(header).getByText('Góp quỹ rõ ràng, không ai phải nhắc.')).toBeInTheDocument();
 
-    within(header).getByRole('link', { name: 'Xuất PDF & Excel' }).focus();
+    within(header).getByRole('link', { name: 'Xuất PDF' }).focus();
     expect(
-      await within(header).findByRole('link', { name: 'Xuất PDF & Excel: Xem cách hoạt động' }),
+      await within(header).findByRole('link', { name: 'Xuất PDF: Xem cách hoạt động' }),
     ).toHaveAttribute('href', '/#export');
   });
 

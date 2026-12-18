@@ -1,15 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Bookmark,
-  Coffee,
-  FileSpreadsheet,
-  FileText,
-  Landmark,
-  Plane,
-  Sun,
-  Waves,
-} from 'lucide-react';
+import { Bookmark, Coffee, FileText, Landmark, Plane, Sun, Waves } from 'lucide-react';
 import { Bell, CloudSun, MapPin, Search } from '@/components/brand/icons';
 import { Avatar } from '@/components/ui/avatar';
 import { Photo } from './media';
@@ -308,9 +299,6 @@ export function KeepScreen() {
       <div className="absolute -right-4 -bottom-5 grid gap-1.5">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-xs font-bold text-foreground shadow-pop">
           <FileText className="size-4 text-accent" /> PDF · {t('landing.mock.pages')}
-        </span>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-xs font-bold text-foreground shadow-pop">
-          <FileSpreadsheet className="size-4 text-success" /> Excel
         </span>
       </div>
     </div>

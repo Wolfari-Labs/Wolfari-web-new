@@ -1,6 +1,9 @@
 import type { operations } from '@/lib/api/generated/travel-weather';
 import { apiRequest } from '@/lib/api/client';
 
+// Today and the following 15 days.
+export const FORECAST_DAYS = 16;
+
 type Response = operations['getTravelWeather']['responses'][200]['content']['application/json'];
 
 export interface DailyForecast {

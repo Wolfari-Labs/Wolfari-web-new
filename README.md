@@ -29,28 +29,22 @@ The dev server forwards `/api/*` to `VITE_API_PROXY_TARGET`. The browser always 
 
 ### Verify Web and Gateway together
 
-Keep `VITE_DATA_MODE=api` and use the same `WEB_ORIGIN` as above. Stop one server before starting the next on the same port.
+Set the Gateway's `WEB_ORIGIN` to the exact Web origin. Use `corepack pnpm dev` for development. To rehearse the release, set `VITE_DATA_MODE=api` and `VITE_REQUIRE_VERIFIED_EMAIL=true` in the build process, run `corepack pnpm build`, then `corepack pnpm run preview --host 127.0.0.1 --port 5173 --strictPort`. Use one server at a time on this port. Vite preview is only for local checks.
 
-| Runtime                           | Command                                                                                                 |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Development with React StrictMode | `corepack pnpm dev`                                                                                     |
-| Local preview of the API build    | `corepack pnpm build` followed by `corepack pnpm run preview --host 127.0.0.1 --port 5173 --strictPort` |
-
-1. Register a local account at [the Web app](http://127.0.0.1:5173/register). Get the email code from [Mailpit](http://127.0.0.1:8025/) when using the default development environment. Sign in and open an itinerary in day view.
-2. Reload it and open it in another tab. Each successful cold restore uses one CSRF request and one refresh, whose response includes the profile. The URL and view should stay intact. A signed-out visit can return 401 on the initial CSRF request. Browsers with Web Locks serialize cookie changes across tabs. BroadcastChannel announces sign-in and sign-out without including tokens. Browsers without these APIs retain per-tab coordination.
-3. Create a trip covering an existing trip's last day. Check that the warning names the overlapping trip and that an adjacent trip produces no warning. The Gateway accepts paired `overlaps_from` and `overlaps_to` with a half-open window of at most 400 days.
-4. Add two activities with overlapping times and save. Check the daily warnings and sidebar, change one time, then check that the warnings clear. The app shares `GET /api/v1/trips/{trip_id}/plan/conflicts` for a plan revision. It reuses a result for 60 seconds and an unavailable response for 10 seconds to avoid repeated requests from separate panels. If the service or travel-time checks are unavailable, the page indicates this and still allows edits. A 404 on an empty trip's `/fund` is expected.
-5. Sign out and reload the protected URL. It should return to sign-in. Repeat in both runtimes. Run `corepack pnpm test --maxWorkers=2` separately for the component and client tests.
-
-Deploy the compatible Gateway and Trip service before the Web build. Run `corepack pnpm run gen:api --check` against the reviewed Backend checkout before switching the Web release.
+1. Register and sign in. When verification is required, use the six-digit code from the local Mailpit inbox or confirm via the emailed link. Check that business data stays unavailable until verification. The Gateway enforces authorization independently.
+2. Open an invitation at `/invitations#token=…` or `/invitations#code=…` as a signed-out recipient. The fragment must disappear. The sign-in dialog and verification step must return to the invitation. The older `/invitations/local` path still works. Never send invitation credentials in query strings.
+3. Create and reload a trip in two tabs. A signed-out CSRF check may return 401. Verify the overlapping-day warning, the conflict view, the plan PDF, and that a trip without a fund handles 404 on its fund request. Sign out and reload the protected URL.
+4. Check the fare and payment UI with configured and unavailable providers. The API build does not present demo fares as live or offer MoMo sandbox checkout. The payOS action requires a provider advertised by the Gateway.
+5. Run `corepack pnpm run gen:api --check` against the exact Backend checkout, then run the CI checks below. Verify the artifact over HTTPS with the real reverse proxy before release.
 
 ## Environment
 
-| Variable                                                                                                             | Default                 | Purpose                                                          |
-| -------------------------------------------------------------------------------------------------------------------- | ----------------------- | ---------------------------------------------------------------- |
-| `VITE_DATA_MODE`                                                                                                     | `api`                   | `api` uses the Gateway; `mock` uses in-memory sample data        |
-| `VITE_API_PROXY_TARGET`                                                                                              | `http://127.0.0.1:3000` | Where `corepack pnpm run dev` / `preview` forward `/api`         |
-| `VITE_FEATURE_TASKS`, `VITE_FEATURE_AI_PLANNER`, `VITE_FEATURE_DISCOVER`, `VITE_FEATURE_SHARE`, `VITE_FEATURE_ADMIN` | off (on in mock mode)   | Modules that have no backend yet and only run on local mock data |
+| Variable                                                                                                             | Default                             | Purpose                                                                                             |
+| -------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `VITE_DATA_MODE`                                                                                                     | `api`                               | `api` uses the Gateway; `mock` uses in-memory sample data                                           |
+| `VITE_API_PROXY_TARGET`                                                                                              | `http://127.0.0.1:3000`             | Where `corepack pnpm run dev` / `preview` forward `/api`                                            |
+| `VITE_FEATURE_TASKS`, `VITE_FEATURE_AI_PLANNER`, `VITE_FEATURE_DISCOVER`, `VITE_FEATURE_SHARE`, `VITE_FEATURE_ADMIN` | off                                 | Demo-only controls. Enabled by default in explicit mock mode. API builds reject enabled demo flags. |
+| `VITE_REQUIRE_VERIFIED_EMAIL`                                                                                        | `false` locally, `true` for release | Hold protected pages and invitation previews until email verification.                              |
 
 Everything prefixed `VITE_` is bundled into the browser, so never put secrets in these files. `.env.local` is git-ignored.
 
@@ -90,7 +84,7 @@ src/
 
 ### Data layer
 
-UI code never calls `fetch` directly. Each feature defines a repository interface, a Gateway implementation and a mock implementation with the same interface. `src/app/repositories.tsx` picks one from `VITE_DATA_MODE`. When a backend endpoint arrives for a mock-only module, add a Gateway implementation and the UI does not change.
+UI code never calls `fetch` directly. Production features use Gateway repositories. Offline fixtures are available only in the explicit demo build. `src/app/repositories.tsx` picks one from `VITE_DATA_MODE`. The API bundle excludes Tasks, AI Planner, Discover, public Share and Admin. Google sign-in and browser push registration are unavailable in this release. Mobile notification preferences remain separate.
 
 ### Check the OpenAPI types
 
@@ -114,25 +108,11 @@ Web sessions follow the backend contract. The access token is kept in memory onl
 
 ## CI/CD
 
-GitHub Actions runs everything with Node from `.node-version` and the pnpm pinned in `package.json` (`corepack enable`).
+Web CI uses the pinned Node and pnpm versions, frozen lockfile, formatting check, lint, typecheck, Vitest, and separate demo and API builds. The offline build goes to `dist-mock/`. Only the API artifact in `dist/` is eligible for release. A bundle guard rejects demo repositories, feature pages and enrollment UI for unsupported browser push.
 
-- **CI** (`.github/workflows/ci.yml`) runs on every pull request to `main` and on pushes to `main`, `feat/**`, `fix/**` and `chore/**`. It checks formatting, lint and types, runs the tests, builds both the sample-data and the API version, and keeps the API build as an artifact for 14 days. Make the `Lint, test and build` check required on `main` in the branch protection settings.
-- **Deploy** (`.github/workflows/deploy.yml`) builds `main` once CI has passed on it, uploads it over SSH to `releases/<time>-<commit>` on the web host, then points the `current` symlink at it. Switching the symlink is atomic, and the five newest releases are kept. It then checks that the site answers. To roll back, run **Deploy** by hand (Actions → Deploy → Run workflow) with an older commit or tag.
-- **Dependabot** opens weekly pull requests for npm packages and GitHub Actions.
+Standalone Web deployment is disabled. A push to Web-new does not switch the production release. Use the Backend **Paired ARM64 release** workflow with both reviewed commit SHAs. Run the checks first with deployment off. Deployment requires a manual dispatch, the repository deployment flag, passing main checks and the protected production environment. Configure credentials only in the paired deployment environment.
 
-Deploy stays off until it is set up. In **Settings → Environments**, create `production` and add required reviewers if releases need approval. Then add:
-
-| Kind     | Name                 | Value                                                                    |
-| -------- | -------------------- | ------------------------------------------------------------------------ |
-| Variable | `DEPLOY_ENABLED`     | `true`                                                                   |
-| Variable | `DEPLOY_HOST`        | Host name or IP of the web server                                        |
-| Variable | `DEPLOY_USER`        | SSH user that owns `DEPLOY_PATH` (not root)                              |
-| Variable | `DEPLOY_PATH`        | e.g. `/srv/wolfari-web`                                                  |
-| Variable | `DEPLOY_URL`         | Public URL checked after the switch, e.g. `https://wolfari.example.com`  |
-| Secret   | `DEPLOY_SSH_KEY`     | Private key of a deploy-only key pair (public half in `authorized_keys`) |
-| Secret   | `DEPLOY_KNOWN_HOSTS` | Output of `ssh-keyscan <host>`, checked by hand against the server       |
-
-The server needs `rsync` and a web server that serves `DEPLOY_PATH/current`, sends unknown paths to `index.html` and forwards `/api/v1` to the Gateway on the same origin. [`deploy/Caddyfile.example`](deploy/Caddyfile.example) does all of that. The build talks to `/api/v1` on its own origin, so no build-time variables are needed.
+On the single VPS, [Caddy](deploy/Caddyfile.example) serves `/srv/wolfari/current/Wolfari-web-new/dist` and forwards `/api/v1` to the Gateway on the same HTTPS origin. Retain content-hashed assets in `/srv/wolfari/shared/assets` across releases. Verify a saved tab can still open a lazy-loaded page after release and rollback. The browser retries a stale module by reloading once per minute at most. Missing assets must return 404, and SPA routes must serve the application.
 
 ## Contributing
 
