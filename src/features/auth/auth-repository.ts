@@ -1,4 +1,5 @@
 import type { components } from '@/lib/api/generated/identity';
+import type { GoogleInput, ReauthProof } from './google-oauth';
 import {
   acceptLogin,
   apiRequest,
@@ -39,6 +40,9 @@ export interface AuthRepository {
   /** Restores the session from the refresh cookie; null when signed out. */
   restore(signal?: AbortSignal): Promise<Profile | null>;
   login(email: string, password: string): Promise<Profile>;
+  loginGoogle(input: GoogleInput): Promise<Profile>;
+  reauthenticate(input: { password: string } | GoogleInput): Promise<ReauthProof>;
+  linkGoogle(input: GoogleInput, proof: ReauthProof): Promise<Profile>;
   register(input: RegisterInput): Promise<void>;
   logout(): Promise<void>;
   /** Always accepted, whether or not the email has an account. */
@@ -55,6 +59,17 @@ export interface AuthRepository {
 }
 
 export function createApiAuthRepository(): AuthRepository {
+  const signIn = (path: '/auth/login' | '/auth/google', body: unknown) =>
+    withSessionLock(async () => {
+      const { data } = await apiRequest<AuthData>(path, {
+        method: 'POST',
+        body,
+        auth: false,
+        signal: AbortSignal.timeout(15_000),
+      });
+      acceptLogin(data);
+      return data.profile;
+    });
   return {
     watchSessionChanges,
     async restore(signal) {
@@ -63,16 +78,37 @@ export function createApiAuthRepository(): AuthRepository {
       return (await apiRequest<Profile>('/me', { signal })).data;
     },
     login(email, password) {
-      return withSessionLock(async () => {
-        const { data } = await apiRequest<AuthData>('/auth/login', {
-          method: 'POST',
-          body: { email, password },
-          auth: false,
-          signal: AbortSignal.timeout(15_000),
-        });
-        acceptLogin(data);
-        return data.profile;
+      return signIn('/auth/login', { email, password });
+    },
+    loginGoogle(input) {
+      return signIn('/auth/google', input);
+    },
+    async reauthenticate(input) {
+      const body =
+        'password' in input
+          ? { password: input.password }
+          : {
+              google_code: input.code,
+              code_verifier: input.code_verifier,
+              redirect_uri: input.redirect_uri,
+            };
+      const { data } = await apiRequest<ReauthProof>('/auth/reauthenticate', {
+        method: 'POST',
+        body,
+        // A 401 can mean a wrong password or a consumed code. Never replay either.
+        skipRefresh: true,
+        signal: AbortSignal.timeout(15_000),
       });
+      return data;
+    },
+    async linkGoogle(input, proof) {
+      const { data } = await apiRequest<Profile>('/me/oauth/google', {
+        method: 'POST',
+        body: { ...input, reauthentication_token: proof.reauthentication_token },
+        skipRefresh: true,
+        signal: AbortSignal.timeout(15_000),
+      });
+      return data;
     },
     async register({ email, fullName, password }) {
       await apiRequest('/auth/register', {

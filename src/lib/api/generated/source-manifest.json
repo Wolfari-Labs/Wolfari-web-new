@@ -66,8 +66,8 @@
   },
   "identity": {
     "source": "Wolfari-backend/docs/api/identity.openapi.yaml",
-    "sha256": "2f5156ba1f859b8519695af20a1a771f81e71bcd3007cc626f5d2bcdef78d602",
-    "ref_label": "working-tree-c6c9cffe56ef512c"
+    "sha256": "66eda8f171064715b9e137eb70f80a9006ab20c7560d52d6106072ed9ee2942c",
+    "ref_label": "working-tree-83e82a1c734180ab"
   },
   "mobile-completion": {
     "source": "Wolfari-backend/docs/api/mobile-completion.openapi.json",

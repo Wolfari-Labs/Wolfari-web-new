@@ -7,6 +7,14 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const demo = mode === 'mock' || (mode === 'test' && command !== 'build');
+  if (env.VITE_GOOGLE_OAUTH_CLIENT_SECRET || env.VITE_GOOGLE_CLIENT_SECRET)
+    throw new Error('Google client secrets belong only in the Identity service.');
+  if (
+    !demo &&
+    env.VITE_GOOGLE_OAUTH_CLIENT_ID &&
+    !/^[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(env.VITE_GOOGLE_OAUTH_CLIENT_ID)
+  )
+    throw new Error('Expected a Google Web client ID in VITE_GOOGLE_OAUTH_CLIENT_ID.');
   if (command === 'build' && !demo) {
     if (env.VITE_DATA_MODE && env.VITE_DATA_MODE !== 'api')
       throw new Error('The API build requires VITE_DATA_MODE=api. Use build:mock for sample data.');

@@ -15,6 +15,7 @@ import { session as tokens } from '@/lib/api/client';
 import { forgetBrowserPush } from '@/features/account/browser-push';
 import { LoadingState } from '@/components/ui/states';
 import type { Profile, RegisterInput } from './auth-repository';
+import type { GoogleInput, ReauthProof } from './google-oauth';
 import { authPath } from './auth-links';
 
 type Status = 'loading' | 'anonymous' | 'authenticated';
@@ -22,6 +23,9 @@ interface SessionValue {
   status: Status;
   profile: Profile | null;
   login(email: string, password: string): Promise<void>;
+  loginGoogle(input: GoogleInput): Promise<void>;
+  reauthenticate(input: { password: string } | GoogleInput): Promise<ReauthProof>;
+  linkGoogle(input: GoogleInput, proof: ReauthProof): Promise<void>;
   register(input: RegisterInput): Promise<void>;
   logout(): Promise<void>;
   /** Shows a profile the server just returned (after editing it) everywhere at once. */
@@ -74,16 +78,34 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [queryClient, status],
   );
 
-  const login = useCallback(
-    async (email: string, password: string) => {
+  const signIn = useCallback(
+    async (authenticate: () => Promise<Profile>) => {
       restoring.current?.abort();
-      const next = await auth.login(email, password);
+      const next = await authenticate();
       queryClient.clear();
       setProfile(next);
       setStatus('authenticated');
       setExpired(false);
     },
-    [auth, queryClient],
+    [queryClient],
+  );
+  const login = useCallback(
+    (email: string, password: string) => signIn(() => auth.login(email, password)),
+    [auth, signIn],
+  );
+  const loginGoogle = useCallback(
+    (input: GoogleInput) => signIn(() => auth.loginGoogle(input)),
+    [auth, signIn],
+  );
+  const reauthenticate = useCallback(
+    (input: { password: string } | GoogleInput) => auth.reauthenticate(input),
+    [auth],
+  );
+  const linkGoogle = useCallback(
+    async (input: GoogleInput, proof: ReauthProof) => {
+      setProfile(await auth.linkGoogle(input, proof));
+    },
+    [auth],
   );
   const register = useCallback((input: RegisterInput) => auth.register(input), [auth]);
   const logout = useCallback(async () => {
@@ -104,8 +126,31 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const dismissExpired = useCallback(() => setExpired(false), []);
   const value = useMemo(
-    () => ({ status, profile, login, register, logout, setProfile, expired, dismissExpired }),
-    [status, profile, login, register, logout, expired, dismissExpired],
+    () => ({
+      status,
+      profile,
+      login,
+      loginGoogle,
+      reauthenticate,
+      linkGoogle,
+      register,
+      logout,
+      setProfile,
+      expired,
+      dismissExpired,
+    }),
+    [
+      status,
+      profile,
+      login,
+      loginGoogle,
+      reauthenticate,
+      linkGoogle,
+      register,
+      logout,
+      expired,
+      dismissExpired,
+    ],
   );
   return <SessionContext value={value}>{children}</SessionContext>;
 }

@@ -7,6 +7,12 @@ import { tripRange } from '@/features/trips/trips-repository';
 const plain = (text: string) => text.replace(/\s/g, ' ');
 
 describe('readConfig', () => {
+  it('enables Google only for the API build with a public client ID', () => {
+    const env = { VITE_GOOGLE_OAUTH_CLIENT_ID: ' example.apps.googleusercontent.com ' };
+    expect(readConfig(env).googleOAuthClientId).toBe('example.apps.googleusercontent.com');
+    expect(readConfig({ ...env, VITE_DATA_MODE: 'mock' }).googleOAuthClientId).toBeUndefined();
+    expect(readConfig({ VITE_GOOGLE_OAUTH_CLIENT_ID: ' ' }).googleOAuthClientId).toBeUndefined();
+  });
   it('uses the real API by default with every mock-only feature off', () => {
     expect(readConfig({})).toEqual({
       dataMode: 'api',

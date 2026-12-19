@@ -31,7 +31,7 @@ The dev server forwards `/api/*` to `VITE_API_PROXY_TARGET`. The browser always 
 
 Set the Gateway's `WEB_ORIGIN` to the exact Web origin. Use `corepack pnpm dev` for development. To rehearse the release, set `VITE_DATA_MODE=api` and `VITE_REQUIRE_VERIFIED_EMAIL=true` in the build process, run `corepack pnpm build`, then `corepack pnpm run preview --host 127.0.0.1 --port 5173 --strictPort`. Use one server at a time on this port. Vite preview is only for local checks.
 
-1. Register and sign in. When verification is required, use the six-digit code from the local Mailpit inbox or confirm via the emailed link. Check that business data stays unavailable until verification. The Gateway enforces authorization independently.
+1. Register and confirm the six-digit code or link from the local Mailpit inbox before signing in. A correct password before verification returns 403 and creates no session. Resending a code while signed out invalidates the old code and link. Check that business data stays unavailable until verification. The Gateway enforces authorization independently.
 2. Open an invitation at `/invitations#token=…` or `/invitations#code=…` as a signed-out recipient. The fragment must disappear. The sign-in dialog and verification step must return to the invitation. The older `/invitations/local` path still works. Never send invitation credentials in query strings.
 3. Create and reload a trip in two tabs. A signed-out CSRF check may return 401. Verify the overlapping-day warning, the conflict view, the plan PDF, and that a trip without a fund handles 404 on its fund request. Sign out and reload the protected URL.
 4. Check the fare and payment UI with configured and unavailable providers. The API build does not present demo fares as live or offer MoMo sandbox checkout. The payOS action requires a provider advertised by the Gateway.
@@ -84,7 +84,7 @@ src/
 
 ### Data layer
 
-UI code never calls `fetch` directly. Production features use Gateway repositories. Offline fixtures are available only in the explicit demo build. `src/app/repositories.tsx` picks one from `VITE_DATA_MODE`. The API bundle excludes Tasks, AI Planner, Discover, public Share and Admin. Google sign-in and browser push registration are unavailable in this release. Mobile notification preferences remain separate.
+UI code never calls `fetch` directly. Production features use Gateway repositories. Offline fixtures are available only in the explicit demo build. `src/app/repositories.tsx` picks one from `VITE_DATA_MODE`. The API bundle excludes Tasks, AI Planner, Discover, public Share and Admin. Google sign-in is optional in the API build. Browser push registration is unavailable in this release. Mobile notification preferences remain separate.
 
 ### Check the OpenAPI types
 
@@ -98,7 +98,17 @@ corepack pnpm run gen:api --check
 
 After reviewing an API change, run `corepack pnpm run gen:api` for a full regeneration or append `--only=trip-core,plan` to update just those modules and their manifest entries. Repeat the full check. By default, the `working-tree-` label fingerprints the sorted file names and normalized source hashes in that batch. It identifies local content. Set `WOLFARI_BACKEND_REF` to a reviewed commit when generating from that commit. During a check, this optional variable also requires each selected module to carry that label.
 
-Web sessions follow the backend contract. The access token is kept in memory only. The refresh token is an HttpOnly cookie. A 401 triggers one shared refresh (`GET /auth/csrf`, then `POST /auth/refresh` with `X-CSRF-Token`) and the request is retried once. Writes that the backend makes idempotent send an `Idempotency-Key`, which is reused when a submission is retried.
+Web sessions follow the backend contract. The access token is kept in memory only. The refresh token is an HttpOnly cookie. A 401 on a retryable authenticated request triggers one shared refresh (`GET /auth/csrf`, then `POST /auth/refresh` with `X-CSRF-Token`) and the request is retried once. Writes that the backend makes idempotent send an `Idempotency-Key`, which is reused when a submission is retried.
+
+### Google sign-in and account linking
+
+Set only the public Web client ID in `VITE_GOOGLE_OAUTH_CLIENT_ID` when building the API app. The sign-in and registration dialogs hide Google when the ID is empty or in the mock app. Never put the client secret in Web configuration. The paired build reads the **Backend** repository variable of the same name. The standalone Web CI build reads the **Web-new** repository variable. Rebuild after changing the ID.
+
+The callback is `/auth/google/callback` on the current origin. Register that exact URI in Google Cloud and Identity's `GOOGLE_OAUTH_REDIRECT_URIS`. Set Gateway `WEB_ORIGIN` and Identity `IDENTITY_LINK_BASE_URL` to the same Web origin, with verification and reset paths `/verify-email` and `/reset-password`. The local callback already used by the isolated Google test is `http://127.0.0.1:53682/auth/google/callback`. To use that URI with Web-new run preview on port 53682 and stop the separate callback helper first.
+
+The same tab keeps a random state and PKCE verifier for at most ten minutes. The callback removes its query from browser history and takes the pending request once. An existing email requires password login, then **Profile → Link Google** and a fresh Google authorization. After selecting the account, confirm the Wolfari password. The reauthentication proof stays in memory. Neither the code nor the proof is automatically retried on a 401. The private profile returns `google_linked` so the linked state survives refresh.
+
+For browser acceptance, build both repositories and run `node scripts/paired-smoke.mjs` in Backend with the same public ID in the process environment. The smoke isolates Docker, mail and Google token exchange. Playwright intercepts the authorization page. A Google account is unnecessary for this test.
 
 ### Design, accessibility, i18n
 

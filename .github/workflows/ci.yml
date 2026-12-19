@@ -54,6 +54,7 @@ jobs:
       - name: Build (API)
         env:
           VITE_REQUIRE_VERIFIED_EMAIL: 'true'
+          VITE_GOOGLE_OAUTH_CLIENT_ID: ${{ vars.VITE_GOOGLE_OAUTH_CLIENT_ID }}
         run: pnpm build
 
       - name: Upload build
