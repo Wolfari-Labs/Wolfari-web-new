@@ -1,11 +1,11 @@
 import { useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus } from 'lucide-react';
-import { Backpack, BellRing, CalendarClock, Info } from '@/components/brand/icons';
+import { Backpack, CalendarClock, Info } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Badge, Skeleton } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/input';
-import { ErrorState, errorMessageKey } from '@/components/ui/states';
+import { EmptyRow, ErrorState, errorMessageKey } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
 import { localDate, localTime, zonedInstant } from '@/features/plan/itinerary-model';
 import { usePlan } from '@/features/plan/queries';
@@ -459,10 +459,7 @@ export function TripReminders({ trip }: { trip: Trip }) {
         ) : list.isError ? (
           <ErrorState error={list.error} onRetry={() => void list.refetch()} />
         ) : reminders.length === 0 ? (
-          <p className="flex items-center gap-3 rounded-2xl border border-dashed border-border px-4 py-5 text-sm text-muted-foreground">
-            <BellRing className="size-5 shrink-0" aria-hidden="true" />
-            {t('tripAccount.reminders.empty')}
-          </p>
+          <EmptyRow icon="clock" title={t('tripAccount.reminders.empty')} />
         ) : (
           <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border">
             {reminders.map((reminder) => (

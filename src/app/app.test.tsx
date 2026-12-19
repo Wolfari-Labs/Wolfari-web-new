@@ -137,7 +137,7 @@ describe('app shell', () => {
     const empty = createMockTripsRepository([]);
     renderAt('/app', { trips: empty });
     expect(
-      await screen.findByRole('heading', { name: 'Chưa có chuyến đi nào' }),
+      await screen.findByRole('heading', { name: 'Chuyến đầu tiên của cả nhóm đi đâu?' }),
     ).toBeInTheDocument();
   });
 
@@ -168,7 +168,7 @@ describe('app shell', () => {
     expect(collection.queryByRole('link', { name: MOCK_TRIPS[1]!.name })).not.toBeInTheDocument();
     await user.clear(screen.getByRole('searchbox'));
     await user.type(screen.getByRole('searchbox'), 'khong ton tai');
-    expect(screen.getByText(/Không có chuyến đi phù hợp/)).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('status')).toHaveTextContent(/Không có chuyến đi phù hợp/);
     await user.clear(screen.getByRole('searchbox'));
 
     const archivedToggle = screen.getByRole('button', { name: 'Đã lưu trữ (1)' });
