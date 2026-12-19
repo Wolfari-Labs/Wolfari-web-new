@@ -304,7 +304,7 @@ export function HandoverPanel({
         {t('fundAdvanced.handover.history')}
       </h4>
       {rows.length === 0 ? (
-        <ListState query={handovers} empty={t('fundAdvanced.handover.empty')} />
+        <ListState query={handovers} icon="crew" empty={t('fundAdvanced.handover.empty')} />
       ) : (
         <ul aria-label={t('fundAdvanced.handover.history')} className="divide-y divide-border">
           {rows.map((handover) => (

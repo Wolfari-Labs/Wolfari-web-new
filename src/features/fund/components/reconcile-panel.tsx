@@ -357,7 +357,11 @@ export function ReconcilePanel({
         }
       >
         {exceptionRows.length === 0 ? (
-          <ListState query={exceptions} empty={t('fundAdvanced.reconcile.exceptions.empty')} />
+          <ListState
+            query={exceptions}
+            icon="success"
+            empty={t('fundAdvanced.reconcile.exceptions.empty')}
+          />
         ) : (
           <ul
             aria-label={t('fundAdvanced.reconcile.exceptions.title')}
@@ -385,7 +389,11 @@ export function ReconcilePanel({
         }
       >
         {transferRows.length === 0 ? (
-          <ListState query={transfers} empty={t('fundAdvanced.reconcile.transfers.empty')} />
+          <ListState
+            query={transfers}
+            icon="export"
+            empty={t('fundAdvanced.reconcile.transfers.empty')}
+          />
         ) : (
           <ul
             aria-label={t('fundAdvanced.reconcile.transfers.title')}

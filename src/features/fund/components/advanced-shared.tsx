@@ -7,7 +7,7 @@ import { Skeleton } from '@/components/ui/card';
 import { Dialog, DialogActions, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import type { BrandIconName } from '@/components/brand/brand-icons';
 import { Field, Textarea } from '@/components/ui/input';
-import { ErrorState } from '@/components/ui/states';
+import { EmptyRow, ErrorState } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
 import { cn } from '@/lib/utils';
 import type { Fund, FundRepository } from '../fund-repository';
@@ -194,9 +194,11 @@ export function Panel({
 export function ListState({
   query,
   empty,
+  icon,
 }: {
   query: { isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown };
   empty: string;
+  icon: BrandIconName;
 }) {
   const { t } = useTranslation();
   if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
@@ -209,11 +211,7 @@ export function ListState({
         ))}
       </div>
     );
-  return (
-    <p className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-      {empty}
-    </p>
-  );
+  return <EmptyRow icon={icon} title={empty} />;
 }
 
 export function ReloadButton({ onClick, busy }: { onClick: () => void; busy: boolean }) {

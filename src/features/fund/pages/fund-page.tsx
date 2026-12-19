@@ -18,6 +18,7 @@ import {
 import { Clock3, Info, Receipt, Wallet } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
+import { EmptyScene } from '@/components/brand/empty-scene';
 import { ErrorState } from '@/components/ui/states';
 import { useSession } from '@/features/auth/session';
 import { useTrip, useTripMembers } from '@/features/trips/queries';
@@ -143,11 +144,9 @@ function NoFund({ tripId, canEnable }: { tripId: string; canEnable: boolean }) {
   const { t } = useTranslation();
   const members = useTripMembers(tripId);
   return (
-    <div className="mx-auto max-w-xl px-5 py-16 text-center">
-      <span className="mx-auto grid size-20 place-items-center rounded-full bg-primary-soft text-primary">
-        <PiggyBank className="size-9" aria-hidden="true" />
-      </span>
-      <h2 className="mt-5 text-xl font-extrabold text-ink">{t('fund.none.title')}</h2>
+    <div className="mx-auto max-w-xl px-5 py-10 text-center [--scene-gap:var(--background)]">
+      <EmptyScene name="fund" size={240} className="mx-auto" />
+      <h2 className="mt-5 text-2xl font-extrabold text-ink">{t('fund.none.title')}</h2>
       <p className="mt-2 text-sm text-muted-foreground">
         {t(canEnable ? 'fund.none.bodyOwner' : 'fund.none.bodyMember')}
       </p>

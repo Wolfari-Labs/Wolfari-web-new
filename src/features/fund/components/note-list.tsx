@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { Dialog, DialogActions, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { Field, Textarea } from '@/components/ui/input';
-import { ErrorState } from '@/components/ui/states';
+import { EmptyRow, ErrorState } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
 import type { Membership } from '@/features/trips/trips-repository';
 import { formatWhen } from '../advanced-model';
@@ -251,9 +251,7 @@ export function NoteList({
       ) : notes.isPending ? (
         <Skeleton className="h-20 rounded-[20px]" />
       ) : list.length === 0 ? (
-        <p className="rounded-[20px] border border-dashed border-border px-5 py-6 text-center text-sm text-muted-foreground">
-          {t('fundAdvanced.notes.empty')}
-        </p>
+        <EmptyRow icon="edit" title={t('fundAdvanced.notes.empty')} />
       ) : (
         <ul className="grid gap-3">
           {list.map((note) => {

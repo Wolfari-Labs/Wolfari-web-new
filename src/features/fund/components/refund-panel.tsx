@@ -358,7 +358,7 @@ export function RefundPanel({
         </div>
       </dl>
       {rows.length === 0 ? (
-        <ListState query={refunds} empty={t('fundAdvanced.refunds.empty')} />
+        <ListState query={refunds} icon="sync" empty={t('fundAdvanced.refunds.empty')} />
       ) : (
         <ul aria-label={t('fundAdvanced.refunds.list')} className="divide-y divide-border">
           {rows.map((refund) => (
