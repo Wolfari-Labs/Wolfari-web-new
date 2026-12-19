@@ -24,6 +24,18 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Test paired package request (offline)
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/paired-request"
+          source "$RUNNER_TEMP/paired-request/bin/activate"
+          python -m pip install --only-binary=:all: --no-deps PyYAML==6.0.5
+          python scripts/test-paired-request.py -v
+
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
