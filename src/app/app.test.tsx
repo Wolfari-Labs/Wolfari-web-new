@@ -168,8 +168,10 @@ describe('app shell', () => {
     expect(collection.queryByRole('link', { name: MOCK_TRIPS[1]!.name })).not.toBeInTheDocument();
     await user.clear(screen.getByRole('searchbox'));
     await user.type(screen.getByRole('searchbox'), 'khong ton tai');
-    expect(screen.getByRole('status')).toHaveTextContent(/Không có chuyến đi phù hợp/);
+    const noMatch = screen.getByRole('heading', { name: /Không có chuyến đi phù hợp/ });
+    expect(noMatch.closest('[role="status"]')).toBeVisible();
     await user.clear(screen.getByRole('searchbox'));
+    expect(noMatch).not.toBeInTheDocument();
 
     const archivedToggle = screen.getByRole('button', { name: 'Đã lưu trữ (1)' });
     expect(archivedToggle).toHaveAttribute('aria-expanded', 'false');
