@@ -4,7 +4,7 @@ import { CheckCheck } from 'lucide-react';
 import { Bell } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
-import { ErrorState } from '@/components/ui/states';
+import { EmptyState, ErrorState } from '@/components/ui/states';
 import { cn } from '@/lib/utils';
 import { NotificationItem } from '../components/notification-bell';
 import type { AppNotification } from '../account-repository';
@@ -89,13 +89,12 @@ export function NotificationsPage() {
       ) : list.isError ? (
         <ErrorState error={list.error} onRetry={() => void list.refetch()} />
       ) : items.length === 0 ? (
-        <div className="rounded-[24px] border border-dashed border-border px-6 py-16 text-center">
-          <Bell className="mx-auto size-9 text-muted-foreground" aria-hidden="true" />
-          <p className="mt-3 font-bold text-ink">
-            {t(filter === 'unread' ? 'notifications.allRead' : 'notifications.emptyTitle')}
-          </p>
-          <p className="mt-1 text-sm text-muted-foreground">{t('notifications.emptyBody')}</p>
-        </div>
+        <EmptyState
+          scene="quiet"
+          className="py-10"
+          title={t(filter === 'unread' ? 'notifications.allRead' : 'notifications.emptyTitle')}
+          body={t(filter === 'unread' ? 'notifications.allReadBody' : 'notifications.emptyBody')}
+        />
       ) : (
         <div className="grid gap-6">
           {[...groups].map(([day, entries]) => (

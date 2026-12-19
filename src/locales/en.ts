@@ -1115,6 +1115,7 @@ export const en: Messages = {
     emptyTitle: 'No notifications yet',
     emptyBody: 'Invitations, contributions and reminders from your trips show up here.',
     allRead: 'You are all caught up',
+    allReadBody: 'When there is news from your trips, Wolfari will let you know.',
   },
   itinerary: {
     views: { label: 'Itinerary view', route: 'Route', days: 'Day by day' },

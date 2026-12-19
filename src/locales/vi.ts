@@ -1115,7 +1115,8 @@ export const vi = {
     loadMore: 'Xem thêm',
     emptyTitle: 'Chưa có thông báo nào',
     emptyBody: 'Lời mời, góp quỹ và nhắc lịch của các chuyến đi sẽ hiện ở đây.',
-    allRead: 'Bạn đã đọc hết thông báo',
+    allRead: 'Bạn đã đọc hết rồi',
+    allReadBody: 'Khi chuyến đi có tin mới, Wolfari sẽ báo bạn ngay.',
   },
   itinerary: {
     views: { label: 'Cách xem lịch trình', route: 'Lộ trình', days: 'Theo ngày' },
