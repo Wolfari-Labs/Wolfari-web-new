@@ -67,7 +67,7 @@ describe('app shell', () => {
     // The first render cold-loads the app under a busy full run; allow for the wait above.
   }, 40_000);
 
-  it('signs up in a dialog over the landing page, with Google saying it is coming soon', async () => {
+  it('signs up in a dialog without offering real Google sign-in in the offline demo', async () => {
     const { user } = renderAt('/', { auth: createMockAuthRepository({ signedIn: false }) });
     const [start] = await screen.findAllByRole(
       'link',
@@ -78,8 +78,7 @@ describe('app shell', () => {
     await user.click(start);
     const dialog = await screen.findByRole('dialog', { name: /Tạo tài khoản miễn phí/ });
     expect(window.location.pathname).toBe('/');
-    await user.click(within(dialog).getByRole('button', { name: 'Tiếp tục với Google' }));
-    expect(await screen.findByText('Đăng nhập bằng Google sắp ra mắt')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Tiếp tục với Google' })).toBeNull();
 
     await user.type(within(dialog).getByLabelText('Họ và tên'), 'Minh Anh');
     await user.type(within(dialog).getByLabelText('Email'), 'minhanh@example.com');

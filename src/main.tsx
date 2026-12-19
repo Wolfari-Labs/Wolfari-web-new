@@ -15,7 +15,9 @@ import { App } from './app/app';
 import { createRepositories } from './app/repositories';
 import { config } from './lib/config';
 import { recoverStaleChunk } from './lib/stale-chunk';
+import { captureGoogleReturn } from './features/auth/google-return';
 
+captureGoogleReturn();
 window.addEventListener('vite:preloadError', recoverStaleChunk);
 
 const root = document.getElementById('root');

@@ -4,6 +4,7 @@ export type DataMode = 'api' | 'mock';
 export type MockOnlyFeature = 'tasks' | 'aiPlanner' | 'discover' | 'share' | 'admin';
 
 interface Env {
+  readonly VITE_GOOGLE_OAUTH_CLIENT_ID?: string;
   readonly VITE_DATA_MODE?: string;
   readonly VITE_FEATURE_TASKS?: string;
   readonly VITE_FEATURE_AI_PLANNER?: string;
@@ -27,6 +28,7 @@ function flag(value: string | undefined, fallback: boolean) {
 }
 
 export interface AppConfig {
+  googleOAuthClientId?: string;
   dataMode: DataMode;
   features: Record<MockOnlyFeature, boolean>;
 }
@@ -40,7 +42,12 @@ export function readConfig(env: Env): AppConfig {
       dataMode === 'mock' && flag(env[FLAG_KEYS[name]], true),
     ]),
   ) as Record<MockOnlyFeature, boolean>;
-  return { dataMode, features };
+  const clientId = env.VITE_GOOGLE_OAUTH_CLIENT_ID?.trim();
+  return {
+    dataMode,
+    features,
+    ...(dataMode === 'api' && clientId ? { googleOAuthClientId: clientId } : {}),
+  };
 }
 
 // Reference only individual, public keys. Never include the whole environment object.
@@ -48,13 +55,14 @@ export const config: AppConfig = readConfig(
   __WOLFARI_DEMO__
     ? {
         VITE_DATA_MODE: import.meta.env.MODE === 'mock' ? 'mock' : 'api',
+        VITE_GOOGLE_OAUTH_CLIENT_ID: import.meta.env.VITE_GOOGLE_OAUTH_CLIENT_ID,
         VITE_FEATURE_TASKS: import.meta.env.VITE_FEATURE_TASKS,
         VITE_FEATURE_AI_PLANNER: import.meta.env.VITE_FEATURE_AI_PLANNER,
         VITE_FEATURE_DISCOVER: import.meta.env.VITE_FEATURE_DISCOVER,
         VITE_FEATURE_SHARE: import.meta.env.VITE_FEATURE_SHARE,
         VITE_FEATURE_ADMIN: import.meta.env.VITE_FEATURE_ADMIN,
       }
-    : {},
+    : { VITE_GOOGLE_OAUTH_CLIENT_ID: import.meta.env.VITE_GOOGLE_OAUTH_CLIENT_ID },
 );
 export const requireVerifiedEmail =
   config.dataMode === 'api' && import.meta.env.VITE_REQUIRE_VERIFIED_EMAIL === 'true';

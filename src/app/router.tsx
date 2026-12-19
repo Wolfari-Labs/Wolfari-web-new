@@ -22,6 +22,10 @@ export const routes: RouteObject[] = [
     hydrateFallbackElement: <LoadingState className="min-h-[50dvh]" />,
     children: [
       {
+        path: 'auth/google/callback',
+        ...lazyPage(() => import('@/features/auth/pages/google-callback'), 'GoogleCallbackPage'),
+      },
+      {
         element: <PublicLayout />,
         children: [
           {

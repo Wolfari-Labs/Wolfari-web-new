@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { EmptyState, ErrorState } from '@/components/ui/states';
 import { useSession } from '@/features/auth/session';
+import { beginGoogleOAuth, googleOAuthEnabled } from '@/features/auth/google-oauth';
+import { toast } from '@/components/ui/toaster';
 import { CreateTripDialog } from '@/features/trips/components/create-trip-dialog';
 import { TripRow } from '@/features/trips/components/trip-card';
 import { daysTravelled, orderTrips } from '@/features/trips/dashboard-model';
@@ -45,6 +47,7 @@ function QuickLink({
 export function ProfilePage() {
   const { t } = useTranslation();
   const { profile } = useSession();
+  const [linking, setLinking] = useState(false);
   const list = useTripList();
   const unread = useUnreadCount();
   const [filter, setFilter] = useState<Filter>('all');
@@ -105,7 +108,31 @@ export function ProfilePage() {
               ))}
             </dl>
           </div>
-          <div className="mt-5 flex justify-end">
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            {googleOAuthEnabled() && profile?.google_linked && (
+              <span className="inline-flex items-center gap-1 text-sm font-semibold text-success">
+                <BadgeCheck className="size-4" aria-hidden="true" />
+                {t('auth.googleLinked')}
+              </span>
+            )}
+            {googleOAuthEnabled() && profile?.email_verified_at && !profile.google_linked && (
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={linking}
+                onClick={async () => {
+                  setLinking(true);
+                  try {
+                    await beginGoogleOAuth('link', '/app/profile', profile.id);
+                  } catch {
+                    setLinking(false);
+                    toast({ title: t('auth.googleFailed'), tone: 'error' });
+                  }
+                }}
+              >
+                {t('auth.googleLink')}
+              </Button>
+            )}
             <Button asChild size="sm" variant="secondary">
               <Link to="/app/settings">
                 <Settings aria-hidden="true" />

@@ -26,6 +26,10 @@ const VERIFIED_KEY = 'wolfari.mock.emailVerified';
 const RESEND_LIMIT = 5;
 const CODE_ATTEMPTS = 5;
 
+async function googleUnavailable(): Promise<never> {
+  throw new ApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' });
+}
+
 /** Mock-only extra: switch the demo account between verified and unverified email. */
 export interface MockAuthRepository extends AuthRepository {
   setEmailVerified(verified: boolean): Profile | null;
@@ -86,6 +90,9 @@ export function createMockAuthRepository(
     async restore() {
       return signedIn ? profile() : null;
     },
+    loginGoogle: googleUnavailable,
+    reauthenticate: googleUnavailable,
+    linkGoogle: googleUnavailable,
     async login(email, password) {
       if (email.trim().toLowerCase() !== MOCK_USER.email || password !== accountPassword)
         throw new ApiError({ status: 401, code: 'UNAUTHENTICATED' });

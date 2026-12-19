@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient } from '@/app/app';
 import { createRepositories, RepositoriesProvider } from '@/app/repositories';
@@ -17,6 +17,12 @@ const rotation = (owner = 'user') =>
     profile: { id: owner, full_name: 'Authenticated' },
   });
 const fetchMock = vi.fn<typeof fetch>();
+const google = {
+  code: 'single-use',
+  code_verifier: 'v'.repeat(43),
+  redirect_uri: 'https://app.example.test/auth/google/callback',
+};
+const proof = { reauthentication_token: 'short-term-proof', expires_at: '2030-01-01T00:00:00Z' };
 beforeEach(() => {
   session.clear();
   vi.stubGlobal('fetch', fetchMock);
@@ -33,6 +39,113 @@ function Status() {
 }
 
 describe('Gateway session in a browser tab', () => {
+  it('publishes the Google session, clears stale cached data and displays the linked profile', async () => {
+    const repositories = await createRepositories('api');
+    const client = createQueryClient();
+    client.setQueryData(['previous-user'], 'stale');
+    fetchMock.mockResolvedValueOnce(json({}, 401));
+    const { result } = renderHook(useSession, {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>
+          <RepositoriesProvider repositories={repositories}>
+            <SessionProvider>{children}</SessionProvider>
+          </RepositoriesProvider>
+        </QueryClientProvider>
+      ),
+    });
+    await waitFor(() => expect(result.current.status).toBe('anonymous'));
+    fetchMock.mockResolvedValueOnce(rotation('google-user'));
+    await act(() => result.current.loginGoogle(google));
+    expect(result.current.status).toBe('authenticated');
+    expect(result.current.profile?.id).toBe('google-user');
+    expect(client.getQueryData(['previous-user'])).toBeUndefined();
+    fetchMock.mockResolvedValueOnce(rotation('password-user'));
+    await act(() => result.current.login('other@example.test', 'correct'));
+    fetchMock
+      .mockResolvedValueOnce(json(proof))
+      .mockResolvedValueOnce(json({ id: 'password-user', full_name: 'Updated' }));
+    await act(async () => {
+      const passwordProof = await result.current.reauthenticate({ password: 'correct' });
+      await result.current.linkGoogle({ ...google, code: 'fresh-code' }, passwordProof);
+    });
+    expect(result.current.profile?.full_name).toBe('Updated');
+    expect(result.current.expired).toBe(false);
+  });
+
+  it('uses the regular web session for Google login and keeps tokens out of browser storage', async () => {
+    session.set({ accessToken: 'old', sessionId: 'old' });
+    fetchMock.mockResolvedValueOnce(rotation('google-user'));
+    const profile = await createApiAuthRepository().loginGoogle(google);
+    const [path, request] = fetchMock.mock.calls[0]!;
+    expect(path).toBe('/api/v1/auth/google');
+    expect(request).toMatchObject({
+      method: 'POST',
+      credentials: 'same-origin',
+      body: JSON.stringify(google),
+    });
+    expect(new Headers(request?.headers).has('Authorization')).toBe(false);
+    expect(new Headers(request?.headers).get('X-Client-Type')).toBe('web');
+    expect(profile.id).toBe('google-user');
+    expect(session.get()).toEqual({ accessToken: 'fresh', sessionId: 'rotated' });
+    expect(localStorage.length + sessionStorage.length).toBe(0);
+  });
+
+  it('preserves the explicit link conflict and does not auto-link or create a session', async () => {
+    const error = { code: 'STATE_CONFLICT', details: { reason: 'GOOGLE_LINK_REQUIRED' } };
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error }), { status: 409 }));
+    await expect(createApiAuthRepository().loginGoogle(google)).rejects.toMatchObject({
+      status: 409,
+      ...error,
+    });
+    expect(session.get()).toBeNull();
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the session bearer separate from password or Google reauthentication and account linking', async () => {
+    session.set({ accessToken: 'bearer', sessionId: 'current' });
+    fetchMock
+      .mockResolvedValueOnce(json(proof))
+      .mockResolvedValueOnce(json({ id: 'me' }))
+      .mockResolvedValueOnce(json(proof));
+    const auth = createApiAuthRepository();
+    const passwordProof = await auth.reauthenticate({ password: 'correct' });
+    await expect(auth.linkGoogle(google, passwordProof)).resolves.toEqual({ id: 'me' });
+    await expect(auth.reauthenticate({ ...google, code: 'another-code' })).resolves.toEqual(proof);
+    expect(
+      fetchMock.mock.calls.map(([path, request]) => {
+        expect(new Headers(request?.headers).get('Authorization')).toBe('Bearer bearer');
+        return [path, JSON.parse(String(request?.body))];
+      }),
+    ).toEqual([
+      ['/api/v1/auth/reauthenticate', { password: 'correct' }],
+      [
+        '/api/v1/me/oauth/google',
+        { ...google, reauthentication_token: proof.reauthentication_token },
+      ],
+      [
+        '/api/v1/auth/reauthenticate',
+        {
+          google_code: 'another-code',
+          code_verifier: google.code_verifier,
+          redirect_uri: google.redirect_uri,
+        },
+      ],
+    ]);
+    expect(session.get()).toEqual({ accessToken: 'bearer', sessionId: 'current' });
+    expect(localStorage.length + sessionStorage.length).toBe(0);
+  });
+
+  it('never refreshes and retries failed password proofs or one-use Google codes on 401', async () => {
+    session.set({ accessToken: 'bearer', sessionId: 'current' });
+    const auth = createApiAuthRepository();
+    fetchMock.mockImplementation(async () => json({}, 401));
+    await expect(auth.reauthenticate({ password: 'wrong' })).rejects.toMatchObject({ status: 401 });
+    await expect(auth.reauthenticate(google)).rejects.toMatchObject({ status: 401 });
+    await expect(auth.linkGoogle(google, proof)).rejects.toMatchObject({ status: 401 });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(session.get()?.accessToken).toBe('bearer');
+  });
+
   it('invalidates other tabs on login and logout without sending credentials', async () => {
     const post = vi.fn();
     const close = vi.fn();

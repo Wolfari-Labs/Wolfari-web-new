@@ -7,7 +7,6 @@ import { Mail, Route, UserRound, Wallet } from '@/components/brand/icons';
 import { WolfMark } from '@/components/brand/logo';
 import { Button } from '@/components/ui/button';
 import { errorMessageKey } from '@/components/ui/states';
-import { toast } from '@/components/ui/toaster';
 import { Photo, type ImageName } from '@/features/landing/media';
 import { isApiError } from '@/lib/api/client';
 import { config } from '@/lib/config';
@@ -18,12 +17,13 @@ import { EMAIL_PATTERN, authMode, type AuthMode } from './auth-links';
 import { RegistrationCodeStep, VerifyEmailContent } from './email-verification';
 import { PasswordResetContent } from './password-reset';
 import { safeNext, useSession } from './session';
+import { beginGoogleOAuth, googleOAuthEnabled } from './google-oauth';
 
 /**
  * Log in / sign up / password reset / email verification dialog over the current public page,
  * opened by `?auth=login|register|forgot|reset|verify`. A reset or verification link's token
  * travels in history state, never the URL.
- * Email and password; the Google button only says it is coming soon until the backend supports it.
+ * Google uses the same destination as password login when configured.
  */
 export function AuthDialog() {
   const [params, setParams] = useSearchParams();
@@ -125,11 +125,30 @@ function AuthContent({
 }) {
   const { t } = useTranslation();
   const { login, register, status } = useSession();
+  const { state } = useLocation();
   const demoLogin = useRepositories().auth.demo?.login;
   const navigate = useNavigate();
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
-  const [errors, setErrors] = useState<Errors>({});
+  const [errors, setErrors] = useState<Errors>(() => {
+    if (mode !== 'login') return {};
+    switch (state?.googleError) {
+      case 'link':
+        return { form: t('auth.googleLinkRequired') };
+      case 'cancelled':
+        return { form: t('auth.googleCancelled') };
+      case 'invalid':
+        return { form: t('auth.googleInvalid') };
+      case 'denied':
+        return { form: t('auth.googleDenied') };
+      case 'rate':
+        return { form: t('auth.errors.tooMany') };
+      case 'failed':
+        return { form: t('auth.googleFailed') };
+      default:
+        return {};
+    }
+  });
   const [pending, setPending] = useState(false);
   // Registration (or logging in to an unverified account) continues with the emailed code.
   const [verifying, setVerifying] = useState(false);
@@ -139,6 +158,7 @@ function AuthContent({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (pending) return;
     const found: Errors = {};
     if (!isLogin && !fullName.trim())
       found.fullName = t('validation.required', { field: t('auth.fullName') });
@@ -191,8 +211,25 @@ function AuthContent({
         title={t(isLogin ? 'auth.loginTitle' : 'auth.registerTitle')}
         accent={t(isLogin ? 'auth.loginAccent' : 'auth.registerAccent')}
       />
-      <GoogleSignIn />
-      <form noValidate onSubmit={submit} className="grid gap-3">
+      {googleOAuthEnabled() && !demoLogin && (
+        <GoogleSignIn
+          disabled={pending || status === 'loading'}
+          onClick={async () => {
+            setPending(true);
+            try {
+              await beginGoogleOAuth('login', next);
+            } catch {
+              setErrors({ form: t('auth.googleFailed') });
+              setPending(false);
+            }
+          }}
+        />
+      )}
+      <form
+        noValidate
+        onSubmit={submit}
+        className={cn('grid gap-3', (!googleOAuthEnabled() || demoLogin) && 'mt-6')}
+      >
         {errors.form && <FormAlert>{errors.form}</FormAlert>}
         {!isLogin && (
           <AuthField
@@ -269,23 +306,14 @@ function AuthContent({
   );
 }
 
-/**
- * Google sign-in. The backend has no Google endpoint yet, so a tap only says it is coming soon.
- * TODO(google-auth): call the backend's Google sign-in here once it exists.
- */
-function GoogleSignIn() {
+function GoogleSignIn({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
   const { t } = useTranslation();
   return (
     <>
       <button
         type="button"
-        onClick={() =>
-          toast({
-            title: t('auth.googleSoonTitle'),
-            description: t('auth.googleSoonBody'),
-            tone: 'info',
-          })
-        }
+        disabled={disabled}
+        onClick={onClick}
         className="mt-6 flex min-h-14 w-full items-center justify-center gap-3 rounded-full border-2 border-border bg-surface px-5 font-bold text-ink transition-colors hover:border-primary/40 hover:bg-cream"
       >
         <GoogleMark className="size-5" />
