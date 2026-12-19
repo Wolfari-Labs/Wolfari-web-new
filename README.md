@@ -120,9 +120,21 @@ For browser acceptance, build both repositories and run `node scripts/paired-smo
 
 Web CI uses the pinned Node and pnpm versions, frozen lockfile, formatting check, lint, typecheck, Vitest, and separate demo and API builds. The offline build goes to `dist-mock/`. Only the API artifact in `dist/` is eligible for release. A bundle guard rejects demo repositories, feature pages and enrollment UI for unsupported browser push.
 
-Standalone Web deployment is disabled. A push to Web-new does not switch the production release. Use the Backend **Paired AMD64 release** workflow with both reviewed commit SHAs. Its `ubuntu-24.04` build job installs the Web-new lockfile with Node 24 and pnpm 12.18.0 on Linux x86_64. The `paired-amd64` artifact includes the static API build alongside Backend. No Web package manager or Windows dependencies are needed on the VPS. Run the checks first with deployment off. Deployment requires a manual dispatch, the repository deployment flag, passing main checks and the protected production environment. Configure credentials only in the paired deployment environment.
+Standalone Web deployment is disabled. Backend's **Paired AMD64 release** builds the API version of Web-new from its pinned commit on Linux x86_64 with Node 24 and pnpm 12.18.0. Backend checks both `main` heads and their push CI runs. Promotion requires a separate manual dispatch with the reviewed candidate run ID and the protected production environment. Keep production credentials in Backend only.
 
 On the single VPS, [Caddy](deploy/Caddyfile.example) serves `/srv/wolfari/current/Wolfari-web-new/dist` and forwards `/api/v1` to the Gateway on the same HTTPS origin. Retain content-hashed assets in `/srv/wolfari/shared/assets` across releases. Verify a saved tab can still open a lazy-loaded page after release and rollback. The browser retries a stale module by reloading once per minute at most. Missing assets must return 404, and SPA routes must serve the application.
+
+### Request a candidate after a Web change
+
+Automatic requests are **off by default**. From the Backend checkout, preview the fallback with `node scripts/release-ops.mjs package --dry-run`. With an authorized GitHub CLI session, `node scripts/release-ops.mjs package` requests packaging only.
+
+The optional [Web workflow](.github/workflows/request-paired-package.yml) waits for a successful [CI](.github/workflows/ci.yml) push to this repository's `main`. It sends the full Web SHA to Backend's `paired-release.yml` on `main` with `deploy=false` and `rebuild=false`. Backend independently validates the request. A successful dispatch only confirms receipt.
+
+1. After approval, install a dedicated GitHub App only on `Wolfari-Labs/Wolfari-backend`. Grant [Actions write](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event) and mandatory metadata read. This permission also allows dispatching other enabled workflows and managing runs and artifacts. Review all Backend dispatch targets and protect workflow changes on both repositories.
+2. Create the Web environment `paired-package` with a [selected branch rule](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#deployment-branches-and-tags) for `main` only and no tag rules. Store `PAIRED_PACKAGE_CLIENT_ID` as its variable and `PAIRED_PACKAGE_PRIVATE_KEY` as its environment secret. Keep the key out of repository secrets, PRs and Web builds.
+3. Set the Web repository variable `PAIRED_PACKAGE_ENABLED=true` last. Verify an actual Web-only push produces the intended Backend candidate before relying on automation. Remove the flag to stop future requests.
+
+Run `python scripts/test-paired-request.py -v` with Python 3, PyYAML and Bash (Git for Windows on Windows) for offline fixtures. These mock the CLI and model the event filter. Live permissions and delivery require a separate check.
 
 ## Contributing
 

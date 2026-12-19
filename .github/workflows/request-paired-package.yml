@@ -1,0 +1,53 @@
+name: Request paired package
+
+# Wait for this repository's CI to finish before Backend checks its conclusion.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  request:
+    if: >-
+      vars.PAIRED_PACKAGE_ENABLED == 'true' &&
+      github.repository == 'Wolfari-Labs/Wolfari-web-new' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.workflow.path == '.github/workflows/ci.yml' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_sha == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: paired-package
+    env:
+      WEB_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      # Never check out code or consume caches or artifacts from the triggering run.
+      - name: Validate the Web commit
+        shell: bash
+        run: |
+          [[ "$WEB_SHA" =~ ^[0-9a-f]{40}$ ]]
+
+      - name: Mint a Backend installation token
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.PAIRED_PACKAGE_CLIENT_ID }}
+          private-key: ${{ secrets.PAIRED_PACKAGE_PRIVATE_KEY }}
+          owner: Wolfari-Labs
+          repositories: Wolfari-backend
+          permission-actions: write
+
+      - name: Request packaging only
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        shell: bash
+        run: |
+          gh api --method POST repos/Wolfari-Labs/Wolfari-backend/actions/workflows/paired-release.yml/dispatches --input - <<EOF
+          {"ref":"main","inputs":{"deploy":false,"web_sha":"$WEB_SHA","rebuild":false}}
+          EOF
