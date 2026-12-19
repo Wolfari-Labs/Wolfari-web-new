@@ -88,10 +88,14 @@ describe('app shell', () => {
 
     await user.type(within(dialog).getByLabelText('Mật khẩu'), '-and-longer');
     await user.click(within(dialog).getByRole('button', { name: 'Tạo tài khoản' }));
-    expect(await within(dialog).findByRole('status')).toHaveTextContent('minhanh@example.com');
+    // Registration continues with the emailed code; no session exists before it is confirmed.
+    expect(
+      await within(dialog).findByText(/Wolfari đã gửi mã 6 số tới minhanh@example.com/),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Mã 6 số')).toBeInTheDocument();
 
-    // Moving on to log in keeps the email that was just used.
-    await user.click(within(dialog).getByRole('button', { name: 'Đăng nhập ngay' }));
+    // Going back to log in keeps the email that was just used.
+    await user.click(within(dialog).getByRole('button', { name: 'Quay lại đăng nhập' }));
     const login = await screen.findByRole('dialog', { name: /Chào mừng trở lại/ });
     expect(within(login).getByLabelText('Email')).toHaveValue('minhanh@example.com');
     expect(new URLSearchParams(window.location.search).get('auth')).toBe('login');

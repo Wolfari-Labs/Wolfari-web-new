@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Dialog as DialogPrimitive } from 'radix-ui';
-import { MailCheck, Plane, type LucideIcon } from 'lucide-react';
+import { Plane, type LucideIcon } from 'lucide-react';
 import { Mail, Route, UserRound, Wallet } from '@/components/brand/icons';
 import { WolfMark } from '@/components/brand/logo';
 import { Button } from '@/components/ui/button';
@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils';
 import { useRepositories } from '@/app/repositories';
 import { AuthField, AuthHeading, FormAlert, PasswordField, TextAction } from './auth-fields';
 import { EMAIL_PATTERN, authMode, type AuthMode } from './auth-links';
-import { VerifyEmailContent } from './email-verification';
+import { RegistrationCodeStep, VerifyEmailContent } from './email-verification';
 import { PasswordResetContent } from './password-reset';
 import { safeNext, useSession } from './session';
 
@@ -130,7 +130,8 @@ function AuthContent({
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<Errors>({});
   const [pending, setPending] = useState(false);
-  const [registered, setRegistered] = useState(false);
+  // Registration (or logging in to an unverified account) continues with the emailed code.
+  const [verifying, setVerifying] = useState(false);
   const isLogin = mode === 'login';
 
   if (status === 'authenticated' && !pending) return <Navigate to={next} replace />;
@@ -155,10 +156,14 @@ function AuthContent({
         return;
       }
       await register({ fullName: fullName.trim(), email: email.trim(), password });
-      setRegistered(true);
+      setVerifying(true);
       setPending(false);
     } catch (error) {
       setPending(false);
+      if (isLogin && isApiError(error, 'EMAIL_VERIFICATION_REQUIRED')) {
+        setVerifying(true);
+        return;
+      }
       setErrors({
         form:
           isLogin && isApiError(error) && error.status === 401
@@ -172,108 +177,92 @@ function AuthContent({
     }
   }
 
+  if (verifying)
+    return (
+      <AuthPanel mode={mode}>
+        <RegistrationCodeStep email={email.trim()} password={password} onSwitch={onSwitch} />
+      </AuthPanel>
+    );
+
   return (
     <AuthPanel mode={mode}>
       <AuthHeading
-        title={
-          registered
-            ? t('auth.registeredTitle')
-            : t(isLogin ? 'auth.loginTitle' : 'auth.registerTitle')
-        }
-        accent={registered ? undefined : t(isLogin ? 'auth.loginAccent' : 'auth.registerAccent')}
+        title={t(isLogin ? 'auth.loginTitle' : 'auth.registerTitle')}
+        accent={t(isLogin ? 'auth.loginAccent' : 'auth.registerAccent')}
       />
-
-      {registered ? (
-        <div className="mt-7 grid gap-5">
-          <div className="flex items-start gap-3 rounded-2xl bg-primary-soft p-4 text-primary-soft-foreground">
-            <MailCheck className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-            <p role="status">{t('auth.registeredBody', { email: email.trim() })}</p>
-          </div>
-          <Button
-            size="lg"
-            className="min-h-14 rounded-full text-base"
-            onClick={() => onSwitch('login')}
+      <form noValidate onSubmit={submit} className="mt-6 grid gap-3">
+        {errors.form && <FormAlert>{errors.form}</FormAlert>}
+        {!isLogin && (
+          <AuthField
+            icon={UserRound}
+            label={t('auth.fullName')}
+            error={errors.fullName}
+            autoComplete="name"
+            maxLength={150}
+            value={fullName}
+            onChange={(event) => setFullName(event.target.value)}
+          />
+        )}
+        <AuthField
+          icon={Mail}
+          label={t('auth.email')}
+          error={errors.email}
+          type="email"
+          autoComplete="email"
+          value={email}
+          onChange={(event) => onEmailChange(event.target.value)}
+        />
+        <PasswordField
+          error={errors.password}
+          hint={isLogin ? undefined : t('auth.passwordHint')}
+          autoComplete={isLogin ? 'current-password' : 'new-password'}
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+        />
+        {isLogin && (
+          <TextAction
+            onClick={() => onSwitch('forgot')}
+            className="min-h-9 justify-self-end px-2 text-sm"
           >
-            {t('auth.goToLogin')}
-          </Button>
-        </div>
-      ) : (
-        <>
-          <form noValidate onSubmit={submit} className="mt-6 grid gap-3">
-            {errors.form && <FormAlert>{errors.form}</FormAlert>}
-            {!isLogin && (
-              <AuthField
-                icon={UserRound}
-                label={t('auth.fullName')}
-                error={errors.fullName}
-                autoComplete="name"
-                maxLength={150}
-                value={fullName}
-                onChange={(event) => setFullName(event.target.value)}
-              />
-            )}
-            <AuthField
-              icon={Mail}
-              label={t('auth.email')}
-              error={errors.email}
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(event) => onEmailChange(event.target.value)}
-            />
-            <PasswordField
-              error={errors.password}
-              hint={isLogin ? undefined : t('auth.passwordHint')}
-              autoComplete={isLogin ? 'current-password' : 'new-password'}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-            />
-            {isLogin && (
-              <TextAction
-                onClick={() => onSwitch('forgot')}
-                className="min-h-9 justify-self-end px-2 text-sm"
-              >
-                {t('auth.forgotLink')}
-              </TextAction>
-            )}
-            <Button
-              type="submit"
-              size="lg"
-              disabled={status === 'loading'}
-              loading={pending}
-              className="mt-2 min-h-14 w-full rounded-full text-base"
-            >
-              {t(isLogin ? 'auth.submitLogin' : 'auth.submitRegister')}
-            </Button>
-          </form>
-          {!isLogin && (
-            <p className="mt-3 text-center text-sm text-muted-foreground">{t('auth.free')}</p>
-          )}
-          {__WOLFARI_DEMO__ && isLogin && config.dataMode === 'mock' && demoLogin && (
-            <p className="mt-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-2xl bg-sun-soft px-4 py-2.5 text-center text-sm text-sun-soft-foreground">
-              {t('auth.demoHint', demoLogin)}
-              <button
-                type="button"
-                onClick={() => {
-                  onEmailChange(demoLogin.email);
-                  setPassword(demoLogin.password);
-                  setErrors({});
-                }}
-                className="inline-flex min-h-9 items-center font-bold underline underline-offset-4"
-              >
-                {t('auth.demoFill')}
-              </button>
-            </p>
-          )}
-          <p className="mt-5 text-center text-muted-foreground">
-            {t(isLogin ? 'auth.noAccount' : 'auth.haveAccount')}{' '}
-            <TextAction onClick={() => onSwitch(isLogin ? 'register' : 'login')}>
-              {t(isLogin ? 'nav.register' : 'nav.login')}
-            </TextAction>
-          </p>
-          <AppTeaser />
-        </>
+            {t('auth.forgotLink')}
+          </TextAction>
+        )}
+        <Button
+          type="submit"
+          size="lg"
+          disabled={status === 'loading'}
+          loading={pending}
+          className="mt-2 min-h-14 w-full rounded-full text-base"
+        >
+          {t(isLogin ? 'auth.submitLogin' : 'auth.submitRegister')}
+        </Button>
+      </form>
+      {!isLogin && (
+        <p className="mt-3 text-center text-sm text-muted-foreground">{t('auth.free')}</p>
       )}
+      {__WOLFARI_DEMO__ && isLogin && config.dataMode === 'mock' && demoLogin && (
+        <p className="mt-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-2xl bg-sun-soft px-4 py-2.5 text-center text-sm text-sun-soft-foreground">
+          {t('auth.demoHint', demoLogin)}
+          <button
+            type="button"
+            onClick={() => {
+              onEmailChange(demoLogin.email);
+              setPassword(demoLogin.password);
+              setErrors({});
+            }}
+            className="inline-flex min-h-9 items-center font-bold underline underline-offset-4"
+          >
+            {t('auth.demoFill')}
+          </button>
+        </p>
+      )}
+      <p className="mt-5 text-center text-muted-foreground">
+        {t(isLogin ? 'auth.noAccount' : 'auth.haveAccount')}{' '}
+        <TextAction onClick={() => onSwitch(isLogin ? 'register' : 'login')}>
+          {t(isLogin ? 'nav.register' : 'nav.login')}
+        </TextAction>
+      </p>
+      <AppTeaser />
     </AuthPanel>
   );
 }

@@ -114,10 +114,17 @@ export const en: Messages = {
     country: 'Vietnam',
     appTitle: 'Prefer your phone?',
     appAccent: 'The Wolfari app is coming soon.',
-    registeredTitle: 'Check your inbox',
-    registeredBody:
-      'If {{email}} is valid, a verification email is on its way. You can log in right away.',
     goToLogin: 'Log in now',
+    verifyStep: {
+      title: 'Enter your verification code',
+      accent: 'One last step to finish signing up.',
+      body: 'Wolfari sent a 6-digit code to {{email}}. Enter it to activate your account and log in.',
+      verifiedBody: '{{email}} is verified. Log in to continue.',
+      submit: 'Verify and log in',
+      back: 'Back to log in',
+      loginFailed:
+        'Your email is verified, but the password does not match. Log in again or use Forgot password.',
+    },
     demoHint: 'Demo data: {{email}} / {{password}}',
     demoFill: 'Fill in',
     sessionExpired: 'Your session has expired. Please log in again.',

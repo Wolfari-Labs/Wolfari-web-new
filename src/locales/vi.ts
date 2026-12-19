@@ -114,10 +114,17 @@ export const vi = {
     country: 'Việt Nam',
     appTitle: 'Thích dùng trên điện thoại?',
     appAccent: 'Ứng dụng Wolfari sắp ra mắt.',
-    registeredTitle: 'Kiểm tra hộp thư của bạn',
-    registeredBody:
-      'Nếu email {{email}} hợp lệ, bạn sẽ nhận được thư xác minh. Bạn có thể đăng nhập ngay bây giờ.',
     goToLogin: 'Đăng nhập ngay',
+    verifyStep: {
+      title: 'Nhập mã xác minh',
+      accent: 'Bước cuối để hoàn tất đăng ký.',
+      body: 'Wolfari đã gửi mã 6 số tới {{email}}. Nhập mã để kích hoạt tài khoản và đăng nhập.',
+      verifiedBody: 'Email {{email}} đã được xác minh. Đăng nhập để tiếp tục.',
+      submit: 'Xác minh và đăng nhập',
+      back: 'Quay lại đăng nhập',
+      loginFailed:
+        'Email đã được xác minh nhưng mật khẩu không khớp. Hãy đăng nhập lại hoặc dùng Quên mật khẩu.',
+    },
     demoHint: 'Dữ liệu thử: {{email}} / {{password}}',
     demoFill: 'Điền giúp',
     sessionExpired: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',

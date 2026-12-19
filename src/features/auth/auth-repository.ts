@@ -45,8 +45,11 @@ export interface AuthRepository {
   requestPasswordReset(email: string): Promise<void>;
   /** 400 for any wrong, expired or used token or code; revokes every session on success. */
   resetPassword(input: PasswordResetInput): Promise<void>;
-  /** Emails a new link and code to the signed-in account; accepted (and a no-op) once verified. */
-  resendVerification(): Promise<void>;
+  /**
+   * Emails a new link and code. Without `email` it goes to the signed-in account; with `email`
+   * it is the signed-out form used right after registration (always accepted, reveals nothing).
+   */
+  resendVerification(email?: string): Promise<void>;
   /** Works signed in or out; the same 400 for any wrong, expired or used token or code. */
   confirmEmail(input: EmailConfirmation): Promise<void>;
 }
@@ -92,8 +95,15 @@ export function createApiAuthRepository(): AuthRepository {
           : { email: input.email, code: input.code, new_password: input.newPassword };
       await apiRequest('/auth/password-resets', { method: 'POST', body, auth: false });
     },
-    async resendVerification() {
-      await apiRequest('/auth/email-verifications', { method: 'POST', body: {} });
+    async resendVerification(email) {
+      if (email === undefined)
+        await apiRequest('/auth/email-verifications', { method: 'POST', body: {} });
+      else
+        await apiRequest('/auth/email-verifications', {
+          method: 'POST',
+          body: { email },
+          auth: false,
+        });
     },
     async confirmEmail(input) {
       const body =
