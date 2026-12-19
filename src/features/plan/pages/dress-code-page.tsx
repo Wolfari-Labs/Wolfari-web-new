@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useLocation, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { MoreHorizontal, Plus, Sparkles } from 'lucide-react';
-import { Clock3, Lock, Pencil, Shirt, Trash2 } from '@/components/brand/icons';
+import { Clock3, Lock, Pencil, Trash2 } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import {
@@ -301,7 +301,7 @@ function LegacyDressCodePage({ readOnly = false }: { readOnly?: boolean }) {
 
         {all.length === 0 ? (
           <EmptyState
-            icon={<Shirt className="size-7" aria-hidden="true" />}
+            scene="shirt"
             title={t('planTools.dress.emptyTitle')}
             body={t('planTools.dress.emptyBody')}
             action={

@@ -179,8 +179,9 @@ export const en: Messages = {
     forbidden: 'You are not allowed to do this.',
     generic: 'We could not complete the request. Please try again.',
     reference: 'Reference: {{id}}',
-    pageNotFoundTitle: 'Off the map',
-    pageNotFoundBody: 'The page you were looking for does not exist. Let’s head back.',
+    pageNotFoundTitle: 'We can’t find this page',
+    pageNotFoundBody: 'The link may be old, or you no longer have access to it.',
+    offlineTitle: 'Can’t reach Wolfari',
   },
   validation: {
     required: 'Please enter {{field}}.',

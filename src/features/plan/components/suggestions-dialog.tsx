@@ -4,7 +4,7 @@ import { Check, Loader2, Plus, Sparkles } from 'lucide-react';
 import { Info } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
-import { errorMessageKey } from '@/components/ui/states';
+import { EmptyState, errorMessageKey } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
 import { isApiError } from '@/lib/api/client';
 import { formatPlanDay } from '../format';
@@ -244,9 +244,11 @@ function SuggestionsPanel({
             </p>
           )}
           {result.items.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-              {t(`planTools.suggest.${kind === 'PACKING' ? 'packing' : 'dress'}.empty`)}
-            </p>
+            <EmptyState
+              scene="ideas"
+              titleAs="p"
+              title={t(`planTools.suggest.${kind === 'PACKING' ? 'packing' : 'dress'}.empty`)}
+            />
           ) : (
             <ul aria-label={t('planTools.suggest.list')} className="grid gap-2">
               {result.items.map((item) => {

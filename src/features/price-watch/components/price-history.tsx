@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ChartLine, Minus, Table2, TrendingDown, TrendingUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
-import { ErrorState } from '@/components/ui/states';
+import { EmptyRow, ErrorState } from '@/components/ui/states';
 import { intlLocale } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { compactMoney, formatMoment, money } from '../format';
@@ -129,12 +129,15 @@ export function PriceHistory({
       ) : observations.isError && items.length === 0 ? (
         <ErrorState error={observations.error} onRetry={() => void observations.refetch()} />
       ) : items.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-input px-4 py-8 text-center text-sm text-muted-foreground">
-          {t('priceWatch.history.empty')}
-          {check?.lastCheckStatus === 'PENDING' && watch.status === 'ACTIVE' && (
-            <> {t('priceWatch.history.emptyPending')}</>
-          )}
-        </p>
+        <EmptyRow
+          icon="price"
+          title={t('priceWatch.history.empty')}
+          body={
+            check?.lastCheckStatus === 'PENDING' && watch.status === 'ACTIVE'
+              ? t('priceWatch.history.emptyPending')
+              : undefined
+          }
+        />
       ) : (
         <>
           {summary && (

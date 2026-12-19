@@ -102,7 +102,11 @@ export function ExplorePage() {
               ))}
             </div>
           ) : !area ? (
-            <EmptyState title={t('tripMap.emptyTitle')} body={t('tripMap.explore.noArea')} />
+            <EmptyState
+              scene="day"
+              title={t('tripMap.emptyTitle')}
+              body={t('tripMap.explore.noArea')}
+            />
           ) : wide ? (
             <p className="px-2 py-4 text-sm text-muted-foreground">{t('tripMap.explore.zoomIn')}</p>
           ) : ideas.isPending ? (

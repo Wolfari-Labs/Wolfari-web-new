@@ -179,8 +179,9 @@ export const vi = {
     forbidden: 'Bạn không có quyền thực hiện thao tác này.',
     generic: 'Không thể hoàn tất yêu cầu. Vui lòng thử lại.',
     reference: 'Mã tham chiếu: {{id}}',
-    pageNotFoundTitle: 'Lạc đường rồi',
-    pageNotFoundBody: 'Trang bạn tìm không tồn tại. Cùng quay về điểm xuất phát nhé.',
+    pageNotFoundTitle: 'Không tìm thấy trang này',
+    pageNotFoundBody: 'Liên kết có thể đã cũ hoặc bạn không còn quyền xem.',
+    offlineTitle: 'Chưa kết nối được Wolfari',
   },
   validation: {
     required: 'Vui lòng nhập {{field}}.',

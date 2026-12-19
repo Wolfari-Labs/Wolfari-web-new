@@ -179,7 +179,7 @@ export function PriceWatchPage() {
 
         {items.length === 0 ? (
           <EmptyState
-            icon={<Plane className="size-7" aria-hidden="true" />}
+            scene="price"
             title={t('priceWatch.empty.title')}
             body={t(writable ? 'priceWatch.empty.body' : 'priceWatch.empty.readOnly')}
             action={
