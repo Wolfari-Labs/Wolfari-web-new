@@ -374,7 +374,7 @@ export function DestinationPanel({
       }
     >
       {destinations.length === 0 ? (
-        <ListState query={query} empty={t('fundAdvanced.destinations.empty')} />
+        <ListState query={query} icon="qr" empty={t('fundAdvanced.destinations.empty')} />
       ) : (
         <ul aria-label={t('fundAdvanced.destinations.title')} className="grid gap-3">
           {destinations.map((destination) => (

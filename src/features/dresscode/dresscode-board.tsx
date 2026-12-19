@@ -806,7 +806,7 @@ function DresscodeBoardContent({
   const emptyFeedback = !visible.length ? (
     <div className="p-6">
       <EmptyState
-        icon={<Shirt className="size-7" aria-hidden="true" />}
+        scene={filtered ? 'search' : 'shirt'}
         title={
           filtered
             ? copy.noFilterResults

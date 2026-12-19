@@ -16,7 +16,7 @@ import { Clock3, Link2, Mail, PencilLine, Search, Users, Wallet } from '@/compon
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
-import { ErrorState } from '@/components/ui/states';
+import { EmptyState, ErrorState } from '@/components/ui/states';
 import { retryAction, toast } from '@/components/ui/toaster';
 import { useSession } from '@/features/auth/session';
 import { useFund } from '@/features/fund/queries';
@@ -510,14 +510,15 @@ export function CrewPage() {
             </div>
 
             {shownMembers.length === 0 && shownInvitations.length === 0 ? (
-              <p
+              <EmptyState
                 role="status"
-                className="rounded-[18px] border border-dashed border-border px-6 py-12 text-center text-sm text-muted-foreground"
-              >
-                {search.trim()
-                  ? t('crew.noMatch', { query: search.trim() })
-                  : t('crew.pending.none')}
-              </p>
+                scene={search.trim() ? 'search' : 'invite'}
+                title={
+                  search.trim()
+                    ? t('crew.noMatch', { query: search.trim() })
+                    : t('crew.pending.none')
+                }
+              />
             ) : (
               <ul aria-label={t('crew.listLabel')} className="grid gap-2.5">
                 {shownMembers.map((member) => (

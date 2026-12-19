@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Send, X } from 'lucide-react';
-import { Receipt, Trash2 } from '@/components/brand/icons';
+import { Trash2 } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
+import { EmptyRow } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
 import { cn } from '@/lib/utils';
 import { formatPlanDay } from '@/features/plan/format';
@@ -166,13 +167,11 @@ export function ExpenseList({
   const { t, i18n } = useTranslation();
   if (expenses.length === 0)
     return (
-      <div className="rounded-[20px] border border-dashed border-border px-6 py-14 text-center">
-        <Receipt className="mx-auto size-8 text-muted-foreground" aria-hidden="true" />
-        <p className="mt-3 font-bold text-ink">{t('fund.expenses.emptyTitle')}</p>
-        <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-          {t('fund.expenses.emptyBody')}
-        </p>
-      </div>
+      <EmptyRow
+        icon="receipt"
+        title={t('fund.expenses.emptyTitle')}
+        body={t('fund.expenses.emptyBody')}
+      />
     );
   return (
     <div className="grid gap-7">

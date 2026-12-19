@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import { ArrowDownLeft, ArrowUpRight, BookOpen } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight } from 'lucide-react';
+import { EmptyRow } from '@/components/ui/states';
 import { cn } from '@/lib/utils';
 import type { ContributionRequest, Expense, LedgerEntry } from '../fund-repository';
 import { Money } from './fund-shared';
@@ -22,13 +23,11 @@ export function LedgerList({
   const { t, i18n } = useTranslation();
   if (entries.length === 0)
     return (
-      <div className="rounded-[20px] border border-dashed border-border px-6 py-14 text-center">
-        <BookOpen className="mx-auto size-8 text-muted-foreground" aria-hidden="true" />
-        <p className="mt-3 font-bold text-ink">{t('fund.ledger.emptyTitle')}</p>
-        <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-          {t('fund.ledger.emptyBody')}
-        </p>
-      </div>
+      <EmptyRow
+        icon="export"
+        title={t('fund.ledger.emptyTitle')}
+        body={t('fund.ledger.emptyBody')}
+      />
     );
   const expenseTitle = new Map(expenses.map((item) => [item.id, item.title]));
   const contributor = new Map(

@@ -65,7 +65,7 @@ describe('notifications', () => {
     expect(await screen.findByText('Thành viên mới')).toBeInTheDocument();
     expect(screen.queryByText('Giá vé giảm')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Đánh dấu tất cả đã đọc' }));
-    expect(await screen.findByText('Bạn đã đọc hết thông báo')).toBeInTheDocument();
+    expect(await screen.findByText('Bạn đã đọc hết rồi')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Thông báo' })).toBeInTheDocument();
   });
 });

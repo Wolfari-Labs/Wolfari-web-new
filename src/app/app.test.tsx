@@ -67,7 +67,7 @@ describe('app shell', () => {
     // The first render cold-loads the app under a busy full run; allow for the wait above.
   }, 40_000);
 
-  it('signs up in a dialog over the landing page, without an unavailable Google option', async () => {
+  it('signs up in a dialog over the landing page, with Google saying it is coming soon', async () => {
     const { user } = renderAt('/', { auth: createMockAuthRepository({ signedIn: false }) });
     const [start] = await screen.findAllByRole(
       'link',
@@ -78,7 +78,8 @@ describe('app shell', () => {
     await user.click(start);
     const dialog = await screen.findByRole('dialog', { name: /Tạo tài khoản miễn phí/ });
     expect(window.location.pathname).toBe('/');
-    expect(within(dialog).queryByRole('button', { name: /Google/ })).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Tiếp tục với Google' }));
+    expect(await screen.findByText('Đăng nhập bằng Google sắp ra mắt')).toBeInTheDocument();
 
     await user.type(within(dialog).getByLabelText('Họ và tên'), 'Minh Anh');
     await user.type(within(dialog).getByLabelText('Email'), 'minhanh@example.com');
@@ -88,10 +89,14 @@ describe('app shell', () => {
 
     await user.type(within(dialog).getByLabelText('Mật khẩu'), '-and-longer');
     await user.click(within(dialog).getByRole('button', { name: 'Tạo tài khoản' }));
-    expect(await within(dialog).findByRole('status')).toHaveTextContent('minhanh@example.com');
+    // Registration continues with the emailed code; no session exists before it is confirmed.
+    expect(
+      await within(dialog).findByText(/Wolfari đã gửi mã 6 số tới minhanh@example.com/),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Mã 6 số')).toBeInTheDocument();
 
-    // Moving on to log in keeps the email that was just used.
-    await user.click(within(dialog).getByRole('button', { name: 'Đăng nhập ngay' }));
+    // Going back to log in keeps the email that was just used.
+    await user.click(within(dialog).getByRole('button', { name: 'Quay lại đăng nhập' }));
     const login = await screen.findByRole('dialog', { name: /Chào mừng trở lại/ });
     expect(within(login).getByLabelText('Email')).toHaveValue('minhanh@example.com');
     expect(new URLSearchParams(window.location.search).get('auth')).toBe('login');
@@ -133,7 +138,7 @@ describe('app shell', () => {
     const empty = createMockTripsRepository([]);
     renderAt('/app', { trips: empty });
     expect(
-      await screen.findByRole('heading', { name: 'Chưa có chuyến đi nào' }),
+      await screen.findByRole('heading', { name: 'Chuyến đầu tiên của cả nhóm đi đâu?' }),
     ).toBeInTheDocument();
   });
 
@@ -164,8 +169,10 @@ describe('app shell', () => {
     expect(collection.queryByRole('link', { name: MOCK_TRIPS[1]!.name })).not.toBeInTheDocument();
     await user.clear(screen.getByRole('searchbox'));
     await user.type(screen.getByRole('searchbox'), 'khong ton tai');
-    expect(screen.getByText(/Không có chuyến đi phù hợp/)).toHaveAttribute('role', 'status');
+    const noMatch = screen.getByRole('heading', { name: /Không có chuyến đi phù hợp/ });
+    expect(noMatch.closest('[role="status"]')).toBeVisible();
     await user.clear(screen.getByRole('searchbox'));
+    expect(noMatch).not.toBeInTheDocument();
 
     const archivedToggle = screen.getByRole('button', { name: 'Đã lưu trữ (1)' });
     expect(archivedToggle).toHaveAttribute('aria-expanded', 'false');

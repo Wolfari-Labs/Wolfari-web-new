@@ -2,11 +2,12 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Dialog as DialogPrimitive } from 'radix-ui';
-import { MailCheck, Plane, type LucideIcon } from 'lucide-react';
+import { Plane, type LucideIcon } from 'lucide-react';
 import { Mail, Route, UserRound, Wallet } from '@/components/brand/icons';
 import { WolfMark } from '@/components/brand/logo';
 import { Button } from '@/components/ui/button';
 import { errorMessageKey } from '@/components/ui/states';
+import { toast } from '@/components/ui/toaster';
 import { Photo, type ImageName } from '@/features/landing/media';
 import { isApiError } from '@/lib/api/client';
 import { config } from '@/lib/config';
@@ -14,7 +15,7 @@ import { cn } from '@/lib/utils';
 import { useRepositories } from '@/app/repositories';
 import { AuthField, AuthHeading, FormAlert, PasswordField, TextAction } from './auth-fields';
 import { EMAIL_PATTERN, authMode, type AuthMode } from './auth-links';
-import { VerifyEmailContent } from './email-verification';
+import { RegistrationCodeStep, VerifyEmailContent } from './email-verification';
 import { PasswordResetContent } from './password-reset';
 import { safeNext, useSession } from './session';
 
@@ -22,7 +23,7 @@ import { safeNext, useSession } from './session';
  * Log in / sign up / password reset / email verification dialog over the current public page,
  * opened by `?auth=login|register|forgot|reset|verify`. A reset or verification link's token
  * travels in history state, never the URL.
- * Email and password only.
+ * Email and password; the Google button only says it is coming soon until the backend supports it.
  */
 export function AuthDialog() {
   const [params, setParams] = useSearchParams();
@@ -130,7 +131,8 @@ function AuthContent({
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<Errors>({});
   const [pending, setPending] = useState(false);
-  const [registered, setRegistered] = useState(false);
+  // Registration (or logging in to an unverified account) continues with the emailed code.
+  const [verifying, setVerifying] = useState(false);
   const isLogin = mode === 'login';
 
   if (status === 'authenticated' && !pending) return <Navigate to={next} replace />;
@@ -155,10 +157,14 @@ function AuthContent({
         return;
       }
       await register({ fullName: fullName.trim(), email: email.trim(), password });
-      setRegistered(true);
+      setVerifying(true);
       setPending(false);
     } catch (error) {
       setPending(false);
+      if (isLogin && isApiError(error, 'EMAIL_VERIFICATION_REQUIRED')) {
+        setVerifying(true);
+        return;
+      }
       setErrors({
         form:
           isLogin && isApiError(error) && error.status === 401
@@ -172,109 +178,149 @@ function AuthContent({
     }
   }
 
+  if (verifying)
+    return (
+      <AuthPanel mode={mode}>
+        <RegistrationCodeStep email={email.trim()} password={password} onSwitch={onSwitch} />
+      </AuthPanel>
+    );
+
   return (
     <AuthPanel mode={mode}>
       <AuthHeading
-        title={
-          registered
-            ? t('auth.registeredTitle')
-            : t(isLogin ? 'auth.loginTitle' : 'auth.registerTitle')
-        }
-        accent={registered ? undefined : t(isLogin ? 'auth.loginAccent' : 'auth.registerAccent')}
+        title={t(isLogin ? 'auth.loginTitle' : 'auth.registerTitle')}
+        accent={t(isLogin ? 'auth.loginAccent' : 'auth.registerAccent')}
       />
-
-      {registered ? (
-        <div className="mt-7 grid gap-5">
-          <div className="flex items-start gap-3 rounded-2xl bg-primary-soft p-4 text-primary-soft-foreground">
-            <MailCheck className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-            <p role="status">{t('auth.registeredBody', { email: email.trim() })}</p>
-          </div>
-          <Button
-            size="lg"
-            className="min-h-14 rounded-full text-base"
-            onClick={() => onSwitch('login')}
+      <GoogleSignIn />
+      <form noValidate onSubmit={submit} className="grid gap-3">
+        {errors.form && <FormAlert>{errors.form}</FormAlert>}
+        {!isLogin && (
+          <AuthField
+            icon={UserRound}
+            label={t('auth.fullName')}
+            error={errors.fullName}
+            autoComplete="name"
+            maxLength={150}
+            value={fullName}
+            onChange={(event) => setFullName(event.target.value)}
+          />
+        )}
+        <AuthField
+          icon={Mail}
+          label={t('auth.email')}
+          error={errors.email}
+          type="email"
+          autoComplete="email"
+          value={email}
+          onChange={(event) => onEmailChange(event.target.value)}
+        />
+        <PasswordField
+          error={errors.password}
+          hint={isLogin ? undefined : t('auth.passwordHint')}
+          autoComplete={isLogin ? 'current-password' : 'new-password'}
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+        />
+        {isLogin && (
+          <TextAction
+            onClick={() => onSwitch('forgot')}
+            className="min-h-9 justify-self-end px-2 text-sm"
           >
-            {t('auth.goToLogin')}
-          </Button>
-        </div>
-      ) : (
-        <>
-          <form noValidate onSubmit={submit} className="mt-6 grid gap-3">
-            {errors.form && <FormAlert>{errors.form}</FormAlert>}
-            {!isLogin && (
-              <AuthField
-                icon={UserRound}
-                label={t('auth.fullName')}
-                error={errors.fullName}
-                autoComplete="name"
-                maxLength={150}
-                value={fullName}
-                onChange={(event) => setFullName(event.target.value)}
-              />
-            )}
-            <AuthField
-              icon={Mail}
-              label={t('auth.email')}
-              error={errors.email}
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(event) => onEmailChange(event.target.value)}
-            />
-            <PasswordField
-              error={errors.password}
-              hint={isLogin ? undefined : t('auth.passwordHint')}
-              autoComplete={isLogin ? 'current-password' : 'new-password'}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-            />
-            {isLogin && (
-              <TextAction
-                onClick={() => onSwitch('forgot')}
-                className="min-h-9 justify-self-end px-2 text-sm"
-              >
-                {t('auth.forgotLink')}
-              </TextAction>
-            )}
-            <Button
-              type="submit"
-              size="lg"
-              disabled={status === 'loading'}
-              loading={pending}
-              className="mt-2 min-h-14 w-full rounded-full text-base"
-            >
-              {t(isLogin ? 'auth.submitLogin' : 'auth.submitRegister')}
-            </Button>
-          </form>
-          {!isLogin && (
-            <p className="mt-3 text-center text-sm text-muted-foreground">{t('auth.free')}</p>
-          )}
-          {__WOLFARI_DEMO__ && isLogin && config.dataMode === 'mock' && demoLogin && (
-            <p className="mt-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-2xl bg-sun-soft px-4 py-2.5 text-center text-sm text-sun-soft-foreground">
-              {t('auth.demoHint', demoLogin)}
-              <button
-                type="button"
-                onClick={() => {
-                  onEmailChange(demoLogin.email);
-                  setPassword(demoLogin.password);
-                  setErrors({});
-                }}
-                className="inline-flex min-h-9 items-center font-bold underline underline-offset-4"
-              >
-                {t('auth.demoFill')}
-              </button>
-            </p>
-          )}
-          <p className="mt-5 text-center text-muted-foreground">
-            {t(isLogin ? 'auth.noAccount' : 'auth.haveAccount')}{' '}
-            <TextAction onClick={() => onSwitch(isLogin ? 'register' : 'login')}>
-              {t(isLogin ? 'nav.register' : 'nav.login')}
-            </TextAction>
-          </p>
-          <AppTeaser />
-        </>
+            {t('auth.forgotLink')}
+          </TextAction>
+        )}
+        <Button
+          type="submit"
+          size="lg"
+          disabled={status === 'loading'}
+          loading={pending}
+          className="mt-2 min-h-14 w-full rounded-full text-base"
+        >
+          {t(isLogin ? 'auth.submitLogin' : 'auth.submitRegister')}
+        </Button>
+      </form>
+      {!isLogin && (
+        <p className="mt-3 text-center text-sm text-muted-foreground">{t('auth.free')}</p>
       )}
+      {__WOLFARI_DEMO__ && isLogin && config.dataMode === 'mock' && demoLogin && (
+        <p className="mt-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-2xl bg-sun-soft px-4 py-2.5 text-center text-sm text-sun-soft-foreground">
+          {t('auth.demoHint', demoLogin)}
+          <button
+            type="button"
+            onClick={() => {
+              onEmailChange(demoLogin.email);
+              setPassword(demoLogin.password);
+              setErrors({});
+            }}
+            className="inline-flex min-h-9 items-center font-bold underline underline-offset-4"
+          >
+            {t('auth.demoFill')}
+          </button>
+        </p>
+      )}
+      <p className="mt-5 text-center text-muted-foreground">
+        {t(isLogin ? 'auth.noAccount' : 'auth.haveAccount')}{' '}
+        <TextAction onClick={() => onSwitch(isLogin ? 'register' : 'login')}>
+          {t(isLogin ? 'nav.register' : 'nav.login')}
+        </TextAction>
+      </p>
+      <AppTeaser />
     </AuthPanel>
+  );
+}
+
+/**
+ * Google sign-in. The backend has no Google endpoint yet, so a tap only says it is coming soon.
+ * TODO(google-auth): call the backend's Google sign-in here once it exists.
+ */
+function GoogleSignIn() {
+  const { t } = useTranslation();
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() =>
+          toast({
+            title: t('auth.googleSoonTitle'),
+            description: t('auth.googleSoonBody'),
+            tone: 'info',
+          })
+        }
+        className="mt-6 flex min-h-14 w-full items-center justify-center gap-3 rounded-full border-2 border-border bg-surface px-5 font-bold text-ink transition-colors hover:border-primary/40 hover:bg-cream"
+      >
+        <GoogleMark className="size-5" />
+        {t('auth.google')}
+      </button>
+      <p className="my-5 flex items-center gap-4 text-sm text-muted-foreground">
+        <span aria-hidden="true" className="h-px flex-1 bg-border" />
+        {t('auth.or')}
+        <span aria-hidden="true" className="h-px flex-1 bg-border" />
+      </p>
+    </>
+  );
+}
+
+/** Google's "G". */
+function GoogleMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+      <path
+        fill="#FFC107"
+        d="M43.6 20.1H42V20H24v8h11.3c-1.6 4.7-6.1 8-11.3 8-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"
+      />
+      <path
+        fill="#FF3D00"
+        d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"
+      />
+      <path
+        fill="#4CAF50"
+        d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2A11.9 11.9 0 0 1 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"
+      />
+      <path
+        fill="#1976D2"
+        d="M43.6 20.1H42V20H24v8h11.3a12 12 0 0 1-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"
+      />
+    </svg>
   );
 }
 

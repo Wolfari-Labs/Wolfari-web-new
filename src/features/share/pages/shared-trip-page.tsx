@@ -1,6 +1,6 @@
 import { Link, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Link2Off, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { CalendarDays, Clock3, MapPin, Users } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
@@ -35,7 +35,8 @@ export function SharedTripPage() {
       <div className="mx-auto max-w-xl px-4 py-20">
         {isApiError(shared.error, 'RESOURCE_NOT_FOUND') ? (
           <EmptyState
-            icon={<Link2Off className="size-6" aria-hidden="true" />}
+            size="page"
+            scene="lost"
             title={t('share.page.goneTitle')}
             body={t('share.page.goneBody')}
             action={

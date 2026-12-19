@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Bot, HandCoins, History, Landmark, Undo2, type LucideIcon } from 'lucide-react';
+import { Bot, HandCoins, Landmark, Undo2, type LucideIcon } from 'lucide-react';
 import { Receipt, UserRound, Users } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
-import { ErrorState } from '@/components/ui/states';
+import { EmptyRow, ErrorState } from '@/components/ui/states';
 import { formatPlanDay } from '@/features/plan/format';
 import { cn } from '@/lib/utils';
 import type { ContributionRequest, Expense } from '../fund-repository';
@@ -70,13 +70,11 @@ export function HistoryList({
   const entries = history.data.pages.flatMap((page) => page.items);
   if (entries.length === 0)
     return (
-      <div className="rounded-[20px] border border-dashed border-border px-6 py-14 text-center">
-        <History className="mx-auto size-8 text-muted-foreground" aria-hidden="true" />
-        <p className="mt-3 font-bold text-ink">{t('fundHistory.emptyTitle')}</p>
-        <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-          {t('fundHistory.emptyBody')}
-        </p>
-      </div>
+      <EmptyRow
+        icon="clock"
+        title={t('fundHistory.emptyTitle')}
+        body={t('fundHistory.emptyBody')}
+      />
     );
 
   const subjects = new Map<string, string>([

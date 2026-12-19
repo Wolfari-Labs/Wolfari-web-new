@@ -8,7 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/input';
-import { ErrorState, errorMessageKey } from '@/components/ui/states';
+import { EmptyScene } from '@/components/brand/empty-scene';
+import { EmptyState, ErrorState, errorMessageKey } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
 import { cn } from '@/lib/utils';
 import { useTrip, useTripMembers } from '@/features/trips/queries';
@@ -202,13 +203,8 @@ export function PackingPage() {
         )}
 
         {empty ? (
-          <section className="rounded-[24px] border border-border bg-surface px-6 py-12 text-center">
-            <span
-              aria-hidden="true"
-              className="mx-auto grid size-16 place-items-center rounded-full bg-surface-muted text-3xl"
-            >
-              🧳
-            </span>
+          <section className="rounded-[26px] border border-border bg-surface px-6 py-10 text-center">
+            <EmptyScene name="packing" className="mx-auto" />
             <h3 className="mt-4 text-lg font-bold text-ink">{t('packing.empty.title')}</h3>
             <p className="mx-auto mt-2 max-w-sm text-[15px] text-muted-foreground">
               {t('packing.empty.body')}
@@ -298,14 +294,16 @@ export function PackingPage() {
               </div>
 
               {lists.length === 0 ? (
-                <p
+                <EmptyState
                   role="status"
-                  className="rounded-[22px] border border-dashed border-border px-6 py-12 text-center text-sm text-muted-foreground"
-                >
-                  {searching
-                    ? t('packing.noMatch', { query: search.trim() })
-                    : t('packing.empty.mineBody')}
-                </p>
+                  scene={searching ? 'search' : 'packing'}
+                  title={
+                    searching
+                      ? t('packing.noMatch', { query: search.trim() })
+                      : t('packing.empty.mineTitle')
+                  }
+                  body={searching ? undefined : t('packing.empty.mineBody')}
+                />
               ) : (
                 <div
                   className={cn(

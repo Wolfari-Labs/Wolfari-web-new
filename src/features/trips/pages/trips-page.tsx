@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Archive, ChevronDown, LayoutGrid, List, Plus } from 'lucide-react';
-import { Map, Search } from '@/components/brand/icons';
+import { Search } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
-import { ErrorState } from '@/components/ui/states';
+import { EmptyState, ErrorState } from '@/components/ui/states';
 import { EmailVerificationBanner } from '@/features/auth/email-verification';
 import { PendingInvitations } from '@/features/crew/components/pending-invitations';
 import { useSession } from '@/features/auth/session';
@@ -74,21 +74,22 @@ function LoadingDashboard() {
 function EmptyDashboard() {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-col items-center px-5 py-20 text-center">
-      <span className="grid size-20 place-items-center rounded-full bg-primary-soft text-primary">
-        <Map className="size-9" aria-hidden="true" />
-      </span>
-      <h2 className="mt-5 text-lg font-bold text-ink">{t('trips.emptyTitle')}</h2>
-      <p className="mt-2 max-w-[340px] text-sm text-muted-foreground">{t('trips.emptyBody')}</p>
-      <CreateTripDialog
-        trigger={
-          <Button className="mt-6 rounded-xl">
-            <Plus aria-hidden="true" />
-            {t('dashboard.createTile')}
-          </Button>
-        }
-      />
-    </div>
+    <EmptyState
+      size="page"
+      scene="trips"
+      title={t('trips.emptyTitle')}
+      body={t('trips.emptyBody')}
+      action={
+        <CreateTripDialog
+          trigger={
+            <Button size="lg">
+              <Plus aria-hidden="true" />
+              {t('dashboard.createTile')}
+            </Button>
+          }
+        />
+      }
+    />
   );
 }
 
@@ -269,9 +270,7 @@ export function TripsPage() {
               <p className="mb-3 text-xs text-muted-foreground">{t('dashboard.partial')}</p>
             )}
             {searching && shown.length === 0 && shownArchived.length === 0 && (
-              <p role="status" className="mb-4 rounded-xl bg-surface-muted p-4 text-sm">
-                {t('dashboard.noMatch')}
-              </p>
+              <EmptyState role="status" scene="search" title={t('dashboard.noMatch')} />
             )}
             <section aria-labelledby="trip-collection">
               <h2 id="trip-collection" className="sr-only">

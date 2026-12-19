@@ -2,151 +2,151 @@
   "dresscode": {
     "source": "Wolfari-backend/docs/api/dresscode.openapi.json",
     "sha256": "9dbf3f36e091b4d32a3860640db03d5404e597f4aecd634c1bdca43823aed473",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "finance-bank-transfers": {
     "source": "Wolfari-backend/docs/api/finance-bank-transfers.openapi.json",
     "sha256": "532d8089acddec39c641288dd4db192734c07716e17dd7035117653029a5c77d",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "finance-closures": {
     "source": "Wolfari-backend/docs/api/finance-closures.openapi.json",
     "sha256": "78aa3557cc81729d1dc7c5f5154a97e4a9dd5d517d4c642edea4bb62c2079b59",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "finance-contributions": {
     "source": "Wolfari-backend/docs/api/finance-contributions.openapi.json",
     "sha256": "0f21aaff753232cf8f06eb47c55a623be27b6feb7135bb41d4091d0e678db327",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "finance-expenses": {
     "source": "Wolfari-backend/docs/api/finance-expenses.openapi.json",
     "sha256": "1da8e690ab18fbaa6d8e4d7803cf650735f73f12a00cc2f4ab13491779fc50c7",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "finance-fund": {
     "source": "Wolfari-backend/docs/api/finance-fund.openapi.json",
     "sha256": "e1dbd5c98ce33c846437aa2973dededfc71d3ced84e5cfbbad95d1c4230ffd8d",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "finance-handovers": {
     "source": "Wolfari-backend/docs/api/finance-handovers.openapi.json",
     "sha256": "a256eaf6348d8875d1c579f4734e6effbfcee87a171d92eec72cdf078c206466",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "finance-history": {
     "source": "Wolfari-backend/docs/api/finance-history.openapi.json",
     "sha256": "e47a4494feaa3e1400113e7159a59ac87c7ad3e689b484495fb34babe060ce84",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "finance-notes": {
     "source": "Wolfari-backend/docs/api/finance-notes.openapi.json",
     "sha256": "b6e23c8f0334915d07d8bb8abc1dcc4b84ba47767084ba7cc9a9b22555b72b43",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "finance-payments": {
     "source": "Wolfari-backend/docs/api/finance-payments.openapi.json",
     "sha256": "e262b9cdf206e050cd1921c4b2b34f9b2c437dd17c9f87113093857ae0f188ef",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "finance-payos": {
     "source": "Wolfari-backend/docs/api/finance-payos.openapi.json",
     "sha256": "a4afce4b1b20dfd0f44e371ed1b93bed46bc78588a93dccc30e5469441b43684",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "finance-receipts": {
     "source": "Wolfari-backend/docs/api/finance-receipts.openapi.json",
     "sha256": "bcc0abac593d527a4e65f6c65a9ad86632cf986c5d984cb59c07e80ce581238b",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "finance-refunds": {
     "source": "Wolfari-backend/docs/api/finance-refunds.openapi.json",
     "sha256": "38cd9798712e6e0137d084f8bc4438210333cf1f36103b58c05c3cc91c34446f",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "identity": {
     "source": "Wolfari-backend/docs/api/identity.openapi.yaml",
-    "sha256": "12c72a994fb871c30f263d484a374094f65aec13588dcae3b948231e3a9cfc66",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "sha256": "2f5156ba1f859b8519695af20a1a771f81e71bcd3007cc626f5d2bcdef78d602",
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "mobile-completion": {
     "source": "Wolfari-backend/docs/api/mobile-completion.openapi.json",
     "sha256": "3c20ef529fc79a41304104ae8af78c04f6adebd9b858c12b7c913c59e014d979",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "notification": {
     "source": "Wolfari-backend/docs/api/notification.openapi.yaml",
     "sha256": "7b96fe420d5ee40437f4cfbb9bdc53d62ac4e22adf2612891efd89f13211a4f4",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "places": {
     "source": "Wolfari-backend/docs/api/places.openapi.json",
     "sha256": "7a0c7613fa466b7f00e5198352a5337d6855f16d8b4aea9c9789339fbc2e2737",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "plan": {
     "source": "Wolfari-backend/docs/api/plan.openapi.json",
     "sha256": "560a5b0a7eccdfae7c799cb80edc7a8c270436d88e1384b6b4893d0735fd0ef8",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "plan-items": {
     "source": "Wolfari-backend/docs/api/plan-items.openapi.json",
     "sha256": "e5196c4be029f8b4f003a7cfc34fa2e27cdd1804fef280efc124bff6ac7c3426",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "poi-images": {
     "source": "Wolfari-backend/docs/api/poi-images.openapi.json",
     "sha256": "01ac2046f71261e7df0ceb3018ec17d02bfcd9f0f2eb944b8ba2641bec0abd4e",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "price-watch": {
     "source": "Wolfari-backend/docs/api/price-watch.openapi.yaml",
     "sha256": "e58772a90423d221577610e1ecd99352bba3446817ce0e05bc708fcda4778865",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "qr-sandbox": {
     "source": "Wolfari-backend/docs/api/qr-sandbox.openapi.json",
     "sha256": "fa5277691f8ccfb7b96451980fb386b38d9b3116d8bc4b6c9964a3b61a24c3ca",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "recommendations": {
     "source": "Wolfari-backend/docs/api/recommendations.openapi.json",
     "sha256": "c33003298c73a39888cd4cbf2b0c96ec269d5b048bb25058697596705d602ae7",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "travel-dss": {
     "source": "Wolfari-backend/docs/api/travel-dss.openapi.json",
     "sha256": "f412c95fbd0119e6eb42e48d5a1e9c2946be6f24d247ee1683e7c57545b9bac7",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "travel-places": {
     "source": "Wolfari-backend/docs/api/travel-places.openapi.json",
     "sha256": "4fdf11e4208daa33fc2fd90534080763b8f70f508257d4c3fffdfb13c0e71c82",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "travel-route": {
     "source": "Wolfari-backend/docs/api/travel-route.openapi.json",
     "sha256": "16a2e16b9776bb9470e775074dccd5d8a0a3de78cd8a52a871471e9531f662c6",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "travel-weather": {
     "source": "Wolfari-backend/docs/api/travel-weather.openapi.json",
     "sha256": "597cd3395e697c3783a588ce477558963b82417d61cdf19f63bae6e00a8bbe5f",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "trip-core": {
     "source": "Wolfari-backend/docs/api/trip-core.openapi.yaml",
     "sha256": "dc1d8e3c08ce767ab0fbe1fefeae29d29504a857c5309dfeac2df39741bb512c",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "trip-invitations": {
     "source": "Wolfari-backend/docs/api/trip-invitations.openapi.json",
     "sha256": "85d9e2c4445d983bb9cef93bc760bd0b73f109c04b1ab58b6283d48ab8ba663c",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   },
   "trip-member-lifecycle": {
     "source": "Wolfari-backend/docs/api/trip-member-lifecycle.openapi.json",
     "sha256": "783e19c0372b072d20166253cf1917174c41464c79897c5491a0ac827a20c6be",
-    "ref_label": "working-tree-ecd6cd14ac3ffe29"
+    "ref_label": "working-tree-c6c9cffe56ef512c"
   }
 }

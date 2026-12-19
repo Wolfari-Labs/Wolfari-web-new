@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Check, HandCoins, Landmark, QrCode, Send, X } from 'lucide-react';
 import { BadgeCheck, CalendarClock } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
+import { EmptyRow } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
 import { isApiError } from '@/lib/api/client';
 import { formatShortDate } from '@/lib/format';
@@ -195,13 +196,11 @@ export function ContributionList({
   const tracker = usePaymentTracker(people.me, tripId);
   if (requests.length === 0)
     return (
-      <div className="rounded-[20px] border border-dashed border-border px-6 py-14 text-center">
-        <HandCoins className="mx-auto size-8 text-muted-foreground" aria-hidden="true" />
-        <p className="mt-3 font-bold text-ink">{t('fund.contributions.emptyTitle')}</p>
-        <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-          {t('fund.contributions.emptyBody')}
-        </p>
-      </div>
+      <EmptyRow
+        icon="fund"
+        title={t('fund.contributions.emptyTitle')}
+        body={t('fund.contributions.emptyBody')}
+      />
     );
 
   const owesNow = requests.some((request) =>

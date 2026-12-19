@@ -89,6 +89,9 @@ export function createMockAuthRepository(
     async login(email, password) {
       if (email.trim().toLowerCase() !== MOCK_USER.email || password !== accountPassword)
         throw new ApiError({ status: 401, code: 'UNAUTHENTICATED' });
+      // Like the API: no session until the emailed code or link has been confirmed.
+      if (verifiedAt === null)
+        throw new ApiError({ status: 403, code: 'EMAIL_VERIFICATION_REQUIRED' });
       signedIn = true;
       save(REMEMBER_KEY, true);
       return profile();
@@ -114,8 +117,12 @@ export function createMockAuthRepository(
       signedIn = false;
       save(REMEMBER_KEY, false);
     },
-    async resendVerification() {
-      if (!signedIn) throw new ApiError({ status: 401, code: 'UNAUTHENTICATED' });
+    async resendVerification(email) {
+      if (email === undefined && !signedIn)
+        throw new ApiError({ status: 401, code: 'UNAUTHENTICATED' });
+      // Signed out, an unknown or verified email is accepted silently, like the real API.
+      if (email !== undefined && (email.trim().toLowerCase() !== MOCK_USER.email || verifiedAt))
+        return;
       const hourAgo = Date.now() - 3_600_000;
       sent = sent.filter((at) => at > hourAgo);
       if (sent.length >= RESEND_LIMIT)

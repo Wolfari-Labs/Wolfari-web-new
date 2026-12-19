@@ -327,7 +327,7 @@ export function ClosurePanel({
           {t('fundAdvanced.closure.history')}
         </h4>
         {rows.length === 0 ? (
-          <ListState query={closures} empty={t('fundAdvanced.closure.empty')} />
+          <ListState query={closures} icon="closure" empty={t('fundAdvanced.closure.empty')} />
         ) : (
           <ul aria-label={t('fundAdvanced.closure.history')} className="divide-y divide-border">
             {rows.map((closure) => (

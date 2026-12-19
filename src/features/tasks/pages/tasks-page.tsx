@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Input } from '@/components/ui/input';
-import { ErrorState } from '@/components/ui/states';
+import { EmptyState, ErrorState } from '@/components/ui/states';
 import { retryAction, toast, undoAction } from '@/components/ui/toaster';
 import { localDate } from '@/features/plan/itinerary-model';
 import { formatPlanDay } from '@/features/plan/format';
@@ -217,12 +217,7 @@ export function TasksPage() {
         </div>
 
         {shown.length === 0 ? (
-          <p
-            role="status"
-            className="rounded-[18px] border border-dashed border-border px-6 py-12 text-center text-sm text-muted-foreground"
-          >
-            {t(`tasks.empty.${filter}`)}
-          </p>
+          <EmptyState role="status" scene="tasks" title={t(`tasks.empty.${filter}`)} />
         ) : (
           <ul aria-label={t('tasks.listLabel')} className="grid gap-2">
             {shown.map((task) => {

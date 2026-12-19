@@ -20,7 +20,7 @@ vi.mock('@/lib/config', async (load) => ({
 
 describe('production invitations', () => {
   it.each(['token', 'code'] as const)(
-    'reads the %s from the fragment, including after login',
+    'keeps the %s from the fragment through email verification and login',
     async (field) => {
       window.history.pushState({}, '', '/invitations#' + field + '=' + MOCK_INVITE[field]);
       const repositories = createMockRepositories();
@@ -37,15 +37,17 @@ describe('production invitations', () => {
       await user.type(dialog.getByLabelText('Email'), MOCK_LOGIN.email);
       await user.type(dialog.getByLabelText('Mật khẩu'), MOCK_LOGIN.password);
       await user.click(dialog.getByRole('button', { name: 'Đăng nhập' }));
-      const gate = within(await screen.findByRole('region', { name: 'Xác minh email' }));
+      const step = within(await screen.findByRole('dialog', { name: /Nhập mã xác minh/ }));
       expect(preview).not.toHaveBeenCalled();
       expect(window.location.pathname).toBe('/invitations');
-      await user.type(gate.getByLabelText('Mã 6 số'), MOCK_VERIFY.code);
-      await user.click(gate.getByRole('button', { name: 'Xác minh' }));
-      expect(await screen.findByText('Ngọc Anh mời bạn tham gia')).toBeVisible();
+      await user.type(step.getByLabelText('Mã 6 số'), MOCK_VERIFY.code);
+      await user.click(step.getByRole('button', { name: 'Xác minh và đăng nhập' }));
+      // The preview can render behind the dialog before the login redirect finishes.
+      const declineButton = await screen.findByRole('button', { name: 'Từ chối' });
+      expect(screen.getByText('Ngọc Anh mời bạn tham gia')).toBeVisible();
       expect(preview).toHaveBeenCalledWith({ [field]: MOCK_INVITE[field] });
       expect(window.location.href).not.toContain(MOCK_INVITE[field]);
-      await user.click(screen.getByRole('button', { name: 'Từ chối' }));
+      await user.click(declineButton);
       await waitFor(() => expect(window.location.pathname).toBe('/app'));
       expect(decline).toHaveBeenCalledExactlyOnceWith({ [field]: MOCK_INVITE[field] });
       expect(sessionStorage.getItem('wolfari.invitation')).toBeNull();

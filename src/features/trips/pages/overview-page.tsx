@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import {
   AlertTriangle,
-  CalendarPlus,
   Backpack,
   BellRing,
   CheckCircle2,
@@ -28,7 +27,8 @@ import {
 import { useRepositories } from '@/app/repositories';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge, Skeleton } from '@/components/ui/card';
-import { ErrorState } from '@/components/ui/states';
+import { EmptyScene } from '@/components/brand/empty-scene';
+import { EmptyState, ErrorState } from '@/components/ui/states';
 import { useExpenses, useFund } from '@/features/fund/queries';
 import { formatPlanDay } from '@/features/plan/format';
 import {
@@ -203,30 +203,33 @@ function DayPanel({ trip, plan }: { trip: Trip; plan: Plan | undefined }) {
   if (!focus)
     body = (
       <>
-        <p className="text-sm text-muted-foreground">{t('overview.day.endedBody')}</p>
+        <div className="flex items-center gap-4">
+          <EmptyScene name="done" size={132} />
+          <p className="text-sm text-muted-foreground">{t('overview.day.endedBody')}</p>
+        </div>
         {openLink}
       </>
     );
   else if (!plan) body = <Skeleton className="h-24 rounded-2xl" />;
   else if (activities.length === 0)
     body = (
-      <div className="grid h-full place-items-center gap-3 rounded-2xl border border-dashed border-border px-5 py-6 text-center">
-        <span className="grid size-11 place-items-center rounded-2xl bg-primary-soft text-primary">
-          <CalendarPlus className="size-5" aria-hidden="true" />
-        </span>
-        <div className="grid gap-1">
-          <p className="text-sm font-bold text-ink">{t('overview.day.empty')}</p>
-          <p className="max-w-xs text-sm text-muted-foreground">{t('overview.day.emptyBody')}</p>
-        </div>
-        <Link
-          to="../itinerary"
-          relative="path"
-          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/90"
-        >
-          <Plus className="size-4" aria-hidden="true" />
-          {t('overview.day.emptyCta')}
-        </Link>
-      </div>
+      <EmptyState
+        scene="day"
+        titleAs="p"
+        className="h-full justify-center border-0 p-0"
+        title={t('overview.day.empty')}
+        body={t('overview.day.emptyBody')}
+        action={
+          <Link
+            to="../itinerary"
+            relative="path"
+            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-primary px-5 text-sm font-bold text-primary-foreground hover:bg-primary/90"
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            {t('overview.day.emptyCta')}
+          </Link>
+        }
+      />
     );
   else
     body = (

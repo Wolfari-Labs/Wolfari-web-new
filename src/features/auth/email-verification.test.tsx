@@ -32,6 +32,33 @@ describe('email verification', () => {
   // Hiding the reminder lasts for the browser session.
   beforeEach(() => sessionStorage.clear());
 
+  it('asks for the emailed code before the first login, then signs in', async () => {
+    const auth = createMockAuthRepository({ signedIn: false, emailVerified: false });
+    const { user } = renderAt('/?auth=login', auth);
+    const dialog = await screen.findByRole(
+      'dialog',
+      { name: /Chào mừng trở lại/ },
+      { timeout: 25_000 },
+    );
+    await user.type(within(dialog).getByLabelText('Email'), MOCK_LOGIN.email);
+    await user.type(within(dialog).getByLabelText('Mật khẩu'), MOCK_LOGIN.password);
+    await user.click(within(dialog).getByRole('button', { name: 'Đăng nhập' }));
+
+    const step = await screen.findByRole('dialog', { name: /Nhập mã xác minh/ });
+    const resend = vi.spyOn(auth, 'resendVerification');
+    await user.click(within(step).getByRole('button', { name: 'Gửi lại email' }));
+    expect(resend).toHaveBeenCalledWith(MOCK_LOGIN.email);
+
+    await user.type(within(step).getByLabelText('Mã 6 số'), '000000');
+    await user.click(within(step).getByRole('button', { name: 'Xác minh và đăng nhập' }));
+    expect(await within(step).findByRole('alert')).toBeInTheDocument();
+
+    await user.clear(within(step).getByLabelText('Mã 6 số'));
+    await user.type(within(step).getByLabelText('Mã 6 số'), MOCK_VERIFY.code);
+    await user.click(within(step).getByRole('button', { name: 'Xác minh và đăng nhập' }));
+    await waitFor(() => expect(window.location.pathname).toBe('/app'));
+  }, 40_000);
+
   it('reminds an unverified account on the trips page and resends the email', async () => {
     const { user, repositories } = renderAt('/app');
     const banner = await screen.findByRole('region', { name: 'Xác minh email của bạn' });

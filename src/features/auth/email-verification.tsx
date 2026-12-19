@@ -13,7 +13,7 @@ import { isApiError } from '@/lib/api/client';
 import { config } from '@/lib/config';
 import { cn } from '@/lib/utils';
 import type { EmailConfirmation } from './auth-repository';
-import { AuthHeading, FormAlert } from './auth-fields';
+import { AuthHeading, FormAlert, TextAction } from './auth-fields';
 import type { AuthMode } from './auth-links';
 import { useSession } from './session';
 import { invitationReturnPath } from '@/features/crew/invitation-link';
@@ -23,8 +23,11 @@ const RESEND_COOLDOWN_SECONDS = 60;
 const CODE_PATTERN = /^\d{6}$/;
 const HIDDEN_KEY = 'wolfari.verifyBanner.hidden';
 
-/** Sends a new verification email, then counts down before it can be sent again. */
-function useResendVerification() {
+/**
+ * Sends a new verification email, then counts down before it can be sent again. With `email`
+ * it uses the signed-out form (right after registration, before the first login).
+ */
+function useResendVerification(email?: string) {
   const { auth } = useRepositories();
   const [cooldown, setCooldown] = useState(0);
   useEffect(() => {
@@ -33,7 +36,7 @@ function useResendVerification() {
     return () => window.clearTimeout(timer);
   }, [cooldown]);
   const mutation = useMutation({
-    mutationFn: () => auth.resendVerification(),
+    mutationFn: () => auth.resendVerification(email),
     onSuccess: () => setCooldown(RESEND_COOLDOWN_SECONDS),
   });
   return { ...mutation, cooldown };
@@ -304,6 +307,106 @@ export function EmailVerificationPanel() {
         <DemoVerificationToggle verified={false} />
       </div>
     </section>
+  );
+}
+
+/**
+ * Auth dialog step after registration, or after logging in to an unverified account: the account
+ * opens only once the emailed 6-digit code is confirmed. It then signs in with the password typed
+ * a moment ago, so the person lands in the app without logging in again.
+ */
+export function RegistrationCodeStep({
+  email,
+  password,
+  onSwitch,
+}: {
+  email: string;
+  password: string;
+  onSwitch: (mode: AuthMode) => void;
+}) {
+  const { t } = useTranslation();
+  const { auth } = useRepositories();
+  const { login } = useSession();
+  const resend = useResendVerification(email);
+  const [code, setCode] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [verified, setVerified] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!verified && !CODE_PATTERN.test(code)) return setError(t('tripAccount.verify.codeFormat'));
+    setError(null);
+    setPending(true);
+    try {
+      if (!verified) {
+        await auth.confirmEmail({ email, code });
+        setVerified(true);
+      }
+      // The session turns authenticated and the dialog moves on to the requested page.
+      await login(email, password);
+    } catch (failure) {
+      setPending(false);
+      setError(
+        t(
+          !verified && isApiError(failure) && failure.status === 400
+            ? 'tripAccount.verify.badCode'
+            : isApiError(failure) && failure.status === 429
+              ? 'tripAccount.verify.waitCode'
+              : isApiError(failure) && failure.status === 401
+                ? 'auth.verifyStep.loginFailed'
+                : errorMessageKey(failure),
+        ),
+      );
+    }
+  }
+
+  return (
+    <>
+      <AuthHeading title={t('auth.verifyStep.title')} accent={t('auth.verifyStep.accent')} />
+      <div className="mt-6 flex items-start gap-3 rounded-2xl bg-primary-soft p-4 text-primary-soft-foreground">
+        <MailCheck className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+        <p>{t(verified ? 'auth.verifyStep.verifiedBody' : 'auth.verifyStep.body', { email })}</p>
+      </div>
+      <form noValidate onSubmit={submit} className="mt-6 grid gap-3">
+        {error && <FormAlert>{error}</FormAlert>}
+        {!verified && (
+          <Field label={t('tripAccount.verify.code')}>
+            {(control) => (
+              <Input
+                {...control}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={code}
+                onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                className="h-12 text-center text-lg font-semibold tracking-[0.4em] tabular-nums"
+              />
+            )}
+          </Field>
+        )}
+        <Button
+          type="submit"
+          size="lg"
+          loading={pending}
+          className="mt-2 min-h-14 w-full rounded-full text-base"
+        >
+          {t(verified ? 'auth.submitLogin' : 'auth.verifyStep.submit')}
+        </Button>
+      </form>
+      {!verified && (
+        <div className="mt-4 grid gap-2">
+          <p className="text-sm text-muted-foreground">{t('tripAccount.verify.codeValidity')}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <ResendButton resend={resend} />
+            <ResendStatus resend={resend} email={email} />
+          </div>
+        </div>
+      )}
+      <p className="mt-5 text-center text-muted-foreground">
+        <TextAction onClick={() => onSwitch('login')}>{t('auth.verifyStep.back')}</TextAction>
+      </p>
+    </>
   );
 }
 

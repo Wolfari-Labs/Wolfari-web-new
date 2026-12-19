@@ -5,7 +5,7 @@ import { ChevronRight, MailWarning, Plus, type LucideIcon } from 'lucide-react';
 import { BadgeCheck, Bell, Lock, Settings } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
-import { ErrorState } from '@/components/ui/states';
+import { EmptyState, ErrorState } from '@/components/ui/states';
 import { useSession } from '@/features/auth/session';
 import { CreateTripDialog } from '@/features/trips/components/create-trip-dialog';
 import { TripRow } from '@/features/trips/components/trip-card';
@@ -157,9 +157,7 @@ export function ProfilePage() {
         ) : list.isError ? (
           <ErrorState error={list.error} onRetry={() => void list.refetch()} />
         ) : shown.length === 0 ? (
-          <p className="rounded-[22px] border border-dashed border-border px-6 py-10 text-center text-sm text-muted-foreground">
-            {t(`profile.empty.${filter}`)}
-          </p>
+          <EmptyState scene="trips" title={t(`profile.empty.${filter}`)} />
         ) : (
           <ul className="grid grid-cols-1 gap-2" aria-label={t(`profile.tabs.${filter}`)}>
             {shown.map((trip) => (
