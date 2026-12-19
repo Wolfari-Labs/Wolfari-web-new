@@ -1,143 +1,80 @@
-# Wolfari Web
+[![Wolfari Web · a sailboat crossing Hạ Long Bay](docs/readme/assets/hero.gif)](docs/readme/assets/hero.png)
 
-**Plan smarter. Travel together.** The web app for Wolfari, a collaborative trip planner. It covers the whole trip: Discover → Plan → Collaborate → Travel → Track → Export.
+**Wolfari Web** helps a group turn a list of places into a day-by-day trip, share packing lists and keep track of the trip fund.
 
-This repository is a rewrite of the web interface. It talks to the [Wolfari backend](https://github.com/Wolfari-Labs/Wolfari-backend) through its API Gateway (`/api/v1`).
+[Visit Wolfari](https://wolfari.thepiece.io.vn/) · [Quick start](#quick-start) · [Backend](https://github.com/Wolfari-Labs/Wolfari-backend) · [Docs](docs/readme/DEVELOPMENT.md)
+
+[![Web stack · React, TypeScript, Vite, Tailwind CSS, React Router and Vitest](docs/readme/assets/stack.gif)](docs/readme/assets/stack.png)
+
+[![Wolfari dashboard showing the current Ninh Bình trip, upcoming trips and time zones](docs/readme/assets/dashboard.png)](docs/readme/assets/dashboard.png)
+
+_Day two in Ninh Bình. These screens use the English interface and local sample data._ [Full size](docs/readme/assets/dashboard.png) · [Static banner](docs/readme/assets/hero.png)
+
+## Add and reorder a stop
+
+On the Đà Nẵng and Hội An trip, search for **Ngũ Hành Sơn** (the Marble Mountains) and select **Add**. Drag the new stop from seventh to fifth, just before **Hội An Ancient Town**. Travel estimates update as soon as you drop it. The stop stays marked **Not scheduled yet** until you assign it a day.
+
+[![Local demo of adding Ngũ Hành Sơn to a six-stop route and dragging it into fifth place](docs/readme/assets/add-stop.gif)](docs/readme/assets/itinerary.png)
+
+[See the final route without animation](docs/readme/assets/itinerary.png) · [Reproduce this demo](docs/readme/CAPTURE.md)
+
+## From the route to departure
+
+- **Plan each day.** Switch from the route to the daily schedule. Check for overlapping activities before settling on a time.
+- **Travel together.** Invite people to the trip, review who is coming and follow contributions and expenses in the shared fund.
+- **Pack for the trip.** Keep personal items separate from shared supplies. The responsive web view below shows the same trip.
+- **Take a copy.** The [plan PDF](src/features/trips/components/plan-pdf-export.tsx) includes the itinerary, packing and outfits. Fund details stay out of the export.
+
+<p align="center">
+  <a href="docs/readme/assets/packing-mobile.png"><img src="docs/readme/assets/packing-mobile.png" width="282" alt="Responsive web view of the demo packing checklist for Đà Nẵng and Hội An"></a>
+</p>
 
 ## Quick start
 
-Use Node 24 from `.node-version`. Corepack selects the pnpm version in `package.json`. Install the locked dependencies once for either runtime.
+Use **Node.js 24** and Corepack. [package.json](package.json) pins pnpm 12.18.0. Run these commands from the repository root.
 
-```bash
+```sh
 corepack pnpm install --frozen-lockfile
-corepack pnpm run dev:mock   # offline, with sample data: no backend needed
+corepack pnpm run dev:mock
 ```
 
-Open http://127.0.0.1:5173. To test the login form in mock mode, use `demo@wolfari.local` / `wolfari123`. Mock data lives only in the browser tab.
+Open `http://127.0.0.1:5173`, switch the language to **English** and use the sign-in hint in the local dialog. Mock mode loads sample trips in the browser. Use a fresh browser profile to start with clean local preferences.
 
-### Against the real backend
+### Connect to the Gateway
 
-1. Start the Wolfari backend: the API Gateway listens on `http://127.0.0.1:3000` by default.
-2. In the Gateway environment, set `WEB_ORIGIN=http://127.0.0.1:5173`. Open the web app at that exact origin, not `localhost`.
-3. Copy `.env.example` to `.env.local` and adjust it if needed, then run:
+1. Start the [Backend](https://github.com/Wolfari-Labs/Wolfari-backend) with `WEB_ORIGIN=http://127.0.0.1:5173`. Use that exact origin in your browser.
+2. Stop the mock server. Use [.env.example](.env.example) as a guide for `.env.local`. Keep `VITE_DATA_MODE=api` and adjust `VITE_API_PROXY_TARGET` if the Gateway runs elsewhere. Its default is `http://127.0.0.1:3000`.
+3. Run `corepack pnpm run dev`. [Vite](vite.config.ts) proxies `/api` to the Gateway. The browser calls `/api/v1` on the Web origin.
 
-```bash
-corepack pnpm run dev
+Keep secrets out of `VITE_*` variables. The browser can read them. [Session handling, email verification and Google sign-in](docs/readme/DEVELOPMENT.md) have separate configuration and acceptance checks.
+
+## Working in the codebase
+
+[React Router](src/app/router.tsx) loads pages by feature. Each [feature](src/features) pairs its React 19 views with TypeScript repositories and TanStack Query hooks. [The repository factory](src/app/repositories.tsx) selects the data source. [The API client](src/lib/api/client.ts) handles session refresh and retries.
+
+[Tailwind CSS tokens](src/styles/index.css) define both themes. [Translation files](src/locales) cover Vietnamese and English. Start with the [route list](src/features/plan/components/route-list.tsx) to trace the gesture in the demo.
+
+```sh
+corepack pnpm run lint
+corepack pnpm run typecheck
+corepack pnpm test
+corepack pnpm run build
 ```
 
-The dev server forwards `/api/*` to `VITE_API_PROXY_TARGET`. The browser always calls the API on its own origin, because the Gateway does not enable CORS. In production, serve the built files and the Gateway behind one origin (a reverse proxy that routes `/api/` to the Gateway).
+With a matching Backend checkout alongside Web, run `corepack pnpm run gen:api --check` to compare generated types with OpenAPI. See the [developer guide](docs/readme/DEVELOPMENT.md) for custom paths, the Vitest workflow and release checks.
 
-### Verify Web and Gateway together
+### What ships
 
-Set the Gateway's `WEB_ORIGIN` to the exact Web origin. Use `corepack pnpm dev` for development. To rehearse the release, set `VITE_DATA_MODE=api` and `VITE_REQUIRE_VERIFIED_EMAIL=true` in the build process, run `corepack pnpm build`, then `corepack pnpm run preview --host 127.0.0.1 --port 5173 --strictPort`. Use one server at a time on this port. Vite preview is only for local checks.
+The API build goes to `dist/`. The separate `corepack pnpm run build:mock` target writes `dist-mock/`. Tasks, AI Planner, Discover, public sharing and Admin are [demo-only](src/lib/config.ts). Google sign-in and payment or fare providers depend on configuration. Check provider availability against your own Gateway before testing either flow.
 
-1. Register and confirm the six-digit code or link from the local Mailpit inbox before signing in. A correct password before verification returns 403 and creates no session. Resending a code while signed out invalidates the old code and link. Check that business data stays unavailable until verification. The Gateway enforces authorization independently.
-2. Open an invitation at `/invitations#token=…` or `/invitations#code=…` as a signed-out recipient. The fragment must disappear. The sign-in dialog and verification step must return to the invitation. The older `/invitations/local` path still works. Never send invitation credentials in query strings.
-3. Create and reload a trip in two tabs. A signed-out CSRF check may return 401. Verify the overlapping-day warning, the conflict view, the plan PDF, and that a trip without a fund handles 404 on its fund request. Sign out and reload the protected URL.
-4. Check the fare and payment UI with configured and unavailable providers. The API build does not present demo fares as live or offer MoMo sandbox checkout. The payOS action requires a provider advertised by the Gateway.
-5. Run `corepack pnpm run gen:api --check` against the exact Backend checkout, then run the CI checks below. Verify the artifact over HTTPS with the real reverse proxy before release.
+[Web CI](.github/workflows/ci.yml) checks both builds. Releases pair the API build with Backend. See [contributing and release notes](docs/readme/DEVELOPMENT.md) and [README media](docs/readme/MAINTENANCE.md).
 
-## Environment
+## Contribution log
 
-| Variable                                                                                                             | Default                             | Purpose                                                                                             |
-| -------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `VITE_DATA_MODE`                                                                                                     | `api`                               | `api` uses the Gateway; `mock` uses in-memory sample data                                           |
-| `VITE_API_PROXY_TARGET`                                                                                              | `http://127.0.0.1:3000`             | Where `corepack pnpm run dev` / `preview` forward `/api`                                            |
-| `VITE_FEATURE_TASKS`, `VITE_FEATURE_AI_PLANNER`, `VITE_FEATURE_DISCOVER`, `VITE_FEATURE_SHARE`, `VITE_FEATURE_ADMIN` | off                                 | Demo-only controls. Enabled by default in explicit mock mode. API builds reject enabled demo flags. |
-| `VITE_REQUIRE_VERIFIED_EMAIL`                                                                                        | `false` locally, `true` for release | Hold protected pages and invitation previews until email verification.                              |
+From **29 November to 19 December 2026**, the Web repository recorded **114 commits** across **15 active days**. The busiest day was 3 December with 21 commits.
 
-Everything prefixed `VITE_` is bundled into the browser, so never put secrets in these files. `.env.local` is git-ignored.
+[![Web commits per day with a moving marker and a row of contribution squares](docs/readme/assets/activity.gif)](docs/readme/assets/activity.png)
 
-## Scripts
+Each square represents one day. Brighter green means more commits. This snapshot uses committer dates in UTC+7 through `2a15e1b` and excludes merges.
 
-| Command                                                    | What it does                                              |
-| ---------------------------------------------------------- | --------------------------------------------------------- |
-| `corepack pnpm run dev` / `corepack pnpm run dev:mock`     | Dev server (real API / sample data)                       |
-| `corepack pnpm run build` / `corepack pnpm run build:mock` | Type-check and production build into `dist/`              |
-| `corepack pnpm run preview`                                | Serve `dist/` locally (with the same `/api` proxy)        |
-| `corepack pnpm run lint` / `corepack pnpm run typecheck`   | ESLint (TypeScript, React hooks, jsx-a11y) / TypeScript   |
-| `corepack pnpm test`                                       | Vitest + Testing Library                                  |
-| `corepack pnpm run format`                                 | Prettier (with Tailwind class sorting)                    |
-| `corepack pnpm run gen:api`                                | Regenerate API types from the backend's OpenAPI documents |
-
-## Stack
-
-Vite, React 19 and TypeScript (strict), with React Router, TanStack Query, Tailwind CSS v4, Radix primitives (shadcn-style components in `src/components/ui`), react-i18next and lucide icons. Tests use Vitest, Testing Library and jsdom.
-
-## Project layout
-
-```
-src/
-  app/            app shell: providers, router (lazy routes), repositories, error pages
-  components/
-    ui/           design-system primitives (Button, Field, Dialog, Toaster, states…)
-    layout/       public and app layouts, theme and language switchers
-    brand/        Wolfari wolf mark
-  features/       one folder per product area (auth, trips, landing, …)
-    <feature>/    *-repository.ts (real API) + *-repository.mock.ts, queries, pages, components
-  lib/
-    api/          Gateway client (session refresh, errors) and generated/ OpenAPI types
-    config.ts     data mode and feature flags
-  locales/        vi (default, source of keys) and en
-  styles/         design tokens (index.css) — the only place colours/radii/fonts are defined
-```
-
-### Data layer
-
-UI code never calls `fetch` directly. Production features use Gateway repositories. Offline fixtures are available only in the explicit demo build. `src/app/repositories.tsx` picks one from `VITE_DATA_MODE`. The API bundle excludes Tasks, AI Planner, Discover, public Share and Admin. Google sign-in is optional in the API build. Browser push registration is unavailable in this release. Mobile notification preferences remain separate.
-
-### Check the OpenAPI types
-
-The generator reads `../Wolfari-backend/docs/api` by default. Set `WOLFARI_BACKEND_DIR` to the Backend repository root if it is elsewhere. With both checkouts at the intended versions, verify all modules from the Web root.
-
-```bash
-corepack pnpm run gen:api --check
-```
-
-`--check` is read-only. It verifies each source path and SHA-256 in `src/lib/api/generated/source-manifest.json`, then compares the checked-in TypeScript with a fresh in-memory generation, including its recorded header. CRLF becomes LF for hashing and comparison on all systems. Every other whitespace difference counts. During development, append `--only=trip-core,plan` to limit the check to those two modules.
-
-After reviewing an API change, run `corepack pnpm run gen:api` for a full regeneration or append `--only=trip-core,plan` to update just those modules and their manifest entries. Repeat the full check. By default, the `working-tree-` label fingerprints the sorted file names and normalized source hashes in that batch. It identifies local content. Set `WOLFARI_BACKEND_REF` to a reviewed commit when generating from that commit. During a check, this optional variable also requires each selected module to carry that label.
-
-Web sessions follow the backend contract. The access token is kept in memory only. The refresh token is an HttpOnly cookie. A 401 on a retryable authenticated request triggers one shared refresh (`GET /auth/csrf`, then `POST /auth/refresh` with `X-CSRF-Token`) and the request is retried once. Writes that the backend makes idempotent send an `Idempotency-Key`, which is reused when a submission is retried.
-
-### Google sign-in and account linking
-
-Set only the public Web client ID in `VITE_GOOGLE_OAUTH_CLIENT_ID` when building the API app. The sign-in and registration dialogs hide Google when the ID is empty or in the mock app. Never put the client secret in Web configuration. The paired build reads the **Backend** repository variable of the same name. The standalone Web CI build reads the **Web-new** repository variable. Rebuild after changing the ID.
-
-The callback is `/auth/google/callback` on the current origin. Register that exact URI in Google Cloud and Identity's `GOOGLE_OAUTH_REDIRECT_URIS`. Set Gateway `WEB_ORIGIN` and Identity `IDENTITY_LINK_BASE_URL` to the same Web origin, with verification and reset paths `/verify-email` and `/reset-password`. The local callback already used by the isolated Google test is `http://127.0.0.1:53682/auth/google/callback`. To use that URI with Web-new run preview on port 53682 and stop the separate callback helper first.
-
-The same tab keeps a random state and PKCE verifier for at most ten minutes. The callback removes its query from browser history and takes the pending request once. An existing email requires password login, then **Profile → Link Google** and a fresh Google authorization. After selecting the account, confirm the Wolfari password. The reauthentication proof stays in memory. Neither the code nor the proof is automatically retried on a 401. The private profile returns `google_linked` so the linked state survives refresh.
-
-For browser acceptance, build both repositories and run `node scripts/paired-smoke.mjs` in Backend with the same public ID in the process environment. The smoke isolates Docker, mail and Google token exchange. Playwright intercepts the authorization page. A Google account is unnecessary for this test.
-
-### Design, accessibility, i18n
-
-- Tokens for colour, radius, shadow and font live in `src/styles/index.css`, with light and dark themes. A unit test checks that text colour pairs meet WCAG AA (4.5:1) in both themes.
-- Layouts are mobile-first and work from 360 px up to 1440 px. Interactive controls are at least 44 px tall. Every page has a visible focus ring and a skip link, icon buttons have `aria-label`, and reduced-motion settings are respected.
-- No UI string is hard-coded. Vietnamese is the default language and the source of truth for translation keys, and English must match it key for key; both the compiler and a test check this.
-
-## CI/CD
-
-Web CI uses the pinned Node and pnpm versions, frozen lockfile, formatting check, lint, typecheck, Vitest, and separate demo and API builds. The offline build goes to `dist-mock/`. Only the API artifact in `dist/` is eligible for release. A bundle guard rejects demo repositories, feature pages and enrollment UI for unsupported browser push.
-
-Standalone Web deployment is disabled. Backend's **Paired AMD64 release** builds the API version of Web-new from its pinned commit on Linux x86_64 with Node 24 and pnpm 12.18.0. Backend checks both `main` heads and their push CI runs. Promotion requires a separate manual dispatch with the reviewed candidate run ID and the protected production environment. Keep production credentials in Backend only.
-
-On the single VPS, [Caddy](deploy/Caddyfile.example) serves `/srv/wolfari/current/Wolfari-web-new/dist` and forwards `/api/v1` to the Gateway on the same HTTPS origin. Retain content-hashed assets in `/srv/wolfari/shared/assets` across releases. Verify a saved tab can still open a lazy-loaded page after release and rollback. The browser retries a stale module by reloading once per minute at most. Missing assets must return 404, and SPA routes must serve the application.
-
-### Request a candidate after a Web change
-
-Automatic requests are **off by default**. From the Backend checkout, preview the fallback with `node scripts/release-ops.mjs package --dry-run`. With an authorized GitHub CLI session, `node scripts/release-ops.mjs package` requests packaging only.
-
-The optional [Web workflow](.github/workflows/request-paired-package.yml) waits for a successful [CI](.github/workflows/ci.yml) push to this repository's `main`. It sends the full Web SHA to Backend's `paired-release.yml` on `main` with `deploy=false` and `rebuild=false`. Backend independently validates the request. A successful dispatch only confirms receipt.
-
-1. After approval, install a dedicated GitHub App only on `Wolfari-Labs/Wolfari-backend`. Grant [Actions write](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event) and mandatory metadata read. This permission also allows dispatching other enabled workflows and managing runs and artifacts. Review all Backend dispatch targets and protect workflow changes on both repositories.
-2. Create the Web environment `paired-package` with a [selected branch rule](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#deployment-branches-and-tags) for `main` only and no tag rules. Store `PAIRED_PACKAGE_CLIENT_ID` as its variable and `PAIRED_PACKAGE_PRIVATE_KEY` as its environment secret. Keep the key out of repository secrets, PRs and Web builds.
-3. Set the Web repository variable `PAIRED_PACKAGE_ENABLED=true` last. Verify an actual Web-only push produces the intended Backend candidate before relying on automation. Remove the flag to stop future requests.
-
-Run `python scripts/test-paired-request.py -v` with Python 3, PyYAML and Bash (Git for Windows on Windows) for offline fixtures. These mock the CLI and model the event filter. Live permissions and delivery require a separate check.
-
-## Contributing
-
-Work on a feature branch, keep commits small and follow [Conventional Commits](https://www.conventionalcommits.org/), then open a pull request. Do not push to `main`. Before pushing, run `corepack pnpm run lint && corepack pnpm run typecheck && corepack pnpm test && corepack pnpm run build`. CI runs the same checks.
-
-**Windows note:** run the tools from a path with an upper-case drive letter (`D:\…`). A lower-case drive (`d:\…`, which some terminals use) makes Vitest load itself twice and fail with "failed to find the current suite".
+[Static chart](docs/readme/assets/activity.png) · [Daily counts](docs/readme/source/activity.csv) · [GitHub activity](https://github.com/Wolfari-Labs/Wolfari-web-new/graphs/commit-activity) · [Code frequency](https://github.com/Wolfari-Labs/Wolfari-web-new/graphs/code-frequency) · [Contributors](https://github.com/Wolfari-Labs/Wolfari-web-new/graphs/contributors)
