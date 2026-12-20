@@ -125,6 +125,7 @@ export function CreateTripDialog({
   const [errors, setErrors] = useState<Errors>({});
   // One key per draft: a retry after a network error must not create a second trip.
   const requestId = useRef(newIdempotencyKey());
+  const submitting = useRef(false);
   const coverInput = useRef<HTMLInputElement>(null);
   const coverUrl = useMemo(() => (cover ? URL.createObjectURL(cover) : null), [cover]);
   useEffect(
@@ -198,6 +199,7 @@ export function CreateTripDialog({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (submitting.current || busy) return;
     const found: Errors = {};
     if (!name.trim()) found.name = t('validation.required', { field: t('trips.form.name') });
     if (!startDate)
@@ -209,9 +211,23 @@ export function CreateTripDialog({
     setErrors(found);
     if (Object.keys(found).length) return;
     // A destination or email still typed in its box counts too.
-    const places = destination.trim() ? [...destinations, destination.trim()] : destinations;
-    const invites =
-      email.trim() && EMAIL.test(email.trim()) ? [...emails, email.trim().toLowerCase()] : emails;
+    const pendingName = destination.trim().replace(/\s+/g, ' ');
+    const places =
+      pendingName && !destinations.some((item) => item.toLowerCase() === pendingName.toLowerCase())
+        ? [...destinations, pendingName]
+        : destinations;
+    const pendingEmail = email.trim().toLowerCase();
+    if (
+      pendingEmail &&
+      (!EMAIL.test(pendingEmail) || pendingEmail === profile?.email.toLowerCase())
+    ) {
+      setEmailError(
+        t(!EMAIL.test(pendingEmail) ? 'trips.form.inviteInvalid' : 'trips.form.inviteSelf'),
+      );
+      return;
+    }
+    const invites = [...new Set([...emails, pendingEmail].filter(Boolean))];
+    submitting.current = true;
     setBusy(true);
     try {
       const trip = await create.mutateAsync({
@@ -230,11 +246,17 @@ export function CreateTripDialog({
       onClosed?.();
       // The overview welcomes the new trip and lists whatever could not be done.
       navigate(`/app/trips/${trip.id}/overview`, {
-        state: { created: result } satisfies CreatedState,
+        state: {
+          tripId: trip.id,
+          userId: trip.current_membership.user_id,
+          created: result,
+        } satisfies CreatedState,
       });
     } catch (error) {
       setBusy(false);
       setErrors({ form: t(errorMessageKey(error)) });
+    } finally {
+      submitting.current = false;
     }
   }
 

@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { DressCode } from './plan-repository';
 import { App } from '@/app/app';
 import { createMockAuthRepository } from '@/features/auth/auth-repository.mock';
 import { createMockTripsRepository, MOCK_TRIPS } from '@/features/trips/trips-repository.mock';
@@ -9,18 +10,25 @@ import { createMockFundRepository } from '@/features/fund/fund-repository.mock';
 import { createMockAccountRepository } from '@/features/account/account-repository.mock';
 import { createMockWeatherRepository } from '@/features/weather/weather-repository.mock';
 import { createMockCrewRepository } from '@/features/crew/crew-repository.mock';
+import { createMockDresscodeRepository } from '@/features/dresscode/dresscode-repository.mock';
+import type { DresscodeRepository, Proposal, Workflow } from '@/features/dresscode/dresscode-types';
 import { tripDates, zonedInstant } from './itinerary-model';
 
 const trip = MOCK_TRIPS[0]!;
 
-function renderItinerary(search = '') {
+function renderItinerary(
+  search = '',
+  plan = createMockPlanRepository(),
+  dresscode?: DresscodeRepository,
+) {
   window.history.pushState({}, '', `/app/trips/${trip.id}/itinerary${search}`);
   render(
     <App
       repositories={{
         auth: createMockAuthRepository(),
         trips: createMockTripsRepository(),
-        plan: createMockPlanRepository(),
+        plan,
+        ...(dresscode ? { dresscode } : {}),
         fund: createMockFundRepository(),
         crew: createMockCrewRepository(),
         account: createMockAccountRepository(),
@@ -41,6 +49,131 @@ describe('itinerary model', () => {
 });
 
 describe('itinerary page', () => {
+  it('warns about active decisions and polls on this activity even if the legacy list is empty', async () => {
+    const plan = createMockPlanRepository();
+    const dresscode = createMockDresscodeRepository(createMockTripsRepository(), plan);
+    const current = await plan.get(trip.id);
+    const target = current.activities[0]!;
+    const state = await dresscode.get(trip.id);
+    expect(current.dress_codes).toEqual([]);
+    const specific: Proposal = {
+      id: 'active',
+      target_id: target.id,
+      scope_key: 'ACTIVITY:' + target.id,
+      scope_type: 'ACTIVITY',
+      title: 'Trang phục kiểm tra',
+      selection_mode: 'ALL',
+      activity_ids: [],
+      required_attributes: ['GARMENT'],
+      questions: [],
+      rounds: [],
+      ready_results: {},
+      version: 1,
+      status: 'CONFIRMED',
+    };
+    const workflow: Workflow = {
+      ...state,
+      proposals: [
+        specific,
+        { ...specific, id: 'poll', title: 'Bình chọn mới', status: 'VOTING' },
+        { ...specific, id: 'inactive', title: 'Lựa chọn cũ' },
+        { ...specific, id: 'cancelled', status: 'CANCELLED', title: 'Đã huỷ' },
+        {
+          ...specific,
+          id: 'other',
+          status: 'DRAFT',
+          target_id: current.activities[1]!.id,
+          title: 'Hoạt động khác',
+        },
+        { ...specific, id: 'day', scope_type: 'DAY', status: 'VOTING', title: 'Cả ngày' },
+        { ...specific, id: 'trip', scope_type: 'TRIP', status: 'VOTING', title: 'Cả chuyến' },
+      ],
+      decisions: [
+        {
+          id: 'd1',
+          proposal_id: specific.id,
+          scope_key: specific.scope_key,
+          scope_version: 1,
+          active: true,
+          origins: { GARMENT: 'DIRECT' },
+          values: { GARMENT: { mode: 'REQUIRED', name: 'Áo đồng đội' } },
+        },
+      ],
+    };
+    let resolveWorkflow!: (data: Workflow) => void;
+    vi.spyOn(dresscode, 'get').mockReturnValue(
+      new Promise<Workflow>((resolve) => {
+        resolveWorkflow = resolve;
+      }),
+    );
+    const user = renderItinerary('?view=days', plan, dresscode);
+    await user.click(await screen.findByRole('button', { name: 'Xoá ' + target.title }));
+    const dialog = await screen.findByRole('alertdialog');
+    const confirm = within(dialog).getByRole('button', { name: 'Xoá hoạt động' });
+    expect(confirm).toBeDisabled();
+    resolveWorkflow(workflow);
+    await within(dialog).findByText(/Trang phục kiểm tra/);
+    expect(confirm).toBeEnabled();
+    expect(dialog).toHaveTextContent('Bình chọn mới');
+    expect(dialog).not.toHaveTextContent(/Lựa chọn cũ|Đã huỷ|Hoạt động khác|Cả ngày|Cả chuyến/);
+  });
+
+  it('explains that outfit details were unavailable when the typed read failed', async () => {
+    const plan = createMockPlanRepository();
+    const dresscode = createMockDresscodeRepository(createMockTripsRepository(), plan);
+    vi.spyOn(dresscode, 'get').mockRejectedValue(new Error('offline'));
+    const user = renderItinerary('?view=days', plan, dresscode);
+    await user.click(await screen.findByRole('button', { name: 'Xoá Ăn sáng mì Quảng gần chợ' }));
+    const dialog = await screen.findByRole('alertdialog');
+    await within(dialog).findByText(/Chưa kiểm tra được trang phục/);
+    expect(within(dialog).getByRole('button', { name: 'Xoá hoạt động' })).toBeEnabled();
+  });
+
+  it('shows only dependent outfits, cancels safely and sends at most one confirmed delete', async () => {
+    const plan = createMockPlanRepository();
+    const current = await plan.get(trip.id);
+    const target = current.activities[0]!;
+    const remove = vi.spyOn(plan, 'deleteActivity');
+    const read = plan.get.bind(plan);
+    const dress_codes = [
+      { scope_type: 'ACTIVITY', activity_id: target.id, label: 'Đồng phục của nhóm' },
+      { scope_type: 'ACTIVITY', activity_id: current.activities[1]!.id, label: 'Đồ đi biển' },
+      { scope_type: 'DAY', activity_id: null, label: 'Màu của ngày' },
+    ] as DressCode[];
+    vi.spyOn(plan, 'get').mockImplementation(async (id) => ({ ...(await read(id)), dress_codes }));
+    const user = renderItinerary('?view=days', plan);
+    const open = await screen.findByRole('button', { name: 'Xoá ' + target.title });
+    await user.click(open);
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Đồng phục của nhóm');
+    expect(dialog).toHaveTextContent('07:30');
+    expect(dialog).toHaveTextContent('Chợ Hàn');
+    expect(dialog).not.toHaveTextContent('Đồ đi biển');
+    expect(dialog).not.toHaveTextContent('Màu của ngày');
+    await user.click(within(dialog).getByRole('button', { name: 'Huỷ' }));
+    expect(remove).not.toHaveBeenCalled();
+    await user.click(open);
+    await user.dblClick(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Xoá hoạt động' }),
+    );
+    expect(remove).toHaveBeenCalledExactlyOnceWith(trip.id, current.plan_version, target.id);
+  });
+
+  it('reports a concurrent change instead of deleting an activity whose confirmation is stale', async () => {
+    const plan = createMockPlanRepository();
+    const user = renderItinerary('?view=days', plan);
+    const current = await plan.get(trip.id);
+    const target = current.activities[0]!;
+    await user.click(await screen.findByRole('button', { name: 'Xoá ' + target.title }));
+    const dialog = await screen.findByRole('alertdialog');
+    await plan.updateActivity(trip.id, current.plan_version, target.id, { title: 'Nội dung mới' });
+    await user.click(within(dialog).getByRole('button', { name: 'Xoá hoạt động' }));
+    await screen.findByText('Lịch trình vừa được người khác thay đổi');
+    expect((await plan.get(trip.id)).activities.find((item) => item.id === target.id)?.title).toBe(
+      'Nội dung mới',
+    );
+  });
+
   it('shows the route in order with legs, and adds a destination from search', async () => {
     const user = renderItinerary();
     const route = await screen.findByRole('list', { name: 'Các điểm đến theo thứ tự' });
@@ -122,6 +255,14 @@ describe('itinerary page', () => {
     ).toBeInTheDocument();
 
     await user.click(within(day).getByRole('button', { name: 'Xoá Cà phê muối' }));
+    const dialog = await screen.findByRole('alertdialog', { name: /Xoá hoạt động “Cà phê muối”/ });
+    expect(dialog).toHaveTextContent('2026-12-20');
+    await user.keyboard('{Escape}');
+    expect(within(day).getByText('Cà phê muối')).toBeInTheDocument();
+    await user.click(within(day).getByRole('button', { name: 'Xoá Cà phê muối' }));
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Xoá hoạt động' }),
+    );
     await expect.poll(() => within(day).queryByText('Cà phê muối')).toBeNull();
   });
 });

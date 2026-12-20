@@ -1,38 +1,66 @@
 import type { Trip } from '@/features/trips/trips-repository';
+import { config } from '@/lib/config';
 import type { Activity, Coordinate, Location, Plan } from './plan-repository';
+
+// These formatters are shared by every row and conflict check, including drag renders.
+function zoneFormatter(locale: string, options: Intl.DateTimeFormatOptions) {
+  const cache = new Map<string, Intl.DateTimeFormat>();
+  return (timeZone: string) => {
+    let formatter = cache.get(timeZone);
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat(locale, { ...options, timeZone });
+      cache.set(timeZone, formatter);
+    }
+    return formatter;
+  };
+}
+const dateFormat = zoneFormatter('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' });
+const clockFormat = zoneFormatter('en-GB', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+const offsetFormat = zoneFormatter('en-US', { timeZoneName: 'longOffset' });
 
 /** The calendar date (YYYY-MM-DD) an instant falls on in `timeZone`. */
 export function localDate(instant: string | Date, timeZone: string) {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date(instant));
+  return dateFormat(timeZone).format(new Date(instant));
 }
 
 /** Wall-clock HH:mm of an instant in `timeZone`. */
 export function localTime(instant: string, timeZone: string) {
-  return new Intl.DateTimeFormat('en-GB', {
-    timeZone,
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(new Date(instant));
+  return clockFormat(timeZone).format(new Date(instant));
 }
 
-function offsetOf(date: string, timeZone: string) {
-  const name =
-    new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset' })
-      .formatToParts(new Date(`${date}T12:00:00Z`))
-      .find((part) => part.type === 'timeZoneName')?.value ?? 'GMT';
-  const match = /GMT([+-]\d{2}):?(\d{2})?/.exec(name);
-  return match ? `${match[1]}:${match[2] ?? '00'}` : '+00:00';
+/** Resolve a wall clock with the offsets on either side of a possible daylight-saving
+ * transition. For repeated times use the first occurrence. For a skipped time, advance
+ * through the gap and let the activity form reject the non-matching clock explicitly. */
+export function localTimestamp(date: string, time: string, timeZone: string) {
+  const wall = Date.parse(`${date}T${time}:00Z`);
+  const zone = offsetFormat(timeZone);
+  const offsetAt = (instant: number) => {
+    const name = zone.formatToParts(instant).find((part) => part.type === 'timeZoneName')?.value;
+    const match = /^GMT([+-])(\d{2}):(\d{2})/.exec(name ?? '');
+    return match ? (match[1] === '-' ? -1 : 1) * (Number(match[2]) * 60 + Number(match[3])) : 0;
+  };
+  const offsets = [offsetAt(wall - 86_400_000), offsetAt(wall + 86_400_000)];
+  const [before = 0, after = 0] = offsets;
+  const offset = offsets.find((minutes) => offsetAt(wall - minutes * 60_000) === minutes) ?? before;
+  const at = wall - offset * 60_000;
+  if (before !== after && offsetAt(at) !== offset) return new Date(at).toISOString();
+  const abs = Math.abs(offset);
+  const sign = offset < 0 ? '-' : '+';
+  const pad = (part: number) => String(part).padStart(2, '0');
+  return `${date}T${time}:00${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
 }
 
 /** The instant of a wall-clock `time` on calendar `date` in `timeZone`. */
 export function zonedInstant(date: string, time: string, timeZone: string) {
-  return new Date(`${date}T${time}:00${offsetOf(date, timeZone)}`).toISOString();
+  return new Date(localTimestamp(date, time, timeZone)).toISOString();
+}
+
+export function hasLocalTime(instant: string, date: string, time: string, timeZone: string) {
+  return localDate(instant, timeZone) === date && localTime(instant, timeZone) === time;
 }
 
 /** Every calendar day of the trip, first to last, in the trip time zone. */
@@ -46,7 +74,10 @@ export function tripDates(trip: Pick<Trip, 'start_at' | 'end_at' | 'timezone'>) 
 }
 
 /** The day an activity is planned for: its calendar date, or the day its start time falls on. */
-export function activityDate(activity: Activity, timeZone: string) {
+export function activityDate(
+  activity: Pick<Activity, 'scheduled_date' | 'starts_at'>,
+  timeZone: string,
+) {
   if (activity.scheduled_date) return activity.scheduled_date;
   return activity.starts_at ? localDate(activity.starts_at, timeZone) : null;
 }
@@ -67,11 +98,12 @@ const startOf = (activity: Activity) =>
   activity.starts_at ? Date.parse(activity.starts_at) : Number.NaN;
 
 /**
- * One day's activities in the order they are shown and moved. Day-only activities keep their place
- * in the Plan order; timed ones fill the other places by start time. The server keeps start times in
- * order whenever a day is reordered, so after any move this is exactly the saved order.
+ * ORDER_ONLY can deliberately move an activity while keeping its time. The itinerary, map
+ * and move previews must read the same persisted slots after a refresh. Legacy plans put
+ * timed visits in chronological order within their slots.
  */
 export function dayOrder(list: Activity[]) {
+  if (config.travelDss.optimize) return [...list].sort(byPosition);
   const timed = list
     .filter((activity) => activity.starts_at)
     .sort((first, second) => startOf(first) - startOf(second) || byPosition(first, second));
@@ -84,14 +116,17 @@ export function dayOrder(list: Activity[]) {
 export function coordinate(location: Location): Coordinate | null {
   const latitude = Number(location.latitude);
   const longitude = Number(location.longitude);
-  if (location.latitude === null || location.longitude === null) return null;
-  return Number.isFinite(latitude) && Number.isFinite(longitude) ? { latitude, longitude } : null;
+  if (!String(location.latitude ?? '').trim() || !String(location.longitude ?? '').trim())
+    return null;
+  return Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 ? { latitude, longitude } : null;
 }
 
 export interface Stop {
   location: Location;
   /** 1-based number shown on the list and the map. */
   number: number;
+  /** A day's route can return to the same pin several times. */
+  visitNumbers?: (number | 'A' | 'B')[];
   coordinate: Coordinate | null;
   /** Distinct days with an activity at this stop, sorted. */
   dates: string[];
@@ -100,10 +135,23 @@ export interface Stop {
 
 /** The trip's picked places in plan order, each with the days and activities planned there. */
 export function buildStops(plan: Plan, timeZone: string): Stop[] {
+  const byPlace = new Map<string, Activity[]>();
+  for (const item of plan.activities) {
+    const id = item.selected_location_id;
+    if (!id) continue;
+    const list = byPlace.get(id);
+    if (list) list.push(item);
+    else byPlace.set(id, [item]);
+  }
   return plan.selected_locations.map((location, index) => {
-    const activities = plan.activities
-      .filter((activity) => activity.selected_location_id === location.id)
-      .sort(byTimeThenPosition);
+    const activities = (byPlace.get(location.id) ?? []).sort(
+      config.travelDss.optimize
+        ? (first, second) =>
+            (activityDate(first, timeZone) ?? '9999-12-31').localeCompare(
+              activityDate(second, timeZone) ?? '9999-12-31',
+            ) || byPosition(first, second)
+        : byTimeThenPosition,
+    );
     const dates = [
       ...new Set(
         activities.map((activity) => activityDate(activity, timeZone)).filter((d) => d !== null),
@@ -111,6 +159,73 @@ export function buildStops(plan: Plan, timeZone: string): Stop[] {
     ].sort();
     return { location, number: index + 1, coordinate: coordinate(location), dates, activities };
   });
+}
+
+/** Use the same numbering in an activity row and its pin. A filtered map restarts at one. */
+export function dayVisitNumbers(days: Map<string, Activity[]>, selectedDay: string | null) {
+  const numbers = new Map<string, number>();
+  if (!config.travelDss.optimize) return numbers;
+  let offset = 0;
+  for (const visits of days.values()) {
+    visits.forEach((item, index) => numbers.set(item.id, offset + index + 1));
+    if (!selectedDay) offset += visits.length;
+  }
+  return numbers;
+}
+
+/** Accept days already ordered by groupByDay. An unknown place breaks the route.
+ * The synthetic gaps between dates are only query
+ * boundaries and must not produce missing-route warnings on the map. */
+export function dayJourney(
+  days: Pick<Activity, 'selected_location_id'>[][],
+  stops: Stop[],
+  {
+    includeUnscheduled = false,
+    numberVisits = config.travelDss.optimize,
+  }: {
+    includeUnscheduled?: boolean;
+    numberVisits?: boolean;
+  } = {},
+) {
+  const byId = new Map(stops.map((stop) => [stop.location.id, stop]));
+  const visits: (Stop | null)[] = [];
+  const boundaries = new Set<number>();
+  const markers = new Map<string, Stop>();
+  let visitNumber = 0;
+  for (const day of days) {
+    if (!day.length) continue;
+    if (visits.length) {
+      boundaries.add(visits.length - 1);
+      boundaries.add(visits.length);
+      visits.push(null);
+    }
+    for (const item of day) {
+      visitNumber++;
+      const stop = byId.get(item.selected_location_id ?? '') ?? null;
+      if (stop) {
+        if (numberVisits) {
+          const marker = markers.get(stop.location.id);
+          if (marker) marker.visitNumbers?.push(visitNumber);
+          else
+            markers.set(stop.location.id, {
+              ...stop,
+              number: visitNumber,
+              visitNumbers: [visitNumber],
+            });
+        } else markers.set(stop.location.id, stop);
+        if (visits.at(-1)?.location.id === stop.location.id) continue;
+      }
+      visits.push(stop);
+    }
+  }
+  // Pins outside the schedule remain selectable on the all-days map. They are never route legs.
+  if (numberVisits && includeUnscheduled) {
+    for (const stop of stops) {
+      if (markers.has(stop.location.id)) continue;
+      markers.set(stop.location.id, { ...stop, number: ++visitNumber });
+    }
+  }
+  return { visits, boundaries, markers: [...markers.values()] };
 }
 
 /** Activities grouped by trip day; days outside the trip or without a date go to `unscheduled`. */

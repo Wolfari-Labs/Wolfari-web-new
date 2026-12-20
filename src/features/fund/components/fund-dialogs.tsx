@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, ChevronDown, Landmark } from 'lucide-react';
 import { Avatar } from '@/components/ui/avatar';
@@ -8,12 +8,22 @@ import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { Field, Input, Textarea } from '@/components/ui/input';
 import { toast } from '@/components/ui/toaster';
 import { cn } from '@/lib/utils';
+import { isApiError } from '@/lib/api/client';
 import type { Membership } from '@/features/trips/trips-repository';
 import { zonedInstant } from '@/features/plan/itinerary-model';
 import { CATEGORIES, type CategoryId } from '../fund-model';
 import { useBanks, useEnableFund, useFundWrite } from '../queries';
 import { Money } from './fund-shared';
 import { fundError, receiptError } from '../fund-helpers';
+import {
+  expenseAttempt,
+  expenseTime,
+  forgetExpense,
+  pendingExpense,
+  checkExpenseReference,
+  uncertainExpense,
+  type ExpenseAttempt,
+} from '../expense-attempt';
 import { ReceiptPicker } from './receipts';
 
 /** Whole VND typed with separators ("1.250.000") to digits ("1250000"); empty when not a number. */
@@ -59,10 +69,14 @@ const today = (timeZone: string) =>
 
 export function ExpenseDialog({
   tripId,
+  recoveryKey,
+  reviewExpenses,
   timeZone,
   trigger,
 }: {
   tripId: string;
+  recoveryKey: string;
+  reviewExpenses: () => Promise<boolean>;
   timeZone: string;
   trigger: ReactNode;
 }) {
@@ -76,22 +90,87 @@ export function ExpenseDialog({
   const [submitNow, setSubmitNow] = useState(true);
   const [receipt, setReceipt] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const create = useFundWrite(tripId, async (repo, fund, submit: boolean) => {
-    // The file is staged first; the expense write binds it in the same transaction.
-    const staged = receipt ? await repo.uploadReceipt(fund.id, receipt) : null;
-    await repo.createExpense(
-      fund,
-      {
-        title,
-        amount,
-        category,
-        paidAt: date ? zonedInstant(date, '12:00', timeZone) : null,
-        description: note || null,
-        receiptObjectKey: staged?.object_key ?? null,
-      },
-      submit,
-    );
+  const attempt = useRef<ExpenseAttempt | null>(null);
+  const uploading = useRef(false);
+  const sending = useRef(false);
+  const [retry, setRetry] = useState(false);
+  const [pending, setPending] = useState(() => pendingExpense(recoveryKey));
+  const [checking, setChecking] = useState(false);
+  const [listFailed, setListFailed] = useState(false);
+  const [outcome, setOutcome] = useState<
+    Awaited<ReturnType<typeof checkExpenseReference>> | 'draft' | null
+  >(null);
+  const create = useFundWrite(tripId, async (repo, fund, paidAt: string | null) => {
+    if (!attempt.current) {
+      uploading.current = Boolean(receipt);
+      const staged = receipt ? await repo.uploadReceipt(fund.id, receipt) : null;
+      uploading.current = false;
+      attempt.current = expenseAttempt(
+        recoveryKey,
+        fund,
+        {
+          title,
+          amount,
+          category,
+          paidAt,
+          description: note || null,
+          receiptObjectKey: staged?.object_key ?? null,
+        },
+        submitNow,
+      );
+    }
+    const current = attempt.current;
+    await repo.createExpense(current.fund, current.input, current.submit, current);
+    clearAttempt();
   });
+
+  function clearAttempt() {
+    const current = attempt.current;
+    if (current) forgetExpense(recoveryKey, current.draft ? current.submitKey : current.createKey);
+    attempt.current = null;
+    setRetry(false);
+  }
+
+  async function checkPrevious(id: string) {
+    setChecking(true);
+    setListFailed(false);
+    setOutcome(await checkExpenseReference(recoveryKey, id, tripId));
+    setChecking(false);
+  }
+
+  async function showExpenses(id: string) {
+    setChecking(true);
+    setListFailed(false);
+    try {
+      if (!(await reviewExpenses())) {
+        setListFailed(true);
+        return;
+      }
+      // Showing the list is useful during operator review, but it never resolves the operation.
+      if (outcome !== 'review') {
+        forgetExpense(recoveryKey, id);
+        setPending(null);
+        setOutcome(null);
+      }
+      setOpen(false);
+    } catch {
+      setListFailed(true);
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  function requireReview(current: ExpenseAttempt, reason: 'review' | 'draft') {
+    // Drop the replayable form, but keep the operation for a reload before reviewing the list.
+    if (reason === 'review') current.needsReview = true;
+    current.remember(current.draft ? 'submit' : 'create');
+    setPending(current.draft ? current.submitKey : current.createKey);
+    setOutcome(reason);
+    attempt.current = null;
+    setRetry(false);
+    setListFailed(false);
+    reset();
+  }
 
   function reset() {
     setTitle('');
@@ -109,7 +188,18 @@ export function ExpenseDialog({
       setError(t('fund.expenseForm.invalid'));
       return;
     }
-    create.mutate(submitNow, {
+    if (sending.current || pending) return;
+    const paidAt = attempt.current ? attempt.current.input.paidAt : expenseTime(date, timeZone);
+    if (paidAt === undefined) {
+      setError(t('fund.expenseForm.future'));
+      return;
+    }
+    sending.current = true;
+    setError(null);
+    create.mutate(paidAt, {
+      onSettled: () => {
+        sending.current = false;
+      },
       onSuccess: () => {
         toast({
           title: t(submitNow ? 'fund.expenseForm.submitted' : 'fund.expenseForm.saved'),
@@ -118,7 +208,24 @@ export function ExpenseDialog({
         reset();
         setOpen(false);
       },
-      onError: (failure) => setError(t(receiptError(failure))),
+      onError: (failure) => {
+        if (
+          attempt.current &&
+          (attempt.current.needsReview || isApiError(failure, 'NEEDS_REVIEW'))
+        ) {
+          requireReview(attempt.current, 'review');
+        } else if (attempt.current && uncertainExpense(failure)) {
+          setRetry(true);
+          setError(t('fund.expenseForm.retrySame'));
+        } else if (attempt.current?.draft) {
+          // A rejected submit leaves a real draft. Continue from that row, never recreate it.
+          requireReview(attempt.current, 'draft');
+        } else {
+          clearAttempt();
+          setError(t(uploading.current ? receiptError(failure) : fundError(failure)));
+        }
+        uploading.current = false;
+      },
     });
   }
 
@@ -126,8 +233,10 @@ export function ExpenseDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
+        if (sending.current || checking) return;
         setOpen(next);
-        if (!next) reset();
+        if (!next && !attempt.current) reset();
+        if (next && pending && outcome !== 'draft') void checkPrevious(pending);
       }}
     >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
@@ -135,100 +244,132 @@ export function ExpenseDialog({
         title={t('fund.expenseForm.title')}
         description={t('fund.expenseForm.description')}
       >
-        <form onSubmit={submit} className="grid gap-4" noValidate>
-          <Field label={t('fund.expenseForm.name')}>
-            {(control) => (
-              <Input
-                {...control}
-                value={title}
-                maxLength={200}
-                placeholder={t('fund.expenseForm.namePlaceholder')}
-                onChange={(event) => setTitle(event.target.value)}
-              />
-            )}
-          </Field>
-          <Field label={t('fund.expenseForm.amount')}>
-            {(control) => <MoneyInput {...control} value={amount} onChange={setAmount} />}
-          </Field>
-          <fieldset>
-            <legend className="mb-1.5 text-sm font-semibold">
-              {t('fund.expenseForm.category')}
-            </legend>
-            <div className="grid grid-cols-3 gap-2">
-              {CATEGORIES.map((item) => (
-                <label
-                  key={item.id}
-                  className={cn(
-                    'flex cursor-pointer items-center gap-2 rounded-xl border border-border px-2.5 py-2 text-xs font-semibold has-checked:border-primary has-checked:bg-primary-soft/50 has-focus-visible:ring-2 has-focus-visible:ring-ring',
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name="category"
-                    value={item.id}
-                    checked={category === item.id}
-                    onChange={() => setCategory(item.id)}
-                    className="sr-only"
-                  />
-                  <span
-                    className={cn('grid size-6 shrink-0 place-items-center rounded-lg', item.tone)}
-                  >
-                    <item.icon className="size-3.5" aria-hidden="true" />
-                  </span>
-                  {t(`fund.categories.${item.id}`)}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <Field label={t('fund.expenseForm.date')}>
-            {(control) => (
-              <DatePicker
-                {...control}
-                label={t('fund.expenseForm.date')}
-                value={date}
-                onChange={setDate}
-              />
-            )}
-          </Field>
-          <Field label={t('fund.expenseForm.note')}>
-            {(control) => (
-              <Textarea
-                {...control}
-                rows={2}
-                maxLength={1000}
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-              />
-            )}
-          </Field>
-          <ReceiptPicker file={receipt} onChange={setReceipt} />
-          <div className="flex items-start gap-3 text-sm">
-            <input
-              id="expense-submit-now"
-              type="checkbox"
-              checked={submitNow}
-              aria-describedby="expense-submit-now-hint"
-              onChange={(event) => setSubmitNow(event.target.checked)}
-              className="mt-0.5 size-4 accent-primary"
-            />
-            <div>
-              <label htmlFor="expense-submit-now" className="font-semibold">
-                {t('fund.expenseForm.submitNow')}
-              </label>
-              <p id="expense-submit-now-hint" className="text-xs text-muted-foreground">
-                {t('fund.expenseForm.submitNowHint')}
-              </p>
-            </div>
-          </div>
-          {error && (
-            <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
-              {error}
+        {pending ? (
+          <div className="grid gap-4">
+            <p role="status" className="text-sm">
+              {checking || !outcome
+                ? t('common.loading')
+                : t(`fund.expenseForm.recovery.${outcome}`)}
             </p>
-          )}
-          <Button type="submit" loading={create.isPending}>
-            {t('fund.expenseForm.save')}
-          </Button>
-        </form>
+            {listFailed && (
+              <p role="alert" className="text-sm text-danger">
+                {t('fund.kpi.incomplete')}
+              </p>
+            )}
+            {outcome &&
+              ['recorded', 'missing', 'failed', 'draft', 'review'].includes(outcome) &&
+              !checking && (
+                <Button onClick={() => void showExpenses(pending)}>
+                  {t('fund.expenseForm.reviewList')}
+                </Button>
+              )}
+            {(!outcome || ['unknown', 'pending', 'review'].includes(outcome)) && (
+              <Button loading={checking} onClick={() => void checkPrevious(pending)}>
+                {t('fund.expenseForm.checkStatus')}
+              </Button>
+            )}
+          </div>
+        ) : (
+          <form onSubmit={submit} className="grid gap-4" noValidate>
+            <fieldset disabled={create.isPending || retry} className="grid min-w-0 gap-4">
+              <Field label={t('fund.expenseForm.name')}>
+                {(control) => (
+                  <Input
+                    {...control}
+                    value={title}
+                    maxLength={200}
+                    placeholder={t('fund.expenseForm.namePlaceholder')}
+                    onChange={(event) => setTitle(event.target.value)}
+                  />
+                )}
+              </Field>
+              <Field label={t('fund.expenseForm.amount')}>
+                {(control) => <MoneyInput {...control} value={amount} onChange={setAmount} />}
+              </Field>
+              <fieldset>
+                <legend className="mb-1.5 text-sm font-semibold">
+                  {t('fund.expenseForm.category')}
+                </legend>
+                <div className="grid grid-cols-3 gap-2">
+                  {CATEGORIES.map((item) => (
+                    <label
+                      key={item.id}
+                      className={cn(
+                        'flex cursor-pointer items-center gap-2 rounded-xl border border-border px-2.5 py-2 text-xs font-semibold has-checked:border-primary has-checked:bg-primary-soft/50 has-focus-visible:ring-2 has-focus-visible:ring-ring',
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="category"
+                        value={item.id}
+                        checked={category === item.id}
+                        onChange={() => setCategory(item.id)}
+                        className="sr-only"
+                      />
+                      <span
+                        className={cn(
+                          'grid size-6 shrink-0 place-items-center rounded-lg',
+                          item.tone,
+                        )}
+                      >
+                        <item.icon className="size-3.5" aria-hidden="true" />
+                      </span>
+                      {t(`fund.categories.${item.id}`)}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <Field label={t('fund.expenseForm.date')}>
+                {(control) => (
+                  <DatePicker
+                    {...control}
+                    label={t('fund.expenseForm.date')}
+                    value={date}
+                    onChange={setDate}
+                  />
+                )}
+              </Field>
+              <Field label={t('fund.expenseForm.note')}>
+                {(control) => (
+                  <Textarea
+                    {...control}
+                    rows={2}
+                    maxLength={1000}
+                    value={note}
+                    onChange={(event) => setNote(event.target.value)}
+                  />
+                )}
+              </Field>
+              <ReceiptPicker file={receipt} onChange={setReceipt} />
+              <div className="flex items-start gap-3 text-sm">
+                <input
+                  id="expense-submit-now"
+                  type="checkbox"
+                  checked={submitNow}
+                  aria-describedby="expense-submit-now-hint"
+                  onChange={(event) => setSubmitNow(event.target.checked)}
+                  className="mt-0.5 size-4 accent-primary"
+                />
+                <div>
+                  <label htmlFor="expense-submit-now" className="font-semibold">
+                    {t('fund.expenseForm.submitNow')}
+                  </label>
+                  <p id="expense-submit-now-hint" className="text-xs text-muted-foreground">
+                    {t('fund.expenseForm.submitNowHint')}
+                  </p>
+                </div>
+              </div>
+            </fieldset>
+            {error && (
+              <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
+                {error}
+              </p>
+            )}
+            <Button type="submit" loading={create.isPending}>
+              {t(retry ? 'common.retry' : 'fund.expenseForm.save')}
+            </Button>
+          </form>
+        )}
       </DialogContent>
     </Dialog>
   );

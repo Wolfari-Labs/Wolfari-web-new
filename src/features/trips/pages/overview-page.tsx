@@ -60,6 +60,7 @@ import { tripCountdown } from '../dashboard-model';
 import { Cover } from '../components/trip-card';
 import { TripPreparation } from '../components/trip-preparation';
 import { TripWelcome } from '../components/trip-welcome';
+import { PendingDestinations } from '../components/pending-destinations';
 import { readCreated } from '../create-trip-followups';
 import { useTrip, useTripMembers } from '../queries';
 import type { Trip } from '../trips-repository';
@@ -978,7 +979,7 @@ function TripRecap({
         <div className="grid gap-5">
           <Todos trip={trip} hideWhenEmpty />
           <WeatherRecap trip={trip} plan={plan} />
-          <JourneyPanel trip={trip} plan={plan} />
+          <JourneyPanel key={trip.id} trip={trip} plan={plan} />
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
           <SpendingCard trip={trip} />
@@ -1002,7 +1003,6 @@ export function OverviewPage() {
   const navigate = useNavigate();
   const workspace = useOutletContext<WorkspaceContext | undefined>();
   // Set by the create dialog on this history entry; dismissing clears it for good.
-  const created = readCreated(location.state);
 
   if (trip.isError)
     return (
@@ -1019,6 +1019,7 @@ export function OverviewPage() {
     );
 
   const current = trip.data;
+  const created = readCreated(location.state, current);
   const countdown = tripCountdown(current);
   const title =
     countdown.kind === 'ongoing'
@@ -1030,6 +1031,11 @@ export function OverviewPage() {
     return (
       <div className="h-full overflow-y-auto">
         <div className="mx-auto grid max-w-[1440px] gap-5 p-4 sm:p-6">
+          <PendingDestinations
+            key={`${current.id}/${current.current_membership.user_id}`}
+            trip={current}
+            initial={created?.pendingDestinations}
+          />
           <TripRecap trip={current} title={title} plan={plan} />
         </div>
       </div>
@@ -1037,12 +1043,17 @@ export function OverviewPage() {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto grid max-w-[1440px] gap-5 p-4 sm:p-6">
-        {created && (
+        {created ? (
           <TripWelcome
             trip={current}
             created={created}
             onSettings={workspace?.openSettings}
             onDismiss={() => void navigate('.', { replace: true, state: null })}
+          />
+        ) : (
+          <PendingDestinations
+            key={`${current.id}/${current.current_membership.user_id}`}
+            trip={current}
           />
         )}
         <div className="flex flex-wrap items-end gap-x-4 gap-y-1 rounded-[22px] bg-primary-soft/60 px-5 py-4">

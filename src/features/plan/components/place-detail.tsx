@@ -1,17 +1,43 @@
-import type { ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, MapPinOff, Plus, X } from 'lucide-react';
 import { CalendarDays, Clock, MapPin } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { errorMessageKey } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
-import { hasWeather, useForecasts } from '@/features/weather/queries';
+import { hasWeather, isPastDay, useForecasts } from '@/features/weather/queries';
 import { ForecastStrip, WeatherCredit } from '@/features/weather/weather-view';
 import { cn } from '@/lib/utils';
+import { isApiError } from '@/lib/api/client';
 import { formatDuration, formatPlanDay } from '../format';
 import { activityDate, type Stop } from '../itinerary-model';
 import type { Coordinate, PlaceResult } from '../plan-repository';
 import { isVersionConflict, useSelectPlace, useStopPhoto } from '../queries';
+
+export function PlaceThumbnail({ image, large = false }: { image?: string; large?: boolean }) {
+  const [failed, setFailed] = useState<string>();
+  const size = large ? 'size-12' : 'size-10';
+  return image && image !== failed ? (
+    <img
+      src={image}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      onError={() => setFailed(image)}
+      className={cn('shrink-0 rounded-[10px] bg-surface-muted object-cover', size)}
+    />
+  ) : (
+    <span
+      className={cn(
+        'grid shrink-0 place-items-center rounded-[10px]',
+        size,
+        large ? 'bg-primary-soft text-primary' : 'bg-accent-soft text-accent',
+      )}
+    >
+      <MapPin className={large ? 'size-5' : 'size-4'} aria-hidden="true" />
+    </span>
+  );
+}
 
 /** A place in a side list: its route number, or a photo for a suggestion. */
 export function PlaceRow({
@@ -46,12 +72,8 @@ export function PlaceRow({
         <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-[13px] font-extrabold text-primary-foreground">
           {number}
         </span>
-      ) : image ? (
-        <img src={image} alt="" className="size-10 shrink-0 rounded-[10px] object-cover" />
       ) : (
-        <span className="grid size-10 shrink-0 place-items-center rounded-[10px] bg-accent-soft text-accent">
-          <MapPin className="size-4" aria-hidden="true" />
-        </span>
+        <PlaceThumbnail image={image} />
       )}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-bold text-ink">{title}</span>
@@ -92,7 +114,7 @@ function NumberBadge({ number, onPhoto = false }: { number: number; onPhoto?: bo
 export function DetailCard({
   title,
   subtitle,
-  image,
+  image: photo,
   badge,
   point,
   dates,
@@ -112,7 +134,16 @@ export function DetailCard({
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
-  const forecastDates = dates.filter((date) => hasWeather(date, timeZone));
+  const [failedPhoto, setFailedPhoto] = useState<string>();
+  const image = failedPhoto === photo?.url ? undefined : photo;
+  // Start on upcoming dates. Historical observations only load after the user asks for them.
+  const available = dates.filter((date) => hasWeather(date, timeZone));
+  const pageSize = 4;
+  const [offset, setOffset] = useState<number | null>(null);
+  const firstUpcoming = available.findIndex((date) => !isPastDay(date, timeZone));
+  const from =
+    offset === null ? firstUpcoming : Math.min(offset, Math.max(available.length - 1, 0));
+  const forecastDates = from < 0 ? [] : available.slice(from, from + pageSize);
   const forecasts = useForecasts(
     forecastDates.map((date) => ({ date, point })),
     timeZone,
@@ -122,79 +153,120 @@ export function DetailCard({
   return (
     <section
       aria-label={t('tripMap.detail.label', { name: title })}
-      className="absolute inset-x-6 bottom-6 z-10 max-h-[calc(100%-6rem)] overflow-y-auto rounded-2xl border border-border bg-surface shadow-pop sm:right-auto sm:w-[24rem]"
+      className="absolute bottom-11 left-6 z-10 flex max-h-[max(6rem,min(50%,calc(100%-14rem)))] w-[min(24rem,calc(100%-3rem))] flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-pop"
     >
-      {image ? (
-        <figure className="relative h-44 overflow-hidden rounded-t-2xl bg-surface-muted">
-          <img
-            src={image.url}
-            alt=""
-            loading="lazy"
-            className="absolute inset-0 size-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/10" />
-          <figcaption className="absolute inset-x-0 bottom-0 grid gap-1 p-4 text-white">
-            <span className="flex items-center gap-2">
-              {badge !== undefined && <NumberBadge number={badge} onPhoto />}
-              <h3 className="text-lg leading-tight font-extrabold drop-shadow-sm">{title}</h3>
-            </span>
-            {subtitle && <span className="truncate text-sm text-white/85">{subtitle}</span>}
-            <a
-              href={image.href}
-              target="_blank"
-              rel="noreferrer"
-              className="w-fit max-w-full truncate text-[10px] text-white/70 underline-offset-2 hover:text-white hover:underline"
-            >
-              {t('tripMap.detail.photo', { credit: image.credit })}
-            </a>
-          </figcaption>
-        </figure>
-      ) : null}
       <button
         type="button"
         onClick={onClose}
         aria-label={t('tripMap.detail.close')}
-        className={cn(
-          'absolute top-3 right-3 grid size-8 place-items-center rounded-full shadow-sm',
-          image
-            ? 'bg-black/40 text-white backdrop-blur hover:bg-black/60'
-            : 'bg-surface/90 text-foreground hover:bg-surface-muted',
-        )}
+        className="absolute top-2 right-2 z-10 grid size-9 place-items-center rounded-full bg-surface/95 text-foreground shadow-sm hover:bg-surface-muted"
       >
         <X className="size-4" aria-hidden="true" />
       </button>
-      <div className="grid gap-4 p-4">
-        {!image && (
-          <div className="flex items-start gap-2.5 pr-8">
-            {badge !== undefined && <NumberBadge number={badge} />}
-            <div className="min-w-0">
-              <h3 className="text-base font-extrabold text-ink">{title}</h3>
-              {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
+      <div className="min-h-0 overflow-y-auto overscroll-contain [overflow-wrap:anywhere]">
+        {image ? (
+          <figure className="relative h-32 overflow-hidden rounded-t-2xl bg-surface-muted lg:h-40">
+            <img
+              onError={() => setFailedPhoto(image.url)}
+              src={image.url}
+              alt=""
+              loading="lazy"
+              className="absolute inset-0 size-full object-cover"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/10" />
+            <figcaption className="absolute inset-x-0 bottom-0 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 p-4 text-white">
+              <span className="flex items-center gap-2 pr-7">
+                {badge !== undefined && <NumberBadge number={badge} onPhoto />}
+                <h3 className="line-clamp-2 text-lg leading-tight font-extrabold drop-shadow-sm">
+                  {title}
+                </h3>
+              </span>
+              {subtitle && <span className="truncate text-sm text-white/85">{subtitle}</span>}
+              <a
+                href={image.href}
+                target="_blank"
+                rel="noreferrer"
+                className="w-fit max-w-full truncate text-[10px] text-white/70 underline-offset-2 hover:text-white hover:underline"
+              >
+                {t('tripMap.detail.photo', { credit: image.credit })}
+              </a>
+            </figcaption>
+          </figure>
+        ) : null}
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 p-4">
+          {!image && (
+            <div className="flex items-start gap-2.5 pr-8">
+              {badge !== undefined && <NumberBadge number={badge} />}
+              <div className="min-w-0">
+                <h3 className="text-base font-extrabold text-ink">{title}</h3>
+                {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
+              </div>
             </div>
-          </div>
-        )}
-        {children}
-        {point && (
-          <div className="grid gap-1.5">
-            <h4 className="text-xs font-bold tracking-[0.08em] text-muted-foreground uppercase">
-              {t('weather.title')}
-            </h4>
-            {forecastDates.length ? (
-              <>
-                <ForecastStrip
-                  days={forecastDates.map((date, index) => ({
-                    date,
-                    result: results[index],
-                    pending: Boolean(forecasts[index]?.isPending && forecasts[index]?.isFetching),
-                  }))}
-                />
-                <WeatherCredit credits={credits} stale={results.some((result) => result?.stale)} />
-              </>
-            ) : (
-              <p className="text-sm text-muted-foreground">{t('weather.window')}</p>
-            )}
-          </div>
-        )}
+          )}
+          {children}
+          {point && (
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5">
+              <h4 className="text-xs font-bold tracking-[0.08em] text-muted-foreground uppercase">
+                {t('weather.title')}
+              </h4>
+              {forecastDates.length ? (
+                <>
+                  <ForecastStrip
+                    days={forecastDates.map((date, index) => ({
+                      date,
+                      result: results[index],
+                      pending: Boolean(forecasts[index]?.isPending && forecasts[index]?.isFetching),
+                    }))}
+                  />
+                  {forecasts.some(
+                    (query) => isApiError(query.error) && query.error.status === 429,
+                  ) && (
+                    <p role="status" className="text-xs text-muted-foreground">
+                      {t('weather.limited')}
+                    </p>
+                  )}
+                  <WeatherCredit
+                    credits={credits}
+                    stale={results.some((result) => result?.stale)}
+                  />
+                  {(from > 0 || from + pageSize < available.length) && (
+                    <div className="flex flex-wrap gap-2">
+                      {from > 0 && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setOffset(Math.max(0, from - pageSize))}
+                        >
+                          {t('weather.earlier')}
+                        </Button>
+                      )}
+                      {from + pageSize < available.length && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setOffset(from + pageSize)}
+                        >
+                          {t('weather.later')}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </>
+              ) : available.length ? (
+                <Button
+                  className="justify-self-start"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setOffset(0)}
+                >
+                  {t('weather.observations')}
+                </Button>
+              ) : (
+                <p className="text-sm text-muted-foreground">{t('weather.window')}</p>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </section>
   );
@@ -221,6 +293,7 @@ export function StopDetail({
   const photo = useStopPhoto(tripId, stop);
   return (
     <DetailCard
+      key={stop.location.id}
       title={stop.location.name}
       subtitle={stop.location.address}
       image={
@@ -292,11 +365,13 @@ export function PlaceIdea({
 }) {
   const { t } = useTranslation();
   const select = useSelectPlace(tripId);
+  const writing = useRef(false);
   const photo = place.hero_image;
   return (
     <DetailCard
+      key={`${place.provider}:${place.id}`}
       title={place.name}
-      subtitle={[place.category_label, place.province_name ?? place.address]
+      subtitle={[place.category_label, place.address, place.province_name]
         .filter(Boolean)
         .join(' · ')}
       image={
@@ -328,8 +403,13 @@ export function PlaceIdea({
             size="sm"
             loading={select.isPending}
             className="justify-self-start rounded-full"
-            onClick={() =>
+            onClick={() => {
+              if (!canAdd || added || writing.current || select.isPending) return;
+              writing.current = true;
               select.mutate(place.selection_token, {
+                onSettled: () => {
+                  writing.current = false;
+                },
                 onSuccess: () =>
                   toast({
                     title: t('tripMap.detail.added', { name: place.name }),
@@ -342,8 +422,8 @@ export function PlaceIdea({
                     ),
                     tone: 'error',
                   }),
-              })
-            }
+              });
+            }}
           >
             <Plus aria-hidden="true" />
             {t('tripMap.detail.add')}

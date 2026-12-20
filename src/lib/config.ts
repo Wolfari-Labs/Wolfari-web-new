@@ -6,6 +6,8 @@ export type MockOnlyFeature = 'tasks' | 'aiPlanner' | 'discover' | 'share' | 'ad
 interface Env {
   readonly VITE_GOOGLE_OAUTH_CLIENT_ID?: string;
   readonly VITE_DATA_MODE?: string;
+  readonly VITE_TRAVEL_DSS_OPTIMIZE?: string;
+  readonly VITE_TRAVEL_DSS_VALIDATE?: string;
   readonly VITE_FEATURE_TASKS?: string;
   readonly VITE_FEATURE_AI_PLANNER?: string;
   readonly VITE_FEATURE_DISCOVER?: string;
@@ -31,6 +33,7 @@ export interface AppConfig {
   googleOAuthClientId?: string;
   dataMode: DataMode;
   features: Record<MockOnlyFeature, boolean>;
+  travelDss: { optimize: boolean; validate: boolean };
 }
 
 /** Reads build-time env. Mock-only features default to on in mock mode and off against the API. */
@@ -46,23 +49,29 @@ export function readConfig(env: Env): AppConfig {
   return {
     dataMode,
     features,
+    travelDss: {
+      optimize: dataMode === 'api' && flag(env.VITE_TRAVEL_DSS_OPTIMIZE, false),
+      validate: dataMode === 'api' && flag(env.VITE_TRAVEL_DSS_VALIDATE, false),
+    },
     ...(dataMode === 'api' && clientId ? { googleOAuthClientId: clientId } : {}),
   };
 }
 
 // Reference only individual, public keys. Never include the whole environment object.
-export const config: AppConfig = readConfig(
-  __WOLFARI_DEMO__
+export const config: AppConfig = readConfig({
+  VITE_GOOGLE_OAUTH_CLIENT_ID: import.meta.env.VITE_GOOGLE_OAUTH_CLIENT_ID,
+  VITE_TRAVEL_DSS_OPTIMIZE: import.meta.env.VITE_TRAVEL_DSS_OPTIMIZE,
+  VITE_TRAVEL_DSS_VALIDATE: import.meta.env.VITE_TRAVEL_DSS_VALIDATE,
+  ...(__WOLFARI_DEMO__
     ? {
         VITE_DATA_MODE: import.meta.env.MODE === 'mock' ? 'mock' : 'api',
-        VITE_GOOGLE_OAUTH_CLIENT_ID: import.meta.env.VITE_GOOGLE_OAUTH_CLIENT_ID,
         VITE_FEATURE_TASKS: import.meta.env.VITE_FEATURE_TASKS,
         VITE_FEATURE_AI_PLANNER: import.meta.env.VITE_FEATURE_AI_PLANNER,
         VITE_FEATURE_DISCOVER: import.meta.env.VITE_FEATURE_DISCOVER,
         VITE_FEATURE_SHARE: import.meta.env.VITE_FEATURE_SHARE,
         VITE_FEATURE_ADMIN: import.meta.env.VITE_FEATURE_ADMIN,
       }
-    : { VITE_GOOGLE_OAUTH_CLIENT_ID: import.meta.env.VITE_GOOGLE_OAUTH_CLIENT_ID },
-);
+    : {}),
+});
 export const requireVerifiedEmail =
   config.dataMode === 'api' && import.meta.env.VITE_REQUIRE_VERIFIED_EMAIL === 'true';

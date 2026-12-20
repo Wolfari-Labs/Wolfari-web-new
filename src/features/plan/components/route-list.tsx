@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
   DndContext,
@@ -22,7 +23,8 @@ import {
 } from '@dnd-kit/sortable';
 import { restrictToVerticalAxis, restrictToParentElement } from '@dnd-kit/modifiers';
 import { CSS } from '@dnd-kit/utilities';
-import { useQueryClient } from '@tanstack/react-query';
+import { Dialog, DialogActions, DialogContent } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
 import { ArrowDown, ArrowUp, GripVertical, ListTodo, MoreVertical } from 'lucide-react';
 import {
   AlertTriangle,
@@ -40,7 +42,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { retryAction, toast } from '@/components/ui/toaster';
+import { toast } from '@/components/ui/toaster';
 import { errorMessageKey } from '@/components/ui/states';
 import { isApiError } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
@@ -71,7 +73,15 @@ function Leg({ leg, mode }: { leg: LegState | undefined; mode: RouteMode }) {
   if (!leg || (!leg.data && !leg.isLoading && !leg.isError)) return null;
   const route = leg.data?.leg;
   // 503: no route server for this way of travelling, or it is down for now.
-  const missing = leg.isError && isApiError(leg.error) && leg.error.status === 503;
+  const status = isApiError(leg.error) ? leg.error.status : null;
+  const message =
+    status === 503
+      ? 'planTools.route.modeUnavailable'
+      : status === 429
+        ? 'planSafety.routeLimited'
+        : leg.isError
+          ? 'planSafety.routeFailed'
+          : 'planTools.route.noRoute';
   return (
     <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-[11px] font-semibold text-muted-foreground shadow-sm">
       <ModeIcon mode={mode} className="size-3.5" />
@@ -85,7 +95,7 @@ function Leg({ leg, mode }: { leg: LegState | undefined; mode: RouteMode }) {
       ) : leg.isLoading ? (
         <span className="h-2 w-16 animate-pulse rounded-full bg-surface-sunken" />
       ) : (
-        <span>{t(missing ? 'planTools.route.modeUnavailable' : 'planTools.route.noRoute')}</span>
+        <span>{t(message)}</span>
       )}
     </span>
   );
@@ -236,7 +246,7 @@ function StopRow({
         )}
       >
         <div className="flex min-w-0 items-center gap-2.5">
-          {canEdit && (
+          {draggable && (
             <button
               type="button"
               ref={setActivatorNodeRef}
@@ -323,6 +333,8 @@ export function RouteList({
   legs,
   mode = 'DRIVING',
   canEdit,
+  canReorder,
+  version,
   activeId,
   onActivate,
   onShowDays,
@@ -335,6 +347,8 @@ export function RouteList({
   legs: LegState[];
   mode?: RouteMode;
   canEdit: boolean;
+  canReorder: boolean;
+  version: number;
   activeId: string | null;
   onActivate: (locationId: string | null) => void;
   onShowDays: () => void;
@@ -346,11 +360,15 @@ export function RouteList({
   onEdit?: (stop: Stop) => void;
 }) {
   const { t } = useTranslation();
-  const remove = useRemoveLocation(tripId);
-  const reorder = useReorderLocations(tripId);
-  const { conflicted } = usePlanWriteConflict(tripId);
+  const remove = useRemoveLocation(tripId, version);
   const queryClient = useQueryClient();
+  const reorder = useReorderLocations(tripId, version);
+  const { conflicted } = usePlanWriteConflict(tripId);
+  const [blockedId, setBlockedId] = useState<string | null>(null);
+  const blocked =
+    !conflicted && stops.find((stop) => stop.location.id === blockedId && stop.activities.length);
   const [dragId, setDragId] = useState<string | null>(null);
+  const dragVersion = useRef<number | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const sensors = useSensors(
     // A short drag (not a click) picks the row up; on touch, a press-and-hold, so scrolling works.
@@ -359,26 +377,20 @@ export function RouteList({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
   const ids = stops.map((stop) => stop.location.id);
-  const draggable = canEdit && !reorder.isPending && !conflicted;
+  const draggable = canEdit && canReorder && !remove.isPending && !reorder.isPending && !conflicted;
   const dragging = dragId ? stops.find((stop) => stop.location.id === dragId) : undefined;
 
-  const failed = (error: unknown, retry?: () => void) =>
+  const failed = (error: unknown) =>
     toast({
       title: t(isVersionConflict(error) ? 'itinerary.conflict' : errorMessageKey(error)),
       tone: 'error',
-      action: retry && !isVersionConflict(error) ? retryAction(retry) : undefined,
     });
 
-  /** Moves the stop at `from` to `to`; the list changes at once and is re-read after saving. */
+  /** Keep the saved order and its routes on screen until the command succeeds. */
   function move(from: number, to: number) {
     const stop = stops[from];
-    if (!stop || from === to || to < 0 || to >= stops.length) return;
+    if (!draggable || !stop || from === to || to < 0 || to >= stops.length) return;
     const order = arrayMove(ids, from, to);
-    queryClient.setQueryData<Plan>(planKeys.plan(tripId), (plan) => {
-      if (!plan) return plan;
-      const byId = new Map(plan.selected_locations.map((place) => [place.id, place]));
-      return { ...plan, selected_locations: order.flatMap((id) => byId.get(id) ?? []) };
-    });
     reorder.mutate(order, {
       onSuccess: () =>
         setAnnouncement(
@@ -395,6 +407,10 @@ export function RouteList({
   function onDragEnd({ active, over }: DragEndEvent) {
     setDragId(null);
     if (!over) return;
+    if (dragVersion.current !== version) {
+      toast({ title: t('planSafety.changed'), tone: 'error' });
+      return;
+    }
     move(ids.indexOf(String(active.id)), ids.indexOf(String(over.id)));
   }
 
@@ -454,7 +470,11 @@ export function RouteList({
           sensors={sensors}
           collisionDetection={closestCenter}
           modifiers={[restrictToVerticalAxis, restrictToParentElement]}
-          onDragStart={({ active }) => setDragId(String(active.id))}
+          onDragStart={({ active }) => {
+            dragVersion.current = version;
+            setDragId(String(active.id));
+          }}
+
           onDragEnd={onDragEnd}
           onDragCancel={() => setDragId(null)}
           accessibility={{
@@ -488,13 +508,31 @@ export function RouteList({
                     }
                     onEdit={onEdit}
                     onMove={(offset) => move(index, index + offset)}
-                    onRemove={function removeStop() {
+                    onRemove={() => {
+                      if (remove.isPending || reorder.isPending) return;
+                      if (stop.activities.length) {
+                        setBlockedId(stop.location.id);
+                        return;
+                      }
                       remove.mutate(stop.location.id, {
                         onSuccess: () =>
                           toast({
                             title: t('itinerary.route.removed', { name: stop.location.name }),
                           }),
-                        onError: (error) => failed(error, removeStop),
+                        onError: (error) => {
+                          if (isApiError(error) && error.status === 409) {
+                            const fresh = queryClient.getQueryData<Plan>(planKeys.plan(tripId));
+                            if (
+                              fresh?.activities.some(
+                                (item) => item.selected_location_id === stop.location.id,
+                              )
+                            ) {
+                              setBlockedId(stop.location.id);
+                              return;
+                            }
+                          }
+                          failed(error);
+                        },
                       });
                     }}
                   />
@@ -515,6 +553,26 @@ export function RouteList({
       <p role="status" className="sr-only">
         {announcement}
       </p>
+      {blocked && (
+        <Dialog open onOpenChange={(open) => !open && setBlockedId(null)}>
+          <DialogContent
+            title={t('planSafety.inUse', { name: blocked.location.name })}
+            description={t('planSafety.detach')}
+          >
+            <ul className="mb-4 grid gap-1 text-sm break-words">
+              {blocked.activities.map((item) => (
+                <li key={item.id}>{item.title}</li>
+              ))}
+            </ul>
+            <DialogActions>
+              <Button variant="ghost" onClick={() => setBlockedId(null)}>
+                {t('common.close')}
+              </Button>
+              <Button onClick={onShowDays}>{t('itinerary.route.openDays')}</Button>
+            </DialogActions>
+          </DialogContent>
+        </Dialog>
+      )}
       <RouteCredits results={legs.map((leg) => leg.data)} className="px-5 pt-2" />
     </div>
   );

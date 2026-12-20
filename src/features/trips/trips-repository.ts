@@ -1,6 +1,7 @@
 import type { components } from '@/lib/api/generated/trip-core';
 import type { components as MemberComponents } from '@/lib/api/generated/trip-member-lifecycle';
 import type { components as PlanComponents } from '@/lib/api/generated/plan';
+import { localTimestamp } from '@/features/plan/itinerary-model';
 import { apiBlob, apiRequest, newIdempotencyKey } from '@/lib/api/client';
 
 export type Trip = components['schemas']['Trip'];
@@ -121,12 +122,12 @@ export interface TripChange {
 export const TRIP_TIMEZONE = 'Asia/Ho_Chi_Minh';
 
 /** The API stores [start_at, end_at): the trip ends at midnight after its last day. */
-export function tripRange(startDate: string, endDate: string) {
+export function tripRange(startDate: string, endDate: string, timeZone = TRIP_TIMEZONE) {
   const after = new Date(`${endDate}T00:00:00Z`);
   after.setUTCDate(after.getUTCDate() + 1);
   return {
-    start_at: `${startDate}T00:00:00+07:00`,
-    end_at: `${after.toISOString().slice(0, 10)}T00:00:00+07:00`,
+    start_at: localTimestamp(startDate, '00:00', timeZone),
+    end_at: localTimestamp(after.toISOString().slice(0, 10), '00:00', timeZone),
   };
 }
 
@@ -166,7 +167,9 @@ export function createApiTripsRepository(): TripsRepository {
     },
     async update(trip, change) {
       const range =
-        change.startDate && change.endDate ? tripRange(change.startDate, change.endDate) : {};
+        change.startDate && change.endDate
+          ? tripRange(change.startDate, change.endDate, trip.timezone)
+          : {};
       const { data } = await apiRequest<Trip>(`/trips/${encodeURIComponent(trip.id)}`, {
         method: 'PATCH',
         idempotencyKey: newIdempotencyKey(),
@@ -255,7 +258,7 @@ export function createApiTripsRepository(): TripsRepository {
         body: {
           name: input.name.trim(),
           ...(input.description?.trim() ? { description: input.description.trim() } : {}),
-          ...tripRange(input.startDate, input.endDate),
+          ...tripRange(input.startDate, input.endDate, input.timezone),
           timezone: input.timezone ?? TRIP_TIMEZONE,
           client_request_id: requestId,
           ...(input.budgetAmount ? { budget_amount: input.budgetAmount } : {}),

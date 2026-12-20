@@ -8,7 +8,7 @@ import { formatDistance } from '../format';
 import { localTime, type Stop } from '../itinerary-model';
 import type { Activity, RouteMode } from '../plan-repository';
 import { isVersionConflict, useReorderActivities, useRouteThrough } from '../queries';
-import { clearedTimes, withDayOrder } from '../reorder-model';
+import { clearedTimes, matchesDayPreview, withDayOrder } from '../reorder-model';
 import type { OrderSuggestion } from '../route-order-model';
 
 /**
@@ -19,6 +19,7 @@ import type { OrderSuggestion } from '../route-order-model';
 export function OrderSuggestionPanel({
   tripId,
   dayNumber,
+  version,
   suggestion,
   activities,
   stopById,
@@ -28,6 +29,7 @@ export function OrderSuggestionPanel({
 }: {
   tripId: string;
   dayNumber: number;
+  version: number;
   suggestion: OrderSuggestion;
   /** Every activity in the Plan. */
   activities: Activity[];
@@ -37,15 +39,17 @@ export function OrderSuggestionPanel({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const reorder = useReorderActivities(tripId);
+  const reorder = useReorderActivities(tripId, version);
   const order = withDayOrder(activities, suggestion.order);
   const cleared = clearedTimes(activities, order, timeZone);
+  const canApply = matchesDayPreview(suggestion.order, order, cleared);
   const now = useRouteThrough(suggestion.currentPoints, mode);
   const better = useRouteThrough(suggestion.suggestedPoints, mode);
   const roads =
     now.data?.leg && better.data?.leg ? { now: now.data.leg, then: better.data.leg } : null;
 
   function apply() {
+    if (!canApply || reorder.isPending) return;
     reorder.mutate(order, {
       onSuccess: () => {
         toast({ title: t('planTools.order.applied', { number: dayNumber }), tone: 'success' });
@@ -120,6 +124,11 @@ export function OrderSuggestionPanel({
           </div>
         )}
       </dl>
+      {!canApply && (
+        <p role="status" className="text-sm text-warning">
+          {t('planSafety.fixedTime')}
+        </p>
+      )}
       {cleared.length > 0 && (
         <div
           role="note"
@@ -142,7 +151,7 @@ export function OrderSuggestionPanel({
         <Button variant="ghost" size="sm" onClick={onClose}>
           {t('planTools.order.later')}
         </Button>
-        <Button size="sm" loading={reorder.isPending} onClick={apply}>
+        <Button size="sm" loading={reorder.isPending} disabled={!canApply} onClick={apply}>
           {t('planTools.order.apply')}
         </Button>
       </div>

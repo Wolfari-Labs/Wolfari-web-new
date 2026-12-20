@@ -49,13 +49,18 @@ export function useArchivedTrips(enabled = true) {
  * Your trips that share days with the given dates (YYYY-MM-DD, last day included), for a clash
  * warning; `excludeId` leaves out the trip being edited.
  */
-export function useTripOverlaps(startDate: string, endDate: string, excludeId?: string) {
+export function useTripOverlaps(
+  startDate: string,
+  endDate: string,
+  excludeId?: string,
+  timeZone?: string,
+) {
   const { trips } = useRepositories();
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(startDate) && /^\d{4}-\d{2}-\d{2}$/.test(endDate);
   const days = valid ? (Date.parse(endDate) - Date.parse(startDate)) / 86_400_000 + 1 : 0;
   const ready = valid && days > 0 && days <= 400;
   const query = useQuery({
-    queryKey: [...tripKeys.overlaps(), startDate, endDate] as const,
+    queryKey: [...tripKeys.overlaps(), startDate, endDate, timeZone] as const,
     queryFn: async ({ signal }) => {
       // Date pickers can update both ends in succession. Only submit the settled window.
       await new Promise<void>((resolve, reject) => {
@@ -69,7 +74,7 @@ export function useTripOverlaps(startDate: string, endDate: string, excludeId?: 
           { once: true },
         );
       });
-      const window = tripRange(startDate, endDate);
+      const window = tripRange(startDate, endDate, timeZone);
       return trips.list({
         limit: 20,
         overlaps: { from: window.start_at, to: window.end_at },

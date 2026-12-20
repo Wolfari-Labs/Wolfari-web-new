@@ -1,4 +1,4 @@
-import { activityDate, localTime, zonedInstant } from './itinerary-model';
+import { activityDate, hasLocalTime, localTime, zonedInstant } from './itinerary-model';
 import type { Activity, ActivityChange } from './plan-repository';
 
 /** What the edit form shows: a trip day ('' for none) and wall-clock HH:mm ('' for none). */
@@ -16,6 +16,19 @@ export function scheduleFields(activity: Activity, dates: string[], timeZone: st
     end: activity.ends_at ? localTime(activity.ends_at, timeZone) : '',
   };
 }
+
+export function beginEdit(activity: Activity, version: number, dates: string[], timeZone: string) {
+  return {
+    original: activity,
+    version,
+    title: activity.title,
+    note: activity.description ?? '',
+    placeId: activity.selected_location_id ?? '',
+    fields: scheduleFields(activity, dates, timeZone),
+  };
+}
+
+export type ActivityDraft = ReturnType<typeof beginEdit>;
 
 const nextDay = (date: string) =>
   new Date(Date.parse(date) + 86_400_000).toISOString().slice(0, 10);
@@ -37,6 +50,23 @@ export function slot(fields: ScheduleFields, timeZone: string, tripEndsAt: strin
   }
   const capped = Math.min(start + HOUR, Date.parse(tripEndsAt));
   return { startsAt, endsAt: new Date(capped > start ? capped : start + HOUR).toISOString() };
+}
+
+/** A skipped local clock must never be shifted to another time silently. */
+export function validSlot(
+  fields: ScheduleFields,
+  timeZone: string,
+  timed: ReturnType<typeof slot>,
+  tripEndsAt: string,
+) {
+  if (!timed) return true;
+  const endDay = fields.end <= fields.start ? nextDay(fields.day) : fields.day;
+  return (
+    hasLocalTime(timed.startsAt, fields.day, fields.start, timeZone) &&
+    (!fields.end || hasLocalTime(timed.endsAt, endDay, fields.end, timeZone)) &&
+    Date.parse(timed.endsAt) > Date.parse(timed.startsAt) &&
+    Date.parse(timed.endsAt) <= Date.parse(tripEndsAt)
+  );
 }
 
 /**

@@ -1,11 +1,13 @@
 import {
-  keepPreviousData,
+  type QueryClient,
   useMutation,
   useQueries,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
 import { useRepositories } from '@/app/repositories';
+import { tripKeys } from '@/features/trips/queries';
+import { EXPLORE_LIMIT, serializedFrame } from './plan-repository';
 import { isApiError } from '@/lib/api/client';
 import type { Stop } from './itinerary-model';
 import type {
@@ -25,7 +27,10 @@ export const planKeys = {
   plan: (tripId: string) => ['plan', tripId] as const,
   // Do not refetch the old revision when a write invalidates the Plan.
   conflicts: (tripId: string, version?: number) => ['plan-conflicts', tripId, version] as const,
-  search: (tripId: string, q: string) => ['plan', tripId, 'search', q] as const,
+  search: (tripId: string, q: string, near?: Stop['coordinate']) =>
+    ['places', tripId, 'search', q, near?.latitude ?? null, near?.longitude ?? null] as const,
+  explore: (tripId: string, category: ExploreCategory, frame: string | null, q: string) =>
+    ['places', tripId, 'explore', category, frame, q, EXPLORE_LIMIT] as const,
   route: (mode: RouteMode, points: string) => ['route', mode, points] as const,
   // Outside the plan key: a Plan refresh must not clear the notice, nor refetch every image.
   writeConflict: (tripId: string) => ['plan-write-conflict', tripId] as const,
@@ -101,6 +106,15 @@ export function usePlanWriteConflict(tripId: string) {
   };
 }
 
+// A Plan write also changes the Trip's export revision. Refresh both canonical records,
+// without re-running discovery, image, membership or invitation queries.
+export async function refreshPlanAndTrip(queryClient: QueryClient, tripId: string) {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: planKeys.plan(tripId), exact: true }),
+    queryClient.invalidateQueries({ queryKey: tripKeys.detail(tripId), exact: true }),
+  ]);
+}
+
 /**
  * Runs a Plan write against the version on screen. Whatever the outcome, the Plan is read again:
  * the server is the only source of truth, and a 409 means someone else saved in between.
@@ -119,7 +133,7 @@ export function usePlanWrite<Input, Result = unknown>(
     onError: (error) => {
       if (isVersionConflict(error)) queryClient.setQueryData(planKeys.writeConflict(tripId), true);
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: planKeys.plan(tripId) }),
+    onSettled: () => refreshPlanAndTrip(queryClient, tripId),
   });
 }
 
@@ -132,39 +146,30 @@ export function useCreateActivity(tripId: string) {
 
 export function useUpdateActivity(tripId: string) {
   const { plan } = useRepositories();
-  return usePlanWrite(tripId, (version, input: { id: string; change: ActivityChange }) =>
-    plan.updateActivity(tripId, version, input.id, input.change),
+  return usePlanWrite(
+    tripId,
+    (version, input: { id: string; change: ActivityChange; version?: number }) =>
+      plan.updateActivity(tripId, input.version ?? version, input.id, input.change),
   );
 }
 
 /** Saves a new whole-Plan order (every activity id). */
-export function useReorderActivities(tripId: string) {
+export function useReorderActivities(tripId: string, baseVersion?: number) {
   const { plan } = useRepositories();
   return usePlanWrite(tripId, (version, activityIds: string[]) =>
-    plan.reorderActivities(tripId, version, activityIds),
+    plan.reorderActivities(tripId, baseVersion ?? version, activityIds),
   );
 }
 
-/**
- * Moves an activity to another day, then (for a day-only one dropped between others) saves the new
- * order against the version the first write returned.
- */
+// PATCH accepts position and date together, keeping a cross-day move atomic.
 export function useMoveActivityToDay(tripId: string) {
-  const { plan } = useRepositories();
-  return usePlanWrite(
-    tripId,
-    async (version, input: { id: string; change: ActivityChange; order?: string[] }) => {
-      const moved = await plan.updateActivity(tripId, version, input.id, input.change);
-      if (input.order) await plan.reorderActivities(tripId, moved.plan_version, input.order);
-      return moved;
-    },
-  );
+  return useUpdateActivity(tripId);
 }
 
 export function useDeleteActivity(tripId: string) {
   const { plan } = useRepositories();
-  return usePlanWrite(tripId, (version, activityId: string) =>
-    plan.deleteActivity(tripId, version, activityId),
+  return usePlanWrite(tripId, (_version, input: { id: string; version: number }) =>
+    plan.deleteActivity(tripId, input.version, input.id),
   );
 }
 
@@ -180,18 +185,18 @@ export function useSelectPlace(tripId: string) {
   return usePlanWrite(tripId, (version, token: string) => plan.selectPlace(tripId, version, token));
 }
 
-export function useRemoveLocation(tripId: string) {
+export function useRemoveLocation(tripId: string, baseVersion?: number) {
   const { plan } = useRepositories();
   return usePlanWrite(tripId, (version, locationId: string) =>
-    plan.removeLocation(tripId, version, locationId),
+    plan.removeLocation(tripId, baseVersion ?? version, locationId),
   );
 }
 
 /** Saves a new route order (every selected location id, once). */
-export function useReorderLocations(tripId: string) {
+export function useReorderLocations(tripId: string, baseVersion?: number) {
   const { plan } = useRepositories();
   return usePlanWrite(tripId, (version, locationIds: string[]) =>
-    plan.reorderLocations(tripId, version, locationIds),
+    plan.reorderLocations(tripId, baseVersion ?? version, locationIds),
   );
 }
 
@@ -212,15 +217,25 @@ export function usePlaceSearch(
   { keepPrevious = false }: { keepPrevious?: boolean } = {},
 ) {
   const { plan } = useRepositories();
-  return useQuery({
-    queryKey: planKeys.search(tripId, q),
-    queryFn: ({ signal }) => plan.searchPlaces(tripId, { q, near: near ?? undefined }, signal),
-    enabled: q.trim().length >= 2,
+  const term = q.trim();
+  const query = useQuery({
+    queryKey: planKeys.search(tripId, term, near),
+    queryFn: ({ signal }) =>
+      plan.searchPlacePage(tripId, { q: term, near: near ?? undefined }, signal),
+    enabled: Boolean(tripId) && term.length >= 2,
     staleTime: 5 * 60_000,
     retry: false,
-    // Typing ahead: keep the last list on screen while the next one loads.
-    placeholderData: keepPrevious ? keepPreviousData : undefined,
+    // A previous search may only be shown as a non-interactive placeholder at the same centre.
+    placeholderData: (page, previous) =>
+      keepPrevious &&
+      term.length >= 2 &&
+      previous?.queryKey[1] === tripId &&
+      previous.queryKey[4] === (near?.latitude ?? null) &&
+      previous.queryKey[5] === (near?.longitude ?? null)
+        ? page
+        : undefined,
   });
+  return { ...query, data: query.data?.items, meta: query.data?.meta };
 }
 
 /**
@@ -235,52 +250,73 @@ export function useStopPhoto(tripId: string, stop: Stop) {
   return search.data?.find((place) => place.id === key)?.hero_image ?? null;
 }
 
-/** Catalogue places in a map frame; frames are rounded so small drags reuse the cache. */
+/** Query only the accepted viewport. Panning alone does not change this key. */
 export function useExplorePlaces(
   tripId: string,
   bbox: BBox | null,
   category: ExploreCategory,
   enabled: boolean,
+  q = '',
 ) {
   const { plan } = useRepositories();
-  const rounded = bbox?.map((value) => Math.round(value * 100) / 100) as BBox | undefined;
-  return useQuery({
-    queryKey: ['plan', tripId, 'explore', category, rounded?.join(',') ?? '-'] as const,
+  const frame = serializedFrame(bbox);
+  const term = q.trim();
+  const valid = enabled && Boolean(tripId && frame) && (term.length === 0 || term.length >= 2);
+  const result = useQuery({
+    queryKey: planKeys.explore(tripId, category, frame, term),
     queryFn: ({ signal }) => {
-      // Only runs when enabled, which requires a frame.
-      if (!rounded) throw new Error('No map frame');
-      return plan.explorePlaces(tripId, { bbox: rounded, category }, signal);
+      if (!bbox || !frame) throw new Error('No valid map frame');
+      return plan.explorePlaces(tripId, { bbox, category, ...(term ? { q: term } : {}) }, signal);
     },
-    enabled: enabled && Boolean(rounded),
+    enabled: valid,
     staleTime: 10 * 60_000,
-    // Keep the last frame's ideas on screen while a pan loads, but never another category's.
-    placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[3] === category ? previous : undefined,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     retry: false,
   });
+  return { ...result, data: valid ? result.data : undefined };
 }
 
 const pointKey = (point: Coordinate) =>
-  `${point.latitude.toFixed(5)},${point.longitude.toFixed(5)}`;
+  `${point.latitude.toFixed(6)},${point.longitude.toFixed(6)}`;
 
 /**
  * Legs between consecutive stops for one way of travelling; a leg is undefined while loading or
  * without coordinates.
  */
-export function useRouteLegs(stops: Stop[], mode: RouteMode = 'DRIVING') {
+export function useRouteLegs(
+  stops: ReadonlyArray<Pick<Stop, 'coordinate'> | null>,
+  mode: RouteMode = 'DRIVING',
+) {
   const { plan } = useRepositories();
-  const pairs = stops
-    .slice(1)
-    .map((stop, index) => [stops[index]?.coordinate ?? null, stop.coordinate] as const);
-  return useQueries({
-    queries: pairs.map(([from, to]) => ({
-      queryKey: planKeys.route(mode, from && to ? `${pointKey(from)}|${pointKey(to)}` : '-'),
+  // Repeated visits can share a leg (A → B → A → B). Subscribe once per distinct
+  // directed pair, then project results back onto every occurrence in the itinerary.
+  const unique = new Map<string, number>();
+  const pairs: { key: string; from: Coordinate | null; to: Coordinate | null }[] = [];
+  const indexes = stops.slice(1).map((stop, index) => {
+    const from = stops[index]?.coordinate ?? null;
+    const to = stop?.coordinate ?? null;
+    const key = from && to ? [pointKey(from), pointKey(to)].join('|') : '-';
+    const cached = unique.get(key);
+    if (cached !== undefined) return cached;
+    unique.set(key, pairs.length);
+    pairs.push({ key, from, to });
+    return pairs.length - 1;
+  });
+  const results = useQueries({
+    queries: pairs.map(({ key, from, to }) => ({
+      queryKey: planKeys.route(mode, key),
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         from && to ? plan.route([from, to], mode, signal) : Promise.resolve(null),
       enabled: Boolean(from && to),
       staleTime: Infinity,
       retry: false,
     })),
+  });
+  return indexes.map((index) => {
+    const result = results[index];
+    if (!result) throw new Error('Missing route leg subscription');
+    return result;
   });
 }
 
@@ -315,7 +351,7 @@ export function usePlanSteps(tripId: string) {
     onError: (error) => {
       if (isVersionConflict(error)) queryClient.setQueryData(planKeys.writeConflict(tripId), true);
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: planKeys.plan(tripId) }),
+    onSettled: () => refreshPlanAndTrip(queryClient, tripId),
   });
 }
 

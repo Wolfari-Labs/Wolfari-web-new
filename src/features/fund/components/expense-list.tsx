@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Send, X } from 'lucide-react';
 import { Trash2 } from '@/components/brand/icons';
@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { formatPlanDay } from '@/features/plan/format';
 import { categoryOf, groupExpensesByDay, sum } from '../fund-model';
 import type { Expense } from '../fund-repository';
+import { expenseReference, subscribeToExpenseReferences } from '../expense-attempt';
 import { useFundWrite } from '../queries';
 import { Money, Person, ReasonDialog, StatusChip } from './fund-shared';
 import { useFailureToast, type People } from '../fund-helpers';
@@ -25,12 +26,14 @@ const STATUS_TONE = {
 function ExpenseCard({
   tripId,
   expense,
+  pendingSubmit,
   people,
   isHolder,
   isOwner,
 }: {
   tripId: string;
   expense: Expense;
+  pendingSubmit: boolean;
   people: People;
   isHolder: boolean;
   isOwner: boolean;
@@ -92,7 +95,12 @@ function ExpenseCard({
             expense.status === 'REJECTED' && 'text-muted-foreground line-through',
           )}
         />
-        {expense.status === 'DRAFT' && (mine || isOwner) && (
+        {expense.status === 'DRAFT' && pendingSubmit && (
+          <span role="status" className="max-w-44 text-xs text-muted-foreground">
+            {t('fund.expenseForm.lockedDraft')}
+          </span>
+        )}
+        {expense.status === 'DRAFT' && !pendingSubmit && (mine || isOwner) && (
           <>
             <AttachReceipt tripId={tripId} expense={expense} />
             <Button
@@ -151,6 +159,7 @@ function ExpenseCard({
 
 export function ExpenseList({
   tripId,
+  recoveryKey,
   expenses,
   timeZone,
   people,
@@ -158,6 +167,7 @@ export function ExpenseList({
   isOwner,
 }: {
   tripId: string;
+  recoveryKey: string;
   expenses: Expense[];
   timeZone: string;
   people: People;
@@ -165,6 +175,10 @@ export function ExpenseList({
   isOwner: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const pendingDraft = useSyncExternalStore(
+    subscribeToExpenseReferences,
+    () => expenseReference(recoveryKey)?.draftId ?? null,
+  );
   if (expenses.length === 0)
     return (
       <EmptyRow
@@ -206,6 +220,7 @@ export function ExpenseList({
               {list.map((expense) => (
                 <ExpenseCard
                   key={expense.id}
+                  pendingSubmit={expense.id === pendingDraft}
                   tripId={tripId}
                   expense={expense}
                   people={people}

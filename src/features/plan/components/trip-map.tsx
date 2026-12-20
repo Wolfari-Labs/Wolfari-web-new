@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LoaderCircle, MapPinOff } from 'lucide-react';
 import type * as MapLibre from 'maplibre-gl';
@@ -6,9 +6,10 @@ import type { GeoJSONSource, Map as MapLibreMap, Marker, StyleSpecification } fr
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { Stop } from '../itinerary-model';
+import { detailOffset, groupMapPoints, tripFrame, type MapRouteStatus } from '../map-model';
 import type { BBox, Coordinate } from '../plan-repository';
 
-/** A suggestion shown as a small dot (explore mode); drawn as a layer so 150 stay smooth. */
+/** One catalogue suggestion, separate from numbered itinerary stops. */
 export interface MapPoint {
   id: string;
   name: string;
@@ -31,22 +32,68 @@ const FALLBACK_STYLE: StyleSpecification = {
   layers: [{ id: 'openstreetmap', type: 'raster', source: 'openstreetmap' }],
 };
 const LOAD_TIMEOUT = 12_000;
-const VIETNAM: [number, number] = [106.5, 16.2];
+const ROUTE_WAIT_MS = 350;
 
 type MapLib = typeof MapLibre;
+
+/** Retained only by the current itinerary page when its map is hidden. */
+export type TripCamera = {
+  center: [number, number];
+  zoom: number;
+  bearing: number;
+  pitch: number;
+};
+
+// Wait for a measurable canvas and give the initial road geometry a short head start.
+// Once opened, the gate stays open even when queries refetch or the layout changes.
+function useMapStart(container: RefObject<HTMLDivElement | null>, pending: boolean) {
+  const [started, setStarted] = useState(false);
+  useEffect(() => {
+    const node = container.current;
+    if (started || !node) return;
+    let observer: ResizeObserver | undefined;
+    const measure = () => {
+      if (node.clientWidth && node.clientHeight) {
+        observer?.disconnect();
+        setStarted(true);
+      } else if (!observer && typeof ResizeObserver !== 'undefined') {
+        observer = new ResizeObserver(measure);
+        observer.observe(node);
+      }
+    };
+    const timer = pending ? window.setTimeout(measure, ROUTE_WAIT_MS) : undefined;
+    const frame = pending ? undefined : requestAnimationFrame(measure);
+    return () => {
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+      observer?.disconnect();
+    };
+  }, [container, pending, started]);
+  return started;
+}
+
+function markerNumbers(stop: Stop) {
+  return stop.visitNumbers?.join(', ') ?? String(stop.number);
+}
 
 function markerElement(stop: Stop) {
   const element = document.createElement('button');
   element.type = 'button';
-  element.setAttribute('aria-label', `${stop.number}. ${stop.location.name}`);
-  element.className = 'group/marker flex flex-col items-center';
+  const numbers = markerNumbers(stop);
+  element.setAttribute('aria-label', `${numbers}. ${stop.location.name}`);
+  element.className = 'group/marker flex flex-col items-center hover:z-10 focus-visible:z-10';
   const pin = document.createElement('span');
   pin.className =
-    'grid size-8 place-items-center rounded-full border-[3px] border-white bg-primary text-[13px] font-extrabold text-primary-foreground shadow-[0_4px_12px_rgb(0_0_0/0.25)] transition-transform group-hover/marker:scale-110';
-  pin.textContent = String(stop.number);
+    'grid h-8 min-w-8 max-w-28 place-items-center rounded-full border-[3px] border-white bg-primary px-1 text-[13px] font-extrabold whitespace-nowrap text-primary-foreground shadow-[0_4px_12px_rgb(0_0_0/0.25)] transition-transform group-hover/marker:scale-110';
+  pin.textContent = numbers;
+  if ((stop.visitNumbers?.length ?? 0) > 1) {
+    pin.textContent =
+      numbers.length > 12 ? numbers.slice(0, numbers.lastIndexOf(',', 10)) + '…' : numbers;
+    element.title = element.getAttribute('aria-label') ?? '';
+  }
   const label = document.createElement('span');
   label.className =
-    'mt-1 max-w-36 truncate rounded-md bg-white/90 px-1.5 py-0.5 text-[11px] font-bold text-ink shadow-sm';
+    'pointer-events-none absolute top-full left-1/2 mt-1 max-w-36 -translate-x-1/2 truncate rounded-md bg-white/90 px-1.5 py-0.5 text-[11px] font-bold text-ink shadow-sm group-hover/marker:opacity-100 group-focus-visible/marker:opacity-100 group-aria-pressed/marker:opacity-100';
   label.textContent = stop.location.name;
   element.append(pin, label);
   return element;
@@ -63,11 +110,24 @@ function draftElement(label: string) {
   return element;
 }
 
+function visibleFrame(instance: MapLibreMap): BBox {
+  const bounds = instance.getBounds();
+  return [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()];
+}
+
+type Choice = { kind: 'place' | 'stop'; ids: string[] };
+
 export function TripMap({
   stops,
   route,
+  routeStatus,
+  fitKey = 'initial',
+  controlsRef,
+  cameraRef,
   showRoute,
   activeId,
+  focusId = activeId,
+  detailOpen = false,
   onSelect,
   points = [],
   activePointId = null,
@@ -78,16 +138,24 @@ export function TripMap({
   className,
 }: {
   stops: Stop[];
-  /** Road geometry between consecutive stops; straight lines fill legs that are not loaded. */
+  /** Road geometry follows visits, not the list of unique markers. Never invent a missing leg. */
   route: (Coordinate[] | null | undefined)[];
+  routeStatus?: MapRouteStatus[];
+  /** Only an explicit day change should re-fit an already framed map. */
+  fitKey?: string;
+  controlsRef?: RefObject<HTMLDivElement | null>;
+  cameraRef?: RefObject<TripCamera | null>;
   showRoute: boolean;
   activeId: string | null;
+  /** A list hover may highlight a marker without moving the user's camera. */
+  focusId?: string | null;
+  detailOpen?: boolean;
   onSelect: (locationId: string) => void;
   points?: MapPoint[];
   activePointId?: string | null;
   onSelectPoint?: (id: string) => void;
   /** The visible frame after the map settles (load, pan, zoom). */
-  onViewChange?: (bbox: BBox) => void;
+  onViewChange?: (bbox: BBox, reason?: 'initial' | 'selection' | 'move') => void;
   /** A new pin not saved yet, drawn as a marker. */
   draftPin?: Coordinate | null;
   /** When set, a click on the map reports its coordinates (placing a pin). */
@@ -96,10 +164,15 @@ export function TripMap({
 }) {
   const { t } = useTranslation();
   const container = useRef<HTMLDivElement>(null);
+  const started = useMapStart(container, showRoute && Boolean(routeStatus?.includes('loading')));
   const map = useRef<MapLibreMap | null>(null);
   const lib = useRef<MapLib | null>(null);
   const markers = useRef(new Map<string, Marker>());
+  const groupedPins = useRef(new Map<string, string[]>());
   const draft = useRef<Marker | null>(null);
+  const framed = useRef<string | null>(null);
+  const lastRoute = useRef<(Coordinate[] | null | undefined)[] | null>(null);
+  const [choice, setChoice] = useState<Choice | null>(null);
   /** Whether the canvas currently shows the pin-placing cursor. */
   const crosshair = useRef(false);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
@@ -108,6 +181,7 @@ export function TripMap({
   const selectPoint = useRef(onSelectPoint);
   const viewChange = useRef(onViewChange);
   const mapClick = useRef(onMapClick);
+  const focus = useRef({ focusId, activePointId, detailOpen });
   useEffect(() => {
     select.current = onSelect;
     selectPoint.current = onSelectPoint;
@@ -115,7 +189,24 @@ export function TripMap({
     mapClick.current = onMapClick;
   });
 
+  const readFrame = useEffectEvent((node: HTMLDivElement) => {
+    const controls = controlsRef?.current;
+    return tripFrame(
+      stops,
+      showRoute ? route : [],
+      routeStatus,
+      node.clientWidth,
+      node.clientHeight,
+      controls ? controls.getBoundingClientRect().bottom - node.getBoundingClientRect().top : 0,
+    );
+  });
+  const initialView = useEffectEvent((node: HTMLDivElement) => {
+    framed.current = fitKey;
+    return cameraRef?.current ?? readFrame(node);
+  });
+
   useEffect(() => {
+    if (!started) return;
     let cancelled = false;
     let ready = false;
     let failed = false;
@@ -139,8 +230,8 @@ export function TripMap({
         const instance = new maplibre.Map({
           container: container.current,
           style: basemap === 'vector' ? STYLE : FALLBACK_STYLE,
-          center: VIETNAM,
-          zoom: 4.6,
+          // MapLibre fits these bounds before requesting tiles for the first frame.
+          ...initialView(container.current),
           attributionControl: { compact: true },
         });
         created = instance;
@@ -195,22 +286,8 @@ export function TripMap({
           instance.on('click', (event) => {
             mapClick.current?.({ latitude: event.lngLat.lat, longitude: event.lngLat.lng });
           });
-          const report = () => {
-            if (cancelled) return;
-            const bounds = instance.getBounds();
-            viewChange.current?.([
-              bounds.getWest(),
-              bounds.getSouth(),
-              bounds.getEast(),
-              bounds.getNorth(),
-            ]);
-          };
-          instance.on('moveend', report);
-          if (!cancelled) {
-            map.current = instance;
-            setState('ready');
-            report();
-          }
+          map.current = instance;
+          setState('ready');
         });
         instance.on('error', fail);
       } catch {
@@ -224,10 +301,12 @@ export function TripMap({
       if (map.current === created) map.current = null;
       created?.remove();
       placed.clear();
+      framed.current = null;
+      lastRoute.current = null;
       draft.current = null;
       crosshair.current = false;
     };
-  }, [basemap]);
+  }, [basemap, started]);
 
   // Placing a pin: a crosshair cursor while the map waits for a click, and the unsaved pin.
   const placing = Boolean(onMapClick);
@@ -250,70 +329,221 @@ export function TripMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- draftKey captures the pin
   }, [state, draftKey]);
 
-  // Markers follow the stops; the view fits them when the set of stops changes.
-  const stopKey = stops.map((stop) => `${stop.location.id}:${stop.number}`).join('|');
+  const updateHighlight = useEffectEvent(() => {
+    for (const [id, marker] of markers.current) {
+      const element = marker.getElement();
+      const pin = element.firstElementChild;
+      const selected =
+        id === activeId || Boolean(activeId && groupedPins.current.get(id)?.includes(activeId));
+      element.style.zIndex = selected ? '2' : '';
+      element.setAttribute('aria-pressed', String(selected));
+      pin?.classList.toggle('bg-accent', selected);
+      pin?.classList.toggle('bg-primary', !selected);
+      pin?.classList.toggle('scale-125', selected);
+    }
+  });
+
+  // Rebuild the numbered markers only when something visible has actually changed.
+  const stopKey = JSON.stringify(
+    stops.map((stop) => [
+      stop.location.id,
+      stop.location.name,
+      markerNumbers(stop),
+      stop.coordinate,
+    ]),
+  );
   useEffect(() => {
     const instance = map.current;
     const maplibre = lib.current;
     if (state !== 'ready' || !instance || !maplibre) return;
     for (const marker of markers.current.values()) marker.remove();
     markers.current.clear();
-    const located = stops.flatMap((stop) =>
-      stop.coordinate
-        ? [
-            {
-              stop,
-              point: [stop.coordinate.longitude, stop.coordinate.latitude] as [number, number],
-            },
-          ]
-        : [],
-    );
-    for (const { stop, point } of located) {
+    const groups = groupedPins.current;
+    const located = stops.flatMap((stop) => {
+      const coordinate = stop.coordinate;
+      if (!coordinate) return [];
+      const point: [number, number] = [coordinate.longitude, coordinate.latitude];
       const element = markerElement(stop);
-      element.addEventListener('click', () => select.current(stop.location.id));
+      const pin = element.children[0] as HTMLElement;
+      const label = element.children[1] as HTMLElement;
+      const numbers = pin.textContent;
+      const name = element.getAttribute('aria-label') ?? stop.location.name;
+      element.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const ids = groups.get(stop.location.id);
+        if (ids) setChoice({ kind: 'stop', ids });
+        else select.current(stop.location.id);
+      });
       const marker = new maplibre.Marker({ element, anchor: 'top', offset: [0, -16] })
         .setLngLat(point)
         .addTo(instance);
       markers.current.set(stop.location.id, marker);
-    }
-    const [only] = located;
-    if (located.length === 1 && only) instance.easeTo({ center: only.point, zoom: 12 });
-    else if (located.length > 1) {
-      const bounds = new maplibre.LngLatBounds();
-      for (const { point } of located) bounds.extend(point);
-      instance.fitBounds(bounds, { padding: 80, maxZoom: 13, duration: 600 });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- stopKey captures the stop set
-  }, [state, stopKey]);
+      return [{ stop, point, coordinate, element, pin, label, numbers, name }];
+    });
+    // Positions relative to each other are stable while panning. Recheck only on scale,
+    // orientation or size changes. Reuse DOM markers and never move the camera here.
+    const layout = () => {
+      if (map.current !== instance) return;
+      groups.clear();
+      const radius = located[0]?.pin.offsetHeight ?? 0;
+      const clusters = groupMapPoints(
+        located,
+        (c) => instance.project([c.longitude, c.latitude]),
+        radius,
+      );
+      const shown = clusters.flatMap((cluster) => {
+        const first = cluster[0];
+        if (!first) return [];
+        for (const item of cluster) item.element.style.display = item === first ? '' : 'none';
+        const many = cluster.length > 1;
+        if (many)
+          groups.set(
+            first.stop.location.id,
+            cluster.map((item) => item.stop.location.id),
+          );
+        const digits = cluster.map((item) => item.numbers).join('·');
+        first.pin.textContent = many && digits.length > 7 ? '+' + cluster.length : digits;
+        const name = many
+          ? t('tripMap.cluster', { count: cluster.length }) +
+            ' · ' +
+            cluster.map((item) => item.name).join(', ')
+          : first.name;
+        first.element.setAttribute('aria-label', name);
+        first.element.title = name;
+        first.label.textContent = many
+          ? t('tripMap.cluster', { count: cluster.length })
+          : first.stop.location.name;
+        return [first];
+      });
+      // Read all dimensions before writing visibility. Labels never cover a pin. Hover,
+      // keyboard focus or a list highlight can still reveal the suppressed labels.
+      const bounds = shown.map((item) => {
+        const { x, y } = instance.project(item.point);
+        return {
+          x,
+          y,
+          pin: item.pin.offsetWidth / 2,
+          width: item.label.offsetWidth / 2,
+          height: item.label.offsetHeight,
+        };
+      });
+      const visible: typeof bounds = [];
+      const hidden = bounds.map((box) => {
+        if (
+          bounds.some(
+            (other) =>
+              Math.abs(box.x - other.x) < box.width + other.pin + 2 &&
+              other.y > box.y + 2 &&
+              other.y < box.y + box.height + 38,
+          )
+        )
+          return true;
+        if (
+          visible.some(
+            (other) =>
+              Math.abs(box.x - other.x) < box.width + other.width + 3 &&
+              Math.abs(box.y - other.y) < Math.max(box.height, other.height) + 2,
+          )
+        )
+          return true;
+        visible.push(box);
+        return false;
+      });
+      shown.forEach((item, index) => item.label.classList.toggle('opacity-0', hidden[index]));
+      updateHighlight();
+    };
+    layout();
+    if (located.length < 2) return;
+    const events = ['zoomend', 'rotateend', 'pitchend', 'resize'] as const;
+    for (const name of events) instance.on(name, layout);
+    return () => {
+      for (const name of events) instance.off(name, layout);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- stopKey captures marker geometry, identity and label
+  }, [state, stopKey, t]);
 
   useEffect(() => {
-    for (const [id, marker] of markers.current) {
-      const pin = marker.getElement().firstElementChild;
-      pin?.classList.toggle('bg-accent', id === activeId);
-      pin?.classList.toggle('bg-primary', id !== activeId);
-      pin?.classList.toggle('scale-125', id === activeId);
-    }
-    const stop = stops.find((item) => item.location.id === activeId);
-    if (stop?.coordinate && map.current)
-      map.current.easeTo({
-        center: [stop.coordinate.longitude, stop.coordinate.latitude],
-        duration: 500,
-      });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only react to the active stop
-  }, [activeId, state]);
+    const instance = map.current;
+    const node = container.current;
+    if (state !== 'ready' || !instance || !node || framed.current === fitKey) return;
+    // A deliberate day change is separate from the initial fit. Empty days keep the current view.
+    framed.current = fitKey;
+    if (!markers.current.size) return;
+    const { bounds, fitBoundsOptions } = readFrame(node);
+    instance.fitBounds(bounds, { ...fitBoundsOptions, duration: 0 });
+  }, [state, fitKey]);
 
-  const routeKey = JSON.stringify([showRoute, route.map((leg) => leg?.length ?? 0), stopKey]);
+  useEffect(() => {
+    const instance = map.current;
+    if (state !== 'ready' || !instance) return;
+    // MapLibre observes container resizes, including sidebar changes, and emits moveend.
+    const report = (reason: 'initial' | 'selection' | 'move') => {
+      if (instance !== map.current) return;
+      if (cameraRef) {
+        cameraRef.current = {
+          center: instance.getCenter().toArray(),
+          zoom: instance.getZoom(),
+          bearing: instance.getBearing(),
+          pitch: instance.getPitch(),
+        };
+      }
+      viewChange.current?.(visibleFrame(instance), reason);
+    };
+    report('initial');
+    const moved = (event: MapLibre.MapLibreEvent) =>
+      report('selectedByUser' in event ? 'selection' : 'move');
+    instance.on('moveend', moved);
+    return () => {
+      instance.off('moveend', moved);
+    };
+  }, [state, cameraRef]);
+
+  useEffect(() => {
+    updateHighlight();
+  }, [activeId, state, stopKey, fitKey]);
+
+  useEffect(() => {
+    if (state !== 'ready') return;
+    const previous = focus.current;
+    focus.current = { focusId, activePointId, detailOpen };
+    if (
+      previous.focusId === focusId &&
+      previous.activePointId === activePointId &&
+      previous.detailOpen === detailOpen
+    )
+      return;
+    const stop = stops.find((item) => item.location.id === focusId);
+    const point = points.find((item) => item.id === activePointId);
+    const coordinate = stop?.coordinate ?? point?.coordinate;
+    if (coordinate && map.current && container.current)
+      map.current.easeTo(
+        {
+          center: [coordinate.longitude, coordinate.latitude],
+          offset: detailOpen
+            ? detailOffset(container.current.clientWidth, container.current.clientHeight)
+            : [0, 0],
+          duration: 500,
+        },
+        { selectedByUser: true },
+      );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new selection may recenter the view
+  }, [focusId, activePointId, detailOpen, state]);
+
   useEffect(() => {
     if (state !== 'ready') return;
     const source = map.current?.getSource('route') as GeoJSONSource | undefined;
     if (!source) return;
-    const features = showRoute
-      ? stops.slice(1).flatMap((stop, index) => {
-          const from = stops[index]?.coordinate;
-          const to = stop.coordinate;
-          if (!from || !to) return [];
-          const line = route[index] ?? [from, to];
-          return [
+    // React Query keeps unchanged geometry references stable. Never hash full polylines on pan.
+    const legs = showRoute
+      ? route.map((leg, i) => (routeStatus?.[i] && routeStatus[i] !== 'ok' ? null : leg))
+      : [];
+    const previous = lastRoute.current;
+    if (previous?.length === legs.length && legs.every((leg, i) => leg === previous[i])) return;
+    lastRoute.current = legs;
+    const features = legs.flatMap((line) =>
+      !line || line.length < 2
+        ? []
+        : [
             {
               type: 'Feature' as const,
               properties: {},
@@ -322,41 +552,128 @@ export function TripMap({
                 coordinates: line.map((point) => [point.longitude, point.latitude]),
               },
             },
-          ];
-        })
-      : [];
+          ],
+    );
     source.setData({ type: 'FeatureCollection', features });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- routeKey captures the inputs
-  }, [state, routeKey]);
+  }, [state, showRoute, route, routeStatus]);
 
-  const pointKey = JSON.stringify([points.map((point) => point.id), activePointId]);
+  const pointKey = JSON.stringify([points, activePointId]);
   useEffect(() => {
-    if (state !== 'ready') return;
-    const source = map.current?.getSource('points') as GeoJSONSource | undefined;
+    const instance = map.current;
+    const maplibre = lib.current;
+    if (state !== 'ready' || !instance || !maplibre) return;
+    const source = instance.getSource('points') as GeoJSONSource | undefined;
     if (!source) return;
-    source.setData({
-      type: 'FeatureCollection',
-      features: points.map((point) => ({
-        type: 'Feature' as const,
-        properties: { id: point.id, name: point.name, active: point.id === activePointId },
-        geometry: {
-          type: 'Point' as const,
-          coordinates: [point.coordinate.longitude, point.coordinate.latitude],
-        },
-      })),
-    });
-    const active = points.find((point) => point.id === activePointId);
-    if (active && map.current)
-      map.current.easeTo({
-        center: [active.coordinate.longitude, active.coordinate.latitude],
-        duration: 500,
+    const clusters: Marker[] = [];
+    const clear = () => {
+      for (const marker of clusters.splice(0)) marker.remove();
+    };
+    const update = () => {
+      if (map.current !== instance) return;
+      clear();
+      // Clickable count buttons work with both vector and raster styles, even without label glyphs.
+      const groups =
+        points.length < 2
+          ? points.map((point) => [point])
+          : groupMapPoints(points, (c) => instance.project([c.longitude, c.latitude]));
+      const single = groups.flatMap((group) => {
+        const first = group[0];
+        if (!first || group.length < 2) return group;
+        const selected = group.find((point) => point.id === activePointId);
+        const element = document.createElement('button');
+        element.type = 'button';
+        element.textContent = String(group.length);
+        element.className = cn(
+          'grid size-9 place-items-center rounded-full border-2 border-white bg-accent text-sm font-bold text-white shadow-md',
+          selected && 'ring-2 ring-primary ring-offset-2',
+        );
+        if (selected) element.setAttribute('aria-current', 'location');
+        element.setAttribute('aria-label', t('tripMap.cluster', { count: group.length }));
+        const { longitude, latitude } = (selected ?? first).coordinate;
+        element.addEventListener('click', (event) => {
+          event.stopPropagation();
+          if (
+            instance.getZoom() >= instance.getMaxZoom() - 0.1 ||
+            group.every(({ coordinate: c }) => c.longitude === longitude && c.latitude === latitude)
+          ) {
+            setChoice({ kind: 'place', ids: group.map((item) => item.id) });
+          } else {
+            const bounds = new maplibre.LngLatBounds();
+            for (const { coordinate: c } of group) bounds.extend([c.longitude, c.latitude]);
+            instance.fitBounds(bounds, { padding: 80, duration: 350 });
+          }
+        });
+        clusters.push(
+          new maplibre.Marker({ element }).setLngLat([longitude, latitude]).addTo(instance),
+        );
+        return [];
       });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- pointKey captures the inputs
-  }, [state, pointKey]);
+      source.setData({
+        type: 'FeatureCollection',
+        features: single.map((point) => ({
+          type: 'Feature' as const,
+          properties: { id: point.id, name: point.name, active: point.id === activePointId },
+          geometry: {
+            type: 'Point' as const,
+            coordinates: [point.coordinate.longitude, point.coordinate.latitude],
+          },
+        })),
+      });
+    };
+    update();
+    if (points.length > 1) instance.on('zoomend', update);
+    return () => {
+      if (points.length > 1) instance.off('zoomend', update);
+      clear();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pointKey includes every visible field
+  }, [state, pointKey, t]);
+
+  const choices =
+    choice?.kind === 'stop'
+      ? stops
+          .filter((stop) => choice.ids.includes(stop.location.id))
+          .map((stop) => ({
+            id: stop.location.id,
+            name: `${markerNumbers(stop)}. ${stop.location.name}`,
+          }))
+      : points.filter((point) => choice?.ids.includes(point.id));
+  const routeNotices = [...new Set(showRoute ? routeStatus : [])].filter(
+    (status) => status !== 'ok',
+  );
 
   return (
     <div className={cn('relative overflow-hidden bg-surface-muted', className)}>
-      <div ref={container} className="h-full w-full" />
+      <div ref={container} className="isolate h-full w-full" />
+      {state === 'ready' && routeNotices.length > 0 && (
+        <p
+          role="status"
+          className="pointer-events-none absolute inset-x-4 bottom-7 rounded-xl bg-surface/95 px-3 py-2 text-xs font-semibold text-ink shadow-sm"
+        >
+          {routeNotices.map((status) => t(`tripMap.legs.${status}`)).join(' ')}
+        </p>
+      )}
+      {choice && choices.length > 1 && (
+        <div className="absolute inset-x-4 bottom-5 z-20 grid max-h-[70%] gap-1 overflow-y-auto rounded-2xl border border-border bg-surface p-3 shadow-pop sm:right-auto sm:w-72">
+          <Button size="sm" variant="ghost" onClick={() => setChoice(null)}>
+            {t('common.close')}
+          </Button>
+          {choices.map((item) => (
+            <button
+              key={item.id}
+              className="rounded-lg px-3 py-2 text-left text-sm hover:bg-surface-muted"
+              type="button"
+              onClick={() => {
+                if (choice.kind === 'stop') onSelect(item.id);
+                else onSelectPoint?.(item.id);
+                setChoice(null);
+              }}
+            >
+              {item.name}
+            </button>
+          ))}
+        </div>
+      )}
       {state === 'loading' && (
         <div
           role="status"

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
@@ -188,7 +188,7 @@ function TripHeader({
   const range = formatTripRange(trip.start_at, trip.end_at, trip.timezone, i18n.language);
 
   return (
-    <header className="flex flex-wrap items-center gap-x-3 gap-y-2.5 border-b border-border bg-surface px-4 py-3 sm:px-6 lg:col-start-2 lg:row-start-1 lg:min-h-16">
+    <header className="@container flex flex-wrap items-center gap-x-3 gap-y-2.5 border-b border-border bg-surface px-4 py-3 sm:px-6 lg:col-start-2 lg:row-start-1 lg:min-h-16">
       <div className="flex min-w-0 flex-1 items-center gap-2">
         {/* Breadcrumb back to the trip list: a word on wide screens, an arrow on phones. */}
         <Link
@@ -254,9 +254,14 @@ function TripHeader({
         )}
         {/* Planning progress means nothing once the trip is over. */}
         {planned !== null && trip.lifecycle !== 'COMPLETED' && trip.lifecycle !== 'ARCHIVED' && (
-          <span className={chip}>
+          <span
+            className={chip}
+            title={t('workspace.daysPlanned', { planned, total: dates.length })}
+          >
             <Ring share={planned / dates.length} />
-            {t('workspace.daysPlanned', { planned, total: dates.length })}
+            <span className="sr-only @min-[70rem]:not-sr-only">
+              {t('workspace.daysPlanned', { planned, total: dates.length })}
+            </span>
           </span>
         )}
       </div>
@@ -296,20 +301,42 @@ function Sidebar({
   const tabs = visibleTabs();
   const isOwner = trip?.current_membership.role === 'OWNER';
   const collapseLabel = t(collapsed ? 'workspace.expand' : 'workspace.collapse');
+  const links = useRef<HTMLDivElement>(null);
+  const { pathname } = useLocation();
+
+  useLayoutEffect(() => {
+    const panel = links.current;
+    if (!panel) return;
+    const revealCurrent = () => {
+      // On mobile this wrapper has display: contents. Never scroll the document on tab changes.
+      if (!panel.clientHeight || panel.scrollHeight <= panel.clientHeight) return;
+      const current = panel.querySelector('[aria-current="page"]');
+      if (!current) return;
+      const frame = panel.getBoundingClientRect();
+      const item = current.getBoundingClientRect();
+      if (item.top < frame.top) panel.scrollTop += item.top - frame.top;
+      else if (item.bottom > frame.bottom) panel.scrollTop += item.bottom - frame.bottom;
+    };
+    revealCurrent();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(revealCurrent);
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [pathname, collapsed, isOwner]);
 
   return (
     <nav
       aria-label={t('workspace.sectionLabel')}
       className={cn(
         'flex items-center gap-1 overflow-x-auto border-b border-border bg-surface px-3 py-2',
-        'lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:flex-col lg:items-stretch lg:gap-0 lg:overflow-x-visible lg:overflow-y-auto lg:border-r lg:border-b-0 lg:py-3',
+        'lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:min-h-0 lg:flex-col lg:items-stretch lg:gap-0 lg:overflow-visible lg:border-r lg:border-b-0 lg:py-3',
         collapsed ? 'lg:w-[4.5rem] lg:px-2' : 'lg:w-60 lg:px-3',
       )}
     >
       {/* Logo and the toggle that folds this sidebar, side by side; stacked once folded. */}
       <div
         className={cn(
-          'mb-2 hidden items-center gap-1 lg:flex',
+          'mb-2 hidden shrink-0 items-center gap-1 lg:flex',
           collapsed ? 'flex-col' : 'justify-between',
         )}
       >
@@ -335,76 +362,82 @@ function Sidebar({
           )}
         </button>
       </div>
-      {GROUPS.map((group) => {
-        const items = tabs.filter((tab) => tab.group === group);
-        if (items.length === 0) return null;
-        return (
-          <div key={group} className="contents lg:block lg:pt-2">
-            <p
-              className={cn(
-                'hidden px-3 pt-2 pb-1.5 text-[10px] font-extrabold tracking-[0.14em] text-muted-foreground uppercase lg:block',
-                collapsed && 'lg:sr-only',
-              )}
-            >
-              {t(`workspace.groups.${group}`)}
-            </p>
-            <ul className="contents lg:grid lg:gap-0.5">
-              {items.map((tab) => {
-                const count = badges[tab.id] ?? 0;
-                const warning = tab.id === 'itinerary';
-                const label =
-                  tab.id === 'dress-code'
-                    ? t('planTools.dress.tab')
-                    : t(`workspace.tabs.${tab.id}`);
-                return (
-                  <li key={tab.id} className="shrink-0">
-                    <NavLink
-                      to={tab.id}
-                      title={collapsed ? label : undefined}
-                      className={({ isActive }) =>
-                        cn(
-                          'relative flex min-h-10 items-center gap-3 rounded-xl px-3 text-sm font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground lg:min-h-11',
-                          collapsed && 'lg:justify-center lg:px-0',
-                          !isActive && 'brand-quiet',
-                          isActive &&
-                            'bg-primary-soft text-primary-soft-foreground hover:bg-primary-soft hover:text-primary-soft-foreground',
-                        )
-                      }
-                    >
-                      <tab.icon className="size-5 shrink-0" aria-hidden="true" />
-                      <span className={cn(collapsed && 'lg:sr-only')}>{label}</span>
-                      {count > 0 && (
-                        <>
-                          <span className="sr-only">
-                            {t(warning ? 'workspace.conflicts' : 'workspace.todo', { count })}
-                          </span>
-                          <span
-                            aria-hidden="true"
-                            className={cn(
-                              'ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-accent px-1.5 text-[10px] font-extrabold text-white tabular-nums',
-                              warning && 'bg-warning',
-                              collapsed &&
-                                'lg:absolute lg:top-1 lg:right-1.5 lg:ml-0 lg:h-4 lg:min-w-4 lg:px-1 lg:text-[9px]',
-                            )}
-                          >
-                            {count > 9 ? '9+' : count}
-                          </span>
-                        </>
-                      )}
-                      {tab.flag && !collapsed && (
-                        <Badge tone="sun" className="ml-auto px-1.5 text-[10px]">
-                          {t('common.mockBadge')}
-                        </Badge>
-                      )}
-                    </NavLink>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        );
-      })}
-      <div className="mt-auto hidden gap-0.5 border-t border-border pt-3 lg:grid">
+      {/* Only the links scroll on short desktops. Keep the logo and settings within reach. */}
+      <div
+        ref={links}
+        className="contents lg:relative lg:-mx-1.5 lg:block lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:px-1.5"
+      >
+        {GROUPS.map((group) => {
+          const items = tabs.filter((tab) => tab.group === group);
+          if (items.length === 0) return null;
+          return (
+            <div key={group} className="contents lg:block lg:pt-2">
+              <p
+                className={cn(
+                  'hidden px-3 pt-2 pb-1.5 text-[10px] font-extrabold tracking-[0.14em] text-muted-foreground uppercase lg:block',
+                  collapsed && 'lg:sr-only',
+                )}
+              >
+                {t(`workspace.groups.${group}`)}
+              </p>
+              <ul className="contents lg:grid lg:gap-0.5">
+                {items.map((tab) => {
+                  const count = badges[tab.id] ?? 0;
+                  const warning = tab.id === 'itinerary';
+                  const label =
+                    tab.id === 'dress-code'
+                      ? t('planTools.dress.tab')
+                      : t(`workspace.tabs.${tab.id}`);
+                  return (
+                    <li key={tab.id} className="shrink-0">
+                      <NavLink
+                        to={tab.id}
+                        title={collapsed ? label : undefined}
+                        className={({ isActive }) =>
+                          cn(
+                            'relative flex min-h-10 items-center gap-3 rounded-xl px-3 text-sm font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground lg:min-h-11',
+                            collapsed && 'lg:justify-center lg:px-0',
+                            !isActive && 'brand-quiet',
+                            isActive &&
+                              'bg-primary-soft text-primary-soft-foreground hover:bg-primary-soft hover:text-primary-soft-foreground',
+                          )
+                        }
+                      >
+                        <tab.icon className="size-5 shrink-0" aria-hidden="true" />
+                        <span className={cn(collapsed && 'lg:sr-only')}>{label}</span>
+                        {count > 0 && (
+                          <>
+                            <span className="sr-only">
+                              {t(warning ? 'workspace.conflicts' : 'workspace.todo', { count })}
+                            </span>
+                            <span
+                              aria-hidden="true"
+                              className={cn(
+                                'ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-accent px-1.5 text-[10px] font-extrabold text-white tabular-nums',
+                                warning && 'bg-warning',
+                                collapsed &&
+                                  'lg:absolute lg:top-1 lg:right-1.5 lg:ml-0 lg:h-4 lg:min-w-4 lg:px-1 lg:text-[9px]',
+                              )}
+                            >
+                              {count > 9 ? '9+' : count}
+                            </span>
+                          </>
+                        )}
+                        {tab.flag && !collapsed && (
+                          <Badge tone="sun" className="ml-auto px-1.5 text-[10px]">
+                            {t('common.mockBadge')}
+                          </Badge>
+                        )}
+                      </NavLink>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-auto hidden shrink-0 gap-0.5 border-t border-border pt-3 lg:grid">
         {isOwner && (
           <button
             type="button"
@@ -461,9 +494,11 @@ export function TripWorkspacePage() {
         onCollapse={collapse}
         onSettings={() => setSettings('details')}
       />
-      <section className="min-h-0 min-w-0 lg:col-start-2 lg:row-start-2">
+      <section className="min-h-0 min-w-0 lg:col-start-2 lg:row-start-2 lg:flex lg:flex-col">
         {trip.data && <ArchivedTripNotice trip={trip.data} />}
-        <PageTransition>
+        {/* Bound desktop tabs to the space below the header. Anchor absolute screen-reader
+            labels to the tab's own scroll area so they can't extend the document. */}
+        <PageTransition className="lg:relative lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:[&>.overflow-y-auto]:relative">
           <Outlet context={{ openSettings: setSettings } satisfies WorkspaceContext} />
         </PageTransition>
       </section>

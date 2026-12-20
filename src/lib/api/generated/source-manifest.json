@@ -81,18 +81,18 @@
   },
   "places": {
     "source": "Wolfari-backend/docs/api/places.openapi.json",
-    "sha256": "7a0c7613fa466b7f00e5198352a5337d6855f16d8b4aea9c9789339fbc2e2737",
-    "ref_label": "working-tree-c6c9cffe56ef512c"
+    "sha256": "00fc7307954622dde8d40880184c7e653bc56a8de319e0959ee2b074e3c396bc",
+    "ref_label": "working-tree-fb9a686506b98086"
   },
   "plan": {
     "source": "Wolfari-backend/docs/api/plan.openapi.json",
-    "sha256": "560a5b0a7eccdfae7c799cb80edc7a8c270436d88e1384b6b4893d0735fd0ef8",
-    "ref_label": "working-tree-c6c9cffe56ef512c"
+    "sha256": "88ffd35d1c49b763ccffbacdf70ffac347877c8703d7ffb486b74cdeaed58604",
+    "ref_label": "working-tree-2216f4d684d12c16"
   },
   "plan-items": {
     "source": "Wolfari-backend/docs/api/plan-items.openapi.json",
-    "sha256": "e5196c4be029f8b4f003a7cfc34fa2e27cdd1804fef280efc124bff6ac7c3426",
-    "ref_label": "working-tree-c6c9cffe56ef512c"
+    "sha256": "bd294a6eaa0215634a0046a3099cd5873948d189f8942bf94b991211cf3391c7",
+    "ref_label": "working-tree-2216f4d684d12c16"
   },
   "poi-images": {
     "source": "Wolfari-backend/docs/api/poi-images.openapi.json",
@@ -111,13 +111,13 @@
   },
   "recommendations": {
     "source": "Wolfari-backend/docs/api/recommendations.openapi.json",
-    "sha256": "c33003298c73a39888cd4cbf2b0c96ec269d5b048bb25058697596705d602ae7",
-    "ref_label": "working-tree-c6c9cffe56ef512c"
+    "sha256": "89aa9af1c8d25478ea21b424aa1fd52dc799939e8d76d290039391f5c78f10d4",
+    "ref_label": "working-tree-9727f458968e3f5d"
   },
   "travel-dss": {
     "source": "Wolfari-backend/docs/api/travel-dss.openapi.json",
-    "sha256": "f412c95fbd0119e6eb42e48d5a1e9c2946be6f24d247ee1683e7c57545b9bac7",
-    "ref_label": "working-tree-c6c9cffe56ef512c"
+    "sha256": "507a2eb3b3ec59f0e2c08f60f27b086437cb5c614d2a1b4fdcc47ab19ce2020d",
+    "ref_label": "working-tree-9727f458968e3f5d"
   },
   "travel-places": {
     "source": "Wolfari-backend/docs/api/travel-places.openapi.json",

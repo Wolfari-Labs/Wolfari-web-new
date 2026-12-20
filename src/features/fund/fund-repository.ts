@@ -4,6 +4,7 @@ import type { components as ExpenseComponents } from '@/lib/api/generated/financ
 import { ApiError, apiRequest } from '@/lib/api/client';
 import { createApiAdvancedRepository, type AdvancedFundRepository } from './advanced-repository';
 import { command, enc, pages } from './finance-command';
+import { runExpenseStep, type ExpenseAttempt } from './expense-attempt';
 import type { FundAuditEntry, HistoryPage } from './history-model';
 
 export type Fund = FundComponents['schemas']['Fund'];
@@ -57,7 +58,12 @@ export interface FundRepository extends AdvancedFundRepository {
   history(fundId: string, cursor?: string | null, signal?: AbortSignal): Promise<HistoryPage>;
   expenses(fundId: string, signal?: AbortSignal): Promise<Expense[]>;
   requests(fundId: string, signal?: AbortSignal): Promise<ContributionRequest[]>;
-  createExpense(fund: Fund, input: NewExpense, submit: boolean): Promise<void>;
+  createExpense(
+    fund: Fund,
+    input: NewExpense,
+    submit: boolean,
+    attempt?: ExpenseAttempt,
+  ): Promise<void>;
   expenseAction(
     fund: Fund,
     expense: Expense,
@@ -123,24 +129,49 @@ export function createApiFundRepository(): FundRepository {
       );
       return { items: data.items, nextCursor: data.next_cursor };
     },
-    expenses: (fundId, signal) => pages<Expense>(`/funds/${enc(fundId)}/expenses`, signal),
+    expenses: (fundId, signal) =>
+      pages<Expense>(`/funds/${enc(fundId)}/expenses`, signal, (row) => row.finance_version),
     requests: (fundId, signal) =>
-      pages<ContributionRequest>(`/funds/${enc(fundId)}/contribution-requests`, signal),
-    async createExpense(fund, input, submit) {
-      const expense = await command<Expense>('POST', `/funds/${enc(fund.id)}/expenses`, {
-        expected_finance_version: fund.finance_version,
-        title: input.title.trim(),
-        amount: input.amount,
-        category: input.category,
-        paid_at: input.paidAt,
-        description: input.description?.trim() || null,
-        ...(input.receiptObjectKey ? { receipt_object_key: input.receiptObjectKey } : {}),
-      });
-      if (submit)
-        await command('POST', `/expenses/${enc(expense.id)}/submit`, {
-          expected_finance_version: expense.finance_version,
-          expected_version: expense.version,
-        });
+      pages<ContributionRequest>(
+        `/funds/${enc(fundId)}/contribution-requests`,
+        signal,
+        (row) => row.finance_version,
+      ),
+    async createExpense(fund, input, submit, attempt) {
+      // Replaying after creation was acknowledged must never start another draft.
+      const expense =
+        attempt?.draft ??
+        (await runExpenseStep(attempt, 'create', () =>
+          command<Expense>(
+            'POST',
+            `/funds/${enc(fund.id)}/expenses`,
+            {
+              expected_finance_version: fund.finance_version,
+              title: input.title.trim(),
+              amount: input.amount,
+              category: input.category,
+              paid_at: input.paidAt,
+              description: input.description?.trim() || null,
+              ...(input.receiptObjectKey ? { receipt_object_key: input.receiptObjectKey } : {}),
+            },
+            { idempotencyKey: attempt?.createKey },
+          ),
+        ));
+      if (submit) {
+        if (expense.status !== 'DRAFT') return;
+        if (attempt) attempt.draft = expense;
+        await runExpenseStep(attempt, 'submit', () =>
+          command(
+            'POST',
+            `/expenses/${enc(expense.id)}/submit`,
+            {
+              expected_finance_version: expense.finance_version,
+              expected_version: expense.version,
+            },
+            { idempotencyKey: attempt?.submitKey },
+          ),
+        );
+      }
     },
     async expenseAction(fund, expense, action, reason) {
       const versions = {

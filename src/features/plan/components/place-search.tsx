@@ -1,13 +1,15 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Loader2, Plus, X } from 'lucide-react';
-import { MapPin, Search } from '@/components/brand/icons';
-import { retryAction, toast } from '@/components/ui/toaster';
+import { Search } from '@/components/brand/icons';
+import { toast } from '@/components/ui/toaster';
 import { errorMessageKey } from '@/components/ui/states';
 import { foldText } from '@/features/trips/dashboard-model';
 import { cn } from '@/lib/utils';
 import type { Stop } from '../itinerary-model';
-import type { PlaceResult } from '../plan-repository';
+import { isSelectedPlace, type PlaceResult } from '../plan-repository';
+import { PlaceFeedback } from './place-feedback';
+import { PlaceThumbnail } from './place-detail';
 import { isVersionConflict, usePlaceSearch, useSelectPlace } from '../queries';
 
 /** Wait this long after the last keystroke before searching. */
@@ -18,15 +20,17 @@ const MIN_LENGTH = 2;
  * "Add a destination": suggestions appear while typing (a short pause after the last key).
  * Arrow keys move through them, Enter adds the highlighted place, Escape clears.
  */
-export function PlaceSearch({
-  tripId,
-  stops,
-  className,
-}: {
+interface PlaceSearchProps {
   tripId: string;
   stops: Stop[];
   className?: string;
-}) {
+}
+
+export function PlaceSearch(props: PlaceSearchProps) {
+  return <TripPlaceSearch key={props.tripId} {...props} />;
+}
+
+function TripPlaceSearch({ tripId, stops, className }: PlaceSearchProps) {
   const { t } = useTranslation();
   const listId = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -34,26 +38,32 @@ export function PlaceSearch({
   const [query, setQuery] = useState('');
   const [highlight, setHighlight] = useState(0);
   const near = stops.at(-1)?.coordinate ?? null;
-  const results = usePlaceSearch(tripId, query, near, { keepPrevious: true });
   const select = useSelectPlace(tripId);
   const [adding, setAdding] = useState<string | null>(null);
-  const picked = new Set(stops.map((stop) => foldText(stop.location.name)));
+  const writing = useRef(false);
+  const locations = stops.map((stop) => stop.location);
   const typed = draft.trim();
   const open = typed.length >= MIN_LENGTH;
-  const places = results.data ?? [];
-  // Still typing, or the shown list belongs to an earlier query.
-  const loading = open && (typed !== query || results.isFetching);
+  const accepted = open && typed === query;
+  const results = usePlaceSearch(tripId, accepted && !adding ? query : '', near);
+  const needsSubmit = typed.length === MIN_LENGTH && !accepted;
+  const loading = open && !needsSubmit && (!accepted || results.isFetching || Boolean(adding));
+  const places =
+    accepted && !results.isError && !results.isPlaceholderData && results.meta?.status === 'SUCCESS'
+      ? (results.data ?? [])
+      : [];
+  const selectable = !loading && !results.isStale && !results.meta?.stale && !select.isPending;
 
   useEffect(() => {
     const next = draft.trim();
-    // Too short: nothing to search; the list stays closed because `open` is false.
-    if (next.length < MIN_LENGTH) return;
+    // A two-character term requires an explicit Enter or tap. Longer terms use typeahead.
+    if (next.length <= MIN_LENGTH || next === query) return;
     const timer = window.setTimeout(() => {
       setQuery(next);
       setHighlight(0);
     }, TYPING_PAUSE_MS);
     return () => window.clearTimeout(timer);
-  }, [draft]);
+  }, [draft, query]);
 
   function close() {
     setDraft('');
@@ -62,7 +72,14 @@ export function PlaceSearch({
   }
 
   function add(place: PlaceResult) {
-    if (picked.has(foldText(place.name)) || select.isPending) return;
+    if (
+      !selectable ||
+      writing.current ||
+      !places.includes(place) ||
+      isSelectedPlace(locations, place)
+    )
+      return;
+    writing.current = true;
     setAdding(place.id);
     select.mutate(place.selection_token, {
       onSuccess: () => {
@@ -74,10 +91,12 @@ export function PlaceSearch({
         toast({
           title: t(isVersionConflict(error) ? 'itinerary.conflict' : errorMessageKey(error)),
           tone: 'error',
-          // A changed plan needs a reload first; anything else can simply be sent again.
-          action: isVersionConflict(error) ? undefined : retryAction(() => add(place)),
+          // Retrying from the current list rechecks the current term, location and permissions.
         }),
-      onSettled: () => setAdding(null),
+      onSettled: () => {
+        writing.current = false;
+        setAdding(null);
+      },
     });
   }
 
@@ -92,6 +111,18 @@ export function PlaceSearch({
             className="size-[18px] shrink-0 animate-spin text-muted-foreground"
             aria-hidden="true"
           />
+        ) : needsSubmit ? (
+          <button
+            type="button"
+            className="grid size-8 shrink-0 place-items-center rounded-full bg-primary-soft text-primary"
+            aria-label={t('itinerary.search.submit')}
+            onClick={() => {
+              setQuery(typed);
+              input.current?.focus();
+            }}
+          >
+            <Search className="size-[18px]" aria-hidden="true" />
+          </button>
         ) : (
           <Search className="size-[18px] shrink-0 text-muted-foreground" aria-hidden="true" />
         )}
@@ -103,16 +134,26 @@ export function PlaceSearch({
           aria-autocomplete="list"
           aria-activedescendant={active >= 0 ? optionId(active) : undefined}
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          disabled={Boolean(adding)}
+          maxLength={200}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            setQuery('');
+            setHighlight(0);
+          }}
           onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return;
             if (event.key === 'Escape') close();
-            else if (event.key === 'ArrowDown' && places.length) {
+            else if (event.key === 'Enter' && open && !accepted) {
+              event.preventDefault();
+              setQuery(typed);
+            } else if (event.key === 'ArrowDown' && places.length) {
               event.preventDefault();
               setHighlight((index) => (index + 1) % places.length);
             } else if (event.key === 'ArrowUp' && places.length) {
               event.preventDefault();
               setHighlight((index) => (index - 1 + places.length) % places.length);
-            } else if (event.key === 'Enter' && active >= 0 && !loading) {
+            } else if (event.key === 'Enter' && active >= 0 && selectable) {
               event.preventDefault();
               const place = places[active];
               if (place) add(place);
@@ -139,9 +180,19 @@ export function PlaceSearch({
       </div>
       {open && (
         <div className="border-t border-border px-3 pb-3">
-          {results.isError && !loading ? (
-            <p className="px-2 py-4 text-sm text-danger">{t(errorMessageKey(results.error))}</p>
-          ) : !places.length ? (
+          {accepted && !loading && (
+            <PlaceFeedback
+              error={results.error}
+              meta={results.meta}
+              expired={results.isStale}
+              retry={() => void results.refetch({ cancelRefetch: false })}
+            />
+          )}
+          {needsSubmit ? (
+            <p className="px-2 py-3 text-sm text-muted-foreground">
+              {t('itinerary.search.confirmShort')}
+            </p>
+          ) : results.isError || results.meta?.status === 'ERROR' ? null : !places.length ? (
             <p className="flex items-center gap-2 px-2 py-4 text-sm text-muted-foreground">
               {loading ? (
                 <>
@@ -161,21 +212,22 @@ export function PlaceSearch({
               className={cn('grid gap-1 pt-2 transition-opacity', loading && 'opacity-60')}
             >
               {places.map((place, index) => {
-                const already = picked.has(foldText(place.name));
+                const already = isSelectedPlace(locations, place);
                 const image = place.hero_image?.small_url;
                 return (
                   // eslint-disable-next-line jsx-a11y/click-events-have-key-events -- Keys are handled by the combobox input (arrows + Enter), as the ARIA combobox pattern expects.
                   <li
-                    key={place.id}
+                    key={`${place.provider}:${place.id}`}
                     id={optionId(index)}
                     role="option"
                     aria-selected={index === active}
-                    aria-disabled={already}
+                    aria-disabled={already || !selectable}
                     aria-label={
                       already
                         ? `${place.name} · ${t('itinerary.search.picked')}`
                         : t('itinerary.search.add', { name: place.name })
                     }
+                    aria-describedby={`${optionId(index)}-address`}
                     onMouseEnter={() => setHighlight(index)}
                     // Keep focus in the input so typing can continue after a click.
                     onMouseDown={(event) => event.preventDefault()}
@@ -186,24 +238,16 @@ export function PlaceSearch({
                       already && 'cursor-default',
                     )}
                   >
-                    {image ? (
-                      <img
-                        src={image}
-                        alt=""
-                        loading="lazy"
-                        className="size-12 shrink-0 rounded-[10px] bg-surface-muted object-cover"
-                      />
-                    ) : (
-                      <span className="grid size-12 shrink-0 place-items-center rounded-[10px] bg-primary-soft text-primary">
-                        <MapPin className="size-5" aria-hidden="true" />
-                      </span>
-                    )}
+                    <PlaceThumbnail image={image} large />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-bold text-ink">
                         <Highlight text={place.name} query={query} />
                       </span>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {[place.category_label, place.province_name ?? place.address]
+                      <span
+                        id={`${optionId(index)}-address`}
+                        className="block truncate text-xs text-muted-foreground"
+                      >
+                        {[place.category_label, place.address, place.province_name]
                           .filter(Boolean)
                           .join(' · ')}
                       </span>

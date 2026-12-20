@@ -28,6 +28,7 @@ import { crewError } from '@/features/crew/crew-model';
 import type { CreatedInvitation } from '@/features/crew/crew-repository';
 import { useCrewWrite } from '@/features/crew/queries';
 import { localDate } from '@/features/plan/itinerary-model';
+import { RevisionReview } from '@/features/plan/components/revision-review';
 import { isApiError } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { useTripMembers, useTripSettings } from '../queries';
@@ -166,6 +167,7 @@ function Details({ trip, onDone }: { trip: Trip; onDone: () => void }) {
   const { update } = useTripSettings(trip.id);
   const firstDay = localDate(trip.start_at, trip.timezone);
   const lastDay = localDate(new Date(Date.parse(trip.end_at) - 1), trip.timezone);
+  const [base, setBase] = useState(trip);
   const [name, setName] = useState(trip.name);
   const [description, setDescription] = useState(trip.description ?? '');
   const [start, setStart] = useState(firstDay);
@@ -173,8 +175,20 @@ function Details({ trip, onDone }: { trip: Trip; onDone: () => void }) {
   const [budget, setBudget] = useState(trip.budget_amount ?? '');
   const [error, setError] = useState<string | null>(null);
 
+  const originalStart = localDate(base.start_at, base.timezone);
+  const originalEnd = localDate(new Date(Date.parse(base.end_at) - 1), base.timezone);
+  const stale =
+    base.name !== trip.name ||
+    base.description !== trip.description ||
+    base.start_at !== trip.start_at ||
+    base.end_at !== trip.end_at ||
+    base.timezone !== trip.timezone ||
+    base.budget_amount !== trip.budget_amount;
+  const money = budget.replace(/\D/g, '').replace(/^0+/, '');
+
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (stale || update.isPending) return;
     if (!name.trim()) return setError(t('validation.required', { field: t('trips.form.name') }));
     if (!start || !end || end < start) return setError(t('validation.endAfterStart'));
     const change: TripChange = {};
@@ -184,7 +198,6 @@ function Details({ trip, onDone }: { trip: Trip; onDone: () => void }) {
       change.startDate = start;
       change.endDate = end;
     }
-    const money = budget.replace(/\D/g, '').replace(/^0+/, '');
     if ((money || null) !== trip.budget_amount) change.budgetAmount = money || null;
     if (Object.keys(change).length === 0) return onDone();
     setError(null);
@@ -207,7 +220,56 @@ function Details({ trip, onDone }: { trip: Trip; onDone: () => void }) {
           title={t('workspace.settings.detailsTitle')}
           hint={t('workspace.settings.detailsHint')}
         />
-        <div className="grid gap-6 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-7">
+        {stale && (
+          <RevisionReview
+            key={`${trip.plan_version}:${trip.export_revision}`}
+            fields={[
+              {
+                id: 'name',
+                label: t('trips.form.name'),
+                before: base.name,
+                mine: name.trim(),
+                latest: trip.name,
+              },
+              {
+                id: 'description',
+                label: t('trips.form.notes'),
+                before: base.description ?? '',
+                mine: description.trim(),
+                latest: trip.description ?? '',
+              },
+              {
+                id: 'budget',
+                label: t('trips.form.budget'),
+                before: base.budget_amount ?? '',
+                mine: money,
+                latest: trip.budget_amount ?? '',
+              },
+              {
+                id: 'dates',
+                label: t('planSafety.schedule'),
+                before: [originalStart, originalEnd, base.timezone].join(' · '),
+                mine: [start, end, base.timezone].join(' · '),
+                latest: [firstDay, lastDay, trip.timezone].join(' · '),
+              },
+            ]}
+            onApply={(keep) => {
+              if (!keep('name')) setName(trip.name);
+              if (!keep('description')) setDescription(trip.description ?? '');
+              if (!keep('budget')) setBudget(trip.budget_amount ?? '');
+              if (!keep('dates')) {
+                setStart(firstDay);
+                setEnd(lastDay);
+              }
+              setBase(trip);
+              setError(null);
+            }}
+          />
+        )}
+        <fieldset
+          disabled={stale || update.isPending}
+          className="grid min-w-0 gap-6 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-7"
+        >
           <CoverTile trip={trip} />
           <div className="grid min-w-0 content-start gap-5">
             <Field label={t('trips.form.name')}>
@@ -255,7 +317,12 @@ function Details({ trip, onDone }: { trip: Trip; onDone: () => void }) {
                 </Field>
               </div>
               {(start !== firstDay || end !== lastDay) && (
-                <TripOverlapNotice startDate={start} endDate={end} excludeId={trip.id} />
+                <TripOverlapNotice
+                  startDate={start}
+                  endDate={end}
+                  excludeId={trip.id}
+                  timeZone={trip.timezone}
+                />
               )}
             </div>
             <Field label={t('trips.form.budget')}>
@@ -277,13 +344,13 @@ function Details({ trip, onDone }: { trip: Trip; onDone: () => void }) {
               </p>
             )}
           </div>
-        </div>
+        </fieldset>
       </Body>
       <footer className="flex justify-end gap-2 border-t border-border bg-surface px-5 py-4 sm:px-7">
         <Button type="button" variant="outline" onClick={onDone}>
           {t('common.cancel')}
         </Button>
-        <Button type="submit" loading={update.isPending}>
+        <Button type="submit" disabled={stale} loading={update.isPending}>
           {t('common.save')}
         </Button>
       </footer>

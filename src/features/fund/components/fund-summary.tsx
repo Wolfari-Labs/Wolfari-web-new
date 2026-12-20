@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Landmark, ShieldAlert } from 'lucide-react';
 import { BadgeCheck } from '@/components/brand/icons';
@@ -53,6 +54,9 @@ const ratio = (part: bigint, whole: bigint) =>
 
 export function FundSummary({
   tripId,
+  expenseStatus,
+  requestStatus,
+  destinationStatus,
   fund,
   expenses,
   requests,
@@ -61,6 +65,9 @@ export function FundSummary({
   isHolder,
 }: {
   tripId: string;
+  expenseStatus: ReactNode;
+  requestStatus: ReactNode;
+  destinationStatus: ReactNode;
   fund: Fund;
   expenses: Expense[];
   requests: ContributionRequest[];
@@ -93,122 +100,132 @@ export function FundSummary({
 
   return (
     <aside className="grid content-start gap-4" aria-label={t('fund.summary.label')}>
-      <section className="rounded-[22px] border border-border bg-surface p-5">
-        <div className="relative mx-auto grid size-44 place-items-center">
-          <Donut
-            label={t('fund.summary.chart', { percent: Math.round(ratio(spent, whole) * 100) })}
-            parts={[
-              { value: ratio(spent, whole), className: 'stroke-sun' },
-              { value: ratio(pending, whole), className: 'stroke-sun/35' },
-            ]}
-          />
-          <span className="absolute inset-0 grid place-content-center text-center">
-            <Money value={spent} className="text-xl font-extrabold tracking-[-0.02em] text-ink" />
-            <span className="text-[11px] text-muted-foreground">
-              {budget !== null ? (
-                <>
-                  / <Money value={budget} />
-                </>
-              ) : (
-                t('fund.summary.spent')
-              )}
-            </span>
-          </span>
-        </div>
-        <dl className="mt-4 divide-y divide-border text-sm">
-          <div className="flex items-center gap-2 py-2.5">
-            <span className="size-2 rounded-full bg-sun/35" aria-hidden="true" />
-            <dt className="flex-1 text-muted-foreground">{t('fund.summary.pending')}</dt>
-            <dd className="font-bold text-ink">
-              <Money value={pending} />
-            </dd>
-          </div>
-          <div className="flex items-center gap-2 py-2.5">
-            <span className="size-2 rounded-full bg-sun" aria-hidden="true" />
-            <dt className="flex-1 text-muted-foreground">{t('fund.summary.paid')}</dt>
-            <dd className="font-bold text-sun-soft-foreground">
-              <Money value={spent} />
-            </dd>
-          </div>
-          {budget !== null && (
-            <div className="flex items-center gap-2 py-2.5">
-              <span className="size-2 rounded-full bg-surface-sunken" aria-hidden="true" />
-              <dt className="flex-1 text-muted-foreground">{t('fund.summary.left')}</dt>
-              <dd className={cn('font-bold', budget - spent < 0n ? 'text-danger' : 'text-ink')}>
-                <Money value={budget - spent} />
-              </dd>
+      {expenseStatus ? (
+        <section className="rounded-[22px] border border-border bg-surface p-5 text-sm">
+          {expenseStatus}
+        </section>
+      ) : (
+        <>
+          {' '}
+          <section className="rounded-[22px] border border-border bg-surface p-5">
+            <div className="relative mx-auto grid size-44 place-items-center">
+              <Donut
+                label={t('fund.summary.chart', { percent: Math.round(ratio(spent, whole) * 100) })}
+                parts={[
+                  { value: ratio(spent, whole), className: 'stroke-sun' },
+                  { value: ratio(pending, whole), className: 'stroke-sun/35' },
+                ]}
+              />
+              <span className="absolute inset-0 grid place-content-center text-center">
+                <Money
+                  value={spent}
+                  className="text-xl font-extrabold tracking-[-0.02em] text-ink"
+                />
+                <span className="text-[11px] text-muted-foreground">
+                  {budget !== null ? (
+                    <>
+                      / <Money value={budget} />
+                    </>
+                  ) : (
+                    t('fund.summary.spent')
+                  )}
+                </span>
+              </span>
             </div>
-          )}
-        </dl>
-      </section>
-
-      <section className="rounded-[22px] border border-border bg-surface p-5">
-        <h2 className="mb-3 text-[11px] font-extrabold tracking-[0.12em] text-muted-foreground uppercase">
-          {t('fund.summary.byCategory')}
-        </h2>
-        <ul className="grid gap-1">
-          {categories.map(({ category, amount }) => (
-            <li key={category.id} className="flex items-center gap-3 py-1.5">
-              <span
-                className={cn(
-                  'grid size-8 shrink-0 place-items-center rounded-full',
-                  category.tone,
-                )}
-              >
-                <category.icon className="size-4" aria-hidden="true" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex justify-between text-sm">
-                  <span className="font-medium text-ink">
-                    {t(`fund.categories.${category.id}`)}
-                  </span>
-                  <Money value={amount} className="font-bold text-ink" />
-                </span>
-                <span className="mt-1 block h-1 overflow-hidden rounded-full bg-surface-sunken">
+            <dl className="mt-4 divide-y divide-border text-sm">
+              <div className="flex items-center gap-2 py-2.5">
+                <span className="size-2 rounded-full bg-sun/35" aria-hidden="true" />
+                <dt className="flex-1 text-muted-foreground">{t('fund.summary.pending')}</dt>
+                <dd className="font-bold text-ink">
+                  <Money value={pending} />
+                </dd>
+              </div>
+              <div className="flex items-center gap-2 py-2.5">
+                <span className="size-2 rounded-full bg-sun" aria-hidden="true" />
+                <dt className="flex-1 text-muted-foreground">{t('fund.summary.paid')}</dt>
+                <dd className="font-bold text-sun-soft-foreground">
+                  <Money value={spent} />
+                </dd>
+              </div>
+              {budget !== null && (
+                <div className="flex items-center gap-2 py-2.5">
+                  <span className="size-2 rounded-full bg-surface-sunken" aria-hidden="true" />
+                  <dt className="flex-1 text-muted-foreground">{t('fund.summary.left')}</dt>
+                  <dd className={cn('font-bold', budget - spent < 0n ? 'text-danger' : 'text-ink')}>
+                    <Money value={budget - spent} />
+                  </dd>
+                </div>
+              )}
+            </dl>
+          </section>
+          <section className="rounded-[22px] border border-border bg-surface p-5">
+            <h2 className="mb-3 text-[11px] font-extrabold tracking-[0.12em] text-muted-foreground uppercase">
+              {t('fund.summary.byCategory')}
+            </h2>
+            <ul className="grid gap-1">
+              {categories.map(({ category, amount }) => (
+                <li key={category.id} className="flex items-center gap-3 py-1.5">
                   <span
-                    className={cn('block h-full rounded-full', category.bar)}
-                    style={{ width: `${ratio(amount, spent) * 100}%` }}
-                  />
-                </span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
+                    className={cn(
+                      'grid size-8 shrink-0 place-items-center rounded-full',
+                      category.tone,
+                    )}
+                  >
+                    <category.icon className="size-4" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex justify-between text-sm">
+                      <span className="font-medium text-ink">
+                        {t(`fund.categories.${category.id}`)}
+                      </span>
+                      <Money value={amount} className="font-bold text-ink" />
+                    </span>
+                    <span className="mt-1 block h-1 overflow-hidden rounded-full bg-surface-sunken">
+                      <span
+                        className={cn('block h-full rounded-full', category.bar)}
+                        style={{ width: `${ratio(amount, spent) * 100}%` }}
+                      />
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </>
+      )}{' '}
       <section className="rounded-[22px] border border-border bg-surface p-5">
         <h2 className="mb-3 text-[11px] font-extrabold tracking-[0.12em] text-muted-foreground uppercase">
           {t('fund.summary.members')}
         </h2>
-        {totals.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t('fund.summary.noMembers')}</p>
-        ) : (
-          <ul className="grid gap-3">
-            {totals.map((item) => (
-              <li key={item.userId}>
-                <div className="flex items-center justify-between gap-2 text-sm font-semibold text-ink">
-                  <Person userId={item.userId} people={people} />
-                  <Money value={item.paid} className="font-extrabold text-success" />
-                </div>
-                <div className="mt-1.5 flex items-center gap-2 pl-10">
-                  <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-sunken">
-                    <span
-                      className="block h-full rounded-full bg-success"
-                      style={{ width: `${ratio(item.paid, top) * 100}%` }}
-                    />
-                  </span>
-                  {item.due > 0n && (
-                    <span className="text-[11px] font-semibold text-warning">
-                      {t('fund.summary.owes')} <Money value={item.due} />
+        {requestStatus ??
+          (totals.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t('fund.summary.noMembers')}</p>
+          ) : (
+            <ul className="grid gap-3">
+              {totals.map((item) => (
+                <li key={item.userId}>
+                  <div className="flex items-center justify-between gap-2 text-sm font-semibold text-ink">
+                    <Person userId={item.userId} people={people} />
+                    <Money value={item.paid} className="font-extrabold text-success" />
+                  </div>
+                  <div className="mt-1.5 flex items-center gap-2 pl-10">
+                    <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-sunken">
+                      <span
+                        className="block h-full rounded-full bg-success"
+                        style={{ width: `${ratio(item.paid, top) * 100}%` }}
+                      />
                     </span>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
+                    {item.due > 0n && (
+                      <span className="text-[11px] font-semibold text-warning">
+                        {t('fund.summary.owes')} <Money value={item.due} />
+                      </span>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ))}
       </section>
-
       <section className="rounded-[22px] border border-border bg-surface p-5">
         <h2 className="mb-3 text-[11px] font-extrabold tracking-[0.12em] text-muted-foreground uppercase">
           {t('fund.summary.holder')}
@@ -216,12 +233,13 @@ export function FundSummary({
         <div className="text-sm font-semibold text-ink">
           <Person userId={fund.holder_user_id} people={people} />
         </div>
-        {!destination && (
+        {destinationStatus}
+        {!destinationStatus && !destination && (
           <p className="mt-3 rounded-2xl bg-surface-muted p-3 text-sm text-muted-foreground">
             {t('fundAdvanced.destinations.noneActive')}
           </p>
         )}
-        {destination && (
+        {!destinationStatus && destination && (
           <div className="mt-3 rounded-2xl bg-surface-muted p-3 text-sm">
             <p className="flex items-center gap-2 font-semibold text-ink">
               <Landmark className="size-4 text-muted-foreground" aria-hidden="true" />

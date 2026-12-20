@@ -105,7 +105,7 @@ function Kpi({
   icon: LucideIcon;
   title: string;
   note: string;
-  value: bigint | string;
+  value: bigint | string | null;
   tone: 'danger' | 'success' | 'warning' | 'primary';
   footer: ReactNode;
 }) {
@@ -127,13 +127,17 @@ function Kpi({
         </span>
       </div>
       <div className="px-4 pt-4 pb-4">
-        <Money
-          value={value}
-          className={cn(
-            'block text-[30px] leading-none font-extrabold tracking-[-0.035em]',
-            tones[tone][1],
-          )}
-        />
+        {value === null ? (
+          <span className="block text-3xl leading-none text-muted-foreground">—</span>
+        ) : (
+          <Money
+            value={value}
+            className={cn(
+              'block text-[30px] leading-none font-extrabold tracking-[-0.035em]',
+              tones[tone][1],
+            )}
+          />
+        )}
         <div className="mt-3 min-h-5 text-xs text-muted-foreground">{footer}</div>
       </div>
     </div>
@@ -235,6 +239,7 @@ export function FundPage() {
 
   const current = fund.data;
   const me = profile?.id ?? trip.data.current_membership.user_id;
+  const recoveryKey = ['wolfari.expense', me, tripId, current.id].join(':');
   const people = makePeople(members.data ?? [], me, t('fund.member'));
   const isHolder = current.holder_user_id === me;
   const timeZone = trip.data.timezone;
@@ -274,6 +279,23 @@ export function FundPage() {
   const destination = (destinations.data ?? []).find(
     (item) => item.active && item.is_default && item.confirmed_by_holder_at,
   );
+  const unavailable = (query: { isError: boolean; isSuccess: boolean; refetch: () => unknown }) =>
+    query.isSuccess ? null : query.isError ? (
+      <span role="status">
+        {t('fund.kpi.incomplete')}{' '}
+        <button
+          type="button"
+          className="font-semibold text-primary underline"
+          onClick={() => void query.refetch()}
+        >
+          {t('common.retry')}
+        </button>
+      </span>
+    ) : (
+      <span role="status">{t('common.loading')}</span>
+    );
+  const requestStatus = unavailable(requests);
+  const expenseStatus = unavailable(expenses);
   const part = (query: {
     isPending: boolean;
     isError: boolean;
@@ -332,6 +354,12 @@ export function FundPage() {
             )}
             {open && (
               <ExpenseDialog
+                key={me + ':' + current.id}
+                reviewExpenses={async () => {
+                  setParams({}, { replace: true });
+                  return (await expenses.refetch()).isSuccess;
+                }}
+                recoveryKey={recoveryKey}
                 tripId={tripId}
                 timeZone={timeZone}
                 trigger={
@@ -351,9 +379,10 @@ export function FundPage() {
             tone="danger"
             title={t('fund.kpi.owe')}
             note={t('fund.kpi.oweNote')}
-            value={myDue}
+            value={requests.isSuccess ? myDue : null}
             footer={
-              myDue > 0n ? t('fund.kpi.oweCount', { count: mine.length }) : t('fund.kpi.settled')
+              requestStatus ??
+              (myDue > 0n ? t('fund.kpi.oweCount', { count: mine.length }) : t('fund.kpi.settled'))
             }
           />
           <Kpi
@@ -374,19 +403,22 @@ export function FundPage() {
             tone="warning"
             title={t('fund.kpi.awaiting')}
             note={t('fund.kpi.awaitingNote')}
-            value={sum(awaiting.map((item) => item.amount))}
-            footer={t('fund.kpi.awaitingCount', { count: awaiting.length })}
+            value={expenses.isSuccess ? sum(awaiting.map((item) => item.amount)) : null}
+            footer={expenseStatus ?? t('fund.kpi.awaitingCount', { count: awaiting.length })}
           />
           <Kpi
             icon={Receipt}
             tone="primary"
             title={t('fund.kpi.spent')}
             note={t('fund.kpi.spentNote')}
-            value={spent}
+            value={expenses.isSuccess ? spent : null}
             footer={
-              <>
-                {t('fund.kpi.youPaid')} <Money value={myPaid} className="font-bold text-ink" />
-              </>
+              expenseStatus ??
+              requestStatus ?? (
+                <>
+                  {t('fund.kpi.youPaid')} <Money value={myPaid} className="font-bold text-ink" />
+                </>
+              )
             }
           />
         </div>
@@ -442,6 +474,7 @@ export function FundPage() {
                 <div className="grid gap-8">
                   {part(expenses) ?? (
                     <ExpenseList
+                      recoveryKey={recoveryKey}
                       tripId={tripId}
                       expenses={allExpenses}
                       timeZone={timeZone}
@@ -543,6 +576,9 @@ export function FundPage() {
             </div>
           </div>
           <FundSummary
+            expenseStatus={expenseStatus}
+            requestStatus={requestStatus}
+            destinationStatus={unavailable(destinations)}
             tripId={tripId}
             fund={current}
             expenses={allExpenses}

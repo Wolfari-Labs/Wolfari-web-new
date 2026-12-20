@@ -22,8 +22,7 @@
     Arial,
     sans-serif;
   box-shadow: 0 25px 65px #263b3630;
-  transform: translate(-50%, -50%);
-  translate: none;
+  translate: -50% -50%;
 }
 
 .dialog > div:first-child {

@@ -10,7 +10,7 @@ import { createMockCrewRepository } from '@/features/crew/crew-repository.mock';
 import { createMockFundRepository } from '@/features/fund/fund-repository.mock';
 import { createMockTripsRepository, MOCK_TRIPS } from '@/features/trips/trips-repository.mock';
 import { typeDate } from '@/test/dates';
-import { detectConflicts } from './conflict-model';
+import { detectConflicts, overlapsWith } from './conflict-model';
 import { createMockPlanRepository } from './plan-repository.mock';
 import type { Activity } from './plan-repository';
 
@@ -49,6 +49,24 @@ const activity = (id: string, start: string, end: string): Activity =>
   }) as Activity;
 
 describe('schedule conflict rules', () => {
+  it('checks both sides of midnight, counts only the intersection, and ignores touching endpoints', () => {
+    const overnight = activity('1', '2027-07-12T23:00:00', '2027-07-13T01:00:00');
+    const inside = activity('2', '2027-07-13T00:15:00', '2027-07-13T00:45:00');
+    const next = activity('3', '2027-07-13T01:00:00', '2027-07-13T02:00:00');
+    const zone = 'Asia/Ho_Chi_Minh';
+    expect(
+      detectConflicts([next, inside, overnight], [], zone, () => 0).filter(
+        (item) => item.kind === 'OVERLAP',
+      ),
+    ).toMatchObject([{ plan_date: '2027-07-13', activity_ids: ['1', '2'], overlap_seconds: 1800 }]);
+    expect(
+      overlapsWith([overnight, next], '2027-07-13', inside.starts_at!, inside.ends_at!, zone),
+    ).toEqual([overnight]);
+    expect(
+      overlapsWith([inside, next], '2027-07-12', overnight.starts_at!, overnight.ends_at!, zone),
+    ).toEqual([inside]);
+  });
+
   it('matches the server: overlaps, long days and past midnight', () => {
     const conflicts = detectConflicts(
       [

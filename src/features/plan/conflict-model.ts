@@ -64,20 +64,20 @@ export function detectConflicts(
   const all = timed(activities, timeZone);
   for (const item of all) days.set(item.date, [...(days.get(item.date) ?? []), item]);
   const found: PlanConflict[] = [];
+  for (let first = 0; first < all.length; first += 1)
+    for (let second = first + 1; second < all.length; second += 1) {
+      const a = all[first],
+        b = all[second];
+      if (!a || !b || b.start >= a.end) break;
+      found.push({
+        ...none,
+        kind: 'OVERLAP',
+        plan_date: b.date,
+        activity_ids: [a.id, b.id],
+        overlap_seconds: Math.max(1, Math.round((Math.min(a.end, b.end) - b.start) / 1000)),
+      });
+    }
   for (const [date, day] of days) {
-    for (let first = 0; first < day.length; first += 1)
-      for (let second = first + 1; second < day.length; second += 1) {
-        const a = day[first],
-          b = day[second];
-        if (!a || !b || b.start >= a.end) break;
-        found.push({
-          ...none,
-          kind: 'OVERLAP',
-          plan_date: date,
-          activity_ids: [a.id, b.id],
-          overlap_seconds: Math.round((Math.min(a.end, b.end) - b.start) / 1000),
-        });
-      }
     for (let index = 1; index < day.length; index += 1) {
       const before = day[index - 1],
         after = day[index];
@@ -144,7 +144,7 @@ export function conflictsByActivity(conflicts: PlanConflict[]) {
 /** Timed activities a new slot on `date` would overlap, before it is saved. */
 export function overlapsWith(
   activities: Activity[],
-  date: string,
+  _date: string,
   start: string,
   end: string,
   timeZone: string,
@@ -152,7 +152,7 @@ export function overlapsWith(
   const from = Date.parse(start),
     to = Date.parse(end);
   return timed(activities, timeZone)
-    .filter((item) => item.date === date && item.start < to && from < item.end)
+    .filter((item) => item.start < to && from < item.end)
     .map((item) => activities.find((activity) => activity.id === item.id))
     .filter((activity): activity is Activity => Boolean(activity));
 }

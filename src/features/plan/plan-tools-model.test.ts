@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { scheduleChange, slot } from './activity-form-model';
+import { scheduleChange, slot, validSlot } from './activity-form-model';
+import { tripRange } from '@/features/trips/trips-repository';
 import { dressIdeas, dressRegion, dressWeather, plainText } from './dress-ideas';
-import { dayOrder } from './itinerary-model';
+import { dayJourney, dayOrder, tripDates, zonedInstant, type Stop } from './itinerary-model';
 import { formatDegrees, inVietnam, parseDegrees, splitPair } from './pin-model';
 import type { Activity, Coordinate } from './plan-repository';
 import {
   changeToDay,
   clearedTimes,
   dragInDay,
+  fixedTimePair,
   insertInDay,
+  matchesDayPreview,
   moveInDay,
   previewMove,
   withDayOrder,
@@ -36,6 +39,58 @@ const activity = (
 const ids = (list: Activity[]) => list.map((item) => item.id);
 
 describe('day order and moves', () => {
+  it('does not promise a change when moving two timed rows back to the stored order', () => {
+    const all = [activity('late', 0, '14:00'), activity('early', 1, '08:00')];
+    const shown = dayOrder(all);
+    const order = moveInDay(all, shown, 0, 1)!;
+    expect(order).toEqual(['late', 'early']);
+    expect(fixedTimePair(shown)).toBe(0);
+    expect(matchesDayPreview(shown, order, clearedTimes(all, order, zone))).toBe(false);
+    expect(
+      fixedTimePair(dayOrder([activity('early', 0, '08:00'), activity('late', 1, '14:00')])),
+    ).toBeNull();
+  });
+
+  it('uses a physical slot after removal to drop a new day-only activity between time-sorted rows', () => {
+    const loose = activity('loose', 0, null, { scheduled_date: '2027-01-11' });
+    const late = activity('late', 1, '14:00');
+    const other = activity('other', 2, null, { scheduled_date: '2027-01-12' });
+    const early = activity('early', 3, '08:00');
+    const all = [loose, late, other, early];
+    const shown = dayOrder([late, early]);
+    const order = insertInDay(all, shown, loose, 1);
+    expect(order).toEqual(['late', 'other', 'loose', 'early']);
+    const saved = all
+      .filter((item) => item !== other)
+      .map((item) => ({ ...item, position: order.indexOf(item.id) }));
+    expect(ids(dayOrder(saved))).toEqual(['early', 'loose', 'late']);
+  });
+
+  it('uses A → B → A visits with unique markers, skips repeated A and never joins missing stops or different days', () => {
+    const stops = ['A', 'B'].map((id) => ({ location: { id } }) as Stop);
+    const visit = (place: string | null, pos: number) =>
+      activity(String(pos), pos, null, { selected_location_id: place });
+    const path = dayJourney(
+      [
+        [visit('A', 0), visit('A', 1), visit('B', 2), visit('A', 3)],
+        [],
+        [visit('B', 4), visit(null, 5), visit('A', 6)],
+      ],
+      stops,
+    );
+    expect(path.markers).toEqual(stops);
+    expect(path.visits.map((s) => s?.location.id ?? null)).toEqual([
+      'A',
+      'B',
+      'A',
+      null,
+      'B',
+      null,
+      'A',
+    ]);
+    expect([...path.boundaries]).toEqual([2, 3]);
+  });
+
   it('keeps day-only activities in their plan place and fills the rest by start time', () => {
     // Created later but earlier in the day: the timed slots are filled in time order.
     const late = activity('late', 0, '10:00');
@@ -128,6 +183,31 @@ describe('drag and drop', () => {
       starts_at: null,
       scheduled_date: '2027-01-12',
     });
+  });
+});
+
+describe('trip time zone', () => {
+  it.each([
+    ['Asia/Ho_Chi_Minh', '2026-04-10', '+07:00', 24],
+    ['Asia/Tokyo', '2026-04-10', '+09:00', 24],
+    ['Europe/London', '2026-03-29', '+00:00', 23],
+    ['Europe/London', '2026-10-25', '+01:00', 25],
+  ] as const)('round-trips %s on %s as one local day', (timezone, day, offset, hours) => {
+    const range = tripRange(day, day, timezone);
+    expect(range.start_at).toBe(day + 'T00:00:00' + offset);
+    expect(Date.parse(range.end_at) - Date.parse(range.start_at)).toBe(hours * 3600000);
+    expect(tripDates({ ...range, timezone })).toEqual([day]);
+  });
+  it('rejects skipped clocks and uses the first occurrence of a repeated time', () => {
+    const london = 'Europe/London';
+    const end = '2026-03-30T00:00:00+01:00';
+    for (const fields of [
+      { day: '2026-03-29', start: '01:15', end: '03:15' },
+      { day: '2026-03-29', start: '00:15', end: '01:15' },
+    ]) {
+      expect(validSlot(fields, london, slot(fields, london, end), end)).toBe(false);
+    }
+    expect(zonedInstant('2026-10-25', '01:30', london)).toBe('2026-10-25T00:30:00.000Z');
   });
 });
 
