@@ -128,17 +128,23 @@ function ArchivedSection({
               <TripRow trip={trip} archived />
             </li>
           ))}
-          {more.hasNextPage && (
+          {more.isFetchNextPageError ? (
             <li>
-              <Button
-                variant="ghost"
-                size="sm"
-                loading={more.isFetchingNextPage}
-                onClick={() => void more.fetchNextPage()}
-              >
-                {t('trips.loadMore')}
-              </Button>
+              <ErrorState error={more.error} onRetry={() => void more.fetchNextPage()} />
             </li>
+          ) : (
+            more.hasNextPage && (
+              <li>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  loading={more.isFetchingNextPage}
+                  onClick={() => void more.fetchNextPage()}
+                >
+                  {t('trips.loadMore')}
+                </Button>
+              </li>
+            )
           )}
         </ul>
       )}
@@ -198,18 +204,8 @@ export function TripsPage() {
         <LoadingDashboard />
       ) : list.isError && !list.data ? (
         <ErrorState error={list.error} onRetry={() => void list.refetch()} />
-      ) : trips.length === 0 ? (
-        <>
-          <EmptyDashboard />
-          {archived.length > 0 && (
-            <ArchivedSection
-              trips={archived}
-              open={archivedOpen}
-              onToggle={() => setArchivedOpen((open) => !open)}
-              more={archivedList}
-            />
-          )}
-        </>
+      ) : trips.length === 0 && !archived.length && !archivedList.isError ? (
+        <EmptyDashboard />
       ) : (
         <div className="flex flex-col gap-10 lg:flex-row lg:items-start lg:gap-8 xl:gap-10">
           <div className="min-w-0 flex-1">
@@ -266,12 +262,20 @@ export function TripsPage() {
                 </div>
               </div>
             </div>
-            {list.hasNextPage && (
+            {(list.hasNextPage || (searching && archivedList.hasNextPage)) && (
               <p className="mb-3 text-xs text-muted-foreground">{t('dashboard.partial')}</p>
             )}
-            {searching && shown.length === 0 && shownArchived.length === 0 && (
-              <EmptyState role="status" scene="search" title={t('dashboard.noMatch')} />
+            {archivedList.isError && !archivedList.data && (
+              <ErrorState error={archivedList.error} onRetry={() => void archivedList.refetch()} />
             )}
+            {searching &&
+              !list.hasNextPage &&
+              archivedList.isSuccess &&
+              !archivedList.hasNextPage &&
+              shown.length === 0 &&
+              shownArchived.length === 0 && (
+                <EmptyState role="status" scene="search" title={t('dashboard.noMatch')} />
+              )}
             <section aria-labelledby="trip-collection">
               <h2 id="trip-collection" className="sr-only">
                 {t('dashboard.collection')}
@@ -330,7 +334,7 @@ export function TripsPage() {
                 </div>
               )
             )}
-            {shownArchived.length > 0 && (
+            {(shownArchived.length > 0 || (searching && archivedList.hasNextPage)) && (
               <ArchivedSection
                 trips={shownArchived}
                 open={archivedOpen || searching}

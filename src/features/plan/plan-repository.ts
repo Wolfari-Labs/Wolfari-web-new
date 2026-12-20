@@ -3,7 +3,14 @@ import { readSuggestions, type SuggestionKind, type Suggestions } from './sugges
 import type { components as PlanComponents } from '@/lib/api/generated/plan';
 import type { components as PlacesComponents } from '@/lib/api/generated/places';
 import type { components as RouteComponents } from '@/lib/api/generated/travel-route';
-import { apiBlob, apiRequest, newIdempotencyKey } from '@/lib/api/client';
+import {
+  ApiError,
+  apiBlob,
+  apiRequest,
+  isApiError,
+  newIdempotencyKey,
+  type QueryValue,
+} from '@/lib/api/client';
 
 export type Plan = PlanComponents['schemas']['Plan'];
 export type Activity = PlanComponents['schemas']['Activity'];
@@ -28,6 +35,8 @@ export interface RouteResult {
   credits: RouteCredit[];
   /** An expired cached route, returned while the route service is down. */
   stale: boolean;
+  /** Only present when the upstream explicitly marks the road as simulated. */
+  isMock?: boolean;
   /** Driving durations come from the car profile, without live traffic. */
   carEstimate: boolean;
 }
@@ -36,6 +45,45 @@ export type ExploreCategory = 'tourism' | 'restaurant' | 'cafe' | 'accommodation
 /** Map frame [west, south, east, north]; the API refuses frames over 2 degrees a side. */
 export type BBox = [number, number, number, number];
 export const MAX_BBOX_SPAN = 2;
+export const EXPLORE_LIMIT = 10;
+
+export type PlaceQuery = { q: string; near?: Coordinate; nationwide?: boolean };
+export interface PlacePage {
+  items: PlaceResult[];
+  meta: {
+    status: PlacesComponents['schemas']['SearchResponse']['meta']['status'];
+    warnings: string[];
+    stale: boolean;
+    bbox_truncated: boolean;
+    scope?: string;
+  };
+}
+
+/** Provider identity is scoped. Two branches can share exactly the same display name. */
+export function isSelectedPlace(locations: readonly Location[], place: PlaceResult) {
+  return locations.some(
+    (item) => item.provider === place.provider && item.provider_place_id === place.id,
+  );
+}
+
+/** Validate the actual wire values. A rounded zero-area box must never reach the gateway. */
+export function serializedFrame(bbox: BBox | null): string | null {
+  if (!bbox || !bbox.every(Number.isFinite)) return null;
+  const wire = bbox.map((value) => value.toFixed(8));
+  const [west, south, east, north] = wire.map(Number) as BBox;
+  if (
+    west < -180 ||
+    east > 180 ||
+    south < -90 ||
+    north > 90 ||
+    west >= east ||
+    south >= north ||
+    east - west > MAX_BBOX_SPAN ||
+    north - south > MAX_BBOX_SPAN
+  )
+    return null;
+  return wire.join(',');
+}
 
 export interface Coordinate {
   latitude: number;
@@ -76,6 +124,7 @@ export type PackingChange = Partial<{
  */
 export type ActivityChange = Partial<{
   title: string;
+  position: number;
   scheduledDate: string | null;
   startsAt: string | null;
   endsAt: string | null;
@@ -131,12 +180,13 @@ export interface PlanRepository {
     query: { q: string; near?: Coordinate },
     signal?: AbortSignal,
   ): Promise<PlaceResult[]>;
-  /** Catalogue places inside a map frame (up to 150, best first); never calls Geoapify. */
+  searchPlacePage(tripId: string, query: PlaceQuery, signal?: AbortSignal): Promise<PlacePage>;
+  /** At most ten suggestions. Saved stops are always read from the full Plan. */
   explorePlaces(
     tripId: string,
-    query: { bbox: BBox; category: ExploreCategory },
+    query: { bbox: BBox; category: ExploreCategory; q?: string },
     signal?: AbortSignal,
-  ): Promise<PlaceResult[]>;
+  ): Promise<PlacePage>;
   /** Adds a search result to the trip's selected locations. */
   selectPlace(tripId: string, version: number, selectionToken: string): Promise<void>;
   /** Adds a place pinned by hand (source MANUAL). */
@@ -192,6 +242,7 @@ export interface PlanRepository {
 
 function activityBody(change: ActivityChange) {
   return {
+    ...(change.position !== undefined ? { position: change.position } : {}),
     ...(change.title !== undefined ? { title: change.title.trim() } : {}),
     ...(change.scheduledDate !== undefined ? { scheduled_date: change.scheduledDate } : {}),
     ...(change.startsAt !== undefined ? { starts_at: change.startsAt } : {}),
@@ -238,11 +289,69 @@ function routeResult(data: RouteLeg | null, meta: Partial<RouteMeta>): RouteResu
         : [],
     ),
     stale: meta.stale === true,
+    ...(meta.is_mock ? { isMock: true } : {}),
     carEstimate: Array.isArray(meta.warnings) && meta.warnings.includes('ESTIMATED_BY_CAR_PROFILE'),
   };
 }
 
 const tripPath = (tripId: string) => `/trips/${encodeURIComponent(tripId)}`;
+
+async function loadPlaces(
+  tripId: string,
+  query: Record<string, QueryValue>,
+  limit: number,
+  signal?: AbortSignal,
+): Promise<PlacePage> {
+  const { data, meta } = await apiRequest<PlaceResult[]>(`${tripPath(tripId)}/places/search`, {
+    query: { ...query, limit },
+    signal,
+  }).catch((error: unknown) => {
+    // Older gateways reject unknown query parameters. Never retry without the requested scope.
+    if (query.scope && isApiError(error, 'VALIDATION_FAILED') && error.status === 400) {
+      throw new ApiError({
+        status: 503,
+        code: 'PLACES_SCOPE_UNSUPPORTED',
+        correlationId: error.correlationId,
+      });
+    }
+    throw error;
+  });
+  if (query.scope && meta.scope !== query.scope) {
+    throw new ApiError({ status: 503, code: 'PLACES_SCOPE_UNSUPPORTED' });
+  }
+  const status = meta.status === 'SUCCESS' || meta.status === 'NO_RESULT' ? meta.status : 'ERROR';
+  return {
+    items: status === 'SUCCESS' ? data.slice(0, limit) : [],
+    meta: {
+      status,
+      warnings: Array.isArray(meta.warnings)
+        ? meta.warnings.filter((v): v is string => typeof v === 'string')
+        : [],
+      stale: meta.stale === true,
+      bbox_truncated: meta.bbox_truncated === true || data.length > limit,
+      ...(typeof meta.scope === 'string' ? { scope: meta.scope } : {}),
+    },
+  };
+}
+
+function searchPlacePage(
+  tripId: string,
+  { q, near, nationwide }: PlaceQuery,
+  signal?: AbortSignal,
+) {
+  return loadPlaces(
+    tripId,
+    {
+      q: q.trim(),
+      category: 'all',
+      ...(nationwide
+        ? { scope: 'nationwide' }
+        : { latitude: near?.latitude, longitude: near?.longitude }),
+    },
+    8,
+    signal,
+  );
+}
 
 export function createApiPlanRepository(): PlanRepository {
   return {
@@ -310,25 +419,24 @@ export function createApiPlanRepository(): PlanRepository {
       );
       return data;
     },
-    async explorePlaces(tripId, { bbox, category }, signal) {
-      const { data } = await apiRequest<PlaceResult[]>(`${tripPath(tripId)}/places/search`, {
-        query: { bbox: bbox.map((value) => value.toFixed(5)).join(','), category, limit: 150 },
-        signal,
-      });
-      return data;
-    },
-    async searchPlaces(tripId, { q, near }, signal) {
-      const { data } = await apiRequest<PlaceResult[]>(`${tripPath(tripId)}/places/search`, {
-        query: {
-          q,
-          category: 'all',
-          limit: 8,
-          latitude: near?.latitude,
-          longitude: near?.longitude,
+    async explorePlaces(tripId, { bbox, category, q }, signal) {
+      const frame = serializedFrame(bbox);
+      if (!frame) throw new ApiError({ status: 400, code: 'INVALID_BBOX' });
+      const keyword = q?.trim();
+      return loadPlaces(
+        tripId,
+        {
+          bbox: frame,
+          category,
+          ...(keyword ? { q: keyword, scope: 'viewport' } : {}),
         },
+        EXPLORE_LIMIT,
         signal,
-      });
-      return data;
+      );
+    },
+    searchPlacePage,
+    async searchPlaces(tripId, query, signal) {
+      return (await searchPlacePage(tripId, query, signal)).items;
     },
     async selectPlace(tripId, version, selectionToken) {
       await apiRequest(`${tripPath(tripId)}/selected-locations`, {

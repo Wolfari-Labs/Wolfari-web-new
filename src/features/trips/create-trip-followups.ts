@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRepositories } from '@/app/repositories';
-import { foldText } from './dashboard-model';
+import { rememberDestinations } from './pending-destinations';
 import { tripKeys } from './queries';
 import type { Trip } from './trips-repository';
 
@@ -14,22 +14,28 @@ export interface FollowUpResult {
   coverFailed: boolean;
   /** Emails whose invitation could not be sent. */
   invitesFailed: string[];
-  /** Destination names that found no place or could not be added. */
-  placesFailed: string[];
+  /** Free text is not an identified place. It awaits an explicit choice. */
+  pendingDestinations: string[];
 }
 
 /** What the create dialog hands to the trip page through the history entry. */
 export interface CreatedState {
+  tripId: string;
+  userId: string;
   created: FollowUpResult;
 }
 
 /** The follow-up result from a history entry, if it holds one (anything else is ignored). */
-export function readCreated(state: unknown): FollowUpResult | null {
-  const created = (state as Partial<CreatedState> | null)?.created;
+export function readCreated(state: unknown, trip: Trip): FollowUpResult | null {
+  const entry = state as Partial<CreatedState> | null;
+  if (entry?.tripId !== trip.id || entry.userId !== trip.current_membership.user_id) return null;
+  const created = entry.created;
   return created &&
     typeof created.coverFailed === 'boolean' &&
     Array.isArray(created.invitesFailed) &&
-    Array.isArray(created.placesFailed)
+    created.invitesFailed.every((item) => typeof item === 'string') &&
+    Array.isArray(created.pendingDestinations) &&
+    created.pendingDestinations.every((name) => typeof name === 'string')
     ? created
     : null;
 }
@@ -39,11 +45,16 @@ export function readCreated(state: unknown): FollowUpResult | null {
  * so each runs after creation. A failure never undoes the trip; it is reported instead.
  */
 export function useTripFollowUps() {
-  const { trips, crew, plan } = useRepositories();
+  const { trips, crew } = useRepositories();
   const queryClient = useQueryClient();
 
   return async function run(trip: Trip, extras: TripExtras): Promise<FollowUpResult> {
-    const result: FollowUpResult = { coverFailed: false, invitesFailed: [], placesFailed: [] };
+    const result: FollowUpResult = {
+      coverFailed: false,
+      invitesFailed: [],
+      pendingDestinations: extras.destinations,
+    };
+    rememberDestinations(trip, extras.destinations);
 
     if (extras.cover) {
       try {
@@ -54,29 +65,12 @@ export function useTripFollowUps() {
     }
 
     // Each invitation moves the membership revision on, so read it fresh before every one.
-    for (const email of extras.emails) {
+    for (const email of new Set(extras.emails)) {
       try {
         const current = await trips.get(trip.id);
         await crew.invite(trip.id, current.membership_revision, { type: 'EMAIL', email });
       } catch {
         result.invitesFailed.push(email);
-      }
-    }
-
-    // Selecting a place needs a token from a search on this trip; prefer an exact name match.
-    for (const name of extras.destinations) {
-      try {
-        const found = await plan.searchPlaces(trip.id, { q: name });
-        const wanted = foldText(name);
-        const place = found.find((item) => foldText(item.name) === wanted) ?? found[0];
-        if (!place) {
-          result.placesFailed.push(name);
-          continue;
-        }
-        const current = await plan.get(trip.id);
-        await plan.selectPlace(trip.id, current.plan_version, place.selection_token);
-      } catch {
-        result.placesFailed.push(name);
       }
     }
 

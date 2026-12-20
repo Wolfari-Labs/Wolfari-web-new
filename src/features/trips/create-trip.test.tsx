@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { App } from '@/app/app';
 import { createMockAuthRepository } from '@/features/auth/auth-repository.mock';
 import { createMockAccountRepository } from '@/features/account/account-repository.mock';
@@ -8,16 +8,21 @@ import { createMockWeatherRepository } from '@/features/weather/weather-reposito
 import { createMockCrewRepository } from '@/features/crew/crew-repository.mock';
 import { createMockFundRepository } from '@/features/fund/fund-repository.mock';
 import { createMockPlanRepository } from '@/features/plan/plan-repository.mock';
-import { createMockTripsRepository } from './trips-repository.mock';
+import { createMockTripsRepository, MOCK_TRIPS } from './trips-repository.mock';
+import { pendingDestinations, rememberDestinations } from './pending-destinations';
 
-function renderAt(url: string, trips = createMockTripsRepository()) {
+function renderAt(
+  url: string,
+  trips = createMockTripsRepository(),
+  plan = createMockPlanRepository(),
+) {
   window.history.pushState({}, '', url);
   render(
     <App
       repositories={{
         auth: createMockAuthRepository(),
         trips,
-        plan: createMockPlanRepository(),
+        plan,
         fund: createMockFundRepository(),
         crew: createMockCrewRepository(trips),
         account: createMockAccountRepository(),
@@ -29,9 +34,69 @@ function renderAt(url: string, trips = createMockTripsRepository()) {
 }
 
 describe('create trip dialog', () => {
+  it('keeps province names after a failed search and only saves the chosen result and coordinates', async () => {
+    const trips = createMockTripsRepository();
+    const trip = MOCK_TRIPS[0]!;
+    const names = ['Hà Nội', 'Đà Lạt', 'Hồ Chí Minh'];
+    rememberDestinations(trip, names);
+    const plan = createMockPlanRepository();
+    const create = vi.spyOn(trips, 'create');
+    const cover = vi.spyOn(trips, 'uploadCover');
+    const select = vi.spyOn(plan, 'selectPlace');
+    const original = plan.searchPlacePage.bind(plan);
+    const page = await original(trip.id, { q: 'Chợ Đà Lạt', nationwide: true });
+    const market = {
+      ...page.items[0]!,
+      province_name: 'Lâm Đồng',
+      address: 'Đường Nguyễn Thị Minh Khai',
+    };
+    const search = vi.spyOn(plan, 'searchPlacePage').mockImplementation(async (id, q, signal) => {
+      if (q.q === 'Đà Lạt') throw new Error('offline');
+      return q.q === 'Chợ Đà Lạt' ? { ...page, items: [market] } : original(id, q, signal);
+    });
+    const user = renderAt('/app/trips/' + trip.id + '/overview', trips, plan);
+    const section = within(await screen.findByRole('region', { name: 'Điểm đến chờ xác nhận' }));
+    expect(select).not.toHaveBeenCalled();
+    expect(search.mock.calls.filter(([, query]) => query.nationwide)).toHaveLength(0);
+    await user.click(section.getByRole('button', { name: 'Tìm địa điểm cho Đà Lạt' }));
+    await section.findByText(/Chưa lấy được kết quả mới/);
+    const input = section.getByLabelText('Tìm cụ thể hơn cho Đà Lạt');
+    expect(input).toHaveValue('Đà Lạt');
+    expect(pendingDestinations(trip)).toEqual(names);
+    await user.clear(input);
+    await user.type(input, 'Chợ Đà Lạt{Enter}');
+    const pick = await section.findByRole('button', { name: /Thêm Chợ Đà Lạt .*vào lộ trình/ });
+    expect(section.getByText(/Lâm Đồng/)).toBeInTheDocument();
+    expect(section.getByText(market.address)).toBeInTheDocument();
+    expect(select).not.toHaveBeenCalled();
+    await user.click(pick);
+    await waitFor(() => expect(pendingDestinations(trip)).toEqual(['Hà Nội', 'Hồ Chí Minh']));
+    expect(select).toHaveBeenCalledExactlyOnceWith(
+      trip.id,
+      expect.any(Number),
+      market.selection_token,
+    );
+    const selected = (await plan.get(trip.id)).selected_locations.at(-1)!;
+    expect(selected.provider_place_id).toBe(market.id);
+    expect(Number(selected.latitude)).toBe(market.coordinates.latitude);
+    expect(Number(selected.longitude)).toBe(market.coordinates.longitude);
+    expect(create).not.toHaveBeenCalled();
+    expect(cover).not.toHaveBeenCalled();
+    expect(
+      pendingDestinations({
+        ...trip,
+        current_membership: { ...trip.current_membership, user_id: 'other' },
+      }),
+    ).toEqual([]);
+    rememberDestinations(trip, []);
+  });
+
   it('creates a trip with destinations, a cover and invitations in one go', async () => {
     const trips = createMockTripsRepository();
-    const user = renderAt('/app', trips);
+    const plan = createMockPlanRepository();
+    const select = vi.spyOn(plan, 'selectPlace');
+    const search = vi.spyOn(plan, 'searchPlacePage');
+    const user = renderAt('/app', trips, plan);
     await user.click(await screen.findByRole('button', { name: 'Tạo chuyến đi' }));
     const dialog = await screen.findByRole('dialog', { name: 'Chuyến đi mới' });
 
@@ -112,12 +177,22 @@ describe('create trip dialog', () => {
     // A new trip opens on its overview with a welcome. The trip exists either way; what could
     // not be done is said there, each with a way to finish it.
     const welcome = within(await screen.findByRole('region', { name: 'Chuyến đi đã sẵn sàng' }));
-    expect(welcome.getByText('Chuyến đi đã tạo, còn vài việc chưa xong')).toBeInTheDocument();
-    expect(welcome.getByText(/Chưa tìm thấy Atlantis/)).toBeInTheDocument();
-    expect(welcome.getByRole('link', { name: /Tìm trên bản đồ/ })).toHaveAttribute(
-      'href',
-      expect.stringMatching(/\/explore$/),
+    expect(welcome.getByText('Điểm đến chờ xác nhận')).toBeInTheDocument();
+    expect(select).not.toHaveBeenCalled();
+    await user.click(welcome.getByRole('button', { name: 'Tìm địa điểm cho Phố cổ Hội An' }));
+    const choose = await welcome.findByRole('button', {
+      name: /Thêm Phố cổ Hội An .*vào lộ trình/,
+    });
+    expect(select).not.toHaveBeenCalled();
+    expect(search).toHaveBeenCalledWith(
+      expect.any(String),
+      { q: 'Phố cổ Hội An', nationwide: true },
+      expect.any(AbortSignal),
     );
+    await user.click(choose);
+    await waitFor(() => expect(select).toHaveBeenCalledTimes(1));
+    await user.click(welcome.getByRole('button', { name: 'Tìm địa điểm cho Atlantis' }));
+    expect(await welcome.findByText(/Chưa tìm thấy Atlantis/)).toBeInTheDocument();
     // Steps tick themselves off from the trip's data: a place was added, a friend invited.
     expect(await welcome.findByText(/Đã xong 2\/4 bước/)).toBeInTheDocument();
     expect(welcome.getByRole('link', { name: /Lên lịch cho từng ngày/ })).toHaveAttribute(
@@ -129,6 +204,9 @@ describe('create trip dialog', () => {
       expect(screen.queryByRole('region', { name: 'Chuyến đi đã sẵn sàng' })).toBeNull(),
     );
     expect(await screen.findByText(/1 điểm đến/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tìm địa điểm cho Atlantis' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tìm địa điểm cho Phố cổ Hội An' })).toBeNull();
+    expect(select).toHaveBeenCalledTimes(1);
 
     const nav = screen.getByRole('navigation', { name: 'Mọi thứ trong chuyến đi' });
     await user.click(within(nav).getByRole('link', { name: /Lịch trình/ }));

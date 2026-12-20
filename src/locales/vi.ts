@@ -14,6 +14,47 @@ import { adminVi } from './admin.vi';
 
 /** Vietnamese is the default language and the source of truth for translation keys. */
 export const vi = {
+  planSafety: {
+    review: 'Xem lại thay đổi',
+    reviewHint: 'Đã có bản mới. Hãy đối chiếu các thay đổi trước khi lưu lại.',
+    before: 'Trước khi sửa · {{value}}',
+    latest: 'Bản mới nhất · {{value}}',
+    mine: 'Bản của tôi · {{value}}',
+    schedule: 'Ngày và giờ',
+    invalidSlot: 'Hãy chọn giờ địa phương hợp lệ trong chuyến đi và kiểm tra lại địa điểm.',
+    ends: 'Kết thúc ngày {{day}} lúc {{clock}}.',
+    deleteTitle: 'Xoá hoạt động “{{title}}”?',
+    deleteBody:
+      'Hoạt động và ghi chú sẽ bị xoá khỏi lịch trình chung. Hệ thống sẽ không gửi lời nhắc cho hoạt động đã xoá.',
+    deleteOutfits:
+      'Trang phục riêng sẽ ngừng áp dụng và các bình chọn đang mở sẽ bị huỷ · {{items}}',
+    outfitsUnavailable:
+      'Chưa kiểm tra được trang phục. Nếu xoá, trang phục riêng của hoạt động sẽ ngừng áp dụng và các bình chọn liên quan sẽ bị huỷ.',
+    deleteConfirm: 'Xoá hoạt động',
+    changed: 'Lịch trình hoặc quyền sửa đã thay đổi. Hãy kiểm tra lại trước khi tiếp tục.',
+    fixedTime: 'Giờ bắt đầu đang quyết định thứ tự này. Hãy sửa giờ của hoạt động trước.',
+    routeLimited: 'Đã đạt giới hạn tìm đường',
+    routeFailed: 'Chưa tải được tuyến đường',
+    inUse: 'Chưa thể bỏ {{name}} khỏi lộ trình',
+    detach: 'Hãy đổi hoặc bỏ địa điểm trong các hoạt động dưới đây trước.',
+    pending: 'Điểm đến chờ xác nhận',
+    destinationHint:
+      'Tên tỉnh, thành chỉ giúp bạn tìm kiếm. Hãy chọn đúng địa điểm và kiểm tra địa chỉ trước khi thêm vào lộ trình. Các tên chưa chọn được giữ trong thẻ trình duyệt này.',
+    choose: 'Chọn địa điểm',
+    skip: 'Bỏ qua',
+    skipName: 'Bỏ qua {{name}}',
+    findDestination: 'Tìm địa điểm cho {{name}}',
+    refine: 'Tìm cụ thể hơn cho {{name}}',
+    search: 'Tìm',
+    searchFailed: 'Chưa lấy được kết quả mới. Hãy tìm lại hoặc chọn sau.',
+    noResult: 'Chưa tìm thấy {{name}}. Hãy nhập tên địa điểm cụ thể hơn.',
+    unknownProvince: 'Chưa rõ tỉnh, thành',
+    pick: 'Thêm {{name}} {{address}} vào lộ trình',
+    already: 'Chọn điểm đã lưu {{name}} {{address}}',
+    add: 'Thêm vào lộ trình',
+    useSaved: 'Dùng điểm đã lưu',
+    savedDestination: 'Đã thêm {{name}} vào lộ trình.',
+  },
   common: {
     appName: 'Wolfari',
     tagline: 'Lên kế hoạch thông minh. Đi cùng nhau.',
@@ -407,7 +448,7 @@ export const vi = {
       created: 'Đã tạo chuyến đi “{{name}}”.',
       destinations: 'Điểm đến (không bắt buộc)',
       destinationsPlaceholder: 'Gõ tên rồi nhấn Enter, vd: Hội An',
-      destinationsHint: 'Tạo xong, Wolfari tìm và thêm các điểm này vào lộ trình.',
+      destinationsHint: 'Sau khi tạo chuyến, bạn sẽ chọn từng địa điểm để thêm vào lộ trình.',
       destinationsFull: 'Tối đa {{count}} điểm đến, bạn thêm tiếp trong lộ trình nhé.',
       addDestination: 'Thêm điểm đến',
       removeChip: 'Bỏ {{name}}',
@@ -610,6 +651,7 @@ export const vi = {
       ledger: 'Sổ quỹ',
     },
     kpi: {
+      incomplete: 'Chưa tải đủ dữ liệu.',
       owe: 'Bạn cần đóng',
       oweNote: 'Các khoản góp quỹ chưa xong',
       oweCount_one: '{{count}} khoản đang chờ',
@@ -708,6 +750,23 @@ export const vi = {
       destinationDone: 'Đã xác nhận tài khoản nhận tiền.',
     },
     expenseForm: {
+      future: 'Ngày chi không thể sau hôm nay theo múi giờ chuyến đi.',
+      retrySame: 'Chưa xác nhận được kết quả. Thử lại để tiếp tục đúng khoản chi này.',
+      reviewList: 'Xem lại danh sách khoản chi',
+      checkStatus: 'Kiểm tra trạng thái',
+      lockedDraft: 'Mở “Thêm khoản chi” để kiểm tra lần gửi trước.',
+      recovery: {
+        review:
+          'Khoản chi cần được đối soát. Hãy liên hệ bộ phận hỗ trợ và kiểm tra lại trạng thái trước khi ghi tiếp.',
+        draft: 'Đã lưu nháp nhưng chưa gửi được. Mở khoản chi trong danh sách để gửi lại.',
+        recorded:
+          'Hệ thống đã ghi nhận thao tác trước. Kiểm tra khoản chi trong danh sách và gửi bản nháp nếu cần.',
+        failed:
+          'Thao tác trước không thành công. Kiểm tra bản nháp trong danh sách trước khi tạo mới.',
+        missing: 'Chưa tìm thấy kết quả lần lưu trước. Hãy kiểm tra danh sách để tránh nhập trùng.',
+        pending: 'Khoản chi trước đang được xử lý. Hãy kiểm tra lại sau.',
+        unknown: 'Chưa xác minh được khoản chi trước. Vui lòng thử lại khi có kết nối.',
+      },
       open: 'Thêm khoản chi',
       title: 'Khoản chi mới',
       description: 'Ghi lại khoản chi để thủ quỹ duyệt và trả từ quỹ chung.',
@@ -1133,6 +1192,14 @@ export const vi = {
     allReadBody: 'Khi chuyến đi có tin mới, Wolfari sẽ báo bạn ngay.',
   },
   itinerary: {
+    dss: {
+      tools: 'Trợ lý lịch trình',
+      optimize: 'Tối ưu lịch',
+      validate: 'Kiểm tra lịch',
+      refit: 'Căn lại bản đồ',
+      current: 'Lịch hiện tại',
+      proposed: 'Lịch đề xuất',
+    },
     views: { label: 'Cách xem lịch trình', route: 'Lộ trình', days: 'Theo ngày' },
     conflict: 'Lịch trình vừa được người khác cập nhật. Đã tải lại bản mới nhất, bạn thử lại nhé.',
     duration: { minutes: '{{minutes}} phút', hours: '{{hours}} giờ {{minutes}}' },
@@ -1179,6 +1246,8 @@ export const vi = {
       emptyBody: 'Tìm một địa điểm bên dưới để bắt đầu vẽ lộ trình cho chuyến đi.',
     },
     search: {
+      submit: 'Tìm theo tên',
+      confirmShort: 'Nhấn Enter hoặc bấm kính lúp để tìm tên ngắn.',
       label: 'Tìm điểm đến',
       placeholder: 'Thêm điểm đến mới…',
       searching: 'Đang tìm…',
@@ -1217,6 +1286,10 @@ export const vi = {
     },
   },
   weather: {
+    observations: 'Xem thời tiết đã qua',
+    earlier: 'Ngày trước',
+    later: 'Ngày sau',
+    limited: 'Đã đạt giới hạn xem thời tiết. Vui lòng thử lại sau.',
     title: 'Dự báo thời tiết',
     summary: '{{range}}C',
     rain: 'khả năng mưa {{percent}}%',
@@ -1239,6 +1312,15 @@ export const vi = {
     uvLabel: 'Chỉ số UV',
   },
   tripMap: {
+    cluster: 'Xem cụm {{count}} địa điểm',
+    legs: {
+      loading: 'Đang tìm đường…',
+      noRoute: 'Một số chặng không có đường phù hợp.',
+      unavailable: 'Tạm chưa có dịch vụ chỉ đường cho phương tiện này.',
+      limited: 'Đã đạt giới hạn tìm đường. Vui lòng thử lại sau.',
+      failed: 'Chưa tải được một số chặng.',
+      missing: 'Một số chặng thiếu tọa độ.',
+    },
     title: 'Bản đồ chuyến đi',
     places_one: '{{count}} địa điểm',
     places_other: '{{count}} địa điểm',
@@ -1262,7 +1344,21 @@ export const vi = {
     },
     explore: {
       heading: 'Khám phá quanh chuyến đi',
-      intro: 'Gợi ý trong khung bản đồ. Kéo hoặc phóng to bản đồ để xem nơi khác.',
+      intro: 'Chọn loại địa điểm hoặc nhập tên để tìm trong khung bản đồ.',
+      keyword: 'Tên địa điểm (không bắt buộc)',
+      minimum: 'Nhập ít nhất 2 ký tự hoặc để trống.',
+      submit: 'Tìm trong vùng này',
+      ready: 'Bấm “Tìm trong vùng này” để xem gợi ý.',
+      previous: 'Đây là gợi ý từ vùng trước. Tìm lại trong vùng này để thêm địa điểm.',
+      truncated: 'Đang hiển thị một phần kết quả. Phóng to hoặc nhập tên để tìm cụ thể hơn.',
+      allAdded: 'Các gợi ý này đều đã có trong chuyến đi.',
+      sourceError: 'Chưa truy cập được nguồn địa điểm. Vui lòng thử lại sau.',
+      catalogError: 'Chưa tải được danh mục địa điểm. Vui lòng thử lại sau.',
+      photoError: 'Ảnh chưa tải được. Bạn vẫn có thể chọn địa điểm.',
+      partialSource: 'Một số nguồn dữ liệu chưa phản hồi. Kết quả có thể chưa đầy đủ.',
+      stale: 'Đây là kết quả cũ. Hãy tải lại trước khi thêm địa điểm.',
+      limited: 'Đã đạt giới hạn tìm địa điểm. Vui lòng thử lại sau.',
+      unsupported: 'Máy chủ chưa hỗ trợ tìm theo tên trong vùng. Xóa từ khóa để xem theo loại.',
       categoryLabel: 'Loại địa điểm',
       categories: {
         tourism: 'Tham quan',

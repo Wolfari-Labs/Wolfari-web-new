@@ -49,8 +49,7 @@
   flex-direction: column;
   overflow: hidden;
   border-radius: 20px;
-  transform: translate(-50%, -50%);
-  translate: none;
+  translate: -50% -50%;
 }
 
 .libraryDialog > div:first-child {
@@ -336,7 +335,7 @@
     max-height: 100dvh;
     padding: 18px;
     border-radius: 0;
-    transform: none;
+    translate: none;
   }
 
   .libraryResults {

@@ -11,6 +11,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { AlertTriangle, ImagePlus, Route, Wallet } from '@/components/brand/icons';
+import { PendingDestinations } from './pending-destinations';
 import { Button } from '@/components/ui/button';
 import { isPending } from '@/features/crew/crew-model';
 import { InviteDialog } from '@/features/crew/components/crew-dialogs';
@@ -104,18 +105,6 @@ function Unfinished({
         />
       ),
     },
-    created.placesFailed.length > 0 && {
-      key: 'places',
-      text: t('trips.welcome.placesFailed', { names: created.placesFailed.join(', ') }),
-      action: (
-        <Button size="sm" variant="secondary" asChild>
-          <Link to="../explore" relative="path">
-            <MapPinned aria-hidden="true" />
-            {t('trips.welcome.placesAction')}
-          </Link>
-        </Button>
-      ),
-    },
   ].filter((row) => Boolean(row)) as { key: string; text: string; action: ReactNode }[];
   if (rows.length === 0) return null;
   return (
@@ -180,6 +169,7 @@ export function TripWelcome({
       </div>
 
       <Unfinished trip={trip} created={created} onSettings={onSettings} />
+      <PendingDestinations key={trip.id} trip={trip} initial={created.pendingDestinations} />
 
       <div>
         <p className="mb-2 text-xs font-bold tracking-[0.08em] text-muted-foreground uppercase">

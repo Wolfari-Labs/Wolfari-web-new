@@ -8,13 +8,15 @@ export function TripOverlapNotice({
   startDate,
   endDate,
   excludeId,
+  timeZone,
 }: {
   startDate: string;
   endDate: string;
   excludeId?: string;
+  timeZone?: string;
 }) {
   const { t, i18n } = useTranslation();
-  const overlaps = useTripOverlaps(startDate, endDate, excludeId);
+  const overlaps = useTripOverlaps(startDate, endDate, excludeId, timeZone);
   if (overlaps.unavailable) {
     return (
       <p role="status" className="text-sm text-muted-foreground">

@@ -26,6 +26,7 @@ export class ApiError extends Error {
   readonly details: unknown;
   readonly retryable: boolean;
   readonly correlationId: string | null;
+  readonly retryAfterSeconds: number | null;
 
   constructor(options: {
     status: number;
@@ -34,6 +35,7 @@ export class ApiError extends Error {
     details?: unknown;
     retryable?: boolean;
     correlationId?: string | null;
+    retryAfterSeconds?: number | null;
   }) {
     super(options.message ?? options.code);
     this.name = 'ApiError';
@@ -42,6 +44,7 @@ export class ApiError extends Error {
     this.details = options.details ?? null;
     this.retryable = options.retryable ?? false;
     this.correlationId = options.correlationId ?? null;
+    this.retryAfterSeconds = options.retryAfterSeconds ?? null;
   }
 
   static network(cause: unknown) {
@@ -210,6 +213,18 @@ async function send(path: string, options: RequestOptions, accept: string): Prom
   }
 }
 
+function retryAfterSeconds(header: string | null): number | null {
+  if (!header) return null;
+  if (/^\d+$/.test(header)) {
+    const seconds = Number(header);
+    return Number.isSafeInteger(seconds) ? seconds : null;
+  }
+  // Retry-After can also be an HTTP date. Date.parse treats some invalid numbers as dates.
+  if (!/^[A-Za-z]{3}, /.test(header)) return null;
+  const date = Date.parse(header);
+  return Number.isFinite(date) ? Math.max(0, Math.ceil((date - Date.now()) / 1000)) : null;
+}
+
 async function toError(response: Response): Promise<ApiError> {
   let envelope: ErrorEnvelope = {};
   try {
@@ -217,15 +232,16 @@ async function toError(response: Response): Promise<ApiError> {
   } catch {
     // Non-JSON error body (for example a proxy page): keep the HTTP status only.
   }
-  const error = envelope.error ?? {};
+  const error = envelope?.error ?? {};
   return new ApiError({
     status: response.status,
     code: typeof error.code === 'string' ? error.code : `HTTP_${response.status}`,
     message: typeof error.message === 'string' ? error.message : undefined,
     details: error.details,
     retryable: error.retryable === true,
+    retryAfterSeconds: retryAfterSeconds(response.headers.get('Retry-After')),
     correlationId:
-      typeof envelope.meta?.correlation_id === 'string' ? envelope.meta.correlation_id : null,
+      typeof envelope?.meta?.correlation_id === 'string' ? envelope.meta.correlation_id : null,
   });
 }
 

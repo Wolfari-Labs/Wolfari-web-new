@@ -17,6 +17,27 @@ describe('readConfig', () => {
     expect(readConfig({})).toEqual({
       dataMode: 'api',
       features: { tasks: false, aiPlanner: false, discover: false, share: false, admin: false },
+      travelDss: { optimize: false, validate: false },
+    });
+  });
+  it('opts into each Travel DSS endpoint independently and never in mock mode', () => {
+    const optimize = { VITE_TRAVEL_DSS_OPTIMIZE: 'true' };
+    const validate = { VITE_TRAVEL_DSS_VALIDATE: 'true' };
+    expect(readConfig(optimize).travelDss).toEqual({ optimize: true, validate: false });
+    expect(readConfig(validate).travelDss).toEqual({ optimize: false, validate: true });
+    expect(readConfig({ ...optimize, ...validate }).travelDss).toEqual({
+      optimize: true,
+      validate: true,
+    });
+    expect(readConfig({ ...optimize, ...validate, VITE_DATA_MODE: 'mock' }).travelDss).toEqual({
+      optimize: false,
+      validate: false,
+    });
+    expect(
+      readConfig({ VITE_TRAVEL_DSS_OPTIMIZE: '1', VITE_TRAVEL_DSS_VALIDATE: 'TRUE' }).travelDss,
+    ).toEqual({
+      optimize: false,
+      validate: false,
     });
   });
   it('turns mock-only features on in mock mode, and explicit flags win', () => {

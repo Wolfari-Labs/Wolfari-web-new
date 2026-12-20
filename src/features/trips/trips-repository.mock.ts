@@ -19,8 +19,9 @@ export function mockTrip(
   lifecycle: Trip['lifecycle'],
   description: string | null,
   budget: string | null,
+  timezone = TRIP_TIMEZONE,
 ): Trip {
-  const range = tripRange(startDate, endDate);
+  const range = tripRange(startDate, endDate, timezone);
   const id = `10000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
   return {
     id,
@@ -29,7 +30,7 @@ export function mockTrip(
     public_description: null,
     start_at: range.start_at,
     end_at: range.end_at,
-    timezone: TRIP_TIMEZONE,
+    timezone,
     lifecycle,
     archived_at: null,
     budget_amount: budget,
@@ -304,6 +305,7 @@ export function createMockTripsRepository(seed: Trip[] = MOCK_TRIPS): MockTripsR
         'UPCOMING',
         input.description?.trim() || null,
         input.budgetAmount ?? null,
+        input.timezone,
       );
       trips = [trip, ...trips];
       return trip;
@@ -317,7 +319,9 @@ export function createMockTripsRepository(seed: Trip[] = MOCK_TRIPS): MockTripsR
       )
         throw new ApiError({ status: 409, code: 'VERSION_CONFLICT' });
       const range =
-        change.startDate && change.endDate ? tripRange(change.startDate, change.endDate) : {};
+        change.startDate && change.endDate
+          ? tripRange(change.startDate, change.endDate, current.timezone)
+          : {};
       const next: Trip = {
         ...current,
         ...(change.name !== undefined ? { name: change.name.trim() } : {}),

@@ -11,6 +11,7 @@ import { inVietnam } from './pin-model';
 import { clearedTimes } from './reorder-model';
 import { haversineKm, pathKm } from './route-order-model';
 import { readSuggestions, type SuggestionKind, type SuggestionStatus } from './suggestions-model';
+import { EXPLORE_LIMIT, isSelectedPlace, type PlacePage } from './plan-repository';
 import type {
   Activity,
   Coordinate,
@@ -198,6 +199,24 @@ function placeResult(tripId: string, seed: Seed): PlaceResult {
   };
 }
 
+function catalogPage(tripId: string, seeds: Seed[], limit: number, scope?: string): PlacePage {
+  return {
+    items: seeds.slice(0, limit).map((seed) => placeResult(tripId, seed)),
+    meta: {
+      status: seeds.length ? 'SUCCESS' : 'NO_RESULT',
+      stale: false,
+      warnings: [],
+      bbox_truncated: seeds.length > limit,
+      ...(scope ? { scope } : {}),
+    },
+  };
+}
+
+function matchingPlaces(q: string) {
+  const terms = foldText(q).split(/\s+/).filter(Boolean);
+  return CATALOGUE.filter(([name]) => terms.every((term) => foldText(name).includes(term)));
+}
+
 const placeId = (seed: Seed) => `wolfari:${foldText(seed[0]).replaceAll(' ', '-')}`;
 
 function location(trip: Trip, seed: Seed, id: string, version: number): Location {
@@ -312,6 +331,7 @@ function seedPlan(trip: Trip): Plan {
       dress_codes_write: true,
       dress_code_images_write: true,
       locations_write: true,
+      locations_reorder: true,
       packing_write: true,
     },
     permissions: { can_read: true, can_edit: trip.lifecycle !== 'ARCHIVED', can_complete: true },
@@ -691,12 +711,31 @@ export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanReposi
       )
         throw invalid();
       let saved = updated;
-      write(tripId, version, (plan, next) => ({
-        ...plan,
-        activities: plan.activities.map((activity) =>
+      write(tripId, version, (plan, next) => {
+        const activities = plan.activities.map((activity) =>
           activity.id === activityId ? (saved = { ...updated, plan_version: next }) : activity,
-        ),
-      }));
+        );
+        if (change.position === undefined) return { ...plan, activities };
+        if (
+          !Number.isInteger(change.position) ||
+          change.position < 0 ||
+          change.position >= activities.length
+        ) {
+          throw invalid();
+        }
+        const rest = activities
+          .filter((activity) => activity.id !== activityId)
+          .sort((a, b) => a.position - b.position);
+        rest.splice(change.position, 0, saved);
+        return {
+          ...plan,
+          activities: rest.map((activity, position) => {
+            const entry = { ...activity, position };
+            if (entry.id === activityId) saved = entry;
+            return entry;
+          }),
+        };
+      });
       return saved;
     },
     async reorderActivities(tripId, version, activityIds) {
@@ -756,24 +795,27 @@ export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanReposi
       return updated;
     },
     async searchPlaces(tripId, { q }) {
-      const terms = foldText(q).split(/\s+/).filter(Boolean);
-      return CATALOGUE.filter(([name]) => terms.every((term) => foldText(name).includes(term)))
-        .slice(0, 8)
-        .map((seed) => placeResult(tripId, seed));
+      return catalogPage(tripId, matchingPlaces(q), 8).items;
     },
-    async explorePlaces(tripId, { bbox: [west, south, east, north], category }) {
-      return CATALOGUE.filter(
+    async searchPlacePage(tripId, { q, nationwide }) {
+      return catalogPage(tripId, matchingPlaces(q), 8, nationwide ? 'nationwide' : undefined);
+    },
+    async explorePlaces(tripId, { bbox: [west, south, east, north], category, q }) {
+      const visible = matchingPlaces(q ?? '').filter(
         (seed) =>
           seedCategory(seed) === category &&
           seed[2] >= west &&
           seed[2] <= east &&
           seed[1] >= south &&
           seed[1] <= north,
-      ).map((seed) => placeResult(tripId, seed));
+      );
+      return catalogPage(tripId, visible, EXPLORE_LIMIT, q ? 'viewport' : undefined);
     },
     async selectPlace(tripId, version, selectionToken) {
       const seed = CATALOGUE.find(([name]) => selectionToken === `${tripId}|${name}`);
       if (!seed) throw invalid();
+      requireEditor(tripId);
+      if (isSelectedPlace(current(tripId).selected_locations, placeResult(tripId, seed))) return;
       const trip = tripOf(tripId);
       write(tripId, version, (plan, next) => ({
         ...plan,
@@ -840,25 +882,33 @@ export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanReposi
       return saved;
     },
     async removeLocation(tripId, version, locationId) {
-      write(tripId, version, (plan) => ({
-        ...plan,
-        selected_locations: plan.selected_locations.filter((item) => item.id !== locationId),
-        activities: plan.activities.map((item) =>
-          item.selected_location_id === locationId ? { ...item, selected_location_id: null } : item,
-        ),
-      }));
+      requireEditor(tripId);
+      write(tripId, version, (plan) => {
+        if (!plan.selected_locations.some((item) => item.id === locationId)) throw notFound();
+        if (plan.activities.some((item) => item.selected_location_id === locationId))
+          throw new ApiError({ status: 409, code: 'STATE_CONFLICT' });
+        return {
+          ...plan,
+          selected_locations: plan.selected_locations.filter((item) => item.id !== locationId),
+        };
+      });
     },
     async reorderLocations(tripId, version, locationIds) {
       requireEditor(tripId);
-      const places = current(tripId).selected_locations;
+      const currentPlan = current(tripId);
+      if (currentPlan.plan_version !== version)
+        throw new ApiError({ status: 409, code: 'VERSION_CONFLICT' });
+      const places = currentPlan.selected_locations;
       const byId = new Map(places.map((place) => [place.id, place]));
       // Like the server: every location exactly once.
       if (
+        !locationIds.length ||
         locationIds.length !== places.length ||
         new Set(locationIds).size !== locationIds.length ||
         locationIds.some((id) => !byId.has(id))
       )
         throw new ApiError({ status: 400, code: 'VALIDATION_FAILED', retryable: false });
+      if (locationIds.every((id, index) => places[index]?.id === id)) return version;
       return write(tripId, version, (plan) => ({
         ...plan,
         selected_locations: locationIds.flatMap((id) => byId.get(id) ?? []),

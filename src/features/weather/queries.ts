@@ -26,6 +26,45 @@ export interface ForecastRequest {
   point: Coordinate | null;
 }
 
+// One queue per repository. TanStack Query coalesces identical requests before they enter it.
+const queues = new WeakMap<object, { active: number; waiting: Set<() => void> }>();
+const PARALLEL_FORECASTS = 3;
+
+export async function withWeatherSlot<T>(
+  owner: object,
+  signal: AbortSignal,
+  read: () => Promise<T>,
+) {
+  signal.throwIfAborted();
+  const queue = queues.get(owner) ?? { active: 0, waiting: new Set<() => void>() };
+  queues.set(owner, queue);
+  if (queue.active < PARALLEL_FORECASTS) queue.active++;
+  else {
+    await new Promise<void>((resolve, reject) => {
+      const run = () => {
+        signal.removeEventListener('abort', cancel);
+        resolve();
+      };
+      const cancel = () => {
+        queue.waiting.delete(run);
+        reject(signal.reason);
+      };
+      queue.waiting.add(run);
+      signal.addEventListener('abort', cancel, { once: true });
+    });
+  }
+  try {
+    signal.throwIfAborted();
+    return await read();
+  } finally {
+    const next = queue.waiting.values().next().value;
+    if (next) {
+      queue.waiting.delete(next);
+      next();
+    } else queue.active--;
+  }
+}
+
 /**
  * One forecast per (point, date). Days beyond the forecast window or without a place are never
  * requested, so a far-off trip costs no calls. Forecasts change slowly: kept fresh for 3 hours.
@@ -44,7 +83,7 @@ export function useForecasts(requests: ForecastRequest[], timeZone: string) {
       queryFn: ({ signal }: { signal: AbortSignal }) => {
         // Only runs when enabled, which requires a point.
         if (!point) throw new Error('No place to forecast');
-        return weather.forecast(point, date, signal);
+        return withWeatherSlot(weather, signal, () => weather.forecast(point, date, signal));
       },
       enabled: Boolean(point) && hasWeather(date, timeZone),
       staleTime: (isPastDay(date, timeZone) ? 24 : 3) * 3_600_000,

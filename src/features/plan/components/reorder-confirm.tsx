@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogActions, DialogContent } from '@/components/ui/dialog';
 import { localTime } from '../itinerary-model';
+import { useSaveCheck } from '../dss/save-check';
 import type { Activity } from '../plan-repository';
 
 /**
@@ -22,7 +23,8 @@ export function ReorderConfirm({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const review = useSaveCheck();
   return (
     <Dialog open={cleared.length > 0} onOpenChange={(open) => !open && onCancel()}>
       <DialogContent
@@ -31,6 +33,13 @@ export function ReorderConfirm({
 
         badge={{ icon: 'clock', tone: 'warning' }}
       >
+        {review && (
+          <p className="mb-3 text-sm">
+            {i18n.language.startsWith('en')
+              ? 'DSS cannot check a move that clears saved times.'
+              : 'DSS chưa kiểm tra được thao tác làm mất giờ đã đặt.'}
+          </p>
+        )}
         <ul className="mb-5 grid gap-1.5 text-sm">
           {cleared.map((activity) => (
             <li key={activity.id} className="flex items-center gap-2">

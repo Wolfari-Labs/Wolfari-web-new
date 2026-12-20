@@ -14,6 +14,48 @@ import { adminEn } from './admin.en';
 import type { Messages } from './vi';
 
 export const en: Messages = {
+  planSafety: {
+    review: 'Review changes',
+    reviewHint: 'A newer version is available. Review the changes before saving again.',
+    before: 'Original · {{value}}',
+    latest: 'Latest · {{value}}',
+    mine: 'My draft · {{value}}',
+    schedule: 'Dates and times',
+    invalidSlot: 'Choose a valid local time within this trip and check the selected place.',
+    ends: 'Ends on {{day}} at {{clock}}.',
+    deleteTitle: 'Delete “{{title}}”?',
+    deleteBody:
+      'This removes the activity and its notes from the shared itinerary. Reminders for the deleted activity will no longer be sent.',
+    deleteOutfits:
+      'These activity-specific dress codes will stop applying and any open polls for them will be cancelled · {{items}}',
+    outfitsUnavailable:
+      'Could not check dress codes. Deleting this activity ends its own dress codes and cancels their open polls.',
+    deleteConfirm: 'Delete activity',
+    changed:
+      'The itinerary or your permissions changed. Review the latest details before continuing.',
+    fixedTime: 'Start times determine this order. Edit the activity time first.',
+    routeLimited: 'Route request limit reached',
+    routeFailed: 'Route could not be loaded',
+    inUse: 'Cannot remove {{name}} from the route yet',
+    detach: 'Change or clear the place on these activities first.',
+    pending: 'Destinations to confirm',
+    destinationHint:
+      'A city or province name starts a search. Choose a specific place and check the address before adding it. Unconfirmed names stay in this browser tab.',
+    choose: 'Choose a place',
+    skip: 'Skip',
+    skipName: 'Skip {{name}}',
+    findDestination: 'Find a place for {{name}}',
+    refine: 'Refine the search for {{name}}',
+    search: 'Search',
+    searchFailed: 'Fresh results are unavailable. Search again or choose later.',
+    noResult: 'No results for {{name}}. Try a more specific place name.',
+    unknownProvince: 'Province unknown',
+    pick: 'Add {{name}} {{address}} to the route',
+    already: 'Use saved place {{name}} {{address}}',
+    add: 'Add to route',
+    useSaved: 'Use saved place',
+    savedDestination: 'Added {{name}} to the route.',
+  },
   common: {
     appName: 'Wolfari',
     tagline: 'Plan smarter. Travel together.',
@@ -407,7 +449,7 @@ export const en: Messages = {
       created: 'Trip “{{name}}” created.',
       destinations: 'Destinations (optional)',
       destinationsPlaceholder: 'Type a name and press Enter, e.g. Hoi An',
-      destinationsHint: 'Once created, Wolfari finds these and adds them to the route.',
+      destinationsHint: 'After creating the trip, choose which places to add to your route.',
       destinationsFull: 'Up to {{count}} destinations here; add more in the route.',
       addDestination: 'Add destination',
       removeChip: 'Remove {{name}}',
@@ -611,6 +653,7 @@ export const en: Messages = {
       ledger: 'Ledger',
     },
     kpi: {
+      incomplete: 'Data unavailable.',
       owe: 'You owe',
       oweNote: 'Contributions not done yet',
       oweCount_one: '{{count}} waiting',
@@ -709,6 +752,22 @@ export const en: Messages = {
       destinationDone: 'Receiving account confirmed.',
     },
     expenseForm: {
+      future: 'The expense date cannot be later than today in the trip time zone.',
+      retrySame: 'The result is uncertain. Retry to continue this same expense.',
+      reviewList: 'Review expense list',
+      checkStatus: 'Check status',
+      lockedDraft: 'Open “Add expense” to check the previous submission.',
+      recovery: {
+        review:
+          'This expense needs manual review. Contact support and check its status before recording another expense.',
+        draft: 'Your draft was saved but could not be submitted. Submit it from the expense list.',
+        recorded:
+          'The previous action was recorded. Check the expense list and submit the draft if needed.',
+        failed: 'The previous action failed. Check your drafts before creating another expense.',
+        missing: 'The previous result was not found. Check the expense list to avoid a duplicate.',
+        pending: 'The previous expense is still being processed. Check again later.',
+        unknown: 'The previous expense could not be verified. Retry when connected.',
+      },
       open: 'Add expense',
       title: 'New expense',
       description: 'Record an expense for the holder to approve and pay from the fund.',
@@ -1132,6 +1191,14 @@ export const en: Messages = {
     allReadBody: 'When there is news from your trips, Wolfari will let you know.',
   },
   itinerary: {
+    dss: {
+      tools: 'Itinerary assistant',
+      optimize: 'Optimize itinerary',
+      validate: 'Check itinerary',
+      refit: 'Fit map',
+      current: 'Current itinerary',
+      proposed: 'Proposed itinerary',
+    },
     views: { label: 'Itinerary view', route: 'Route', days: 'Day by day' },
     conflict: 'Someone else just updated the plan. The latest version is loaded; please try again.',
     duration: { minutes: '{{minutes}} min', hours: '{{hours}} h {{minutes}}' },
@@ -1178,6 +1245,8 @@ export const en: Messages = {
       emptyBody: 'Search for a place below to start drawing your route.',
     },
     search: {
+      submit: 'Search by name',
+      confirmShort: 'Press Enter or tap the search icon to look up a short name.',
       label: 'Find a destination',
       placeholder: 'Add a new destination…',
       searching: 'Searching…',
@@ -1216,6 +1285,10 @@ export const en: Messages = {
     },
   },
   weather: {
+    observations: 'Show past weather',
+    earlier: 'Earlier dates',
+    later: 'Later dates',
+    limited: 'Weather request limit reached. Try again later.',
     title: 'Weather forecast',
     summary: '{{range}}C',
     rain: '{{percent}}% chance of rain',
@@ -1238,6 +1311,15 @@ export const en: Messages = {
     uvLabel: 'UV index',
   },
   tripMap: {
+    cluster: 'View cluster of {{count}} places',
+    legs: {
+      loading: 'Finding routes…',
+      noRoute: 'No route was found for some legs.',
+      unavailable: 'Routing is unavailable for this mode of travel.',
+      limited: 'Route request limit reached. Try again later.',
+      failed: 'Some routes could not be loaded.',
+      missing: 'Some legs are missing coordinates.',
+    },
     title: 'Trip map',
     places_one: '{{count}} place',
     places_other: '{{count}} places',
@@ -1261,7 +1343,22 @@ export const en: Messages = {
     },
     explore: {
       heading: 'Explore around your trip',
-      intro: 'Ideas in the map view. Move or zoom the map to look elsewhere.',
+      intro: 'Choose a category or enter a name to search this map area.',
+      keyword: 'Place name (optional)',
+      minimum: 'Enter at least 2 characters or leave this blank.',
+      submit: 'Search this area',
+      ready: 'Choose “Search this area” to see suggestions.',
+      previous: 'These suggestions are from the previous area. Search this area to add a place.',
+      truncated: 'Only some results are shown. Zoom in or type a name to narrow your search.',
+      allAdded: 'All of these suggestions are already in the trip.',
+      sourceError: 'The place service is unavailable. Try again later.',
+      catalogError: 'The place catalogue is unavailable. Try again later.',
+      photoError: 'Photos are unavailable. You can still choose a place.',
+      partialSource: 'Some sources are unavailable. Results may be incomplete.',
+      stale: 'These are older results. Refresh before adding a place.',
+      limited: 'Place search limit reached. Try again later.',
+      unsupported:
+        'This server cannot search by name within an area. Clear the name to browse by category.',
       categoryLabel: 'Kind of place',
       categories: {
         tourism: 'Sights',

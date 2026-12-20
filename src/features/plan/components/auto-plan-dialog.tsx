@@ -19,7 +19,7 @@ import {
 } from '../auto-plan-model';
 import { formatPlanDay } from '../format';
 import type { Plan } from '../plan-repository';
-import { planKeys } from '../queries';
+import { planKeys, refreshPlanAndTrip } from '../queries';
 import { PlaneProgress } from '@/components/brand/motion';
 
 const PACES: Pace[] = ['relaxed', 'balanced', 'packed'];
@@ -72,7 +72,7 @@ export function AutoPlanButton({
         queryClient.setQueryData(planKeys.writeConflict(tripId), true);
       toast({ title: t(errorMessageKey(error)), tone: 'error' });
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: planKeys.plan(tripId) }),
+    onSettled: () => refreshPlanAndTrip(queryClient, tripId),
   });
 
   const byDay = new Map<string, DraftStop[]>();

@@ -29,8 +29,8 @@
   overflow: hidden;
   border-radius: 20px;
   background: var(--surface);
-  transform: translate(-50%, -50%);
-  translate: none;
+  /* Use the same positioning property as DialogContent to avoid a second offset. */
+  translate: -50% -50%;
   box-shadow: 0 25px 65px #263b3630;
 }
 
@@ -958,8 +958,7 @@
   max-height: 90dvh;
   padding: 25px;
   border-radius: 20px;
-  transform: translate(-50%, -50%);
-  translate: none;
+  translate: -50% -50%;
 }
 
 .sheet > div:first-child h2 {
@@ -1064,8 +1063,7 @@
   max-height: 90dvh;
   padding: 24px;
   border-radius: 19px;
-  transform: translate(-50%, -50%);
-  translate: none;
+  translate: -50% -50%;
 }
 
 .confirmation > p {
@@ -1178,7 +1176,7 @@
     max-height: 100dvh;
     border: 0;
     border-radius: 0;
-    transform: none;
+    translate: none;
   }
 
   .dialog > div:first-child {

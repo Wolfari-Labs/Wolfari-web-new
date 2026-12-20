@@ -28,13 +28,22 @@ import { AlertTriangle, Clock3, MapPin, Pencil, Trash2 } from '@/components/bran
 import { toast } from '@/components/ui/toaster';
 import { errorMessageKey } from '@/components/ui/states';
 import { cn } from '@/lib/utils';
-import { activityDate, localTime, zonedInstant, type Stop } from '../itinerary-model';
+import { config } from '@/lib/config';
+import { useSaveCheck } from '../dss/save-check';
+import { beginEdit, type ActivityDraft } from '../activity-form-model';
+import { DeleteActivityDialog } from './delete-activity-dialog';
+import {
+  activityDate,
+  hasLocalTime,
+  localDate,
+  localTime,
+  zonedInstant,
+  type Stop,
+} from '../itinerary-model';
 import type { Activity, Plan, RouteMode } from '../plan-repository';
 import {
   isVersionConflict,
   useCreateActivity,
-  planKeys,
-  useDeleteActivity,
   useMoveActivityToDay,
   usePlanWriteConflict,
   useReorderActivities,
@@ -46,9 +55,10 @@ import {
   changeToDay,
   clearedTimes,
   dragInDay,
+  fixedTimePair,
   insertInDay,
   moveInDay,
-  previewMove,
+  matchesDayPreview,
 } from '../reorder-model';
 import { suggestDayOrder } from '../route-order-model';
 import { useForecasts } from '@/features/weather/queries';
@@ -77,6 +87,7 @@ const rowAction =
 
 function ActivityRow({
   tripId,
+  visitNumber,
   activity,
   stop,
   timeZone,
@@ -89,6 +100,7 @@ function ActivityRow({
   moving,
   onMove,
   onEdit,
+  onDelete,
   container,
   draggable,
   dresscode,
@@ -97,6 +109,7 @@ function ActivityRow({
   activity: Activity;
   /** The list it sits in: a trip date, or UNSCHEDULED. */
   container: string;
+  visitNumber?: number;
   /** Can be picked up and dragged (editors, while no move is saving). */
   draggable: boolean;
   /** Schedule conflicts that name this activity, already worded. */
@@ -113,11 +126,11 @@ function ActivityRow({
   moving: boolean;
   onMove: (offset: -1 | 1) => void;
   onEdit: () => void;
+  onDelete: () => void;
   dresscode?: ReactNode;
 }) {
   const { t } = useTranslation();
   const toggle = useToggleActivity(tripId);
-  const remove = useDeleteActivity(tripId);
   const failed = useFailure();
   const done = activity.status === 'COMPLETED';
   const {
@@ -136,6 +149,8 @@ function ActivityRow({
   return (
     <li
       ref={setNodeRef}
+      id={'activity-' + activity.id}
+      tabIndex={-1}
       style={{
         transform: CSS.Translate.toString(transform),
         transition: transition,
@@ -193,7 +208,7 @@ function ActivityRow({
         {stop && (
           <span className="mt-0.5 inline-flex max-w-full items-center gap-1 text-xs text-muted-foreground">
             <span className="grid size-4 shrink-0 place-items-center rounded-full bg-primary text-[9px] font-extrabold text-primary-foreground">
-              {stop.number}
+              {visitNumber ?? stop.number}
             </span>
             <span className="truncate">{stop.location.name}</span>
           </span>
@@ -247,15 +262,11 @@ function ActivityRow({
           <button
             type="button"
             aria-label={t('itinerary.days.delete', { title: activity.title })}
-            disabled={remove.isPending}
-            onClick={() => remove.mutate(activity.id, { onError: failed })}
+            disabled={moving}
+            onClick={onDelete}
             className={cn(rowAction, 'hover:bg-danger-soft hover:text-danger')}
           >
-            {remove.isPending ? (
-              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <Trash2 className="size-4" aria-hidden="true" />
-            )}
+            <Trash2 className="size-4" aria-hidden="true" />
           </button>
         </span>
       )}
@@ -294,6 +305,7 @@ function AddActivity({
 }) {
   const { t } = useTranslation();
   const create = useCreateActivity(tripId);
+  const review = useSaveCheck();
   const failed = useFailure();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
@@ -321,31 +333,38 @@ function AddActivity({
   const endsAt = startsAt
     ? new Date(Math.min(Date.parse(startsAt) + 3_600_000, Date.parse(tripEndsAt))).toISOString()
     : null;
+  const invalidTime = Boolean(
+    startsAt &&
+    endsAt &&
+    (!hasLocalTime(startsAt, date, time, timeZone) || Date.parse(endsAt) <= Date.parse(startsAt)),
+  );
   const clash =
-    startsAt && endsAt ? overlapsWith(activities, date, startsAt, endsAt, timeZone)[0] : undefined;
+    !invalidTime && startsAt && endsAt
+      ? overlapsWith(activities, date, startsAt, endsAt, timeZone)[0]
+      : undefined;
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!title.trim()) return;
-    create.mutate(
-      {
-        title,
-        activityType: 'OTHER',
-        scheduledDate: time ? null : date,
-        startsAt,
-        endsAt,
-        selectedLocationId: stopId || null,
-        position,
+    if (!title.trim() || invalidTime || create.isPending) return;
+    const input = {
+      title,
+      activityType: 'OTHER',
+      scheduledDate: time ? null : date,
+      startsAt,
+      endsAt,
+      selectedLocationId: stopId || null,
+      position,
+    };
+    if (review && !(await review({ kind: 'create', input }))) return;
+    create.mutate(input, {
+      onSuccess: () => {
+        setTitle('');
+        setTime('');
+        setStopId('');
+        setOpen(false);
       },
-      {
-        onSuccess: () => {
-          setTitle('');
-          setTime('');
-          setOpen(false);
-        },
-        onError: failed,
-      },
-    );
+      onError: failed,
+    });
   }
 
   if (!open)
@@ -377,6 +396,19 @@ function AddActivity({
         maxLength={255}
         className="h-10 rounded-xl border border-border bg-surface px-3 text-sm font-medium focus:border-primary focus:outline-none"
       />
+      {invalidTime && (
+        <p role="alert" className="text-sm text-danger">
+          {t('planSafety.invalidSlot')}
+        </p>
+      )}
+      {!invalidTime && endsAt && localDate(endsAt, timeZone) > date && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t('planSafety.ends', {
+            day: localDate(endsAt, timeZone),
+            clock: localTime(endsAt, timeZone),
+          })}
+        </p>
+      )}
       {clash?.starts_at && clash.ends_at && (
         <p
           role="status"
@@ -429,7 +461,7 @@ function AddActivity({
           </button>
           <button
             type="submit"
-            disabled={!title.trim() || create.isPending}
+            disabled={!title.trim() || invalidTime || create.isPending}
             className="inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-4 text-xs font-bold text-primary-foreground disabled:opacity-50"
           >
             {create.isPending && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
@@ -459,6 +491,7 @@ function focusMoved(ids: string[], tries = 10) {
 }
 
 interface Move {
+  version: number;
   order: string[];
   cleared: Activity[];
   activity: Activity;
@@ -491,7 +524,7 @@ function DayDrop({
       ref={setNodeRef}
       aria-labelledby={labelledBy}
       className={cn(
-        'relative rounded-[20px] border border-border bg-surface p-3 shadow-[0_1px_2px_rgb(var(--shadow-color)/0.04)] transition-[box-shadow,background-color]',
+        'relative min-w-0 rounded-[20px] border border-border bg-surface p-3 shadow-[0_1px_2px_rgb(var(--shadow-color)/0.04)] transition-[box-shadow,background-color]',
         dragging && 'border-dashed',
         dragging && isOver && 'border-primary bg-primary-soft/30 ring-2 ring-primary/30',
       )}
@@ -522,8 +555,73 @@ function DragPreview({ activity, timeZone }: { activity: Activity; timeZone: str
   );
 }
 
+/** The parent keys this component on the ordered IDs and coordinates for one day.
+ * Dragging, hovering, other days and unrelated edits reuse the same route search.
+ * Use fresh activity objects for the preview, including current titles and times. */
+function DayOrderOffer({
+  tripId,
+  plan,
+  list,
+  stopById,
+  number,
+  timeZone,
+  mode,
+  opened,
+  onOpen,
+  onClose,
+}: {
+  tripId: string;
+  plan: Plan;
+  list: Activity[];
+  stopById: Map<string, Stop>;
+  number: number;
+  timeZone: string;
+  mode: RouteMode;
+  opened: boolean;
+  onOpen: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const [cached] = useState(() =>
+    suggestDayOrder(
+      list,
+      (activity) => stopById.get(activity.selected_location_id ?? '')?.coordinate ?? null,
+    ),
+  );
+  if (!cached) return null;
+  const byId = new Map(list.map((item) => [item.id, item]));
+  const suggestion = { ...cached, order: cached.order.map((item) => byId.get(item.id) ?? item) };
+  return opened ? (
+    <OrderSuggestionPanel
+      tripId={tripId}
+      version={plan.plan_version}
+      dayNumber={number}
+      suggestion={suggestion}
+      activities={plan.activities}
+      stopById={stopById}
+      timeZone={timeZone}
+      mode={mode}
+      onClose={onClose}
+    />
+  ) : (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="mx-2 mb-2 inline-flex items-center gap-1.5 rounded-full bg-primary-soft/60 px-3 py-1.5 text-xs font-bold text-primary-soft-foreground hover:bg-primary-soft"
+    >
+      <Sparkles className="size-3.5" aria-hidden="true" />
+      {t('planTools.order.offer', {
+        distance: formatDistance((suggestion.currentKm - suggestion.suggestedKm) * 1000),
+      })}
+    </button>
+  );
+}
+
 export function DayPlan({
   tripId,
+  visitNumbers,
+  focusRequest,
+  onFocusHandled,
   plan,
   stops,
   days,
@@ -540,6 +638,9 @@ export function DayPlan({
   tripEndsAt: string;
   /** A place to plan on a given day: that day's add form opens with it picked. */
   addRequest?: AddRequest | null;
+  focusRequest?: { id: string; edit: boolean } | null;
+  visitNumbers?: Map<string, number>;
+  onFocusHandled?: () => void;
   onAddRequestHandled?: () => void;
   conflicts?: PlanConflict[];
   plan: Plan;
@@ -557,7 +658,8 @@ export function DayPlan({
   const byId = new Map(plan.activities.map((activity) => [activity.id, activity]));
   const byActivity = conflictsByActivity(conflicts);
   const dates = [...days.keys()];
-  const reorder = useReorderActivities(tripId);
+  const reorder = useReorderActivities(tripId, plan.plan_version);
+  const review = useSaveCheck();
   const moveDay = useMoveActivityToDay(tripId);
   const { conflicted } = usePlanWriteConflict(tripId);
   const queryClient = useQueryClient();
@@ -578,6 +680,7 @@ export function DayPlan({
   }, [plan.plan_version, queryClient, tripId]);
   const failed = useFailure();
   const [dragId, setDragId] = useState<string | null>(null);
+  const dragVersion = useRef<number | null>(null);
   const saving = reorder.isPending || moveDay.isPending;
   const sensors = useSensors(
     // A short drag (not a click) picks the row up; on touch, a press-and-hold, so scrolling works.
@@ -585,20 +688,43 @@ export function DayPlan({
     useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<ActivityDraft | null>(null);
+  const [seenFocus, setSeenFocus] = useState<typeof focusRequest>(null);
+  if (focusRequest && seenFocus !== focusRequest) {
+    setSeenFocus(focusRequest);
+    const target = byId.get(focusRequest.id);
+    if (target && canEdit && focusRequest.edit && !editing)
+      setEditing(beginEdit(target, plan.plan_version, dates, timeZone));
+  }
+  useEffect(() => {
+    if (!focusRequest) return;
+    const row = document.getElementById('activity-' + focusRequest.id);
+    row?.scrollIntoView?.({ block: 'center' });
+    if (!focusRequest.edit) row?.focus({ preventScroll: true });
+    onFocusHandled?.();
+  }, [focusRequest, onFocusHandled]);
+  const [deleting, setDeleting] = useState<{ activity: Activity; version: number } | null>(null);
+  const editLost = editing && (!canEdit || !byId.has(editing.original.id));
   const [suggesting, setSuggesting] = useState<string | null>(null);
   const [pending, setPending] = useState<Move | null>(null);
   const [announcement, setAnnouncement] = useState('');
 
-  /** Shows the Plan as it will be after the move; the re-read after the write replaces it. */
-  function preview(move: Parameters<typeof previewMove>[1]) {
-    queryClient.setQueryData<Plan>(planKeys.plan(tripId), (current) =>
-      current ? previewMove(current, move, timeZone) : current,
-    );
-  }
-
-  function save(move: Move) {
-    preview({ order: move.order, cleared: move.cleared });
+  async function save(move: Move) {
+    if (saving || !canEdit || conflicted || move.version !== plan.plan_version) {
+      setPending(null);
+      toast({ title: t('planSafety.changed'), tone: 'error' });
+      return;
+    }
+    if (
+      review &&
+      !move.cleared.length &&
+      !(await review({
+        kind: 'order',
+        order: move.order,
+        day: activityDate(move.activity, timeZone),
+      }))
+    )
+      return;
     reorder.mutate(move.order, {
       onSuccess: () => {
         setAnnouncement(
@@ -618,11 +744,22 @@ export function DayPlan({
     });
   }
 
+  function scheduleMove(list: Activity[], next: Move) {
+    if (!matchesDayPreview(list, next.order, next.cleared)) {
+      setAnnouncement(t('planSafety.fixedTime'));
+      toast({ title: t('planSafety.fixedTime'), tone: 'error' });
+      return;
+    }
+    if (next.cleared.length) setPending(next);
+    else void save(next);
+  }
+
   function move(list: Activity[], index: number, offset: -1 | 1) {
     const order = moveInDay(plan.activities, list, index, offset);
     const activity = list[index];
     if (!order || !activity) return;
     const next: Move = {
+      version: plan.plan_version,
       order,
       cleared: clearedTimes(plan.activities, order, timeZone),
       activity,
@@ -630,8 +767,7 @@ export function DayPlan({
       place: index + offset + 1,
       total: list.length,
     };
-    if (next.cleared.length) setPending(next);
-    else save(next);
+    scheduleMove(list, next);
   }
 
   const listOf = (container: string) =>
@@ -644,11 +780,16 @@ export function DayPlan({
     (data as { container?: string } | undefined)?.container ?? null;
 
   function onDragStart({ active }: DragStartEvent) {
+    dragVersion.current = plan.plan_version;
     setDragId(String(active.id));
   }
 
-  function onDragEnd({ active, over }: DragEndEvent) {
+  async function onDragEnd({ active, over }: DragEndEvent) {
     setDragId(null);
+    if (dragVersion.current !== plan.plan_version || !canEdit || conflicted || saving) {
+      toast({ title: t('planSafety.changed'), tone: 'error' });
+      return;
+    }
     const from = containerOf(active.data.current);
     const to = containerOf(over?.data.current);
     const activity = byId.get(String(active.id));
@@ -663,25 +804,51 @@ export function DayPlan({
       const order = dragInDay(plan.activities, target, index, overIndex);
       if (!order) return;
       const next: Move = {
+        version: plan.plan_version,
         order,
         cleared: clearedTimes(plan.activities, order, timeZone),
         activity,
         place: overIndex + 1,
         total: target.length,
       };
-      if (next.cleared.length) setPending(next);
-      else save(next);
+      scheduleMove(target, next);
       return;
     }
-    // Another day: a timed activity keeps its time (and so its place by time); a day-only one
-    // lands where it was dropped.
+    // The position-based view persists the drop slot even when the activity keeps its time.
     const change = changeToDay(activity, to, timeZone);
-    const order = activity.starts_at
-      ? undefined
-      : insertInDay(plan.activities, target, activity, overIndex < 0 ? target.length : overIndex);
-    preview({ order, changed: { id: activity.id, change } });
+    if (
+      activity.starts_at &&
+      change.startsAt &&
+      (!hasLocalTime(change.startsAt, to, localTime(activity.starts_at, timeZone), timeZone) ||
+        (change.endsAt && Date.parse(change.endsAt) > Date.parse(tripEndsAt)))
+    ) {
+      toast({ title: t('planSafety.invalidSlot'), tone: 'error' });
+      return;
+    }
+    const position =
+      activity.starts_at && !config.travelDss.optimize
+        ? undefined
+        : insertInDay(
+            plan.activities,
+            target,
+            activity,
+            overIndex < 0 ? target.length : overIndex,
+          ).indexOf(activity.id);
+    if (
+      review &&
+      !(await review({
+        kind: 'edit',
+        activity,
+        change: position === undefined ? change : { ...change, position },
+      }))
+    )
+      return;
     moveDay.mutate(
-      { id: activity.id, change, order },
+      {
+        id: activity.id,
+        change: position === undefined ? change : { ...change, position },
+        version: plan.plan_version,
+      },
       {
         onSuccess: () =>
           setAnnouncement(
@@ -743,13 +910,17 @@ export function DayPlan({
     timeZone,
   );
   const weatherCredits = forecasts.find((query) => query.data?.forecast)?.data?.credits ?? [];
-  const rows = (list: Activity[], container: string) =>
-    list.map((activity, index) =>
-      editing === activity.id ? (
-        <li key={activity.id} className="list-none">
+  const rows = (list: Activity[], container: string) => {
+    const fixed = fixedTimePair(list);
+    return list.map((activity, index) =>
+      canEdit && editing?.original.id === activity.id ? (
+        <li key={activity.id} id={'activity-' + activity.id} tabIndex={-1} className="list-none">
           <ActivityEditor
             tripId={tripId}
             activity={activity}
+            version={plan.plan_version}
+            draft={editing}
+            onChange={setEditing}
             activities={plan.activities}
             dates={dates}
             stops={stops}
@@ -761,6 +932,7 @@ export function DayPlan({
       ) : (
         <ActivityRow
           key={activity.id}
+          visitNumber={visitNumbers?.get(activity.id)}
           tripId={tripId}
           activity={activity}
           stop={
@@ -768,14 +940,24 @@ export function DayPlan({
           }
           timeZone={timeZone}
           canEdit={canEdit}
-          canComplete={canComplete}
+          canComplete={
+            canComplete &&
+            (canEdit ||
+              activity.status !== 'COMPLETED' ||
+              activity.completed_by_user_id === trip.data?.current_membership.user_id)
+          }
           onActivate={onActivate}
-          warnings={warningsFor(activity)}
-          first={index === 0}
-          last={index === list.length - 1}
+          warnings={
+            canEdit && index === fixed
+              ? [...warningsFor(activity), t('planSafety.fixedTime')]
+              : warningsFor(activity)
+          }
+          first={index === 0 || fixed === index - 1}
+          last={index === list.length - 1 || fixed === index}
           moving={saving}
           onMove={(offset) => move(list, index, offset)}
-          onEdit={() => setEditing(activity.id)}
+          onEdit={() => setEditing(beginEdit(activity, plan.plan_version, dates, timeZone))}
+          onDelete={() => setDeleting({ activity, version: plan.plan_version })}
           container={container}
           draggable={canEdit && !saving && !conflicted && editing === null}
           dresscode={
@@ -790,6 +972,7 @@ export function DayPlan({
         />
       ),
     );
+  };
 
   return (
     <DndContext
@@ -803,25 +986,25 @@ export function DayPlan({
         screenReaderInstructions: { draggable: t('planTools.move.instructions') },
       }}
     >
-      <ol className="grid gap-4 p-4 sm:p-5">
+      {editLost && (
+        <p role="alert" className="m-4 text-sm text-warning">
+          {t('planSafety.changed')}{' '}
+          <button
+            type="button"
+            className="font-semibold underline"
+            onClick={() => setEditing(null)}
+          >
+            {t('common.close')}
+          </button>
+        </p>
+      )}
+      <ol className="grid min-w-0 grid-cols-1 gap-4 p-4 sm:p-5">
         {[...days].map(([date, list], index) => {
-          const places = [
-            ...new Set(
-              list
-                .map((activity) => activity.selected_location_id)
-                .filter((id): id is string => Boolean(id)),
-            ),
-          ]
-            .map((id) => stopById.get(id))
+          const places = list
+            .map((activity) => stopById.get(activity.selected_location_id ?? ''))
             .filter((stop): stop is Stop => Boolean(stop));
           const dayConflicts = conflicts.filter((conflict) => conflict.plan_date === date);
           const longDay = dayConflicts.find((conflict) => conflict.kind === 'LONG_DAY');
-          const suggestion = canEdit
-            ? suggestDayOrder(
-                list,
-                (activity) => stopById.get(activity.selected_location_id ?? '')?.coordinate ?? null,
-              )
-            : null;
           return (
             <DayDrop
               key={date}
@@ -871,38 +1054,32 @@ export function DayPlan({
                   })}
                 </p>
               )}
-              {suggestion &&
-                (suggesting === date ? (
-                  <OrderSuggestionPanel
-                    tripId={tripId}
-                    dayNumber={index + 1}
-                    suggestion={suggestion}
-                    activities={plan.activities}
-                    stopById={stopById}
-                    timeZone={timeZone}
-                    mode={mode}
-                    onClose={() => setSuggesting(null)}
-                  />
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setSuggesting(date)}
-                    className="mx-2 mb-2 inline-flex items-center gap-1.5 rounded-full bg-primary-soft/60 px-3 py-1.5 text-xs font-bold text-primary-soft-foreground hover:bg-primary-soft"
-                  >
-                    <Sparkles className="size-3.5" aria-hidden="true" />
-                    {t('planTools.order.offer', {
-                      distance: formatDistance(
-                        (suggestion.currentKm - suggestion.suggestedKm) * 1000,
-                      ),
-                    })}
-                  </button>
-                ))}
+              {canEdit && !config.travelDss.optimize && (
+                <DayOrderOffer
+                  key={JSON.stringify(
+                    list.map((item) => [
+                      item.id,
+                      stopById.get(item.selected_location_id ?? '')?.coordinate,
+                    ]),
+                  )}
+                  tripId={tripId}
+                  list={list}
+                  plan={plan}
+                  stopById={stopById}
+                  number={index + 1}
+                  timeZone={timeZone}
+                  mode={mode}
+                  opened={suggesting === date}
+                  onOpen={() => setSuggesting(date)}
+                  onClose={() => setSuggesting(null)}
+                />
+              )}
               {list.length > 0 ? (
                 <SortableContext
                   items={list.map((activity) => activity.id)}
                   strategy={verticalListSortingStrategy}
                 >
-                  <ul className="grid">{rows(list, date)}</ul>
+                  <ul className="grid min-w-0 grid-cols-1">{rows(list, date)}</ul>
                 </SortableContext>
               ) : (
                 <p className="px-3 py-2 text-sm text-muted-foreground">
@@ -934,7 +1111,7 @@ export function DayPlan({
               items={unscheduled.map((activity) => activity.id)}
               strategy={verticalListSortingStrategy}
             >
-              <ul className="grid">{rows(unscheduled, UNSCHEDULED)}</ul>
+              <ul className="grid min-w-0 grid-cols-1">{rows(unscheduled, UNSCHEDULED)}</ul>
             </SortableContext>
           </li>
         )}
@@ -953,11 +1130,23 @@ export function DayPlan({
       <p role="status" className="sr-only">
         {announcement}
       </p>
+      {deleting && (
+        <DeleteActivityDialog
+          activity={deleting.activity}
+          version={deleting.version}
+          plan={plan}
+          workflow={dresscodeRepository ? dresscode.data : null}
+          checkingOutfits={Boolean(dresscodeRepository && dresscode.isFetching)}
+          outfitsUnavailable={dresscode.isError}
+          timeZone={timeZone}
+          onClose={() => setDeleting(null)}
+        />
+      )}
       <ReorderConfirm
         cleared={pending?.cleared ?? []}
         timeZone={timeZone}
         pending={reorder.isPending}
-        onConfirm={() => pending && save(pending)}
+        onConfirm={() => pending && void save(pending)}
         onCancel={() => setPending(null)}
       />
       {dresscodeActivity && dresscode.data && dresscodeRepository && (

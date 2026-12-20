@@ -1,4 +1,4 @@
-import { activityDate, byPosition, localTime, zonedInstant } from './itinerary-model';
+import { activityDate, byPosition, dayOrder, localTime, zonedInstant } from './itinerary-model';
 import type { Activity, ActivityChange, Plan } from './plan-repository';
 
 /** The whole Plan order (every activity id) once one day's activities take `day` as their order. */
@@ -48,14 +48,38 @@ export function changeToDay(activity: Activity, date: string, timeZone: string):
   };
 }
 
-/**
- * The Plan order once a day-only activity joins another day at `index` (its timed neighbours keep
- * their relative order, so no time is cleared). Timed activities take their place by time instead.
- */
+/** The server inserts into the whole Plan after removing the moved row. Locate
+ * the nth persisted slot of this day, not the nth displayed (time-sorted) row.
+ * A date and a single position then fit into one atomic PATCH. */
 export function insertInDay(all: Activity[], day: Activity[], activity: Activity, index: number) {
-  const next = day.filter((item) => item.id !== activity.id);
-  next.splice(Math.max(0, Math.min(index, next.length)), 0, activity);
-  return withDayOrder(all, next);
+  const ids = new Set(day.map((item) => item.id));
+  const rest = all.filter((item) => item.id !== activity.id).sort(byPosition);
+  const slots = rest.flatMap((item, at) => (ids.has(item.id) ? [at] : []));
+  const last = slots.at(-1);
+  const position = slots[Math.max(0, index)] ?? (last === undefined ? rest.length : last + 1);
+  rest.splice(position, 0, activity);
+  return rest.map((item) => item.id);
+}
+
+/** The only adjacent swap that would restore the exact stored order. In this
+ * case no time is cleared by the server, so the display would snap back. */
+export function fixedTimePair(day: Activity[]) {
+  const saved = [...day].sort(byPosition);
+  const different = day.flatMap((item, index) => (item.id !== saved[index]?.id ? [index] : []));
+  const [left, right] = different;
+  return different.length === 2 && left !== undefined && right === left + 1 ? left : null;
+}
+
+/** A saved order may already match the requested order although the displayed
+ * timed rows look different. Simulate the server's reconciliation before writing. */
+export function matchesDayPreview(day: Activity[], order: string[], cleared: Activity[]) {
+  const ids = new Set(cleared.map((item) => item.id));
+  const byId = new Map(day.map((item) => [item.id, item]));
+  const after = order.flatMap((id, position) => {
+    const item = byId.get(id);
+    return item ? [{ ...item, position, starts_at: ids.has(id) ? null : item.starts_at }] : [];
+  });
+  return dayOrder(after).every((item, index) => item.id === after[index]?.id);
 }
 
 /** The Plan as it will read after a move, shown at once while the server saves it. */
