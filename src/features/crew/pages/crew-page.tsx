@@ -78,10 +78,13 @@ function MemberRow({
   const [error, setError] = useState<string | null>(null);
   const self = member.user_id === me;
   const name = member.display_name ?? `${t('fund.member')} ${member.user_id.slice(0, 4)}`;
-  const depart = useCrewWrite(trip.id, (repo, revision, reason: string) =>
-    self
-      ? repo.leave(trip.id, revision, reason)
-      : repo.remove(trip.id, member.id, revision, reason),
+  const depart = useCrewWrite(
+    trip.id,
+    (repo, revision, reason: string) =>
+      self
+        ? repo.leave(trip.id, revision, reason)
+        : repo.remove(trip.id, member.id, revision, reason),
+    { leavesTrip: self },
   );
   const canRemove = isOwner && !self && member.role !== 'OWNER';
   const canLeave = self && member.role !== 'OWNER';

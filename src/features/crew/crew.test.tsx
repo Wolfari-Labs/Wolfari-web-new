@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { App } from '@/app/app';
 import { createMockAuthRepository } from '@/features/auth/auth-repository.mock';
 import { createMockFundRepository } from '@/features/fund/fund-repository.mock';
@@ -10,9 +10,8 @@ import { createMockAccountRepository } from '@/features/account/account-reposito
 import { createMockWeatherRepository } from '@/features/weather/weather-repository.mock';
 import { createMockCrewRepository, MOCK_INVITE } from './crew-repository.mock';
 
-function renderAt(url: string) {
+function renderAt(url: string, trips = createMockTripsRepository()) {
   window.history.pushState({}, '', url);
-  const trips = createMockTripsRepository();
   render(
     <App
       repositories={{
@@ -81,7 +80,10 @@ describe('crew page', () => {
   });
 
   it('accepts an invitation link, then the new member can leave the trip', async () => {
-    const user = renderAt(`/invitations/local#token=${MOCK_INVITE.token}`);
+    const trips = createMockTripsRepository();
+    const read = vi.spyOn(trips, 'get');
+    const write = vi.spyOn(trips, 'changeMembers');
+    const user = renderAt(`/invitations/local#token=${MOCK_INVITE.token}`, trips);
     expect(await screen.findByText('Hà Nội mùa thu')).toBeInTheDocument();
     // The token is taken out of the address bar as soon as it is read.
     expect(window.location.hash).toBe('');
@@ -101,6 +103,11 @@ describe('crew page', () => {
     const confirm = await screen.findByRole('dialog', { name: 'Rời “Hà Nội mùa thu”?' });
     await user.click(within(confirm).getByRole('button', { name: 'Rời chuyến' }));
     await waitFor(() => expect(window.location.pathname).toBe('/app'));
+    // A detail refetch after leaving can return 404 and unmount the row before it navigates.
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(read.mock.invocationCallOrder.at(-1)).toBeLessThan(
+      write.mock.invocationCallOrder[0] ?? 0,
+    );
   });
 
   it('opens an invitation by its join code when there is no link', async () => {

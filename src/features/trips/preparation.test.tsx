@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '@/app/app';
 import { createMockAccountRepository } from '@/features/account/account-repository.mock';
 import { createMockAuthRepository } from '@/features/auth/auth-repository.mock';
@@ -30,6 +30,15 @@ describe('preparation model', () => {
 });
 
 describe('preparation panel', () => {
+  beforeEach(() => {
+    // Two days before the fixed December trip, after the completed October trip.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-18T03:00:00Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   function renderOverview(tripId: string) {
     window.history.pushState({}, '', `/app/trips/${tripId}/overview`);
     const trips = createMockTripsRepository();
