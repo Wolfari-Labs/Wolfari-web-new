@@ -5,6 +5,7 @@ on:
     branches: [main, 'feat/**', 'fix/**', 'chore/**']
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 
 permissions:
@@ -19,9 +20,14 @@ jobs:
     name: Lint, test and build
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: Wolfari-web-new
     steps:
       - uses: actions/checkout@v4
         with:
+          path: Wolfari-web-new
+          fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -38,13 +44,39 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version-file: .node-version
+          node-version-file: Wolfari-web-new/.node-version
+
+      - name: Test the PR pin and classify documentation-only pushes
+        run: node --test scripts/ci-p1.test.mjs
+
+      - name: Read an optional Wolfari-Backend-SHA from the PR body
+        id: peer
+        run: node scripts/ci-p1.mjs Backend
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        id: backend
+        with:
+          repository: Wolfari-Labs/Wolfari-backend
+          ref: ${{ steps.peer.outputs.ref }}
+          path: Wolfari-backend
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /docs/api/*.openapi.*
 
       - name: Enable the pinned pnpm
         run: corepack enable
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Check generated Web types against Backend OpenAPI
+        if: github.event_name == 'pull_request'
+        env:
+          BACKEND_SHA: ${{ steps.backend.outputs.commit }}
+        run: |
+          echo "Backend contract commit \`$BACKEND_SHA\`" >> "$GITHUB_STEP_SUMMARY"
+          node scripts/gen-api.mjs --check
 
       - name: Check formatting
         run: pnpm format:check
@@ -75,6 +107,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: web-dist-${{ github.sha }}
-          path: dist/
+          path: Wolfari-web-new/dist/
           if-no-files-found: error
           retention-days: 14
+
+      - name: Explain failed Web checks
+        if: failure()
+        run: echo 'Web CI failed. Inspect the first failed step. For a coordinated API change, regenerate the Web types and pin the corresponding Backend commit in the PR body.' >> "$GITHUB_STEP_SUMMARY"
