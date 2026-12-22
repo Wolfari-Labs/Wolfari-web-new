@@ -48,6 +48,7 @@ export function usePolicy(tripId: string, enabled: boolean) {
 export function useCrewWrite<Input, Result = void>(
   tripId: string,
   run: (repository: CrewRepository, revision: number, input: Input) => Promise<Result>,
+  options?: { leavesTrip: boolean },
 ) {
   const { crew } = useRepositories();
   const queryClient = useQueryClient();
@@ -57,7 +58,14 @@ export function useCrewWrite<Input, Result = void>(
       if (!trip) throw new Error('Trip not loaded');
       return run(crew, trip.membership_revision, input);
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: tripKeys.detail(tripId) }),
+    onSettled: (_data, error) => {
+      if (!error && options?.leavesTrip) {
+        // The departing member can no longer read this workspace. A 404 during the
+        // refetch would unmount the row before its success handler can navigate.
+        return queryClient.invalidateQueries({ queryKey: tripKeys.all, refetchType: 'none' });
+      }
+      return queryClient.invalidateQueries({ queryKey: tripKeys.detail(tripId) });
+    },
   });
 }
 
