@@ -202,6 +202,7 @@ export function createMockCrewRepository(
           trip_name: invitedTrip.name,
           trip_start_at: invitedTrip.start_at,
           trip_end_at: invitedTrip.end_at,
+          trip_timezone: invitedTrip.timezone,
         },
       ];
     },
@@ -216,6 +217,7 @@ export function createMockCrewRepository(
         trip_name: invitedTrip.name,
         trip_start_at: invitedTrip.start_at,
         trip_end_at: invitedTrip.end_at,
+        trip_timezone: invitedTrip.timezone,
       };
     },
     async accept(key) {
