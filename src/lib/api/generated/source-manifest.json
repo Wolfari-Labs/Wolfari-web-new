@@ -1,4 +1,9 @@
 {
+  "admin": {
+    "source": "Wolfari-backend/docs/api/admin.openapi.json",
+    "sha256": "05b655a73e454438e30c8dac1ad59246c1d5631a51f37108698eb1822ba74f30",
+    "ref_label": "working-tree-13082e5000eedbb9"
+  },
   "dresscode": {
     "source": "Wolfari-backend/docs/api/dresscode.openapi.json",
     "sha256": "9dbf3f36e091b4d32a3860640db03d5404e597f4aecd634c1bdca43823aed473",
@@ -66,8 +71,8 @@
   },
   "identity": {
     "source": "Wolfari-backend/docs/api/identity.openapi.yaml",
-    "sha256": "66eda8f171064715b9e137eb70f80a9006ab20c7560d52d6106072ed9ee2942c",
-    "ref_label": "working-tree-83e82a1c734180ab"
+    "sha256": "d5976ccd404495af6f90dfb42bbb76704840cbf28e514aaa932cba19f2f4d4dc",
+    "ref_label": "working-tree-13082e5000eedbb9"
   },
   "mobile-completion": {
     "source": "Wolfari-backend/docs/api/mobile-completion.openapi.json",

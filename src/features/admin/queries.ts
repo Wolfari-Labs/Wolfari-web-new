@@ -1,6 +1,18 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useRepositories } from '@/app/repositories';
-import type { AdminRepository, ProviderId, UserStatus } from './admin-repository';
+import type {
+  AdminRepository,
+  AuditFilter,
+  Page,
+  UserActionInput,
+  UserFilter,
+} from './admin-repository';
 
 function useAdminRepository(): AdminRepository {
   const { admin } = useRepositories();
@@ -12,57 +24,56 @@ const all = ['admin'] as const;
 export const adminKeys = {
   all,
   overview: () => [...all, 'overview'] as const,
-  users: (query: string) => [...all, 'users', query] as const,
-  providers: () => [...all, 'providers'] as const,
-  jobs: () => [...all, 'jobs'] as const,
-  audit: () => [...all, 'audit'] as const,
+  users: (filter: UserFilter) => [...all, 'users', filter] as const,
+  user: (id: string) => [...all, 'user', id] as const,
+  audit: (filter: AuditFilter) => [...all, 'audit', filter] as const,
+};
+const paging = {
+  initialPageParam: undefined as string | undefined,
+  getNextPageParam: (last: Page<unknown>) => last.next_cursor ?? undefined,
+  placeholderData: keepPreviousData,
 };
 
 export function useAdminOverview() {
   const admin = useAdminRepository();
-  return useQuery({ queryKey: adminKeys.overview(), queryFn: () => admin.overview() });
-}
-
-export function useAdminUsers(query: string) {
-  const admin = useAdminRepository();
   return useQuery({
-    queryKey: adminKeys.users(query),
-    queryFn: () => admin.users(query),
-    placeholderData: (previous) => previous,
+    queryKey: adminKeys.overview(),
+    queryFn: ({ signal }) => admin.overview(signal),
   });
 }
 
-export function useAdminProviders() {
+export function useAdminUsers(filter: UserFilter) {
   const admin = useAdminRepository();
-  return useQuery({ queryKey: adminKeys.providers(), queryFn: () => admin.providers() });
+  return useInfiniteQuery({
+    queryKey: adminKeys.users(filter),
+    queryFn: ({ pageParam, signal }) => admin.users(filter, pageParam, signal),
+    ...paging,
+  });
 }
 
-export function useAdminJobs() {
+export function useAdminUser(id: string) {
   const admin = useAdminRepository();
-  return useQuery({ queryKey: adminKeys.jobs(), queryFn: () => admin.jobs() });
+  return useQuery({
+    queryKey: adminKeys.user(id),
+    queryFn: ({ signal }) => admin.user(id, signal),
+  });
 }
 
-export function useAdminAudit() {
+export function useAdminAudit(filter: AuditFilter) {
   const admin = useAdminRepository();
-  return useQuery({ queryKey: adminKeys.audit(), queryFn: () => admin.audit() });
+  return useInfiniteQuery({
+    queryKey: adminKeys.audit(filter),
+    queryFn: ({ pageParam, signal }) => admin.audit(filter, pageParam, signal),
+    ...paging,
+  });
 }
 
-/** Every console change can move the overview and the audit log, so all of it is refreshed. */
-export function useAdminWrites() {
+/** Never optimistic. Success or not, everything the console shows is read again. */
+export function useAdminUserAction() {
   const admin = useAdminRepository();
   const queryClient = useQueryClient();
-  const onSettled = () => queryClient.invalidateQueries({ queryKey: adminKeys.all });
-  return {
-    userStatus: useMutation({
-      mutationFn: ({ id, status }: { id: string; status: UserStatus }) =>
-        admin.setUserStatus(id, status),
-      onSettled,
-    }),
-    provider: useMutation({
-      mutationFn: ({ id, enabled }: { id: ProviderId; enabled: boolean }) =>
-        admin.setProviderEnabled(id, enabled),
-      onSettled,
-    }),
-    retry: useMutation({ mutationFn: (id: string) => admin.retryJob(id), onSettled }),
-  };
+  return useMutation({
+    mutationFn: (input: UserActionInput) => admin.act(input),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: adminKeys.all }),
+  });
 }

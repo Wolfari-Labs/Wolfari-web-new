@@ -1,7 +1,7 @@
 export type DataMode = 'api' | 'mock';
 
 /** Features with no backend yet: they only ever run on local mock data. */
-export type MockOnlyFeature = 'tasks' | 'aiPlanner' | 'discover' | 'share' | 'admin';
+export type MockOnlyFeature = 'tasks' | 'aiPlanner' | 'discover' | 'share';
 
 interface Env {
   readonly VITE_GOOGLE_OAUTH_CLIENT_ID?: string;
@@ -20,7 +20,6 @@ const FLAG_KEYS: Record<MockOnlyFeature, keyof Env> = {
   aiPlanner: 'VITE_FEATURE_AI_PLANNER',
   discover: 'VITE_FEATURE_DISCOVER',
   share: 'VITE_FEATURE_SHARE',
-  admin: 'VITE_FEATURE_ADMIN',
 };
 
 function flag(value: string | undefined, fallback: boolean) {
@@ -32,7 +31,8 @@ function flag(value: string | undefined, fallback: boolean) {
 export interface AppConfig {
   googleOAuthClientId?: string;
   dataMode: DataMode;
-  features: Record<MockOnlyFeature, boolean>;
+  /** `admin` has a real API: off unless VITE_FEATURE_ADMIN=true (the Gateway has its own switch). */
+  features: Record<MockOnlyFeature, boolean> & { admin: boolean };
   travelDss: { optimize: boolean; validate: boolean };
 }
 
@@ -45,10 +45,11 @@ export function readConfig(env: Env): AppConfig {
       dataMode === 'mock' && flag(env[FLAG_KEYS[name]], true),
     ]),
   ) as Record<MockOnlyFeature, boolean>;
+  const admin = flag(env.VITE_FEATURE_ADMIN, dataMode === 'mock');
   const clientId = env.VITE_GOOGLE_OAUTH_CLIENT_ID?.trim();
   return {
     dataMode,
-    features,
+    features: { ...features, admin },
     travelDss: {
       optimize: dataMode === 'api' && flag(env.VITE_TRAVEL_DSS_OPTIMIZE, false),
       validate: dataMode === 'api' && flag(env.VITE_TRAVEL_DSS_VALIDATE, false),
@@ -62,6 +63,7 @@ export const config: AppConfig = readConfig({
   VITE_GOOGLE_OAUTH_CLIENT_ID: import.meta.env.VITE_GOOGLE_OAUTH_CLIENT_ID,
   VITE_TRAVEL_DSS_OPTIMIZE: import.meta.env.VITE_TRAVEL_DSS_OPTIMIZE,
   VITE_TRAVEL_DSS_VALIDATE: import.meta.env.VITE_TRAVEL_DSS_VALIDATE,
+  VITE_FEATURE_ADMIN: import.meta.env.VITE_FEATURE_ADMIN,
   ...(__WOLFARI_DEMO__
     ? {
         VITE_DATA_MODE: import.meta.env.MODE === 'mock' ? 'mock' : 'api',
@@ -69,7 +71,6 @@ export const config: AppConfig = readConfig({
         VITE_FEATURE_AI_PLANNER: import.meta.env.VITE_FEATURE_AI_PLANNER,
         VITE_FEATURE_DISCOVER: import.meta.env.VITE_FEATURE_DISCOVER,
         VITE_FEATURE_SHARE: import.meta.env.VITE_FEATURE_SHARE,
-        VITE_FEATURE_ADMIN: import.meta.env.VITE_FEATURE_ADMIN,
       }
     : {}),
 });

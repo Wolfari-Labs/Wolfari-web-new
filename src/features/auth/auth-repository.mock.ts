@@ -8,7 +8,8 @@ export const MOCK_USER: Profile = {
   avatar: null,
   email_verified_at: '2026-11-01T00:00:00.000Z',
   status: 'ACTIVE',
-  system_role: 'USER',
+  // The offline demo account can open the sample admin console.
+  system_role: 'ADMIN',
   version: 1,
 };
 /** The offline demo account, shown as a hint in the log-in dialog in mock mode. */

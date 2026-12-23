@@ -75,7 +75,7 @@ export function AccountMenu() {
           <Settings aria-hidden="true" />
           {t('nav.settings')}
         </DropdownMenuItem>
-        {config.features.admin && (
+        {config.features.admin && profile?.system_role === 'ADMIN' && (
           <DropdownMenuItem onSelect={() => navigate('/admin')}>
             <ShieldCheck aria-hidden="true" />
             {t('admin.nav')}

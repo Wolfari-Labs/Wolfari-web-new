@@ -50,6 +50,13 @@ describe('readConfig', () => {
     });
     expect(readConfig({ VITE_FEATURE_DISCOVER: 'true' }).features.discover).toBe(false);
   });
+  it('opens the admin console against the API only when asked to', () => {
+    expect(readConfig({ VITE_FEATURE_ADMIN: 'true' }).features.admin).toBe(true);
+    expect(readConfig({ VITE_FEATURE_ADMIN: '1' }).features.admin).toBe(false);
+    expect(readConfig({ VITE_DATA_MODE: 'mock', VITE_FEATURE_ADMIN: 'false' }).features.admin).toBe(
+      false,
+    );
+  });
 });
 
 describe('trip dates', () => {

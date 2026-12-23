@@ -18,8 +18,15 @@ export default defineConfig(({ mode, command }) => {
   if (command === 'build' && !demo) {
     if (env.VITE_DATA_MODE && env.VITE_DATA_MODE !== 'api')
       throw new Error('The API build requires VITE_DATA_MODE=api. Use build:mock for sample data.');
-    if (Object.keys(env).some((key) => key.startsWith('VITE_FEATURE_') && env[key] !== 'false'))
+    if (
+      Object.keys(env).some(
+        (key) =>
+          key.startsWith('VITE_FEATURE_') && key !== 'VITE_FEATURE_ADMIN' && env[key] !== 'false',
+      )
+    )
       throw new Error('Demo feature overrides are forbidden in API builds.');
+    if (env.VITE_FEATURE_ADMIN && !['true', 'false'].includes(env.VITE_FEATURE_ADMIN))
+      throw new Error('VITE_FEATURE_ADMIN must be true or false.');
     if (
       env.VITE_REQUIRE_VERIFIED_EMAIL &&
       !['true', 'false'].includes(env.VITE_REQUIRE_VERIFIED_EMAIL)
@@ -45,7 +52,7 @@ export default defineConfig(({ mode, command }) => {
               const path = id.replaceAll('\\', '/');
               if (
                 module.renderedLength > 0 &&
-                /(?:\.mock\.tsx?$|\/features\/(?:tasks|admin|discover|share)\/|\/(?:auto-plan-dialog|browser-push-panel)\.tsx$)/.test(
+                /(?:\.mock\.tsx?$|\/features\/(?:tasks|discover|share)\/|\/(?:auto-plan-dialog|browser-push-panel)\.tsx$)/.test(
                   path,
                 )
               )

@@ -1,10 +1,11 @@
 import type { ComponentType } from 'react';
-import { Navigate, createBrowserRouter, type RouteObject } from 'react-router';
+import { Navigate, Outlet, createBrowserRouter, type RouteObject } from 'react-router';
 import { config } from '@/lib/config';
 import { PublicLayout } from '@/components/layout/public-layout';
 import { AppLayout } from '@/components/layout/app-layout';
 import { LoadingState } from '@/components/ui/states';
 import { RequireAuth } from '@/features/auth/session';
+import { RequireAdmin } from '@/features/admin/require-admin';
 import { VerificationGate } from '@/features/auth/verification-gate';
 import { AuthRedirect, ResetPasswordRedirect } from '@/features/auth/pages/auth-redirect';
 import { VerifyEmailRedirect } from '@/features/auth/pages/auth-redirect';
@@ -165,22 +166,54 @@ export const routes: RouteObject[] = [
           { path: '*', element: <NotFoundPage /> },
         ],
       },
-      // The operator console: mock data only while the backend has no admin API.
-      ...(__WOLFARI_DEMO__ && config.features.admin
+      // The operator console: its layout is lazy too, so nobody else downloads it.
+      ...(config.features.admin
         ? [
             {
               path: 'admin',
               element: (
                 <RequireAuth>
                   <VerificationGate>
-                    <AppLayout />
+                    <RequireAdmin>
+                      <Outlet />
+                    </RequireAdmin>
                   </VerificationGate>
                 </RequireAuth>
               ),
               children: [
                 {
-                  index: true,
-                  ...lazyPage(() => import('@/features/admin/pages/admin-page'), 'AdminPage'),
+                  ...lazyPage(() => import('@/features/admin/admin-layout'), 'AdminLayout'),
+                  children: [
+                    {
+                      index: true,
+                      ...lazyPage(
+                        () => import('@/features/admin/pages/admin-overview-page'),
+                        'AdminOverviewPage',
+                      ),
+                    },
+                    {
+                      path: 'users',
+                      ...lazyPage(
+                        () => import('@/features/admin/pages/admin-users-page'),
+                        'AdminUsersPage',
+                      ),
+                    },
+                    {
+                      path: 'users/:userId',
+                      ...lazyPage(
+                        () => import('@/features/admin/pages/admin-user-page'),
+                        'AdminUserPage',
+                      ),
+                    },
+                    {
+                      path: 'audit',
+                      ...lazyPage(
+                        () => import('@/features/admin/pages/admin-audit-page'),
+                        'AdminAuditPage',
+                      ),
+                    },
+                    { path: '*', element: <NotFoundPage /> },
+                  ],
                 },
               ],
             },

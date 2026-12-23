@@ -14,12 +14,13 @@ Set the Gateway's `WEB_ORIGIN` to the exact Web origin. Use `corepack pnpm dev` 
 
 ## Environment
 
-| Variable                                                                                                             | Default                             | Purpose                                                                                             |
-| -------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `VITE_DATA_MODE`                                                                                                     | `api`                               | `api` uses the Gateway; `mock` uses in-memory sample data                                           |
-| `VITE_API_PROXY_TARGET`                                                                                              | `http://127.0.0.1:3000`             | Where `corepack pnpm run dev` / `preview` forward `/api`                                            |
-| `VITE_FEATURE_TASKS`, `VITE_FEATURE_AI_PLANNER`, `VITE_FEATURE_DISCOVER`, `VITE_FEATURE_SHARE`, `VITE_FEATURE_ADMIN` | off                                 | Demo-only controls. Enabled by default in explicit mock mode. API builds reject enabled demo flags. |
-| `VITE_REQUIRE_VERIFIED_EMAIL`                                                                                        | `false` locally, `true` for release | Hold protected pages and invitation previews until email verification.                              |
+| Variable                                                                                       | Default                             | Purpose                                                                                                                                        |
+| ---------------------------------------------------------------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_DATA_MODE`                                                                               | `api`                               | `api` uses the Gateway; `mock` uses in-memory sample data                                                                                      |
+| `VITE_API_PROXY_TARGET`                                                                        | `http://127.0.0.1:3000`             | Where `corepack pnpm run dev` / `preview` forward `/api`                                                                                       |
+| `VITE_FEATURE_TASKS`, `VITE_FEATURE_AI_PLANNER`, `VITE_FEATURE_DISCOVER`, `VITE_FEATURE_SHARE` | off                                 | Demo-only controls. Enabled by default in explicit mock mode. API builds reject enabled demo flags.                                            |
+| `VITE_FEATURE_ADMIN`                                                                           | off                                 | Operator console at `/admin`. Allowed in API builds; the Gateway also needs `GATEWAY_ADMIN_ENABLED=true` and the account needs the ADMIN role. |
+| `VITE_REQUIRE_VERIFIED_EMAIL`                                                                  | `false` locally, `true` for release | Hold protected pages and invitation previews until email verification.                                                                         |
 
 Everything prefixed `VITE_` is bundled into the browser, so never put secrets in these files. `.env.local` is git-ignored.
 

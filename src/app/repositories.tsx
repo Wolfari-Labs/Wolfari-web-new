@@ -19,7 +19,7 @@ import {
 } from '@/features/price-watch/price-watch-repository';
 import type { TasksRepository } from '@/features/tasks/tasks-repository';
 import type { ShareRepository } from '@/features/share/share-repository';
-import type { AdminRepository } from '@/features/admin/admin-repository';
+import { createApiAdminRepository, type AdminRepository } from '@/features/admin/admin-repository';
 import type { DresscodeRepository } from '@/features/dresscode/dresscode-types';
 import { createApiDresscodeRepository } from '@/features/dresscode/dresscode-repository';
 
@@ -39,7 +39,7 @@ export interface Repositories {
   tasks?: TasksRepository;
   /** Public trip links; no backend yet, so snapshots stay in this browser (see the repository). */
   share?: ShareRepository;
-  /** Operator console; mock data in both modes until the backend has an admin API. */
+  /** Operator console (`/admin`), for accounts with the ADMIN role. */
   admin?: AdminRepository;
 }
 
@@ -61,6 +61,7 @@ export async function createRepositories(mode: DataMode): Promise<Repositories> 
     account: createApiAccountRepository(),
     weather: createApiWeatherRepository(),
     priceWatch: createApiPriceWatchRepository(),
+    admin: createApiAdminRepository(),
   };
 }
 
