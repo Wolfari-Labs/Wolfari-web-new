@@ -9,6 +9,7 @@ export const MOCK_USER: Profile = {
   email_verified_at: '2026-11-01T00:00:00.000Z',
   status: 'ACTIVE',
   system_role: 'USER',
+  has_password: true,
   version: 1,
 };
 /** The offline demo account, shown as a hint in the log-in dialog in mock mode. */
@@ -92,6 +93,7 @@ export function createMockAuthRepository(
     },
     loginGoogle: googleUnavailable,
     reauthenticate: googleUnavailable,
+    setFirstPassword: googleUnavailable,
     linkGoogle: googleUnavailable,
     async login(email, password) {
       if (email.trim().toLowerCase() !== MOCK_USER.email || password !== accountPassword)

@@ -7,7 +7,13 @@ import { toast } from '@/components/ui/toaster';
 import { isApiError } from '@/lib/api/client';
 import { FormAlert, PasswordField } from '../auth-fields';
 import { authPath } from '../auth-links';
-import { consumeGoogleCallback, GoogleCallbackError } from '../google-oauth';
+import {
+  consumeGoogleCallback,
+  GoogleCallbackError,
+  securityPath,
+  type ReauthProof,
+} from '../google-oauth';
+import { FirstPasswordForm } from '../first-password-form';
 import { takeGoogleReturn } from '../google-return';
 import { useSession } from '../session';
 
@@ -39,6 +45,7 @@ export function GoogleCallbackPage() {
   const { t } = useTranslation();
   const started = useRef(false);
   const [link, setLink] = useState<Callback | null>(null);
+  const [setup, setSetup] = useState<{ userId: string; proof: ReauthProof } | null>(null);
 
   useEffect(() => {
     if (status === 'loading' || started.current) return;
@@ -49,12 +56,26 @@ export function GoogleCallbackPage() {
         callback = consumeGoogleCallback(takeGoogleReturn());
         if (callback.flow === 'login') {
           await loginGoogle(callback.input);
-        } else if (status !== 'authenticated' || profile?.id !== callback.userId) {
-          toast({ title: t('auth.googleSession'), tone: 'warning' });
-          await navigate(profilePath, { replace: true });
+        } else if (status !== 'authenticated' || !profile?.id || profile.id !== callback.userId) {
+          const first = callback.flow === 'first-password';
+          toast({
+            title: t(first ? 'settings.security.verifyAgain' : 'auth.googleSession'),
+            tone: 'warning',
+          });
+          await navigate(first ? securityPath : profilePath, { replace: true });
           return;
         } else if (callback.flow === 'link') {
           setLink(callback);
+          return;
+        } else if (callback.flow === 'first-password') {
+          if (profile.has_password === true) {
+            toast({ title: t('settings.security.alreadySet'), tone: 'warning' });
+            await navigate(securityPath, { replace: true });
+            return;
+          }
+          // Keep the proof on this page only. Neither browser history nor storage gets a copy.
+          const proof = await reauthenticate(callback.input);
+          setSetup({ userId: profile.id, proof });
           return;
         } else {
           await reauthenticate(callback.input);
@@ -64,12 +85,18 @@ export function GoogleCallbackPage() {
         const flow =
           callback?.flow ?? (error instanceof GoogleCallbackError ? error.flow : undefined);
         const reason = loginFailure(error);
-        if (flow === 'link' || flow === 'reauth') {
+        if (flow === 'link' || flow === 'reauth' || flow === 'first-password') {
           toast({
-            title: t(reason === 'cancelled' ? 'auth.googleCancelled' : 'auth.googleInvalid'),
+            title: t(
+              reason === 'cancelled'
+                ? 'auth.googleCancelled'
+                : reason === 'rate'
+                  ? 'auth.errors.tooMany'
+                  : 'auth.googleInvalid',
+            ),
             tone: 'warning',
           });
-          await navigate(profilePath, { replace: true });
+          await navigate(flow === 'first-password' ? securityPath : profilePath, { replace: true });
           return;
         }
         const next =
@@ -81,8 +108,9 @@ export function GoogleCallbackPage() {
       }
     }
     void complete();
-  }, [status, profile?.id, loginGoogle, reauthenticate, navigate, t]);
+  }, [status, profile?.id, profile?.has_password, loginGoogle, reauthenticate, navigate, t]);
 
+  if (setup) return <FirstPasswordForm {...setup} />;
   if (!link) return <LoadingState className="min-h-[50dvh]" />;
   return <ConfirmLink callback={link} />;
 }

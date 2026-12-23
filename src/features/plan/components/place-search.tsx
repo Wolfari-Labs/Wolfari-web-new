@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Check, Loader2, Plus, X } from 'lucide-react';
 import { Search } from '@/components/brand/icons';
 import { toast } from '@/components/ui/toaster';
+import { Button } from '@/components/ui/button';
 import { errorMessageKey } from '@/components/ui/states';
 import { foldText } from '@/features/trips/dashboard-model';
 import { cn } from '@/lib/utils';
@@ -10,7 +11,13 @@ import type { Stop } from '../itinerary-model';
 import { isSelectedPlace, type PlaceResult } from '../plan-repository';
 import { PlaceFeedback } from './place-feedback';
 import { PlaceThumbnail } from './place-detail';
-import { isVersionConflict, usePlaceSearch, useSelectPlace } from '../queries';
+import {
+  isVersionConflict,
+  planKeys,
+  usePlaceSearch,
+  useSelectPlace,
+  useRestartPlaceSearch,
+} from '../queries';
 
 /** Wait this long after the last keystroke before searching. */
 const TYPING_PAUSE_MS = 300;
@@ -37,7 +44,21 @@ function TripPlaceSearch({ tripId, stops, className }: PlaceSearchProps) {
   const [draft, setDraft] = useState('');
   const [query, setQuery] = useState('');
   const [highlight, setHighlight] = useState(0);
-  const near = stops.at(-1)?.coordinate ?? null;
+  const anchor = stops.findLast((stop) => stop.coordinate);
+  const [nationwide, setNationwide] = useState(false);
+  const near = nationwide ? null : (anchor?.coordinate ?? null);
+  const centre = near ? near.latitude + ',' + near.longitude : '';
+  const [pagination, setPagination] = useState<{ centre: string; cursors: string[] }>();
+  const cursors = pagination?.centre === centre ? pagination.cursors : [];
+  function movePage(next: string[]) {
+    setPagination({ centre, cursors: next });
+    setHighlight(0);
+    input.current?.focus();
+  }
+  function searchCountry() {
+    setNationwide(true);
+    movePage([]);
+  }
   const select = useSelectPlace(tripId);
   const [adding, setAdding] = useState<string | null>(null);
   const writing = useRef(false);
@@ -45,7 +66,16 @@ function TripPlaceSearch({ tripId, stops, className }: PlaceSearchProps) {
   const typed = draft.trim();
   const open = typed.length >= MIN_LENGTH;
   const accepted = open && typed === query;
-  const results = usePlaceSearch(tripId, accepted && !adding ? query : '', near);
+  const results = usePlaceSearch(tripId, accepted && !adding ? query : '', near, {
+    cursor: cursors.at(-1),
+  });
+  const nextCursor = results.meta?.nextCursor;
+  const nearby = Boolean(near && !results.meta?.widened && results.meta?.area !== 'NATIONWIDE');
+  useRestartPlaceSearch(
+    results.error,
+    accepted && cursors.length ? planKeys.search(tripId, query, near) : null,
+    () => movePage([]),
+  );
   const needsSubmit = typed.length === MIN_LENGTH && !accepted;
   const loading = open && !needsSubmit && (!accepted || results.isFetching || Boolean(adding));
   const places =
@@ -65,10 +95,16 @@ function TripPlaceSearch({ tripId, stops, className }: PlaceSearchProps) {
     return () => window.clearTimeout(timer);
   }, [draft, query]);
 
-  function close() {
-    setDraft('');
+  function changeText(text: string) {
+    setDraft(text);
+    setNationwide(false);
+    setPagination(undefined);
     setQuery('');
     setHighlight(0);
+  }
+
+  function close() {
+    changeText('');
   }
 
   function add(place: PlaceResult) {
@@ -136,11 +172,7 @@ function TripPlaceSearch({ tripId, stops, className }: PlaceSearchProps) {
           value={draft}
           disabled={Boolean(adding)}
           maxLength={200}
-          onChange={(event) => {
-            setDraft(event.target.value);
-            setQuery('');
-            setHighlight(0);
-          }}
+          onChange={(event) => changeText(event.target.value)}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing) return;
             if (event.key === 'Escape') close();
@@ -181,12 +213,34 @@ function TripPlaceSearch({ tripId, stops, className }: PlaceSearchProps) {
       {open && (
         <div className="border-t border-border px-3 pb-3">
           {accepted && !loading && (
-            <PlaceFeedback
-              error={results.error}
-              meta={results.meta}
-              expired={results.isStale}
-              retry={() => void results.refetch({ cancelRefetch: false })}
-            />
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-1 px-2 pt-2 text-xs text-muted-foreground">
+                <span
+                  className="min-w-0 flex-1 truncate"
+                  title={nearby && anchor ? anchor.location.name : undefined}
+                >
+                  {nearby && anchor
+                    ? t('tripMap.explore.around', { name: anchor.location.name })
+                    : t('tripMap.explore.country')}
+                </span>
+                {nearby && (
+                  <Button
+                    variant="link"
+                    size="sm"
+                    className="min-h-7 px-0 text-xs"
+                    onClick={searchCountry}
+                  >
+                    {t('tripMap.explore.searchCountry')}
+                  </Button>
+                )}
+              </div>
+              <PlaceFeedback
+                error={results.error}
+                meta={results.meta}
+                expired={results.isStale}
+                retry={() => void results.refetch({ cancelRefetch: false })}
+              />
+            </>
           )}
           {needsSubmit ? (
             <p className="px-2 py-3 text-sm text-muted-foreground">
@@ -221,6 +275,9 @@ function TripPlaceSearch({ tripId, stops, className }: PlaceSearchProps) {
                     id={optionId(index)}
                     role="option"
                     aria-selected={index === active}
+                    title={[place.name, place.address, place.province_name]
+                      .filter(Boolean)
+                      .join(' · ')}
                     aria-disabled={already || !selectable}
                     aria-label={
                       already
@@ -276,6 +333,26 @@ function TripPlaceSearch({ tripId, stops, className }: PlaceSearchProps) {
                 );
               })}
             </ul>
+          )}
+          {accepted && !loading && (cursors.length > 0 || nextCursor) && (
+            <div className="mt-2 flex flex-wrap justify-between gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!cursors.length}
+                onClick={() => movePage(cursors.slice(0, -1))}
+              >
+                {t('tripMap.explore.previousPage')}
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={!selectable || !nextCursor || cursors.includes(nextCursor)}
+                onClick={() => nextCursor && movePage([...cursors, nextCursor])}
+              >
+                {t('tripMap.explore.nextPage')}
+              </Button>
+            </div>
           )}
         </div>
       )}

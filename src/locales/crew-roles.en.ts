@@ -14,6 +14,8 @@ export const crewRolesEn: typeof crewRolesVi = {
         'Invite friends, withdraw invitations and remove members',
         'Choose who can edit the plan',
         'Turn on the shared fund and pick its holder',
+        'Ask for contributions, change, waive, cancel or reissue them',
+        'Create refunds, nominate a new holder and start closing the fund',
         'End or archive the trip',
       ],
     },
@@ -22,10 +24,9 @@ export const crewRolesEn: typeof crewRolesVi = {
       summary: 'Keeps the shared fund’s money.',
       can: [
         'Receive money on their account and confirm it arrived',
-        'Ask for contributions, change or waive what someone owes',
         'Approve or reject expenses',
-        'Reconcile payments, refund and close the fund after the trip',
-        'Hand the fund over to someone else when needed',
+        'Reconcile payments and report refund payments',
+        'Confirm handing the money over to the new holder',
       ],
     },
     editor: {

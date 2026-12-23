@@ -163,6 +163,7 @@ function contribution(
     amount,
     status,
     self_contribution: member === store.fund.holder_user_id,
+    recipient_holder_user_id: store.fund.holder_user_id,
     destination_type: 'VIETQR',
     member_reported_at: status === 'PENDING' ? null : '2026-11-20T03:00:00.000Z',
     confirmed_at: status === 'CONFIRMED' ? '2026-11-20T05:00:00.000Z' : null,
@@ -863,7 +864,37 @@ export function createMockFundRepository(actor = MOCK_USER.id): FundRepository {
       return clone(byFund(fundId).expenses);
     },
     async requests(fundId) {
-      return clone(byFund(fundId).requests);
+      const store = byFund(fundId);
+      const requests = clone(store.requests);
+      for (const request of requests) {
+        for (const row of request.contributions) {
+          if (
+            row.recipient_holder_user_id === store.fund.holder_user_id ||
+            (row.status !== 'PENDING' && row.status !== 'TRANSFER_REPORTED')
+          )
+            continue;
+          row.instruction_valid = false;
+          row.instruction_invalid_reason = 'DESTINATION_HOLDER_CHANGED';
+          row.previous_holder_confirmation_required = true;
+          row.available_actions = [];
+          if (row.status === 'PENDING') {
+            if (row.member_user_id === actor) row.available_actions.push('REPORT_TRANSFER');
+            if (store.ownerId === actor) {
+              row.available_actions.push('UPDATE_AMOUNT', 'WAIVE', 'CANCEL');
+              if (
+                store.destinations.some(
+                  (item) => item.active && item.is_default && item.confirmed_by_holder_at,
+                )
+              ) {
+                row.available_actions.push('REISSUE');
+              }
+            }
+          } else if (store.fund.holder_user_id === actor) {
+            row.available_actions.push('CONFIRM_RECEIVED', 'REJECT_TRANSFER');
+          }
+        }
+      }
+      return requests;
     },
     async createExpense(fund, input, submit) {
       noAcceptedHandover(check(fund));
@@ -888,6 +919,7 @@ export function createMockFundRepository(actor = MOCK_USER.id): FundRepository {
       store.expenses = [
         {
           ...created,
+          advanced_by_user_id: input.advancedByUserId,
           description: input.description,
           paid_at: input.paidAt,
           created_at: now,
@@ -895,6 +927,17 @@ export function createMockFundRepository(actor = MOCK_USER.id): FundRepository {
         },
         ...store.expenses,
       ];
+    },
+    async setExpenseAdvancer(fund, target, member) {
+      const store = check(fund);
+      const row = store.expenses.find((item) => item.id === target.id);
+      if (!row || row.version !== target.version || row.status !== 'DRAFT') throw conflict();
+      if (row.created_by_user_id !== actor && store.ownerId !== actor) throw forbidden();
+      if (member && !store.members.includes(member)) throw conflict();
+      bump(store);
+      row.advanced_by_user_id = member ?? undefined;
+      row.version++;
+      row.updated_at = new Date().toISOString();
     },
     async expenseAction(fund, target, action, reason) {
       if (action === 'submit') noAcceptedHandover(check(fund));
@@ -908,7 +951,27 @@ export function createMockFundRepository(actor = MOCK_USER.id): FundRepository {
         version: current.version + 1,
         updated_at: new Date().toISOString(),
       };
-      if (action === 'delete' || action === 'submit') {
+      if (action === 'withdraw') {
+        if (current.created_by_user_id !== actor || current.status !== 'SUBMITTED')
+          throw forbidden();
+        Object.assign(next, { status: 'DRAFT', submitted_at: null });
+      } else if (action === 'reverse') {
+        if (!holder || current.status !== 'CONFIRMED') throw forbidden();
+        const original = store.ledger.find((row) => row.expense_id === current.id);
+        if (!original) throw conflict();
+        next.status = 'REVERSED';
+        append(store, {
+          direction: 'IN',
+          transaction_type: 'REVERSAL',
+          amount: current.amount,
+          actor_user_id: actor,
+          contribution_id: null,
+          expense_id: current.id,
+          refund_id: null,
+          reversal_of_id: original.id,
+          reason: reason ?? null,
+        });
+      } else if (action === 'delete' || action === 'submit') {
         if (current.status !== 'DRAFT') throw new ApiError({ status: 409, code: 'STATE_CONFLICT' });
         if (action === 'delete') {
           store.expenses = store.expenses.filter((item) => item.id !== current.id);
@@ -974,15 +1037,62 @@ export function createMockFundRepository(actor = MOCK_USER.id): FundRepository {
         ...store.requests,
       ];
     },
-    async contributionAction(fund, target, action, reason) {
-      const store = write(fund);
+    async contributionAction(fund, target, input) {
+      const { action } = input;
+      const store = check(fund);
       const request = store.requests.find((item) => item.id === target.request_id);
       const current = request?.contributions.find((item) => item.id === target.id);
       if (!request || !current) throw new ApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' });
       if (current.version !== target.version) throw conflict();
       const now = new Date().toISOString();
       let next: Contribution;
-      if (action === 'report') {
+      let replacement: Contribution | undefined;
+      if (action === 'reverse') {
+        if (store.fund.holder_user_id !== actor || current.status !== 'CONFIRMED')
+          throw forbidden();
+        const original = store.ledger.find((row) => row.contribution_id === current.id);
+        if (!original || BigInt(store.fund.available_balance) < BigInt(current.amount))
+          throw conflict();
+        next = { ...current, status: 'REVERSED' };
+        append(store, {
+          direction: 'OUT',
+          transaction_type: 'REVERSAL',
+          amount: current.amount,
+          actor_user_id: actor,
+          contribution_id: current.id,
+          expense_id: null,
+          refund_id: null,
+          reversal_of_id: original.id,
+          reason: input.reason,
+        });
+      } else if (
+        action === 'amount' ||
+        action === 'waive' ||
+        action === 'cancel' ||
+        action === 'reissue'
+      ) {
+        if (store.ownerId !== actor || current.status !== 'PENDING' || request.status !== 'OPEN')
+          throw forbidden();
+        if (action === 'amount') next = { ...current, amount: input.amount };
+        else if (action === 'waive')
+          next = { ...current, status: 'WAIVED', waived_reason: input.reason };
+        else {
+          next = { ...current, status: 'CANCELLED', cancelled_reason: input.reason };
+          if (action === 'reissue') {
+            if (
+              !store.destinations.some(
+                (row) => row.active && row.is_default && row.confirmed_by_holder_at,
+              )
+            )
+              throw conflict();
+            replacement = {
+              ...contribution(store, request.id, current.member_user_id, current.amount, 'PENDING'),
+              replaces_contribution_id: current.id,
+            };
+            next.replaced_by_contribution_id = replacement.id;
+          }
+        }
+      } else if (action === 'report') {
         if (current.member_user_id !== actor) throw forbidden();
         if (current.status !== 'PENDING')
           throw new ApiError({ status: 409, code: 'STATE_CONFLICT' });
@@ -991,10 +1101,16 @@ export function createMockFundRepository(actor = MOCK_USER.id): FundRepository {
         if (store.fund.holder_user_id !== actor) throw forbidden();
         if (current.status !== 'TRANSFER_REPORTED')
           throw new ApiError({ status: 409, code: 'STATE_CONFLICT' });
+        if (
+          action === 'confirm' &&
+          target.previous_holder_confirmation_required &&
+          !input.previousHolderTransferConfirmed
+        )
+          throw conflict();
         next =
           action === 'confirm'
             ? { ...current, status: 'CONFIRMED', confirmed_at: now, confirmed_by_user_id: actor }
-            : { ...current, status: 'PENDING', rejected_reason: reason ?? null };
+            : { ...current, status: 'PENDING', rejected_reason: input.reason };
         if (action === 'confirm')
           append(store, {
             direction: 'IN',
@@ -1008,14 +1124,16 @@ export function createMockFundRepository(actor = MOCK_USER.id): FundRepository {
             reason: null,
           });
       }
+      bump(store);
       next = { ...next, version: current.version + 1 };
       store.requests = store.requests.map((item) =>
         item.id === request.id
           ? {
               ...item,
-              contributions: item.contributions.map((entry) =>
-                entry.id === current.id ? next : entry,
-              ),
+              contributions: [
+                ...item.contributions.map((entry) => (entry.id === current.id ? next : entry)),
+                ...(replacement ? [replacement] : []),
+              ],
             }
           : item,
       );

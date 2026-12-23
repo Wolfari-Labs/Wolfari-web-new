@@ -4,6 +4,9 @@ import type { components as PlanComponents } from '@/lib/api/generated/plan';
 import { localTimestamp } from '@/features/plan/itinerary-model';
 import { apiBlob, apiRequest, newIdempotencyKey } from '@/lib/api/client';
 
+export type DestinationDraft = components['schemas']['DestinationDraft'];
+export type Recap = components['schemas']['Recap'];
+export type TripStats = components['schemas']['TripStats'];
 export type Trip = components['schemas']['Trip'];
 export type Membership = MemberComponents['schemas']['Membership'];
 export type Place = Pick<PlanComponents['schemas']['Location'], 'id' | 'name' | 'address'>;
@@ -12,6 +15,7 @@ export interface TripPage {
   nextCursor: string | null;
 }
 export interface CreateTripInput {
+  pendingDestinations?: string[];
   name: string;
   description?: string;
   /** Calendar dates (YYYY-MM-DD) in the trip time zone; end is the last day of the trip. */
@@ -41,10 +45,10 @@ export interface LifecycleResult {
 }
 
 /**
- * A personal reminder, as the Gateway returns it (the OpenAPI file has no schema for it; the
- * fields follow the server's reminder view). Only the person who set it can see it.
+ * Personal reminder, visible only to the person who set it.
  */
 export interface Reminder {
+  cancel_reason?: 'USER_CANCELLED' | 'SOURCE_CHANGED' | 'SOURCE_UNAVAILABLE' | 'TOO_LATE' | null;
   id: string;
   trip_id: string;
   source_type: 'ACTIVITY' | 'PACKING';
@@ -76,6 +80,10 @@ export interface TripsRepository {
     signal?: AbortSignal;
   }): Promise<TripPage>;
   get(tripId: string, signal?: AbortSignal): Promise<Trip>;
+  stats?(signal?: AbortSignal): Promise<TripStats>;
+  recap?(tripId: string, signal?: AbortSignal): Promise<Recap>;
+  destinationDraft(tripId: string, signal?: AbortSignal): Promise<DestinationDraft>;
+  saveDestinationDraft(tripId: string, version: number, names: string[]): Promise<DestinationDraft>;
   cover(tripId: string, signal?: AbortSignal): Promise<Blob | null>;
   /** Current members (first page), owner first. */
   members(tripId: string, signal?: AbortSignal): Promise<Membership[]>;
@@ -99,7 +107,10 @@ export interface TripsRepository {
    */
   planPdf(tripId: string, signal?: AbortSignal): Promise<Blob>;
   /** Your own reminders for the trip, newest first (at most 100). */
-  reminders(tripId: string, signal?: AbortSignal): Promise<Reminder[]>;
+  reminders(
+    tripId: string,
+    signal?: AbortSignal,
+  ): Promise<{ items: Reminder[]; deliveryEnabled?: boolean }>;
   /**
    * Not on an archived trip, and at most 50 waiting per trip (409 STATE_CONFLICT); a time the
    * server cannot use is a 400. The same request id replays the reminder it made.
@@ -144,6 +155,32 @@ export function createApiTripsRepository(): TripsRepository {
         signal,
       });
       return { items: data.items, nextCursor: data.next_cursor };
+    },
+    async stats(signal) {
+      return (await apiRequest<TripStats>('/me/trip-stats', { signal })).data;
+    },
+    async recap(tripId, signal) {
+      return (await apiRequest<Recap>(`/trips/${encodeURIComponent(tripId)}/recap`, { signal }))
+        .data;
+    },
+    async destinationDraft(tripId, signal) {
+      return (
+        await apiRequest<DestinationDraft>(
+          `/trips/${encodeURIComponent(tripId)}/destination-draft`,
+          { signal },
+        )
+      ).data;
+    },
+    async saveDestinationDraft(tripId, version, names) {
+      return (
+        await apiRequest<DestinationDraft>(
+          `/trips/${encodeURIComponent(tripId)}/destination-draft`,
+          {
+            method: 'PUT',
+            body: { expected_version: version, names },
+          },
+        )
+      ).data;
     },
     async get(tripId, signal) {
       return (await apiRequest<Trip>(`/trips/${encodeURIComponent(tripId)}`, { signal })).data;
@@ -224,9 +261,15 @@ export function createApiTripsRepository(): TripsRepository {
       return apiBlob(`/trips/${encodeURIComponent(tripId)}/plan.pdf`, { signal });
     },
     async reminders(tripId, signal) {
-      return (
-        await apiRequest<Reminder[]>(`/trips/${encodeURIComponent(tripId)}/reminders`, { signal })
-      ).data;
+      const { data, meta } = await apiRequest<Reminder[]>(
+        `/trips/${encodeURIComponent(tripId)}/reminders`,
+        { signal },
+      );
+      return {
+        items: data,
+        deliveryEnabled:
+          typeof meta.delivery_enabled === 'boolean' ? meta.delivery_enabled : undefined,
+      };
     },
     async createReminder(tripId, input, requestId) {
       const { data } = await apiRequest<Reminder>(
@@ -261,6 +304,9 @@ export function createApiTripsRepository(): TripsRepository {
           ...tripRange(input.startDate, input.endDate, input.timezone),
           timezone: input.timezone ?? TRIP_TIMEZONE,
           client_request_id: requestId,
+          ...(input.pendingDestinations?.length
+            ? { pending_destinations: input.pendingDestinations }
+            : {}),
           ...(input.budgetAmount ? { budget_amount: input.budgetAmount } : {}),
         },
       });

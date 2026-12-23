@@ -254,6 +254,19 @@ describe('order suggestion', () => {
 
 describe('activity schedule edits', () => {
   const fields = { day: '2027-01-10', start: '09:00', end: '' };
+  it('keeps explicit elapsed minutes overnight, rejects invalid and out-of-trip durations', () => {
+    const end = '2027-01-10T17:00:00Z';
+    const overnight = { ...fields, start: '23:30', duration: '90' };
+    const timed = slot(overnight, zone, end);
+    expect(timed?.endsAt).toBe('2027-01-10T18:00:00.000Z');
+    expect(validSlot(overnight, zone, timed, end)).toBe(false);
+    expect(validSlot(overnight, zone, timed, '2027-01-11T17:00:00Z')).toBe(true);
+    for (const duration of ['0', '', '-10', '1.2', '1e99']) {
+      const input = { ...fields, duration };
+      expect(validSlot(input, zone, slot(input, zone, end), end)).toBe(false);
+    }
+  });
+
   it('sends nothing when the day and times are unchanged', () => {
     expect(scheduleChange(fields, { ...fields }, zone, '2027-01-12T00:00:00+07:00')).toEqual({});
   });

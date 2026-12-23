@@ -14,6 +14,11 @@ export type Bank = FundComponents['schemas']['Bank'];
 export type ContributionRequest = ContributionComponents['schemas']['ContributionRequest'];
 export type Contribution = ContributionComponents['schemas']['Contribution'];
 export type Expense = ExpenseComponents['schemas']['Expense'];
+export type ContributionAction =
+  | { action: 'report' }
+  | { action: 'confirm'; previousHolderTransferConfirmed?: true }
+  | { action: 'reject' | 'waive' | 'cancel' | 'reissue' | 'reverse'; reason: string }
+  | { action: 'amount'; amount: string };
 
 export interface EnableFundInput {
   holderUserId: string;
@@ -24,6 +29,7 @@ export interface EnableFundInput {
   accountName: string;
 }
 export interface NewExpense {
+  advancedByUserId?: string;
   title: string;
   amount: string;
   category: string;
@@ -67,15 +73,15 @@ export interface FundRepository extends AdvancedFundRepository {
   expenseAction(
     fund: Fund,
     expense: Expense,
-    action: 'submit' | 'confirm' | 'reject' | 'delete',
+    action: 'submit' | 'confirm' | 'reject' | 'delete' | 'withdraw' | 'reverse',
     reason?: string,
   ): Promise<void>;
+  setExpenseAdvancer(fund: Fund, expense: Expense, member: string | null): Promise<void>;
   createRequest(fund: Fund, input: NewContributionRequest): Promise<void>;
   contributionAction(
     fund: Fund,
     contribution: Contribution,
-    action: 'report' | 'confirm' | 'reject',
-    reason?: string,
+    input: ContributionAction,
   ): Promise<void>;
 }
 
@@ -152,6 +158,7 @@ export function createApiFundRepository(): FundRepository {
               category: input.category,
               paid_at: input.paidAt,
               description: input.description?.trim() || null,
+              ...(input.advancedByUserId ? { advanced_by_user_id: input.advancedByUserId } : {}),
               ...(input.receiptObjectKey ? { receipt_object_key: input.receiptObjectKey } : {}),
             },
             { idempotencyKey: attempt?.createKey },
@@ -173,6 +180,13 @@ export function createApiFundRepository(): FundRepository {
         );
       }
     },
+    async setExpenseAdvancer(fund, expense, member) {
+      await command('PATCH', `/expenses/${enc(expense.id)}`, {
+        expected_finance_version: fund.finance_version,
+        expected_version: expense.version,
+        advanced_by_user_id: member,
+      });
+    },
     async expenseAction(fund, expense, action, reason) {
       const versions = {
         expected_finance_version: fund.finance_version,
@@ -186,9 +200,9 @@ export function createApiFundRepository(): FundRepository {
           paid_at: expense.paid_at ?? new Date().toISOString(),
           payment_method: expense.payment_method ?? 'FUND',
         });
-      else if (action === 'reject')
-        await command('POST', `${path}/reject`, { ...versions, reason });
-      else await command('POST', `${path}/submit`, versions);
+      else if (action === 'reject' || action === 'reverse')
+        await command('POST', `${path}/${action}`, { ...versions, reason });
+      else await command('POST', `${path}/${action}`, versions);
     },
     async createRequest(fund, input) {
       await command('POST', `/funds/${enc(fund.id)}/contribution-requests`, {
@@ -203,15 +217,33 @@ export function createApiFundRepository(): FundRepository {
         })),
       });
     },
-    async contributionAction(fund, contribution, action, reason) {
+    async contributionAction(fund, contribution, input) {
       const versions = {
         expected_finance_version: fund.finance_version,
         expected_version: contribution.version,
       };
       const path = `/contributions/${enc(contribution.id)}`;
-      if (action === 'report') await command('POST', `${path}/report-transfer`, versions);
-      else if (action === 'confirm') await command('POST', `${path}/confirm-received`, versions);
-      else await command('POST', `${path}/reject-transfer`, { ...versions, reason });
+      if (input.action === 'report') await command('POST', `${path}/report-transfer`, versions);
+      else if (input.action === 'confirm') {
+        const required = contribution.previous_holder_confirmation_required === true;
+        if (required && !input.previousHolderTransferConfirmed)
+          throw new ApiError({
+            status: 409,
+            code: 'STATE_CONFLICT',
+            details: { reason: 'PREVIOUS_HOLDER_CONFIRMATION_REQUIRED' },
+          });
+        await command('POST', `${path}/confirm-received`, {
+          ...versions,
+          ...(required && input.previousHolderTransferConfirmed
+            ? { previous_holder_transfer_confirmed: true }
+            : {}),
+        });
+      } else if (input.action === 'amount') {
+        await command('PATCH', path, { ...versions, amount: input.amount });
+      } else {
+        const action = input.action === 'reject' ? 'reject-transfer' : input.action;
+        await command('POST', `${path}/${action}`, { ...versions, reason: input.reason.trim() });
+      }
     },
   };
 }

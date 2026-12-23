@@ -14,8 +14,12 @@ const maps = vi.hoisted(() => {
     sources = new Map<string, { setData: ReturnType<typeof vi.fn> }>();
     remove = vi.fn();
     addControl = vi.fn();
+    getLayer = vi.fn();
+    zoomIn = vi.fn();
+    zoomOut = vi.fn();
     addLayer = vi.fn();
     easeTo = vi.fn();
+    resize = vi.fn();
     fitBounds = vi.fn();
     jumpTo = vi.fn();
     project = ([x, y]: [number, number]) => ({ x: x * 1000, y: y * 1000 });
@@ -115,6 +119,39 @@ afterEach(() => {
 });
 
 describe('trip map loading', () => {
+  it('retains the camera across fullscreen changes and only zooms or fits on request', async () => {
+    const plan = await createMockPlanRepository().get(MOCK_TRIPS[0]!.id);
+    const stops = buildStops(plan, 'Asia/Ho_Chi_Minh').slice(0, 2);
+    const props = {
+      stops,
+      route: [],
+      showRoute: false,
+      activeId: stops[0]!.location.id,
+      onSelect: vi.fn(),
+      onToggleFullscreen: vi.fn(),
+      onViewChange: vi.fn(),
+    };
+    const view = render(<TripMap {...props} />);
+    const map = await mapAt(0);
+    act(() => map.emit('load'));
+    fireEvent.click(screen.getByRole('button', { name: 'Toàn màn hình' }));
+    expect(props.onToggleFullscreen).toHaveBeenCalledOnce();
+    view.rerender(<TripMap {...props} fullscreen />);
+    expect(screen.getByRole('button', { name: 'Thoát toàn màn hình' })).toBeVisible();
+    act(() => {
+      map.emit('resize');
+      map.emit('moveend');
+    });
+    expect(props.onViewChange).toHaveBeenLastCalledWith([108, 15, 109, 16], 'selection');
+    expect(map.fitBounds).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Xem gần' }));
+    expect(map.easeTo).toHaveBeenCalledWith(expect.objectContaining({ zoom: 16 }), {
+      selectedByUser: true,
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Xem vừa tuyến' }));
+    expect(map.fitBounds).toHaveBeenCalledOnce();
+    expect(maps.MockMap.instances).toHaveLength(1);
+  });
   it('waits for a visible panel, then uses its dimensions exactly once before reporting the frame', async () => {
     const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(0);
     const disconnect = vi.fn();
@@ -349,7 +386,7 @@ describe('trip map loading', () => {
     const map = await mapAt(0);
     act(() => map.emit('load'));
     const group = screen.getByRole('button', { name: /Xem cụm 2 địa điểm.*Chợ Hàn.*Cầu Rồng/ });
-    expect(group.firstElementChild).toHaveTextContent('1·2');
+    expect(group.firstElementChild).toHaveTextContent('2 điểm');
     fireEvent.click(group);
     fireEvent.click(screen.getByRole('button', { name: '2. Cầu Rồng' }));
     expect(select).toHaveBeenCalledExactlyOnceWith(stops[1]!.location.id);
@@ -454,6 +491,7 @@ describe('trip map loading', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Two' }));
     expect(props.onSelectPoint).toHaveBeenCalledWith('b');
     view.rerender(<TripMap {...props} points={[a, b]} activePointId="b" />);
+    expect(map.resize).toHaveBeenCalledBefore(map.easeTo);
     expect(map.easeTo).toHaveBeenCalledOnce();
     const nearby = { ...b, coordinate: { longitude: 108.01, latitude: 16.01 } };
     view.rerender(<TripMap {...props} points={[a, nearby]} activePointId="b" />);
@@ -465,6 +503,9 @@ describe('trip map loading', () => {
     view.rerender(<TripMap {...props} points={[b]} activePointId="b" />);
     expect(map.easeTo).toHaveBeenCalledOnce();
     expect(map.sources.get('points')!.setData.mock.lastCall![0].features).toHaveLength(1);
+    const hit = screen.getByRole('button', { name: 'Two', pressed: true });
+    fireEvent.click(hit);
+    expect(props.onSelectPoint).toHaveBeenCalledTimes(2);
     expect(map.listeners.get('zoomend')).toHaveLength(0);
   });
 

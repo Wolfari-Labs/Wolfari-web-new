@@ -138,7 +138,7 @@ export function NotificationBell() {
   const items = latest.data?.pages.flatMap((page) => page.items) ?? [];
   const count = unread.data?.count ?? 0;
   const label = count > 99 || unread.data?.more ? '99+' : String(count);
-  usePopupOnNew(unread.data?.count, (item) => markRead.mutate([item]));
+  usePopupOnNew(unread.data?.count, (item) => markRead.mutate(item));
   // Ring the bell (and pop the badge) each time the unread count goes up.
   const [seen, setSeen] = useState(count);
   const [rings, setRings] = useState(0);
@@ -187,8 +187,8 @@ export function NotificationBell() {
             </h2>
             <button
               type="button"
-              disabled={count === 0 || markRead.isPending}
-              onClick={() => markRead.mutate(items)}
+              disabled={count === 0 || !items.length || markRead.isPending}
+              onClick={() => items[0] && markRead.mutate({ newestId: items[0].id })}
               aria-label={t('notifications.markAll')}
               title={t('notifications.markAll')}
               className="grid size-9 place-items-center rounded-xl border border-border text-muted-foreground hover:bg-surface-muted hover:text-foreground disabled:opacity-40"
@@ -215,7 +215,7 @@ export function NotificationBell() {
                     notification={item}
                     compact
                     onOpen={(target) => {
-                      markRead.mutate([target]);
+                      markRead.mutate(target);
                       setOpen(false);
                     }}
                   />

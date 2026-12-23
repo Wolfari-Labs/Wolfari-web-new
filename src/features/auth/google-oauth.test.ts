@@ -74,7 +74,7 @@ describe('Google authorization redirect and callback', () => {
     expect(() => consumeGoogleCallback(search)).toThrow(GoogleCallbackError);
   });
 
-  it.each(['link', 'reauth'] as const)(
+  it.each(['link', 'reauth', 'first-password'] as const)(
     'keeps the original %s purpose and never trusts callback overrides',
     async (flow) => {
       const { search, url } = await authorize(flow, '/app/account');
@@ -95,6 +95,7 @@ describe('Google authorization redirect and callback', () => {
   it('requires an initiating account for a link or reauthentication', async () => {
     await expect(beginGoogleOAuth('link', '/app')).rejects.toThrow('invalid');
     await expect(beginGoogleOAuth('reauth', '/app')).rejects.toThrow('invalid');
+    await expect(beginGoogleOAuth('first-password', '/app')).rejects.toThrow('invalid');
     expect(assign).not.toHaveBeenCalled();
   });
 

@@ -98,9 +98,9 @@ jobs:
       - name: Build (API)
         env:
           VITE_REQUIRE_VERIFIED_EMAIL: 'true'
-          # Keep in sync with the paired release until production Travel enables DSS.
-          VITE_TRAVEL_DSS_OPTIMIZE: 'false'
-          VITE_TRAVEL_DSS_VALIDATE: 'false'
+          # Exercise the same Travel DSS controls as the paired API build.
+          VITE_TRAVEL_DSS_OPTIMIZE: 'true'
+          VITE_TRAVEL_DSS_VALIDATE: 'true'
           VITE_GOOGLE_OAUTH_CLIENT_ID: ${{ vars.VITE_GOOGLE_OAUTH_CLIENT_ID }}
         run: pnpm build
 

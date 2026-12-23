@@ -115,6 +115,57 @@ describe('place search HTTP contract', () => {
     });
   });
 
+  it('accepts a wide named viewport while keeping no-name browsing bounded', async () => {
+    const frame: BBox = [102, 8, 110, 23.5];
+    expect(searchFrame(frame)).toBeNull();
+    expect(searchFrame(frame, true)).toEqual(frame);
+    http.mockResolvedValueOnce(page({ scope: 'viewport', search_area: { kind: 'FRAME' } }));
+    const result = await plan.explorePlaces(trip, { bbox: frame, category: 'all', q: 'Hồ Tây' });
+    expect(request()).toMatchObject({
+      scope: 'viewport',
+      q: 'Hồ Tây',
+      category: 'all',
+      bbox: serializedFrame(frame, true),
+    });
+    expect(result.meta.area).toBe('FRAME');
+  });
+
+  it('uses a real trip anchor or explicit nationwide scope, retaining pagination and exclusions', async () => {
+    http
+      .mockResolvedValueOnce(
+        page({ search_area: { kind: 'NATIONWIDE', widened: true }, next_cursor: 'page_2' }),
+      )
+      .mockResolvedValueOnce(page({ scope: 'nationwide' }));
+    const local = await plan.explorePlaces(trip, {
+      bbox: null,
+      category: 'all',
+      q: 'Hồ Tây',
+      near,
+      exclude: ['cat-1', 'cat-2'],
+    });
+    expect(request()).toEqual({
+      latitude: '21.03',
+      longitude: '105.85',
+      category: 'all',
+      limit: '10',
+      q: 'Hồ Tây',
+      exclude: 'cat-1,cat-2',
+    });
+    expect(local.meta).toMatchObject({ area: 'NATIONWIDE', widened: true, nextCursor: 'page_2' });
+    await plan.explorePlaces(trip, { bbox: null, category: 'all', q: 'Hồ Tây', cursor: 'page_2' });
+    expect(request(1)).toEqual({
+      scope: 'nationwide',
+      q: 'Hồ Tây',
+      category: 'all',
+      limit: '10',
+      cursor: 'page_2',
+    });
+    await expect(plan.explorePlaces(trip, { bbox: null, category: 'all' })).rejects.toMatchObject({
+      code: 'INVALID_BBOX',
+    });
+    expect(http).toHaveBeenCalledTimes(2);
+  });
+
   it.each<[BBox]>([
     [[105, 20, 105, 21]],
     [[105, 21, 106, 20]],
@@ -253,7 +304,7 @@ describe('place cache and identity', () => {
     expect(hook.result.current.data).toBeUndefined();
     expect(request(1).bbox).toBe(serializedFrame(danang));
     const pending = http.mock.calls[1]![1]?.signal;
-    hook.rerender({ box: [100, 10, 110, 20], q: 'Highlands' });
+    hook.rerender({ box: [100, 10, 110, 20], q: '' });
     expect(pending?.aborted).toBe(true);
     expect(hook.result.current.data).toBeUndefined();
     hook.rerender({ box: hanoi, q: 'x' });

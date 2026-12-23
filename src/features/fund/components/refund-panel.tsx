@@ -149,6 +149,18 @@ function RefundRow({
       <div className="grid gap-1 pl-10 text-xs text-muted-foreground">
         <p className="text-sm text-foreground">{refund.reason}</p>
         <p>{formatWhen(refund.updated_at, timeZone, i18n.language)}</p>
+        {refund.payer_user_id && (
+          <p>{t('fundAdvanced.refunds.payer', { name: people.name(refund.payer_user_id) })}</p>
+        )}
+        {refund.verifier_required ? (
+          <p className="font-semibold text-warning">{t('fundAdvanced.refunds.needsVerifier')}</p>
+        ) : refund.status === 'HOLDER_REPORTED' && refund.next_confirmer_user_id ? (
+          <p>
+            {t('fundAdvanced.refunds.nextConfirmer', {
+              name: people.name(refund.next_confirmer_user_id),
+            })}
+          </p>
+        ) : null}
         {refund.verifier_user_id && (
           <p>
             {t('fundAdvanced.refunds.verifier', { name: people.name(refund.verifier_user_id) })}
@@ -196,7 +208,10 @@ function RefundRow({
               title={t('fundAdvanced.refunds.actions.assignVerifier.title')}
               description={t('fundAdvanced.refunds.actions.assignVerifier.body')}
               done={t('fundAdvanced.refunds.actions.assignVerifier.done')}
-              ready={Boolean(verifier)}
+              ready={
+                Boolean(verifier) &&
+                (verifier !== refund.verifier_user_id || Boolean(refund.verifier_required))
+              }
               run={(repository, fund) =>
                 repository.refundAction(fund, refund, 'assign-verifier', {
                   verifierUserId: verifier,
@@ -329,7 +344,7 @@ export function RefundPanel({
 }) {
   const { t } = useTranslation();
   const refunds = useRefunds(tripId, fund.id);
-  const open = fund.status === 'OPEN';
+  const open = fund.status === 'OPEN' && !viewer.archived;
   const rows = refunds.data ?? [];
   return (
     <Panel

@@ -1,5 +1,63 @@
 /** Shared-fund extras (Vietnamese): online payment, receipts, reconciliation, refunds, closure. */
 export const fundAdvancedVi = {
+  contribution: {
+    toTransfer: 'Khoản góp bạn còn phải chuyển',
+    awaiting: 'Đang chờ xác nhận',
+    destination: 'Tài khoản nhận tiền',
+    pickDestination: 'Chọn tài khoản đã xác nhận',
+    handover: 'Xác nhận tiền đã được bàn giao',
+    handoverBody:
+      '{{name}} báo đã chuyển {{amount}} cho thủ quỹ cũ là {{holder}}. Chỉ xác nhận khi bạn đã nhận đủ khoản này.',
+    verified: 'Tôi đã đối chiếu và nhận đủ khoản tiền này từ thủ quỹ cũ.',
+    checkHandover: 'Hãy tải lại và xác nhận đã nhận đủ tiền từ thủ quỹ cũ.',
+    needsDefault: 'Cần một tài khoản mặc định đã được thủ quỹ mới xác nhận.',
+    changedHolder:
+      'Thủ quỹ đã thay đổi. Đừng chuyển theo mã cũ. Nếu đã chuyển, hãy báo cho thủ quỹ.',
+    unavailable: 'Chưa có hướng dẫn chuyển tiền hợp lệ cho khoản góp này.',
+    reissued: 'Khoản góp mới thay cho khoản đã huỷ',
+    replaced: 'Đã thay bằng khoản góp mới',
+    manage: 'Điều chỉnh',
+    edit: 'Sửa số tiền',
+    editBody:
+      '{{name}} đang cần góp {{amount}}. Hãy kiểm tra xem thành viên đã chuyển tiền chưa trước khi sửa.',
+    edited: 'Đã cập nhật số tiền cần góp.',
+    reissue: {
+      label: 'Cấp lại khoản góp',
+      body: 'Hãy hỏi {{name}} xem đã chuyển {{amount}} chưa. Nếu chưa, bạn có thể huỷ khoản cũ và cấp mã mới với cùng số tiền vào tài khoản mặc định hiện tại.',
+      done: 'Đã cấp lại khoản góp với mã chuyển tiền mới.',
+    },
+    waive: {
+      label: 'Miễn khoản góp',
+      body: '{{name}} sẽ được miễn khoản góp {{amount}}. Số dư quỹ không thay đổi.',
+      done: 'Đã miễn khoản góp.',
+    },
+    cancel: {
+      label: 'Huỷ khoản góp',
+      body: 'Ngừng thu {{amount}} của {{name}}. Thao tác này không hoàn tiền.',
+      done: 'Đã huỷ khoản góp.',
+    },
+    reverse: {
+      label: 'Đảo khoản góp',
+      body: 'Ghi giảm số dư quỹ {{amount}} cho khoản góp của {{name}}. Bạn cần tự đối chiếu và chuyển tiền bên ngoài ứng dụng.',
+      done: 'Đã ghi bút toán đảo khoản góp.',
+    },
+  },
+  expense: {
+    advance: 'Người ứng tiền (không bắt buộc)',
+    noAdvance: 'Không có ai ứng tiền',
+    editAdvance: 'Sửa người ứng',
+    advanceSaved: 'Đã cập nhật người ứng tiền.',
+    advancedBy: '{{name}} đã ứng tiền',
+    shortfall: 'Quỹ còn thiếu',
+    balanceAfter: 'Sau khi duyệt còn',
+    withdraw: 'Rút đề nghị',
+    withdrawBody: 'Đưa “{{title}}” về bản nháp để chỉnh sửa.',
+    withdrawn: 'Đã chuyển khoản chi về bản nháp.',
+    reverse: 'Đảo khoản chi',
+    reverseBody:
+      'Ghi lại số tiền của “{{title}}” vào quỹ. Bạn cần tự đối chiếu việc hoàn tiền bên ngoài ứng dụng.',
+    reversed: 'Đã ghi bút toán đảo khoản chi.',
+  },
   tabs: {
     refunds: 'Hoàn tiền',
     reconcile: 'Đối soát',
@@ -112,6 +170,9 @@ export const fundAdvancedVi = {
     attached: 'Đã đính kèm hoá đơn.',
   },
   refunds: {
+    payer: 'Người chuyển tiền là {{name}}',
+    nextConfirmer: 'Đang chờ {{name}} xác nhận',
+    needsVerifier: 'Chủ chuyến cần chọn người kiểm chứng.',
     intro:
       'Hoàn phần tiền quỹ chưa dùng cho thành viên. Tiền chỉ trừ khỏi quỹ khi người nhận xác nhận đã nhận.',
     reserved: 'Đang giữ để hoàn',
@@ -454,6 +515,17 @@ export const fundAdvancedVi = {
     },
   },
   closure: {
+    details: 'Xem các mục cần xử lý',
+    more: 'Mở danh sách tương ứng để xem các mục còn lại.',
+    role: {
+      OWNER: 'Chủ chuyến',
+      HOLDER: 'Thủ quỹ',
+      MEMBER: 'Thành viên',
+      CREATOR: 'Người tạo',
+      RECIPIENT: 'Người nhận',
+      VERIFIER: 'Người kiểm chứng',
+      NEW_HOLDER: 'Thủ quỹ mới',
+    },
     title: 'Chốt quỹ',
     intro:
       'Khi mọi khoản đã xong và số dư về 0, chủ chuyến đi chốt quỹ. Ai cũng xác nhận thì quỹ đóng hẳn.',

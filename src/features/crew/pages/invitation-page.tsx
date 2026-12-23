@@ -92,7 +92,11 @@ function InvitationContent({ initial }: { initial: InvitationKey | null }) {
       <form onSubmit={submitCode} className="grid gap-4">
         {preview.isError && (
           <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
-            {t('invitation.invalid')}
+            {t(
+              crewError(preview.error).startsWith('invitation.')
+                ? crewError(preview.error)
+                : 'invitation.invalid',
+            )}
           </p>
         )}
         <Field label={t('invitation.code')} hint={t('invitation.codeHint')}>
@@ -132,13 +136,19 @@ function InvitationContent({ initial }: { initial: InvitationKey | null }) {
               {formatTripRange(
                 data.trip_start_at,
                 data.trip_end_at,
-                'Asia/Ho_Chi_Minh',
+                data.trip_timezone ?? 'Asia/Ho_Chi_Minh',
                 i18n.language,
               )}
             </p>
           )}
         </div>
-        {open ? (
+        {data.already_member && data.trip_id ? (
+          <Button asChild>
+            <Link to={`/app/trips/${encodeURIComponent(data.trip_id)}`} onClick={forgetInvitation}>
+              {t('invitation.goToTrip')}
+            </Link>
+          </Button>
+        ) : open ? (
           <div className="grid gap-2 sm:grid-cols-2">
             <Button variant="outline" disabled={answer.isPending} onClick={() => respond(false)}>
               {t('invitation.decline')}

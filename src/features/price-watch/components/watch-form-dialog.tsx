@@ -9,6 +9,7 @@ import { Field, Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/toaster';
 import { newIdempotencyKey } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
+import { localDate } from '@/features/plan/itinerary-model';
 import { formatMomentLong } from '../format';
 import {
   draftFromWatch,
@@ -34,7 +35,7 @@ import { useCreateWatch, useUpdateWatch } from '../queries';
 
 /** Whole VND typed with separators ("1.250.000") to digits ("1250000"). */
 const digits = (value: string) => value.replace(/[^\d]/g, '').replace(/^0+(?=\d)/, '');
-const today = () => new Date().toISOString().slice(0, 10);
+const today = (zone?: string) => localDate(new Date().toISOString(), zone ?? 'UTC');
 const choice =
   'flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-border px-3 py-2 text-center text-sm font-semibold has-checked:border-primary has-checked:bg-primary-soft/60 has-checked:text-primary-soft-foreground has-focus-visible:ring-3 has-focus-visible:ring-ring/30 has-disabled:cursor-not-allowed has-disabled:border-dashed has-disabled:text-muted-foreground has-disabled:opacity-70';
 
@@ -185,6 +186,9 @@ function WatchForm({
   const compares = useCompares(capabilities);
   const comparesId = useId();
   const iataId = useId();
+  const airportList = useId();
+  const airportZone = (origin: string) =>
+    capabilities.airports?.find((item) => item.code === origin)?.timezone;
   const passengersId = useId();
   const limits = passengerLimits(capabilities);
   const set = <K extends keyof WatchDraft>(key: K, value: WatchDraft[K]) =>
@@ -307,12 +311,20 @@ function WatchForm({
                 {...control}
                 aria-describedby={[control['aria-describedby'], iataId].filter(Boolean).join(' ')}
                 value={draft.origin}
+                list={capabilities.airports?.length ? airportList : undefined}
                 maxLength={3}
                 autoComplete="off"
                 autoCapitalize="characters"
                 spellCheck={false}
                 placeholder="SGN"
-                onChange={(event) => set('origin', code(event.target.value))}
+                onChange={(event) => {
+                  const origin = code(event.target.value);
+                  setDraft((current) => ({
+                    ...current,
+                    origin,
+                    departureTimezone: airportZone(origin),
+                  }));
+                }}
                 className="font-bold tracking-[0.2em] uppercase"
               />
             )}
@@ -327,6 +339,7 @@ function WatchForm({
               setDraft((current) => ({
                 ...current,
                 origin: current.destination,
+                departureTimezone: airportZone(current.destination),
                 destination: current.origin,
               }))
             }
@@ -339,6 +352,7 @@ function WatchForm({
                 {...control}
                 aria-describedby={[control['aria-describedby'], iataId].filter(Boolean).join(' ')}
                 value={draft.destination}
+                list={capabilities.airports?.length ? airportList : undefined}
                 maxLength={3}
                 autoComplete="off"
                 autoCapitalize="characters"
@@ -350,6 +364,15 @@ function WatchForm({
             )}
           </Field>
         </div>
+        {capabilities.airports?.length ? (
+          <datalist id={airportList}>
+            {capabilities.airports.map((airport) => (
+              <option key={airport.code} value={airport.code}>
+                {airport.city} · {airport.name}
+              </option>
+            ))}
+          </datalist>
+        ) : null}
         <p id={iataId} className="text-xs text-muted-foreground">
           {t('priceWatch.form.iataHint')}
         </p>
@@ -374,7 +397,7 @@ function WatchForm({
               {...control}
               label={t('priceWatch.form.departureDate')}
               value={draft.departureDate}
-              min={today()}
+              min={today(draft.departureTimezone)}
               rangeEnd={draft.journeyType === 'ROUND_TRIP' ? draft.returnDate : undefined}
               onChange={(day) => set('departureDate', day)}
             />
@@ -387,7 +410,7 @@ function WatchForm({
                 {...control}
                 label={t('priceWatch.form.returnDate')}
                 value={draft.returnDate}
-                min={draft.departureDate || today()}
+                min={draft.departureDate || today(draft.departureTimezone)}
                 rangeStart={draft.departureDate}
                 onChange={(day) => set('returnDate', day)}
               />
@@ -395,7 +418,11 @@ function WatchForm({
           </Field>
         )}
         <Field
-          label={t('priceWatch.form.stopTime')}
+          label={
+            draft.departureTimezone
+              ? t('priceWatch.form.stopTimeLocal', { zone: draft.departureTimezone })
+              : t('priceWatch.form.stopTime')
+          }
           hint={local ? t('priceWatch.form.stopTimeHint', { local }) : undefined}
           error={message('stopTime')}
         >

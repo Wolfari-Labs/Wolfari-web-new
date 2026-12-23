@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { LocateFixed, MapPinned, MapPinPlus, X } from 'lucide-react';
+import { LocateFixed, MapPinned, MapPinPlus, PanelLeftOpen, PanelLeftClose, X } from 'lucide-react';
 import {
   AlertTriangle,
   CalendarDays,
@@ -23,6 +23,7 @@ import { PlanConflictNotice } from '../components/plan-conflict-notice';
 import { RouteList } from '../components/route-list';
 import { RouteCredits, RouteModePicker } from '../components/route-mode';
 import { TripMap, type TripCamera } from '../components/trip-map';
+import { useMapFullscreen } from '../components/use-map-fullscreen';
 import {
   buildStops,
   dayJourney,
@@ -135,6 +136,8 @@ function TripItinerary({ tripId }: { tripId: string }) {
   const { t } = useTranslation();
   const listPanel = useRef<HTMLDivElement>(null);
   const mapControls = useRef<HTMLDivElement>(null);
+  const mapDisplay = useMapFullscreen();
+  const [collapsed, setCollapsed] = useState(false);
   const camera = useRef<TripCamera | null>(null);
   const trip = useTrip(tripId);
   const plan = usePlan(tripId);
@@ -235,7 +238,16 @@ function TripItinerary({ tripId }: { tripId: string }) {
   const conflicts = usePlanConflicts(
     tripId,
     trip.data?.archived_at ? undefined : plan.data?.plan_version,
+    mode,
   );
+  const coverage = conflicts.data?.travel_coverage;
+  const unchecked = coverage
+    ? t('itinerary.conflicts.coverage', {
+        checked: coverage.checked_legs,
+        total: coverage.total_legs,
+        remaining: coverage.unchecked_legs,
+      })
+    : t('itinerary.conflicts.travelUnchecked');
   const conflictItems = conflicts.data?.items ?? [];
   const canPin = Boolean(plan.data?.permissions.can_edit && plan.data.capabilities.locations_write);
   const canPlan = Boolean(plan.data?.permissions.can_edit);
@@ -247,6 +259,7 @@ function TripItinerary({ tripId }: { tripId: string }) {
       : null;
 
   function changeView(next: View) {
+    setCollapsed(false);
     closeTool();
     setParams(next === 'route' ? {} : { view: next }, { replace: true });
   }
@@ -265,6 +278,7 @@ function TripItinerary({ tripId }: { tripId: string }) {
     function escape(event: KeyboardEvent) {
       if (
         event.key !== 'Escape' ||
+        mapDisplay.fullscreen ||
         event.defaultPrevented ||
         document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"]')
       )
@@ -276,7 +290,7 @@ function TripItinerary({ tripId }: { tripId: string }) {
       window.cancelAnimationFrame(frame);
       document.removeEventListener('keydown', escape);
     };
-  }, [tool, closeTool]);
+  }, [tool, closeTool, mapDisplay.fullscreen]);
   function openTool(next: Tool, date?: string) {
     if (!tool && document.activeElement instanceof HTMLElement)
       opener.current = document.activeElement;
@@ -306,6 +320,7 @@ function TripItinerary({ tripId }: { tripId: string }) {
     setPlacing(false);
   }
   function toggleMap() {
+    setCollapsed(false);
     setShowMap((shown) => {
       try {
         localStorage.setItem(mapKey, shown ? 'hidden' : 'shown');
@@ -320,7 +335,7 @@ function TripItinerary({ tripId }: { tripId: string }) {
     setActiveId(locationId);
     if (compared) return;
     setDetailId(locationId);
-    if (view !== 'route' || !window.matchMedia('(min-width: 64rem)').matches) return;
+    if (view !== 'route' || !window.matchMedia?.('(min-width: 64rem)').matches) return;
     requestAnimationFrame(() => {
       const panel = listPanel.current;
       const row = document.getElementById(`stop-${locationId}`);
@@ -422,6 +437,7 @@ function TripItinerary({ tripId }: { tripId: string }) {
             className={cn(
               'relative min-h-0 min-w-0 overflow-y-auto bg-surface lg:border-r lg:border-border',
               showMap ? 'lg:w-[52%] lg:shrink-0' : 'flex-1',
+              collapsed && showMap && !tool && 'lg:hidden',
               tool && 'max-lg:flex-1',
             )}
           >
@@ -488,9 +504,7 @@ function TripItinerary({ tripId }: { tripId: string }) {
                 (conflicts.unavailable ||
                   (conflictItems.length === 0 && conflicts.data?.travel_checked === false)) && (
                   <p role="status" className="mx-4 mt-4 text-sm text-muted-foreground sm:mx-5">
-                    {conflicts.unavailable
-                      ? t('itinerary.conflicts.unavailable')
-                      : t('itinerary.conflicts.travelUnchecked')}
+                    {conflicts.unavailable ? t('itinerary.conflicts.unavailable') : unchecked}
                   </p>
                 )}
               {plan.data && conflictItems.length > 0 && (
@@ -508,7 +522,7 @@ function TripItinerary({ tripId }: { tripId: string }) {
                     </p>
                     <p className="text-muted-foreground">
                       {conflicts.data?.travel_checked === false
-                        ? t('itinerary.conflicts.travelUnchecked')
+                        ? unchecked
                         : t('itinerary.conflicts.summaryBody')}
                     </p>
                   </div>
@@ -614,15 +628,20 @@ function TripItinerary({ tripId }: { tripId: string }) {
           </div>
           {showMap && (
             <div
+              ref={mapDisplay.region}
               className={cn(
                 '@container relative h-[max(20rem,55dvh)] shrink-0 p-3 lg:h-auto lg:min-h-0 lg:min-w-0 lg:flex-1',
                 tool && !compared && 'max-lg:hidden',
                 compared && 'max-lg:h-[clamp(10rem,33dvh,22rem)]',
+                mapDisplay.fullscreen &&
+                  'fixed inset-0 z-40 h-dvh bg-surface p-0 max-lg:h-dvh lg:h-dvh',
               )}
             >
               {plan.data && trip.data ? (
                 <TripMap
                   controlsRef={mapControls}
+                  fullscreen={mapDisplay.fullscreen}
+                  onToggleFullscreen={mapDisplay.toggle}
                   cameraRef={camera}
                   className="h-full rounded-2xl border border-border"
                   stops={mapStops}
@@ -645,6 +664,23 @@ function TripItinerary({ tripId }: { tripId: string }) {
                 ref={mapControls}
                 className="pointer-events-none absolute top-6 right-16 left-6 flex flex-wrap items-start gap-2 [&>*]:pointer-events-auto"
               >
+                {!tool && !mapDisplay.fullscreen && (
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    aria-label={t(
+                      collapsed ? 'tripMap.explore.openList' : 'tripMap.explore.collapseList',
+                    )}
+                    title={t(
+                      collapsed ? 'tripMap.explore.openList' : 'tripMap.explore.collapseList',
+                    )}
+                    aria-expanded={!collapsed}
+                    className="hidden size-9 rounded-xl shadow-sm lg:inline-flex"
+                    onClick={() => setCollapsed((old) => !old)}
+                  >
+                    {collapsed ? <PanelLeftOpen aria-hidden /> : <PanelLeftClose aria-hidden />}
+                  </Button>
+                )}
                 <Switch
                   checked={showRoute}
                   onChange={setShowRoute}
@@ -740,21 +776,6 @@ function TripItinerary({ tripId }: { tripId: string }) {
                   </div>
                 )}
               </div>
-              {!tool && !placing && activeId && !detailStop && mapStops.length > 1 && (
-                <Button
-                  variant="outline"
-                  size="icon"
-                  aria-label={t('itinerary.dss.refit')}
-                  title={t('itinerary.dss.refit')}
-                  className="absolute top-28 right-6 size-9 rounded-xl bg-surface shadow-sm"
-                  onClick={() => {
-                    setActiveId(null);
-                    setFit((old) => old + 1);
-                  }}
-                >
-                  <LocateFixed aria-hidden />
-                </Button>
-              )}
               {detailStop && trip.data && !placing && (
                 <StopDetail
                   tripId={tripId}

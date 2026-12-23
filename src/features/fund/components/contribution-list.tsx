@@ -10,12 +10,18 @@ import { formatShortDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { PAYMENT_TONE, paymentInFlight } from '../advanced-model';
 import { sum } from '../fund-model';
-import type { Contribution, ContributionRequest, Destination } from '../fund-repository';
+import type {
+  Contribution,
+  ContributionAction,
+  ContributionRequest,
+  Destination,
+} from '../fund-repository';
 import { usePaymentTracker } from '../payment-tracker';
 import { useFundWrite, usePaymentAttempt } from '../queries';
 import { Money, Person, ReasonDialog, StatusChip } from './fund-shared';
 import { useFailureToast, type People } from '../fund-helpers';
 import { PaymentDialog } from './payment-dialog';
+import { ContributionManagement, PreviousHolderConfirmation } from './contribution-actions';
 import { celebrate } from '@/components/brand/confetti';
 
 type Tracker = ReturnType<typeof usePaymentTracker>;
@@ -50,18 +56,34 @@ function ContributionRow({
   const { t } = useTranslation();
   const failed = useFailureToast();
   const [rejecting, setRejecting] = useState(false);
-  const act = useFundWrite(
-    tripId,
-    (repo, fund, input: { action: 'report' | 'confirm' | 'reject'; reason?: string }) =>
-      repo.contributionAction(fund, contribution, input.action, input.reason),
+  const act = useFundWrite(tripId, (repo, fund, input: ContributionAction) =>
+    repo.contributionAction(fund, contribution, input),
   );
   const mine = contribution.member_user_id === people.me;
-  const attemptId = mine ? tracker.attemptFor(contribution.id) : null;
+  const actions = contribution.available_actions;
+  const pending = mine && canPay && contribution.status === 'PENDING';
+  const review = isHolder && canPay && contribution.status === 'TRANSFER_REPORTED';
+  const canReport = pending && (actions?.includes('REPORT_TRANSFER') ?? true);
+  const canConfirm = review && (actions?.includes('CONFIRM_RECEIVED') ?? true);
+  const canReject = review && (actions?.includes('REJECT_TRANSFER') ?? true);
+  const attemptId = mine
+    ? (contribution.latest_payment_attempt_id ?? tracker.attemptFor(contribution.id))
+    : null;
   const attempt = usePaymentAttempt(tripId, attemptId);
   const missing = isApiError(attempt.error) && attempt.error.status === 404;
   // An unreadable attempt counts as running, except one the server says does not exist.
   const inFlight =
-    Boolean(attemptId) && !missing && (!attempt.data || paymentInFlight(attempt.data));
+    contribution.instruction_invalid_reason === 'PAYMENT_IN_PROGRESS' ||
+    (Boolean(attemptId) && !missing && (!attempt.data || paymentInFlight(attempt.data)));
+  // A live payment can mask the more specific invalid-instruction reason.
+  const changedHolder =
+    contribution.previous_holder_confirmation_required === true ||
+    contribution.instruction_invalid_reason === 'DESTINATION_HOLDER_CHANGED';
+  const canOpenPayment =
+    pending &&
+    !changedHolder &&
+    (contribution.instruction_valid !== false ||
+      (contribution.instruction_invalid_reason === 'PAYMENT_IN_PROGRESS' && Boolean(attemptId)));
   const { forget } = tracker;
   useEffect(() => {
     if (missing) forget(contribution.id);
@@ -82,6 +104,32 @@ function ContributionRow({
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
       <span className="min-w-0 flex-1 text-sm font-semibold text-ink">
         <Person userId={contribution.member_user_id} people={people} />
+        {contribution.status === 'PENDING' &&
+          (contribution.instruction_valid === false || changedHolder) && (
+            <span className="mt-1 block pl-10 text-xs font-normal text-warning">
+              {t(
+                changedHolder
+                  ? 'fundAdvanced.contribution.changedHolder'
+                  : inFlight
+                    ? 'fundAdvanced.pay.busy'
+                    : 'fundAdvanced.contribution.unavailable',
+              )}
+            </span>
+          )}
+        {(contribution.replaces_contribution_id || contribution.replaced_by_contribution_id) && (
+          <span className="mt-1 block pl-10 text-xs text-muted-foreground">
+            {t(
+              contribution.replaces_contribution_id
+                ? 'fundAdvanced.contribution.reissued'
+                : 'fundAdvanced.contribution.replaced',
+            )}
+          </span>
+        )}
+        {review && contribution.transfer_reference && (
+          <code className="mt-1 block pl-10 text-xs break-all text-muted-foreground">
+            {contribution.transfer_reference}
+          </code>
+        )}
         {attempt.data && (
           <span className="mt-1 block pl-10">
             <StatusChip tone={PAYMENT_TONE[attempt.data.status]}>
@@ -107,58 +155,74 @@ function ContributionRow({
         value={contribution.amount}
         className="w-28 text-right text-sm font-extrabold text-ink"
       />
-      <span className="flex w-full justify-end gap-2 sm:w-auto">
-        {mine && canPay && contribution.status === 'PENDING' && (
-          <>
-            <PaymentDialog
+      <div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto">
+        {canOpenPayment && (
+          <PaymentDialog
+            tripId={tripId}
+            contribution={contribution}
+            attemptId={attemptId}
+            inFlight={inFlight}
+            isHolder={isHolder}
+            timeZone={timeZone}
+            onStarted={(id) => tracker.save(contribution.id, id)}
+            onReport={canReport ? () => done('report') : undefined}
+            reporting={act.isPending}
+            trigger={
+              <Button size="sm" variant="secondary">
+                <QrCode aria-hidden="true" />
+                {t('fundAdvanced.pay.open')}
+              </Button>
+            }
+          />
+        )}
+        {canReport && (
+          <Button
+            size="sm"
+            onClick={() => done('report')}
+            loading={act.isPending}
+            disabled={inFlight}
+            title={inFlight ? t('fundAdvanced.pay.reportBlocked') : undefined}
+          >
+            <Send aria-hidden="true" />
+            {t('fund.contributions.report')}
+          </Button>
+        )}
+        {canConfirm &&
+          (contribution.previous_holder_confirmation_required ? (
+            <PreviousHolderConfirmation
+              key={`confirm-${contribution.finance_version}`}
               tripId={tripId}
               contribution={contribution}
-              attemptId={attemptId}
-              inFlight={inFlight}
-              isHolder={isHolder}
-              timeZone={timeZone}
-              onStarted={(id) => tracker.save(contribution.id, id)}
-              onReport={() => done('report')}
-              reporting={act.isPending}
-              trigger={
-                <Button size="sm" variant="secondary">
-                  <QrCode aria-hidden="true" />
-                  {t('fundAdvanced.pay.open')}
-                </Button>
-              }
+              people={people}
             />
-            <Button
-              size="sm"
-              onClick={() => done('report')}
-              loading={act.isPending}
-              disabled={inFlight}
-              title={inFlight ? t('fundAdvanced.pay.reportBlocked') : undefined}
-            >
-              <Send aria-hidden="true" />
-              {t('fund.contributions.report')}
-            </Button>
-          </>
-        )}
-        {isHolder && contribution.status === 'TRANSFER_REPORTED' && (
-          <>
+          ) : (
             <Button size="sm" onClick={() => done('confirm')} loading={act.isPending}>
               <Check aria-hidden="true" />
               {t('fund.contributions.confirm')}
             </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setRejecting(true)}
-              disabled={act.isPending}
-            >
-              <X aria-hidden="true" />
-              {t('fund.contributions.reject')}
-            </Button>
-          </>
+          ))}
+        {canReject && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setRejecting(true)}
+            disabled={act.isPending}
+          >
+            <X aria-hidden="true" />
+            {t('fund.contributions.reject')}
+          </Button>
         )}
-      </span>
+        {canPay && (
+          <ContributionManagement
+            key={`manage-${contribution.finance_version}`}
+            tripId={tripId}
+            contribution={contribution}
+            people={people}
+          />
+        )}
+      </div>
       <ReasonDialog
-        open={rejecting}
+        open={rejecting && canReject}
         onOpenChange={setRejecting}
         title={t('fund.contributions.rejectTitle', {
           name: people.name(contribution.member_user_id),
@@ -203,15 +267,20 @@ export function ContributionList({
       />
     );
 
-  const owesNow = requests.some((request) =>
-    request.contributions.some(
-      (item) => item.member_user_id === people.me && item.status === 'PENDING',
-    ),
-  );
+  const owed = requests
+    .filter((request) => request.status === 'OPEN')
+    .flatMap((request) =>
+      request.contributions.filter(
+        (item) => item.member_user_id === people.me && item.status === 'PENDING',
+      ),
+    );
+  // A current default might differ from a contribution's immutable receiving account.
+  const showLegacyDestination =
+    canPay && owed.length > 0 && owed.every((item) => item.instruction_valid === undefined);
 
   return (
     <div className="grid gap-4">
-      {owesNow && destination?.account_number && (
+      {showLegacyDestination && destination?.account_number && (
         <div className="flex items-start gap-3 rounded-[20px] border border-primary/25 bg-primary-soft/50 p-4">
           <Landmark className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
           <div className="text-sm">
@@ -300,7 +369,7 @@ export function ContributionList({
                   contribution={contribution}
                   people={people}
                   isHolder={isHolder}
-                  canPay={canPay}
+                  canPay={canPay && request.status === 'OPEN'}
                   tracker={tracker}
                   timeZone={timeZone}
                 />

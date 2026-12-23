@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { App } from '@/app/app';
 import { createMockAuthRepository } from '@/features/auth/auth-repository.mock';
 import { createMockAccountRepository } from '@/features/account/account-repository.mock';
@@ -44,6 +44,37 @@ function readOnly(plan: PlanRepository): PlanRepository {
 }
 
 describe('packing suggestions', () => {
+  it('shows conditional suggestions but omits them from the bulk action', async () => {
+    const plan = createMockPlanRepository();
+    const suggest = plan.suggest;
+    let conditionalId = '';
+    vi.spyOn(plan, 'suggest').mockImplementation(async (...args) => {
+      const preview = await suggest(...args);
+      const item = preview.items.find((entry) => entry.title === 'Giày đi bộ đế bám');
+      if (item) {
+        item.condition = 'Chỉ khi đi bộ đường dài';
+        conditionalId = item.id;
+      }
+      return preview;
+    });
+    const apply = vi.spyOn(plan, 'applySuggestions');
+    const user = renderAt('packing', plan);
+    await user.click(await screen.findByRole('button', { name: 'Gợi ý hành lý' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Gợi ý hành lý' }));
+    expect(await dialog.findByText('Chỉ khi đi bộ đường dài')).toBeVisible();
+    expect(dialog.getByRole('button', { name: 'Thêm Giày đi bộ đế bám' })).toBeEnabled();
+    const before = conditionalId;
+    await user.click(dialog.getByRole('button', { name: /^Thêm tất cả/ }));
+    await waitFor(() => expect(apply).toHaveBeenCalledOnce());
+    expect(apply.mock.calls[0]?.[3]).not.toContain(before);
+    // The toast store survives App unmount. Dismiss this exact receipt before the next test
+    // adds the same number of items and checks its own confirmation.
+    const receipt = await screen.findByText(/^Đã thêm 3 mục\./);
+    await user.click(dialog.getByRole('button', { name: 'Xong' }));
+    const notice = receipt.closest('li') as HTMLElement;
+    await user.click(within(notice).getByRole('button', { name: 'Đóng' }));
+    await waitFor(() => expect(receipt).not.toBeInTheDocument());
+  });
   it('suggests packing items from the plan, added one click at a time or all at once', async () => {
     const user = renderAt('packing');
     await user.click(await screen.findByRole('button', { name: 'Gợi ý hành lý' }));

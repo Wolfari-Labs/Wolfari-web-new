@@ -62,7 +62,7 @@ import { TripPreparation } from '../components/trip-preparation';
 import { TripWelcome } from '../components/trip-welcome';
 import { PendingDestinations } from '../components/pending-destinations';
 import { readCreated } from '../create-trip-followups';
-import { useTrip, useTripMembers } from '../queries';
+import { useTrip, useTripMembers, useTripRecap } from '../queries';
 import type { Trip } from '../trips-repository';
 import { useTripTodos, type TodoKind } from '../workspace-badges';
 import type { WorkspaceContext } from './trip-workspace-page';
@@ -172,12 +172,13 @@ function DayPanel({ trip, plan }: { trip: Trip; plan: Plan | undefined }) {
   const activities =
     focus && plan ? (groupByDay(plan, dates, timeZone).days.get(focus.date) ?? []) : [];
   const places = new Map(plan?.selected_locations.map((place) => [place.id, place]) ?? []);
-  // Weather at the day's first located place, else the trip's first located place.
-  const located =
-    activities
-      .map((activity) => places.get(activity.selected_location_id ?? ''))
-      .find((place) => place && coordinate(place)) ??
-    plan?.selected_locations.find((place) => coordinate(place));
+  const anchor = plan?.day_anchors?.find((item) => item.plan_date === focus?.date);
+  const located = plan?.day_anchors
+    ? places.get(anchor?.selected_location_id ?? '')
+    : (activities
+        .map((activity) => places.get(activity.selected_location_id ?? ''))
+        .find((place) => place && coordinate(place)) ??
+      plan?.selected_locations.find((place) => coordinate(place)));
   const point = located ? coordinate(located) : null;
   const [forecast] = useForecasts(focus ? [{ date: focus.date, point }] : [], timeZone);
   const weather = forecast?.data;
@@ -570,13 +571,17 @@ function RecapHero({
   const { t, i18n } = useTranslation();
   const members = useTripMembers(trip.id);
   const spending = useSpending(trip);
+  const { data: recap } = useTripRecap(trip, plan.data?.plan_version);
   const stats = [
     {
       label: t('overview.recap.days'),
       value: tripDayCount(trip.start_at, trip.end_at, trip.timezone),
     },
-    { label: t('overview.recap.places'), value: plan.data?.selected_locations.length },
-    { label: t('overview.recap.members'), value: members.data?.length },
+    {
+      label: t('overview.recap.places'),
+      value: recap?.places.planned ?? plan.data?.selected_locations.length,
+    },
+    { label: t('overview.recap.members'), value: recap?.members.current ?? members.data?.length },
     {
       label: t('overview.recap.spent'),
       value:
@@ -601,6 +606,18 @@ function RecapHero({
             {formatTripRange(trip.start_at, trip.end_at, trip.timezone, i18n.language)}
           </p>
           <h2 className="text-3xl font-extrabold tracking-[-0.03em]">{title}</h2>
+          {recap && (
+            <p className="mt-1 text-sm font-semibold text-white/90">
+              {(['activities', 'places', 'packing'] as const)
+                .flatMap((kind) => {
+                  const { confirmed, planned } = recap[kind];
+                  return confirmed === null
+                    ? []
+                    : [t(`overview.recap.recorded.${kind}`, { confirmed, planned })];
+                })
+                .join(' · ')}
+            </p>
+          )}
         </div>
         <dl
           aria-label={t('overview.recap.stats')}
@@ -792,7 +809,7 @@ function JourneyPanel({ trip, plan }: { trip: Trip; plan: ReturnType<typeof useP
 }
 
 /**
- * Each day's weather where the group was that day (its first located place, else the trip's):
+ * Prefer the saved day anchor when the API supplies one.
  * measured for the days gone by. Left out when the trip has no located place or no day has data.
  */
 function WeatherRecap({ trip, plan }: { trip: Trip; plan: ReturnType<typeof usePlan> }) {
@@ -802,7 +819,14 @@ function WeatherRecap({ trip, plan }: { trip: Trip; plan: ReturnType<typeof useP
   const days = data ? groupByDay(data, dates, trip.timezone).days : null;
   const places = new Map(data?.selected_locations.map((place) => [place.id, place]) ?? []);
   const fallback = data?.selected_locations.find((place) => coordinate(place));
+  const anchors = new Map(
+    data?.day_anchors?.map((anchor) => [anchor.plan_date, anchor.selected_location_id]),
+  );
   const points = dates.map((date) => {
+    if (data?.day_anchors) {
+      const location = places.get(anchors.get(date) ?? '');
+      return location ? coordinate(location) : null;
+    }
     const here = (days?.get(date) ?? [])
       .map((activity) => places.get(activity.selected_location_id ?? ''))
       .find((place) => place && coordinate(place));

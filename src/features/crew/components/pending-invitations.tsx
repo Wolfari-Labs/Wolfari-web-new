@@ -11,7 +11,7 @@ import type { InvitationPreview } from '../crew-repository';
 import { useAnswerInvitation, useMyInvitations } from '../queries';
 import { celebrate } from '@/components/brand/confetti';
 
-/** The browser's own time zone: an invitation preview does not carry the trip's. */
+/** Fallback for invitations without a trip time zone. */
 const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /**
@@ -76,7 +76,7 @@ export function PendingInvitations({ className }: { className?: string }) {
               ? formatTripRange(
                   invite.trip_start_at,
                   invite.trip_end_at,
-                  localZone(),
+                  invite.trip_timezone ?? localZone(),
                   i18n.language,
                 )
               : null;
@@ -85,7 +85,7 @@ export function PendingInvitations({ className }: { className?: string }) {
               key={invite.id}
               className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl bg-surface p-3 sm:p-4"
             >
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-[1_1_15rem] [overflow-wrap:anywhere]">
                 <p className="font-bold text-ink">{invite.trip_name}</p>
                 <p className="text-sm text-muted-foreground">
                   {[t('invitation.from', { name: invite.inviter_display_name }), dates]
@@ -93,7 +93,7 @@ export function PendingInvitations({ className }: { className?: string }) {
                     .join(' · ')}
                 </p>
               </div>
-              <div className="flex gap-2">
+              <div className="ml-auto flex max-w-full flex-wrap justify-end gap-2">
                 <Button
                   variant="ghost"
                   size="sm"

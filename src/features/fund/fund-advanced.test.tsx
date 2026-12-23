@@ -189,19 +189,18 @@ describe('shared fund: hand-over and closure', () => {
     await confirmIn('Đồng ý nhận giữ quỹ', user);
     expect(await screen.findByText('Bản chốt khi nhận bàn giao')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Thêm khoản chi' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Khoản chi mới' });
-    await user.type(within(dialog).getByLabelText('Nội dung'), 'Nước suối');
-    await user.type(within(dialog).getByLabelText('Số tiền (VND)'), '20000');
-    await user.click(within(dialog).getByRole('button', { name: 'Lưu khoản chi' }));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('đang bàn giao');
-    await user.click(within(dialog).getByRole('button', { name: 'Đóng' }));
+    const addExpense = screen.getByRole('button', { name: 'Thêm khoản chi' });
+    expect(addExpense).toBeDisabled();
+    expect(addExpense).toHaveAttribute('title', expect.stringContaining('đang bàn giao'));
+    await user.click(addExpense);
+    expect(screen.queryByRole('dialog', { name: 'Khoản chi mới' })).toBeNull();
 
     // In the mock, Khánh Linh confirms her side as soon as the snapshot exists.
     expect(screen.getByText('Thủ quỹ cũ đã báo giao tiền')).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Xác nhận đã nhận đủ' }));
     await confirmIn('Xác nhận đã nhận đủ', user);
     expect(await screen.findByText('Đã bàn giao')).toBeInTheDocument();
+    expect(addExpense).toBeEnabled();
 
     // The previous Holder's accounts are switched off: the new Holder is told to add one.
     const prompt = await screen.findByText('Cần tài khoản nhận tiền');
@@ -223,6 +222,21 @@ describe('shared fund: hand-over and closure', () => {
     await confirmIn('Xác nhận tài khoản', user);
     await waitFor(() => expect(screen.queryByText('Cần tài khoản nhận tiền')).toBeNull());
     expect(screen.getByRole('button', { name: 'Tạo đợt thu' })).toBeEnabled();
+
+    await user.click(screen.getByRole('tab', { name: 'Đóng góp' }));
+    expect(await screen.findByText(/Thủ quỹ đã thay đổi/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Thanh toán' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Cấp lại khoản góp' })).toBeEnabled();
+    // A member who already sent the money still needs to report it.
+    await user.click(screen.getByRole('button', { name: 'Tôi đã chuyển' }));
+    await user.click(await screen.findByRole('button', { name: 'Đã nhận' }));
+    const review = within(
+      await screen.findByRole('dialog', { name: 'Xác nhận tiền đã được bàn giao' }),
+    );
+    expect(review.getByRole('button', { name: 'Đã nhận' })).toBeDisabled();
+    await user.click(review.getByRole('checkbox'));
+    await user.click(review.getByRole('button', { name: 'Đã nhận' }));
+    expect(await within(await balanceCard()).findAllByText(vnd('5.250.000'))).not.toHaveLength(0);
   });
 
   it('lets the Owner edit, switch off and back on a receiving account the Holder confirms', async () => {

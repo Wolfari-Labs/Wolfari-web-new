@@ -4,6 +4,64 @@ type Widen<T> = { [K in keyof T]: T[K] extends string ? string : Widen<T[K]> };
 
 /** Shared-fund extras (English), checked key-for-key against the Vietnamese source. */
 export const fundAdvancedEn: Widen<typeof fundAdvancedVi> = {
+  contribution: {
+    toTransfer: 'Contributions you still need to send',
+    awaiting: 'Awaiting confirmation',
+    destination: 'Receiving account',
+    pickDestination: 'Choose a confirmed account',
+    handover: 'Confirm the money was handed over',
+    handoverBody:
+      '{{name}} reported sending {{amount}} to the former holder, {{holder}}. Confirm only after you receive the full amount.',
+    verified: 'I have checked and received this payment in full from the former holder.',
+    checkHandover: 'Reload and confirm that you received the money from the former holder.',
+    needsDefault: 'The new holder must confirm a default receiving account.',
+    changedHolder:
+      'The holder has changed. Do not use the old payment code. If you already paid, let the holder know.',
+    unavailable: 'Payment instructions are unavailable for this contribution.',
+    reissued: 'New contribution replacing a cancelled one',
+    replaced: 'Replaced by a new contribution',
+    manage: 'Adjust',
+    edit: 'Change amount',
+    editBody:
+      '{{name}} owes {{amount}}. Check whether they have already paid before changing the amount.',
+    edited: 'Contribution amount updated.',
+    reissue: {
+      label: 'Reissue contribution',
+      body: 'Ask {{name}} whether they have already sent {{amount}}. If they have not, cancel the old contribution and issue a new reference for the same amount to the current default account.',
+      done: 'Reissued the contribution with a new transfer reference.',
+    },
+    waive: {
+      label: 'Waive contribution',
+      body: '{{name}} will be exempt from paying {{amount}}. The fund balance stays the same.',
+      done: 'Contribution waived.',
+    },
+    cancel: {
+      label: 'Cancel contribution',
+      body: 'Stop collecting {{amount}} from {{name}}. This does not issue a refund.',
+      done: 'Contribution cancelled.',
+    },
+    reverse: {
+      label: 'Reverse contribution',
+      body: 'Deduct {{amount}} from the fund for the payment by {{name}}. Check the payment and return the money outside the app.',
+      done: 'Contribution reversal recorded.',
+    },
+  },
+  expense: {
+    advance: 'Who advanced the money (optional)',
+    noAdvance: 'Nobody advanced money',
+    editAdvance: 'Edit advance',
+    advanceSaved: 'Updated who advanced the money.',
+    advancedBy: '{{name}} advanced the money',
+    shortfall: 'Short by',
+    balanceAfter: 'Available after approval',
+    withdraw: 'Withdraw proposal',
+    withdrawBody: 'Return “{{title}}” to drafts for editing.',
+    withdrawn: 'Expense returned to drafts.',
+    reverse: 'Reverse expense',
+    reverseBody:
+      'Credit the fund for “{{title}}”. Check that the money was returned outside the app.',
+    reversed: 'Expense reversal recorded.',
+  },
   tabs: {
     refunds: 'Refunds',
     reconcile: 'Reconcile',
@@ -115,6 +173,9 @@ export const fundAdvancedEn: Widen<typeof fundAdvancedVi> = {
     attached: 'Receipt attached.',
   },
   refunds: {
+    payer: 'Payer: {{name}}',
+    nextConfirmer: 'Waiting for {{name}} to confirm',
+    needsVerifier: 'The trip owner needs to assign a verifier.',
     intro:
       'Give unused fund money back to a member. It leaves the fund only when the recipient confirms they got it.',
     reserved: 'Held for refunds',
@@ -459,6 +520,17 @@ export const fundAdvancedEn: Widen<typeof fundAdvancedVi> = {
     },
   },
   closure: {
+    details: 'See what needs attention',
+    more: 'Open the relevant list for the remaining items.',
+    role: {
+      OWNER: 'Trip owner',
+      HOLDER: 'Fund holder',
+      MEMBER: 'Member',
+      CREATOR: 'Creator',
+      RECIPIENT: 'Recipient',
+      VERIFIER: 'Verifier',
+      NEW_HOLDER: 'New holder',
+    },
     title: 'Close the fund',
     intro:
       'Once everything is settled and the balance is zero, the trip owner closes the fund. When everyone confirms, it closes for good.',

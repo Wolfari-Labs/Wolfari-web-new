@@ -1,6 +1,14 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, ChevronDown, Minus, MoreHorizontal, Plus, UserRoundCheck } from 'lucide-react';
+import {
+  CalendarClock,
+  Check,
+  ChevronDown,
+  Minus,
+  MoreHorizontal,
+  Plus,
+  UserRoundCheck,
+} from 'lucide-react';
 import { Pencil, Trash2, UserRound } from '@/components/brand/icons';
 import { Avatar } from '@/components/ui/avatar';
 import {
@@ -15,16 +23,29 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useRepositories } from '@/app/repositories';
 import { cn } from '@/lib/utils';
-import type { Membership } from '@/features/trips/trips-repository';
+import type { Membership, Trip } from '@/features/trips/trips-repository';
+import { deadlineInstant } from '../itinerary-model';
 import { isPacked, listIcon, parseItem, quantityLabel, type PackingList } from '../packing-model';
+import { DeadlineField, ItemDeadline } from './packing-deadline';
 import type { PackingItem } from '../plan-repository';
 import { usePlanSteps } from '../queries';
 
 export interface PackingAccess {
+  trip: Trip;
+  now: number;
+  mine: boolean;
   canEdit: boolean;
   canComplete: boolean;
   /** The viewer's trip membership id: they may tick items given to them or to nobody. */
   myMemberId: string;
+}
+
+function mayPack(access: PackingAccess, item: PackingItem) {
+  return (
+    access.canComplete &&
+    (item.can_change_completion ??
+      (access.canEdit || !item.assigned_member_id || item.assigned_member_id === access.myMemberId))
+  );
 }
 
 function ItemRow({
@@ -46,9 +67,7 @@ function ItemRow({
   const packed = isPacked(item);
   const owner = members.find((member) => member.id === item.assigned_member_id);
   const ownerName = owner?.display_name ?? null;
-  const mayTick =
-    access.canComplete &&
-    (access.canEdit || !item.assigned_member_id || item.assigned_member_id === access.myMemberId);
+  const mayTick = mayPack(access, item);
   const quantity = Number(item.quantity);
   const run = (step: (version: number) => Promise<number>) =>
     steps.mutate([step], { onError: onFailed });
@@ -69,22 +88,34 @@ function ItemRow({
       >
         {packed && <Check className="size-3.5" strokeWidth={3} aria-hidden="true" />}
       </button>
-      <span className="flex min-w-0 flex-1 items-center gap-2">
-        <span
-          className={cn(
-            'truncate text-[15px] text-ink',
-            packed && 'text-muted-foreground line-through decoration-1',
-          )}
-        >
-          {item.name}
-          {item.unit && <span className="text-muted-foreground"> · {item.unit}</span>}
-        </span>
-        {quantity !== 1 && (
-          <span className="shrink-0 rounded-full bg-surface-muted px-2 py-0.5 text-[11px] font-bold text-muted-foreground tabular-nums">
-            {quantityLabel(item.quantity)}x
+      <div className="min-w-0 flex-1 py-1">
+        <span className="flex min-w-0 items-center gap-2">
+          <span
+            className={cn(
+              'truncate text-[15px] text-ink',
+              packed && 'text-muted-foreground line-through decoration-1',
+            )}
+          >
+            {item.name}
+            {item.unit && <span className="text-muted-foreground"> · {item.unit}</span>}
           </span>
+          {quantity !== 1 && (
+            <span className="shrink-0 rounded-full bg-surface-muted px-2 py-0.5 text-[11px] font-bold text-muted-foreground tabular-nums">
+              {quantityLabel(item.quantity)}x
+            </span>
+          )}
+        </span>
+        {(item.due_at || (access.canEdit && !packed)) && (
+          <ItemDeadline
+            key={item.due_at ?? 'empty'}
+            trip={access.trip}
+            now={access.now}
+            item={item}
+            editable={access.canEdit && !packed}
+            onFailed={onFailed}
+          />
         )}
-      </span>
+      </div>
       {access.canEdit && !item.assigned_member_id && !packed && (
         <button
           type="button"
@@ -190,6 +221,8 @@ function ItemRow({
 export function PackingListCard({
   tripId,
   list,
+  fullList,
+  onAdded,
   members,
   access,
   onFailed,
@@ -197,6 +230,8 @@ export function PackingListCard({
 }: {
   tripId: string;
   list: PackingList;
+  fullList: PackingList;
+  onAdded: () => void;
   members: Membership[];
   access: PackingAccess;
   onFailed: (error: unknown) => void;
@@ -208,7 +243,15 @@ export function PackingListCard({
   const steps = usePlanSteps(tripId);
   const [open, setOpen] = useState(true);
   const [draft, setDraft] = useState('');
-  const [renaming, setRenaming] = useState(false);
+  const [due, setDue] = useState('');
+  const [showDue, setShowDue] = useState(false);
+  const dueAt = deadlineInstant(due, access.trip.timezone);
+  const [applyAll, setApplyAll] = useState(false);
+  const filtered = list.items.length < fullList.items.length;
+  const targets = filtered && applyAll ? fullList.items : list.items;
+  const pendingItems = targets.filter((item) => !isPacked(item));
+  const [renaming, setRenaming] = useState<{ items: PackingItem[]; partial: boolean } | null>(null);
+  const renameInput = useRef<HTMLInputElement>(null);
   const label = list.name ?? t('packing.uncategorized');
   const [name, setName] = useState(label);
   const icon = listIcon(label);
@@ -218,7 +261,7 @@ export function PackingListCard({
   function add(event: FormEvent) {
     event.preventDefault();
     const parsed = parseItem(draft);
-    if (!parsed.name) return;
+    if (!parsed.name || steps.isPending || dueAt === undefined) return;
     steps.mutate(
       [
         (version) =>
@@ -226,20 +269,29 @@ export function PackingListCard({
             name: parsed.name,
             quantity: parsed.quantity,
             category: list.name,
-            assignedMemberId: null,
+            assignedMemberId: access.mine ? access.myMemberId : null,
+            ...(dueAt ? { dueAt } : {}),
           }),
       ],
-      { onSuccess: () => setDraft(''), onError: onFailed },
+      {
+        onSuccess: () => {
+          setDraft('');
+          setDue('');
+          setShowDue(false);
+          onAdded();
+        },
+        onError: onFailed,
+      },
     );
   }
 
   function rename(event: FormEvent) {
     event.preventDefault();
     const next = name.trim();
-    setRenaming(false);
-    if (!next || next === list.name) return;
+    setRenaming(null);
+    if (!renaming || !next || next === list.name) return;
     steps.mutate(
-      list.items.map(
+      renaming.items.map(
         (item) => (version: number) =>
           plan.updatePacking(tripId, version, item.id, { category: next }),
       ),
@@ -262,13 +314,18 @@ export function PackingListCard({
         {renaming ? (
           <form onSubmit={rename} className="min-w-0 flex-1">
             <input
-              // eslint-disable-next-line jsx-a11y/no-autofocus -- opened by the rename command
-              autoFocus
+              ref={renameInput}
               value={name}
               maxLength={80}
-              aria-label={t('packing.list.rename')}
+              aria-label={
+                renaming.partial ? t('planTools.bulk.destination') : t('packing.list.rename')
+              }
+              placeholder={renaming.partial ? t('planTools.bulk.destination') : undefined}
               onChange={(event) => setName(event.target.value)}
               onBlur={rename}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') setRenaming(null);
+              }}
               className="w-full rounded-lg border border-primary bg-surface px-2 py-1 text-[17px] font-bold text-ink outline-none"
             />
           </form>
@@ -286,41 +343,83 @@ export function PackingListCard({
           {t('packing.list.packed', { packed: list.packed, total: list.items.length })}
         </span>
         {access.canEdit && (
-          <DropdownMenu>
+          <DropdownMenu
+            onOpenChange={(next) => {
+              if (next) setApplyAll(false);
+            }}
+          >
             <DropdownMenuTrigger
+              disabled={steps.isPending}
               aria-label={t('packing.list.options', { name: label })}
               className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-surface hover:text-foreground"
             >
               <MoreHorizontal className="size-4" aria-hidden="true" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent>
-              {list.name !== null && (
+            <DropdownMenuContent
+              onCloseAutoFocus={(event) => {
+                if (renameInput.current) {
+                  event.preventDefault();
+                  renameInput.current.focus();
+                  renameInput.current.select();
+                }
+              }}
+            >
+              {filtered && (
+                <>
+                  <DropdownMenuLabel>{t('planTools.bulk.scope')}</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup
+                    value={applyAll ? 'all' : 'visible'}
+                    onValueChange={(value) => setApplyAll(value === 'all')}
+                  >
+                    <DropdownMenuRadioItem
+                      value="visible"
+                      aria-label={t('planTools.bulk.visible', { count: list.items.length })}
+                      onSelect={(event) => event.preventDefault()}
+                    >
+                      {t('planTools.bulk.visible', { count: list.items.length })}
+                    </DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem
+                      value="all"
+                      aria-label={t('planTools.bulk.all', { count: fullList.items.length })}
+                      onSelect={(event) => event.preventDefault()}
+                    >
+                      {t('planTools.bulk.all', { count: fullList.items.length })}
+                    </DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
+                  <DropdownMenuSeparator />
+                </>
+              )}
+              {list.name !== null && list.items.length > 0 && (
                 <DropdownMenuItem
                   onSelect={() => {
-                    setName(label);
-                    setRenaming(true);
+                    const partial = filtered && !applyAll;
+                    setName(partial ? '' : label);
+                    setRenaming({ items: targets, partial });
                   }}
                 >
                   <Pencil aria-hidden="true" />
-                  {t('packing.list.rename')}
+                  {filtered && !applyAll
+                    ? t('planTools.bulk.move', { count: targets.length })
+                    : t('packing.list.rename')}
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem
-                disabled={list.items.every(isPacked)}
+                disabled={
+                  !pendingItems.length || pendingItems.some((item) => !mayPack(access, item))
+                }
                 onSelect={() =>
                   steps.mutate(
-                    list.items
-                      .filter((item) => !isPacked(item))
-                      .map(
-                        (item) => (version: number) =>
-                          plan.setPacked(tripId, version, item.id, true),
-                      ),
+                    pendingItems.map(
+                      (item) => (version: number) => plan.setPacked(tripId, version, item.id, true),
+                    ),
                     { onError: onFailed },
                   )
                 }
               >
                 <Check aria-hidden="true" />
-                {t('packing.list.packAll')}
+                {filtered
+                  ? t('planTools.bulk.complete', { count: pendingItems.length })
+                  : t('packing.list.packAll')}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
@@ -329,12 +428,14 @@ export function PackingListCard({
                   if (list.items.length === 0) return onRemoveEmpty();
                   if (
                     !window.confirm(
-                      t('packing.list.deleteConfirm', { name: label, count: list.items.length }),
+                      filtered && !applyAll
+                        ? t('planTools.bulk.deleteConfirm', { name: label, count: targets.length })
+                        : t('packing.list.deleteConfirm', { name: label, count: targets.length }),
                     )
                   )
                     return;
                   steps.mutate(
-                    list.items.map(
+                    targets.map(
                       (item) => (version: number) => plan.deletePacking(tripId, version, item.id),
                     ),
                     { onError: onFailed },
@@ -342,7 +443,9 @@ export function PackingListCard({
                 }}
               >
                 <Trash2 aria-hidden="true" />
-                {t('packing.list.delete')}
+                {filtered && !applyAll
+                  ? t('planTools.bulk.delete', { count: targets.length })
+                  : t('packing.list.delete')}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -384,7 +487,7 @@ export function PackingListCard({
           {access.canEdit && (
             <form
               onSubmit={add}
-              className="mt-2 flex items-center gap-3 rounded-2xl bg-surface-muted/70 px-3 py-2"
+              className="mt-2 flex flex-wrap items-center gap-2 rounded-2xl bg-surface-muted/70 px-3 py-2"
             >
               <span className="grid size-[22px] shrink-0 place-items-center rounded-md border border-dashed border-muted-foreground/50 text-muted-foreground">
                 <Plus className="size-3.5" aria-hidden="true" />
@@ -397,14 +500,39 @@ export function PackingListCard({
                 maxLength={200}
                 className="min-w-0 flex-1 bg-transparent py-1 text-[15px] placeholder:text-muted-foreground focus:outline-none"
               />
+              <button
+                type="button"
+                aria-label={t('planTools.deadline.newItem', { name: label })}
+                aria-expanded={showDue}
+                className={cn(
+                  'grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-surface',
+                  showDue && 'bg-primary-soft text-primary',
+                )}
+                onClick={() => {
+                  if (showDue) setDue('');
+                  setShowDue(!showDue);
+                }}
+              >
+                <CalendarClock className="size-4" aria-hidden="true" />
+              </button>
               {draft.trim() && (
                 <button
                   type="submit"
-                  disabled={steps.isPending}
+                  disabled={steps.isPending || dueAt === undefined}
                   className="h-8 rounded-full bg-ink px-3.5 text-xs font-bold text-surface disabled:opacity-50"
                 >
                   {t('packing.item.addShort')}
                 </button>
+              )}
+              {showDue && (
+                <div className="min-w-0 basis-full py-1">
+                  <DeadlineField
+                    trip={access.trip}
+                    now={access.now}
+                    value={due}
+                    onChange={setDue}
+                  />
+                </div>
               )}
             </form>
           )}

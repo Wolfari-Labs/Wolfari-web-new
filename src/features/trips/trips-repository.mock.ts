@@ -3,6 +3,7 @@ import { MOCK_USER } from '@/features/auth/auth-repository.mock';
 import {
   TRIP_TIMEZONE,
   tripRange,
+  type DestinationDraft,
   type LifecycleResult,
   type Membership,
   type Place,
@@ -48,7 +49,12 @@ export function mockTrip(
       left_at: null,
     },
     // Like the API: only the Owner of a trip that is not archived may change it.
-    permissions: { can_read: true, can_update: lifecycle !== 'ARCHIVED', can_invite: true },
+    permissions: {
+      can_read: true,
+      can_update: lifecycle !== 'ARCHIVED',
+      can_edit_plan: lifecycle !== 'ARCHIVED',
+      can_invite: lifecycle !== 'ARCHIVED',
+    },
   };
 }
 
@@ -247,6 +253,7 @@ export function createMockTripsRepository(seed: Trip[] = MOCK_TRIPS): MockTripsR
   const crews = new Map<string, Membership[]>();
   const covers = new Map<string, Blob>();
   const receipts = new Map<string, LifecycleResult>();
+  const drafts = new Map<string, DestinationDraft>();
   const reminders = seedReminders();
   const reminderRequests = new Map<string, { intent: string; reminder: Reminder }>();
   let reminderCount = 0;
@@ -296,6 +303,19 @@ export function createMockTripsRepository(seed: Trip[] = MOCK_TRIPS): MockTripsR
       if (!trip) throw new ApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' });
       return trip;
     },
+    async destinationDraft(tripId) {
+      member(tripId);
+      return structuredClone(drafts.get(tripId) ?? { names: [], version: 0, updated_at: null });
+    },
+    async saveDestinationDraft(tripId, version, names) {
+      member(tripId);
+      const previous = drafts.get(tripId);
+      if (version !== (previous?.version ?? 0))
+        throw new ApiError({ status: 409, code: 'VERSION_CONFLICT' });
+      const draft = { names, version: version + 1, updated_at: new Date().toISOString() };
+      drafts.set(tripId, draft);
+      return structuredClone(draft);
+    },
     async create(input) {
       const trip = mockTrip(
         trips.length + 100,
@@ -307,6 +327,12 @@ export function createMockTripsRepository(seed: Trip[] = MOCK_TRIPS): MockTripsR
         input.budgetAmount ?? null,
         input.timezone,
       );
+      if (input.pendingDestinations?.length)
+        drafts.set(trip.id, {
+          names: input.pendingDestinations,
+          version: 1,
+          updated_at: new Date().toISOString(),
+        });
       trips = [trip, ...trips];
       return trip;
     },
@@ -357,9 +383,12 @@ export function createMockTripsRepository(seed: Trip[] = MOCK_TRIPS): MockTripsR
     },
     async reminders(tripId) {
       member(tripId);
-      return structuredClone(deliver(tripId))
-        .sort((first, second) => Date.parse(second.created_at) - Date.parse(first.created_at))
-        .slice(0, 100);
+      return {
+        items: structuredClone(deliver(tripId))
+          .sort((first, second) => Date.parse(second.created_at) - Date.parse(first.created_at))
+          .slice(0, 100),
+        deliveryEnabled: true,
+      };
     },
     async createReminder(tripId, input, requestId) {
       const trip = member(tripId);
@@ -460,14 +489,24 @@ export function createMockTripsRepository(seed: Trip[] = MOCK_TRIPS): MockTripsR
           ...bumped,
           lifecycle: 'ARCHIVED',
           archived_at: new Date().toISOString(),
-          permissions: { ...bumped.permissions, can_update: false },
+          permissions: {
+            ...bumped.permissions,
+            can_update: false,
+            can_invite: false,
+            can_edit_plan: false,
+          },
         };
       else if (change.action === 'REOPEN')
         next = {
           ...bumped,
           lifecycle: datedLifecycle(bumped),
           archived_at: null,
-          permissions: { ...bumped.permissions, can_update: true },
+          permissions: {
+            ...bumped.permissions,
+            can_update: true,
+            can_invite: true,
+            can_edit_plan: true,
+          },
         };
       else if (change.action === 'DELETE') next = null;
       else if (target) {
@@ -487,7 +526,8 @@ export function createMockTripsRepository(seed: Trip[] = MOCK_TRIPS): MockTripsR
           permissions: {
             can_read: true,
             can_update: false,
-            can_invite: bumped.plan_edit_policy === 'ALL_MEMBERS',
+            can_invite: false,
+            can_edit_plan: bumped.plan_edit_policy === 'ALL_MEMBERS',
           },
         };
       }

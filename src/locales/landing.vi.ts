@@ -288,11 +288,28 @@ export const landingVi = {
     },
   },
   trips: {
-    eyebrow: 'Lịch trình nổi bật',
+    eyebrow: 'Lịch trình mẫu',
     titleLead: 'Chưa biết đi đâu?',
-    titleAccent: 'Đi theo người đã đi.',
-    body: 'Những lịch trình được nhiều nhóm dùng nhất, có sẵn ngày, điểm dừng và tuyến đường.',
-    uses: '{{n}} lượt dùng',
+    titleAccent: 'Chọn một hành trình.',
+    body: 'Xem từng ngày, chọn ngày khởi hành rồi chỉnh lịch theo ý cả nhóm.',
+    preview: 'Xem lịch trình',
+    previewNamed: 'Xem lịch trình {{title}}',
+    previewHint:
+      'Khi tạo chuyến, Wolfari sẽ chép các hoạt động theo ngày và ghim các điểm trên bản đồ theo thứ tự dưới đây. Bạn có thể chỉnh lại sau.',
+    day: 'Ngày {{n}}',
+    summary: 'Lịch trình mẫu · {{days}} ngày · {{stops}} điểm dừng',
+    extraPlaces: 'Điểm đến bổ sung (không bắt buộc)',
+    extraPlacesHint:
+      'Các điểm trong mẫu sẽ được thêm tự động. Bạn có thể chọn thêm điểm khác sau khi tạo chuyến.',
+    dateHint: 'Chọn ngày đi để tự điền ngày về. Bạn có thể ở lại lâu hơn.',
+    tooShort: 'Cần ít nhất {{count}} ngày để chép đủ lịch trình mẫu.',
+    partial: 'Đã tạo chuyến “{{name}}” nhưng chưa chép xong lịch trình.',
+    partialHint:
+      'Các mục đã lưu vẫn còn trong chuyến. Thử lại để chép tiếp hoặc mở chuyến để tự chỉnh lịch.',
+    retry: 'Thử chép tiếp',
+    openTrip: 'Mở chuyến đi',
+    copied: 'Đã tạo chuyến “{{name}}” và chép lịch trình mẫu.',
+    copying: 'Đang chép lịch trình…',
     days: '{{count}} ngày',
     stops: '{{count}} điểm dừng',
     use: 'Dùng lịch trình này',
@@ -333,11 +350,10 @@ export const landingVi = {
       },
     },
   },
-  /** Demo figures for the internal showcase (not live metrics); replace before any public launch. */
   why: {
     items: {
-      travellers: { value: '50K+', label: 'người đi cùng', hint: 'và tăng mỗi ngày' },
-      trips: { value: '12K+', label: 'chuyến đi đã lên kế hoạch', hint: 'khắp Việt Nam' },
+      samples: { value: '{{n}}', label: 'lịch trình mẫu', hint: 'xem từng ngày trước khi chọn' },
+      languages: { value: '2', label: 'ngôn ngữ', hint: 'tiếng Việt và tiếng Anh' },
       free: { value: 'Miễn phí', label: 'cho cả nhóm', hint: 'không cần thẻ' },
     },
   },

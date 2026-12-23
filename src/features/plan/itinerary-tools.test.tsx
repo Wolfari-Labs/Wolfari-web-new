@@ -53,6 +53,54 @@ const rowTitles = (day: HTMLElement) =>
     .map((box) => box.getAttribute('aria-label')?.replace('Đánh dấu xong: ', ''));
 
 describe('editing activities', () => {
+  it('lets the traveller choose the beach activity and stores the duration as a pair of instants', async () => {
+    const plan = createMockPlanRepository();
+    const location = (await plan.get(trip.id)).selected_locations.find(
+      (place) => place.name === 'Biển Mỹ Khê',
+    )!;
+    const user = renderAt('itinerary?view=days', plan);
+    const day = await screen.findByRole('listitem', { name: /20 tháng 12/i });
+    await user.click(within(day).getByRole('button', { name: 'Thêm hoạt động' }));
+    const form = within(day).getByRole('form', { name: /Thêm hoạt động cho ngày/ });
+    await user.type(within(form).getByLabelText('Tên hoạt động'), 'Ra biển');
+    await user.selectOptions(within(form).getByRole('combobox', { name: 'Địa điểm' }), location.id);
+    expect(within(form).getByRole('combobox', { name: 'Loại hoạt động' })).toHaveValue('OTHER');
+    expect(within(form).getByRole('button', { name: 'Chụp ảnh' })).toBeInTheDocument();
+    await user.click(within(form).getByRole('button', { name: 'Tắm biển' }));
+    const duration = within(form).getByRole('spinbutton', { name: 'Thời lượng (phút)' });
+    expect(duration).toBeDisabled();
+    fireEvent.change(within(form).getByLabelText('Giờ bắt đầu (không bắt buộc)'), {
+      target: { value: '15:00' },
+    });
+    await user.clear(duration);
+    expect(within(form).getByRole('button', { name: 'Thêm' })).toBeDisabled();
+    await user.type(duration, '90');
+    await user.click(within(form).getByRole('button', { name: 'Thêm' }));
+    await user.click(await within(day).findByRole('button', { name: 'Sửa Ra biển' }));
+    const created = async () =>
+      (await plan.get(trip.id)).activities.find((item) => item.title === 'Ra biển')!;
+    expect(await created()).toMatchObject({
+      activity_type: 'SWIMMING',
+      selected_location_id: location.id,
+      starts_at: '2026-12-20T08:00:00.000Z',
+      ends_at: '2026-12-20T09:30:00.000Z',
+    });
+    const edit = within(day).getByRole('form', { name: 'Sửa hoạt động Ra biển' });
+    await user.click(within(edit).getByRole('button', { name: 'Dạo biển' }));
+    const minutes = within(edit).getByRole('spinbutton', { name: 'Thời lượng (phút)' });
+    expect(minutes).toHaveValue(90);
+    await user.clear(minutes);
+    await user.type(minutes, '30');
+    expect(within(edit).getByLabelText('Kết thúc')).toHaveValue('15:30');
+    await user.click(within(edit).getByRole('button', { name: 'Lưu thay đổi' }));
+    await waitFor(async () =>
+      expect(await created()).toMatchObject({
+        activity_type: 'WALKING',
+        ends_at: '2026-12-20T08:30:00.000Z',
+      }),
+    );
+  });
+
   it.each([false, true])(
     'preserves a draft after a conflict and resolves shared fields explicitly (same field: %s)',
     async (same) => {

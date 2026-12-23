@@ -194,8 +194,17 @@ export function createMockAccountRepository(
       const items = filtered.slice(start, start + limit);
       return {
         items: structuredClone(items),
+        unreadCount: notifications.filter((item) => !item.read_at).length,
         nextCursor: start + limit < filtered.length ? String(start + limit) : null,
       };
+    },
+    async markAllRead(newestId) {
+      const start = notifications.findIndex((item) => item.id === newestId);
+      if (start < 0) throw new ApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' });
+      const now = new Date().toISOString();
+      notifications = notifications.map((item, index) =>
+        index < start || item.read_at ? item : { ...item, read_at: now },
+      );
     },
     async markRead(id) {
       const found = notifications.find((item) => item.id === id);

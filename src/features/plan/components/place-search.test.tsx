@@ -54,6 +54,32 @@ describe('place selection', () => {
     expect(search).toHaveBeenCalledTimes(2);
   });
 
+  it('switches from the trip anchor to nationwide and keeps pagination scoped to that term', async () => {
+    const { user, input, search, repositories, trip, model } = await fixture();
+    const sample = (await repositories.plan.searchPlaces(trip.id, { q: 'Chùa Cầu' }))[0]!;
+    const meta = { status: 'SUCCESS' as const, stale: false, warnings: [], bbox_truncated: false };
+    search
+      .mockResolvedValueOnce({ items: [sample], meta: { ...meta, area: 'AROUND' } })
+      .mockResolvedValueOnce({
+        items: [sample],
+        meta: { ...meta, area: 'NATIONWIDE', nextCursor: 'page2' },
+      })
+      .mockResolvedValueOnce({ items: [{ ...sample, id: 'next', name: 'Chùa khác' }], meta });
+    await user.type(input, 'chua{Enter}');
+    await user.click(await screen.findByRole('button', { name: 'Tìm trên toàn quốc' }));
+    await user.click(await screen.findByRole('button', { name: 'Xem thêm' }));
+    await screen.findByRole('option', { name: /Thêm Chùa khác/ });
+    expect(search.mock.calls.map(([, params]) => params)).toEqual([
+      { q: 'chua', near: model.at(-1)!.coordinate },
+      { q: 'chua', nationwide: true },
+      { q: 'chua', nationwide: true, cursor: 'page2' },
+    ]);
+    await user.clear(input);
+    await user.type(input, 'Ngũ Hành Sơn{Enter}');
+    await screen.findByRole('option', { name: /Ngũ Hành Sơn/ });
+    expect(search.mock.calls[3]![1]).toEqual({ q: 'Ngũ Hành Sơn', near: model.at(-1)!.coordinate });
+  });
+
   it('re-queries near the new stop and refuses an older answer or a stale provider response', async () => {
     const { search, select, view, model, app, trip, user, input, repositories } = await fixture();
     const item = (await repositories.plan.searchPlaces(trip.id, { q: 'Chùa Cầu' }))[0]!;

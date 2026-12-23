@@ -49,8 +49,8 @@ export function NotificationsPage() {
         <Button
           variant="outline"
           size="sm"
-          disabled={!unread.data?.count || markRead.isPending}
-          onClick={() => markRead.mutate(items)}
+          disabled={!unread.data?.count || !items.length || markRead.isPending}
+          onClick={() => items[0] && markRead.mutate({ newestId: items[0].id })}
         >
           <CheckCheck aria-hidden="true" />
           {t('notifications.markAll')}
@@ -107,7 +107,7 @@ export function NotificationsPage() {
                   <NotificationItem
                     key={item.id}
                     notification={item}
-                    onOpen={(target) => markRead.mutate([target])}
+                    onOpen={(target) => markRead.mutate(target)}
                   />
                 ))}
               </ul>

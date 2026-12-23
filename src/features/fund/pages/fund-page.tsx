@@ -45,6 +45,7 @@ import {
   useDestinations,
   useExpenses,
   useFund,
+  useHandovers,
   useLedger,
   useRequests,
 } from '../queries';
@@ -116,14 +117,14 @@ function Kpi({
     primary: ['bg-primary-soft/60 text-primary', 'text-ink'],
   } as const;
   return (
-    <div className="overflow-hidden rounded-[22px] border border-border bg-surface">
+    <div className="@container/metric min-w-0 overflow-hidden rounded-[22px] border border-border bg-surface">
       <div className={cn('flex items-center gap-3 px-4 py-3', tones[tone][0])}>
-        <span className="grid size-8 place-items-center rounded-xl bg-surface/80">
+        <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-surface/80">
           <Icon className="size-4" aria-hidden="true" />
         </span>
         <span className="min-w-0">
           <span className="block text-sm font-bold text-ink">{title}</span>
-          <span className="block truncate text-[11px] text-muted-foreground">{note}</span>
+          <span className="block text-[11px] text-muted-foreground">{note}</span>
         </span>
       </div>
       <div className="px-4 pt-4 pb-4">
@@ -133,7 +134,10 @@ function Kpi({
           <Money
             value={value}
             className={cn(
-              'block text-[30px] leading-none font-extrabold tracking-[-0.035em]',
+              'block leading-tight font-extrabold tracking-[-0.035em] [overflow-wrap:anywhere]',
+              String(value).length > 10
+                ? 'text-[clamp(1rem,6cqi,1.625rem)]'
+                : 'text-[clamp(1.125rem,11cqi,1.875rem)]',
               tones[tone][1],
             )}
           />
@@ -199,6 +203,7 @@ export function FundPage() {
   const requests = useRequests(tripId, fundId);
   const ledger = useLedger(tripId, fundId);
   const destinations = useDestinations(tripId, fundId);
+  const handovers = useHandovers(tripId, fundId);
 
   // Drop the payOS hint from the address bar so a reload or a shared link does not repeat it,
   // and read the Fund again: only the server says whether the money arrived.
@@ -233,7 +238,7 @@ export function FundPage() {
       </div>
     );
 
-  const isOwner = trip.data.current_membership.role === 'OWNER';
+  const isOwner = fund.data?.viewer?.is_owner ?? trip.data.current_membership.role === 'OWNER';
   if (!fund.data)
     return <NoFund tripId={tripId} canEnable={isOwner && trip.data.lifecycle !== 'ARCHIVED'} />;
 
@@ -241,11 +246,13 @@ export function FundPage() {
   const me = profile?.id ?? trip.data.current_membership.user_id;
   const recoveryKey = ['wolfari.expense', me, tripId, current.id].join(':');
   const people = makePeople(members.data ?? [], me, t('fund.member'));
-  const isHolder = current.holder_user_id === me;
+  const isHolder = current.viewer?.is_holder ?? current.holder_user_id === me;
   const timeZone = trip.data.timezone;
-  const open = current.status === 'OPEN';
+  const open = current.status === 'OPEN' && trip.data.lifecycle !== 'ARCHIVED';
+  const handoverAccepted = handovers.data?.some((row) => row.status === 'ACCEPTED');
   const activeMembers = (members.data ?? []).filter((member) => member.left_at === null);
   const viewer: Viewer = {
+    archived: trip.data.lifecycle === 'ARCHIVED',
     me,
     isOwner,
     isHolder,
@@ -265,7 +272,8 @@ export function FundPage() {
   const mine = allRequests.flatMap((request) =>
     request.contributions.filter((item) => item.member_user_id === me && isOpen(item)),
   );
-  const myDue = sum(mine.map((item) => item.amount));
+  const totals = current.my_contributions;
+  const myDue = totals ? BigInt(totals.to_transfer.amount) : sum(mine.map((item) => item.amount));
   const awaiting = allExpenses.filter((item) => item.status === 'SUBMITTED');
   const spent = sum(
     allExpenses.filter((item) => item.status === 'CONFIRMED').map((item) => item.amount),
@@ -276,9 +284,15 @@ export function FundPage() {
       .filter((item) => item.member_user_id === me && item.status === 'CONFIRMED')
       .map((item) => item.amount),
   );
-  const destination = (destinations.data ?? []).find(
-    (item) => item.active && item.is_default && item.confirmed_by_holder_at,
+  const confirmed = (destinations.data ?? []).filter(
+    (item) => item.active && item.confirmed_by_holder_at,
   );
+  const destination = confirmed.find((item) => item.is_default);
+  const canCreateRequest =
+    (current.viewer?.can_create_contribution_request ?? Boolean(destination)) &&
+    (!current.setup || current.setup.step === 'READY') &&
+    confirmed.length > 0 &&
+    activeMembers.length > 0;
   const unavailable = (query: { isError: boolean; isSuccess: boolean; refetch: () => unknown }) =>
     query.isSuccess ? null : query.isError ? (
       <span role="status">
@@ -314,7 +328,7 @@ export function FundPage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto grid max-w-[1500px] gap-5 p-4 sm:p-6">
+      <div className="@container/fund mx-auto grid max-w-[1500px] grid-cols-1 gap-5 p-4 sm:p-6">
         <div className="flex flex-wrap items-center gap-3 rounded-[22px] border border-border bg-surface px-5 py-3.5">
           <h2 className="flex items-center gap-2 text-xl font-extrabold tracking-[-0.02em] text-ink">
             <Wallet className="size-5 text-primary" aria-hidden="true" />
@@ -337,14 +351,23 @@ export function FundPage() {
               <RequestDialog
                 tripId={tripId}
                 timeZone={timeZone}
-                members={members.data ?? []}
-                destinationId={destination?.id ?? ''}
+                members={activeMembers}
+                destinations={confirmed}
+                allowed={canCreateRequest}
                 trigger={
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={!destination || !members.data}
-                    title={destination ? undefined : t('fund.requestForm.needsDestination')}
+                    disabled={!canCreateRequest}
+                    title={
+                      canCreateRequest
+                        ? undefined
+                        : t(
+                            confirmed.length === 0
+                              ? 'fund.requestForm.needsDestination'
+                              : 'fund.errors.locked',
+                          )
+                    }
                   >
                     <HandCoins aria-hidden="true" />
                     {t('fund.requestForm.open')}
@@ -354,6 +377,7 @@ export function FundPage() {
             )}
             {open && (
               <ExpenseDialog
+                members={activeMembers}
                 key={me + ':' + current.id}
                 reviewExpenses={async () => {
                   setParams({}, { replace: true });
@@ -363,7 +387,11 @@ export function FundPage() {
                 tripId={tripId}
                 timeZone={timeZone}
                 trigger={
-                  <Button size="sm">
+                  <Button
+                    size="sm"
+                    disabled={handoverAccepted}
+                    title={handoverAccepted ? t('fund.errors.locked') : undefined}
+                  >
                     <Plus aria-hidden="true" />
                     {t('fund.expenseForm.open')}
                   </Button>
@@ -378,11 +406,20 @@ export function FundPage() {
             icon={ArrowDownCircle}
             tone="danger"
             title={t('fund.kpi.owe')}
-            note={t('fund.kpi.oweNote')}
-            value={requests.isSuccess ? myDue : null}
+            note={t(totals ? 'fundAdvanced.contribution.toTransfer' : 'fund.kpi.oweNote')}
+            value={totals || requests.isSuccess ? myDue : null}
             footer={
-              requestStatus ??
-              (myDue > 0n ? t('fund.kpi.oweCount', { count: mine.length }) : t('fund.kpi.settled'))
+              totals && totals.awaiting_confirmation.count > 0 ? (
+                <>
+                  {t('fundAdvanced.contribution.awaiting')}{' '}
+                  <Money value={totals.awaiting_confirmation.amount} />
+                </>
+              ) : (
+                ((totals ? null : requestStatus) ??
+                (myDue > 0n
+                  ? t('fund.kpi.oweCount', { count: totals?.to_transfer.count ?? mine.length })
+                  : t('fund.kpi.settled')))
+              )
             }
           />
           <Kpi
@@ -416,15 +453,19 @@ export function FundPage() {
               expenseStatus ??
               requestStatus ?? (
                 <>
-                  {t('fund.kpi.youPaid')} <Money value={myPaid} className="font-bold text-ink" />
+                  {t('fund.kpi.youPaid')}{' '}
+                  <Money
+                    value={totals?.confirmed.amount ?? myPaid}
+                    className="font-bold text-ink"
+                  />
                 </>
               )
             }
           />
         </div>
 
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
-          <div className="min-w-0">
+        <div className="grid grid-cols-1 items-start gap-5 @min-[69rem]/fund:grid-cols-[minmax(0,1fr)_22rem] @min-[80rem]/fund:grid-cols-[minmax(0,1fr)_24rem]">
+          <div className="@container/ledger min-w-0">
             {returned && (
               <div className="mb-5">
                 <PayosReturnNotice status={returned} onDismiss={() => setReturned(null)} />
@@ -444,7 +485,7 @@ export function FundPage() {
             <div
               role="tablist"
               aria-label={t('fund.tabs.label')}
-              className="mb-5 flex gap-1 rounded-2xl border border-border bg-surface-muted p-1"
+              className="mb-5 flex flex-wrap gap-1 rounded-2xl border border-border bg-surface-muted p-1"
             >
               {tabs.map((item) => (
                 <button
@@ -457,15 +498,13 @@ export function FundPage() {
                     setParams(item.id === 'expenses' ? {} : { tab: item.id }, { replace: true })
                   }
                   className={cn(
-                    'inline-flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:bg-surface/60 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/25 focus-visible:outline-none',
+                    'inline-flex min-h-10 flex-auto items-center justify-center gap-1.5 rounded-xl px-2 py-1.5 text-xs font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:bg-surface/60 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/25 focus-visible:outline-none @min-[54rem]/ledger:text-sm',
                     tab === item.id &&
                       'bg-surface text-primary shadow-sm ring-1 ring-border hover:bg-surface hover:text-primary',
                   )}
                 >
                   <item.icon className="size-4 shrink-0" aria-hidden="true" />
-                  <span className={cn('truncate', tab !== item.id && 'sr-only md:not-sr-only')}>
-                    {tabLabel(item.id)}
-                  </span>
+                  <span>{tabLabel(item.id)}</span>
                 </button>
               ))}
             </div>
@@ -474,6 +513,8 @@ export function FundPage() {
                 <div className="grid gap-8">
                   {part(expenses) ?? (
                     <ExpenseList
+                      members={activeMembers}
+                      open={open}
                       recoveryKey={recoveryKey}
                       tripId={tripId}
                       expenses={allExpenses}
@@ -518,6 +559,7 @@ export function FundPage() {
               )}
               {tab === 'reconcile' && (
                 <ReconcilePanel
+                  open={open}
                   tripId={tripId}
                   fund={current}
                   people={people}

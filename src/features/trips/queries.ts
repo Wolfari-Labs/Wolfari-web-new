@@ -1,5 +1,11 @@
 import { useRef } from 'react';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  skipToken,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useRepositories } from '@/app/repositories';
 import { isApiError, newIdempotencyKey } from '@/lib/api/client';
 import {
@@ -20,6 +26,28 @@ export const tripKeys = {
   detail: (tripId: string) => [...tripKeys.all, 'detail', tripId] as const,
   reminders: (tripId: string) => [...tripKeys.all, 'detail', tripId, 'reminders'] as const,
 };
+
+export function useTripStats() {
+  const { trips } = useRepositories();
+  const stats = trips.stats;
+  return useQuery({
+    queryKey: [...tripKeys.list(), 'stats'],
+    queryFn: stats ? ({ signal }) => stats(signal) : skipToken,
+    retry: false,
+    staleTime: 0,
+  });
+}
+
+export function useTripRecap(trip: Trip, planVersion?: number) {
+  const { trips } = useRepositories();
+  const recap = trips.recap;
+  return useQuery({
+    queryKey: [...tripKeys.detail(trip.id), 'recap', planVersion, trip.membership_revision],
+    queryFn:
+      recap && planVersion !== undefined ? ({ signal }) => recap(trip.id, signal) : skipToken,
+    retry: false,
+  });
+}
 
 export function useTripList() {
   const { trips } = useRepositories();

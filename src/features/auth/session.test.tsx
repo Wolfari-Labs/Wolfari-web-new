@@ -4,6 +4,7 @@ import { act, render, renderHook, screen, waitFor } from '@testing-library/react
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient } from '@/app/app';
 import { createRepositories, RepositoriesProvider } from '@/app/repositories';
+import { createApiAccountRepository } from '@/features/account/account-repository';
 import { apiRequest, refreshSession, session } from '@/lib/api/client';
 import { createApiAuthRepository } from './auth-repository';
 import { SessionProvider, useSession } from './session';
@@ -142,8 +143,29 @@ describe('Gateway session in a browser tab', () => {
     await expect(auth.reauthenticate({ password: 'wrong' })).rejects.toMatchObject({ status: 401 });
     await expect(auth.reauthenticate(google)).rejects.toMatchObject({ status: 401 });
     await expect(auth.linkGoogle(google, proof)).rejects.toMatchObject({ status: 401 });
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    await expect(auth.setFirstPassword(proof, 'new-password')).rejects.toMatchObject({
+      status: 401,
+    });
+    await expect(
+      createApiAccountRepository().changePassword('wrong', 'new-password'),
+    ).rejects.toMatchObject({ status: 401 });
+    expect(fetchMock).toHaveBeenCalledTimes(5);
     expect(session.get()?.accessToken).toBe('bearer');
+  });
+
+  it('creates the first password with the short-lived proof and existing bearer only', async () => {
+    session.set({ accessToken: 'bearer', sessionId: 'current' });
+    fetchMock.mockResolvedValueOnce(json({ accepted: true }));
+    await createApiAuthRepository().setFirstPassword(proof, 'new-password');
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe('/api/v1/me/password');
+    expect(init?.method).toBe('POST');
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer bearer');
+    expect(JSON.parse(String(init?.body))).toEqual({
+      reauthentication_token: proof.reauthentication_token,
+      new_password: 'new-password',
+    });
+    expect(localStorage.length + sessionStorage.length).toBe(0);
   });
 
   it('invalidates other tabs on login and logout without sending credentials', async () => {

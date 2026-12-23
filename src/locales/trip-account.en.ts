@@ -161,6 +161,8 @@ export const tripAccountEn: Widen<typeof tripAccountVi> = {
     listTitle: 'Your reminders · {{count}}',
     empty: 'You have not set any reminders for this trip.',
     at: 'Reminds you {{time}}',
+    tooLate: 'The reminder was too late to send.',
+    disabled: 'Reminder delivery is turned off. You can still save or change reminders.',
     removedSource: 'Removed from the plan',
     status: {
       PENDING: 'Waiting',

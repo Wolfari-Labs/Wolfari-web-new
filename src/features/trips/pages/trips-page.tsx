@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Navigate, useSearchParams } from 'react-router';
+import { Link, Navigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Archive, ChevronDown, LayoutGrid, List, Plus } from 'lucide-react';
+import { Archive, ChevronDown, LayoutGrid, List, Plus, Ticket } from 'lucide-react';
 import { Search } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
@@ -350,18 +350,31 @@ export function TripsPage() {
         </div>
       )}
 
-      <CreateTripDialog
-        key={draft}
-        defaultOpen={Boolean(draft)}
-        initialName={draft}
-        onClosed={() => draft && setParams({}, { replace: true })}
-        trigger={
-          <Button className="fixed right-5 bottom-5 z-40 h-12 rounded-full px-5 text-sm shadow-pop sm:right-8 sm:bottom-8">
-            <Plus aria-hidden="true" strokeWidth={2.5} />
-            {t('trips.newTrip')}
-          </Button>
-        }
-      />
+      <div className="fixed right-3 bottom-5 z-40 flex max-w-[calc(100%-1.5rem)] flex-wrap justify-end gap-2 sm:right-8 sm:bottom-8 sm:gap-3">
+        <Button
+          asChild
+          variant="outline"
+          className="h-12 px-3 text-xs shadow-pop sm:px-5 sm:text-sm"
+        >
+          <Link to="/invitations">
+            <Ticket aria-hidden="true" />
+            {t('dashboard.joinByCode')}
+          </Link>
+        </Button>
+        <CreateTripDialog
+          key={`${draft}:${params.get('sample') ?? ''}`}
+          sampleId={params.get('sample')}
+          defaultOpen={Boolean(draft)}
+          initialName={draft}
+          onClosed={() => draft && setParams({}, { replace: true })}
+          trigger={
+            <Button className="h-12 px-3 text-xs shadow-pop sm:px-5 sm:text-sm">
+              <Plus aria-hidden="true" strokeWidth={2.5} />
+              {t('trips.newTrip')}
+            </Button>
+          }
+        />
+      </div>
     </div>
   );
 }

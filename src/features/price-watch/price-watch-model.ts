@@ -1,3 +1,4 @@
+import { hasLocalTime, localTime, zonedInstant } from '@/features/plan/itinerary-model';
 import { isApiError } from '@/lib/api/client';
 import { errorMessageKey } from '@/components/ui/states';
 import type { priceWatchVi } from '@/locales/price-watch.vi';
@@ -24,7 +25,7 @@ const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 const AMOUNT = /^[1-9]\d*$/;
 const MAX_INT64 = 9_223_372_036_854_775_807n;
 
-/** What the form edits. Dates are calendar days (YYYY-MM-DD); `stopTime` is HH:mm in UTC. */
+/** What the form edits. Dates are calendar days (YYYY-MM-DD); `stopTime` uses the departure airport zone when available. */
 export interface WatchDraft {
   origin: string;
   destination: string;
@@ -32,6 +33,7 @@ export interface WatchDraft {
   departureDate: string;
   returnDate: string;
   stopTime: string;
+  departureTimezone?: string;
   adults: number;
   children: number;
   infants: number;
@@ -52,7 +54,7 @@ export type DraftField =
 export type DraftErrors = Partial<Record<DraftField, FormErrorKey>>;
 
 /**
- * A new watch starts with the first option the source supports. The watch stops at 00:00 UTC
+ * A new watch starts with the first option the source supports. The watch stops at local midnight
  * on the departure day unless the member picks another time.
  */
 export function emptyDraft(capabilities: Capabilities | undefined): WatchDraft {
@@ -81,7 +83,10 @@ export function draftFromWatch(watch: PriceWatch): WatchDraft {
     journeyType: query.journey_type,
     departureDate: query.departure_date,
     returnDate: query.return_date ?? '',
-    stopTime: query.departure_at.slice(11, 16),
+    stopTime: query.departure_timezone
+      ? localTime(query.departure_at, query.departure_timezone)
+      : query.departure_at.slice(11, 16),
+    ...(query.departure_timezone ? { departureTimezone: query.departure_timezone } : {}),
     adults: query.passengers.adults,
     children: query.passengers.children,
     infants: query.passengers.infants,
@@ -92,8 +97,12 @@ export function draftFromWatch(watch: PriceWatch): WatchDraft {
   };
 }
 
-/** The instant the watch stops: `stopTime` (UTC) on the departure day, as the API requires. */
-export function stopInstant(draft: Pick<WatchDraft, 'departureDate' | 'stopTime'>) {
+/** Convert the chosen airport clock to an absolute instant. Older responses use UTC. */
+export function stopInstant(
+  draft: Pick<WatchDraft, 'departureDate' | 'stopTime' | 'departureTimezone'>,
+) {
+  if (draft.departureTimezone)
+    return zonedInstant(draft.departureDate, draft.stopTime, draft.departureTimezone);
   return `${draft.departureDate}T${draft.stopTime}:00.000Z`;
 }
 
@@ -127,6 +136,12 @@ export function validateDraft(
 
   if (!realDay(draft.departureDate)) errors.departureDate = 'priceWatch.form.errors.date';
   if (!CLOCK.test(draft.stopTime)) errors.stopTime = 'priceWatch.form.errors.time';
+  else if (
+    !errors.departureDate &&
+    draft.departureTimezone &&
+    !hasLocalTime(stopInstant(draft), draft.departureDate, draft.stopTime, draft.departureTimezone)
+  )
+    errors.stopTime = 'priceWatch.form.errors.time';
   else if (!errors.departureDate && Date.parse(stopInstant(draft)) <= now)
     errors.departureDate = 'priceWatch.form.errors.past';
   if (draft.journeyType === 'ROUND_TRIP') {
@@ -172,6 +187,7 @@ export function toWrite(draft: WatchDraft, provider: Provider): PriceWatchWrite 
     currency: 'VND',
     threshold_price: draft.threshold,
     departure_at: stopInstant(draft),
+    ...(draft.departureTimezone ? { departure_timezone: draft.departureTimezone } : {}),
   };
 }
 
@@ -189,8 +205,15 @@ export function patchFrom(
   if (draft.departureDate !== before.departureDate) patch.departure_date = next.departure_date;
   if ((next.return_date ?? '') !== before.returnDate) patch.return_date = next.return_date ?? null;
   // The stop instant must fall on the departure day, so a new day always sends both.
-  if (draft.departureDate !== before.departureDate || draft.stopTime !== before.stopTime)
+  if (
+    draft.departureDate !== before.departureDate ||
+    draft.stopTime !== before.stopTime ||
+    draft.departureTimezone !== before.departureTimezone
+  ) {
     patch.departure_at = next.departure_at;
+    if (draft.departureTimezone || before.departureTimezone)
+      patch.departure_timezone = draft.departureTimezone ?? 'UTC';
+  }
   if (
     draft.adults !== before.adults ||
     draft.children !== before.children ||
@@ -257,6 +280,8 @@ const reasonOf = (error: unknown) =>
 /** A readable message for a failed watch change; never a raw server string. */
 export function watchErrorKey(error: unknown): WatchErrorKey {
   const reason = reasonOf(error);
+  if (reason === 'DEPARTURE_DATE_MISMATCH' || reason === 'DEPARTURE_TIMEZONE_INVALID')
+    return 'priceWatch.errors.timezone';
   if (reason === 'PROVIDER_QUERY_UNSUPPORTED') return 'priceWatch.errors.unsupported';
   if (reason === 'PRICE_PROVIDER_NOT_CONFIGURED') return 'priceWatch.errors.notConfigured';
   if (reason === 'MEMBER_ACTIVE_WATCH_LIMIT') return 'priceWatch.errors.memberLimit';

@@ -63,6 +63,21 @@ export function hasLocalTime(instant: string, date: string, time: string, timeZo
   return localDate(instant, timeZone) === date && localTime(instant, timeZone) === time;
 }
 
+/** Round-trip a datetime-local field in the trip's time zone, independent of the device. */
+export const deadlineLocal = (instant: string | null, zone: string) =>
+  instant ? `${localDate(instant, zone)}T${localTime(instant, zone)}` : '';
+
+/** Empty clears a deadline. Invalid wall clocks (including a DST gap) cannot be saved. */
+export function deadlineInstant(value: string, zone: string) {
+  if (!value) return null;
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) || !Number.isFinite(Date.parse(value + 'Z')))
+    return undefined;
+  const day = value.slice(0, 10),
+    time = value.slice(11);
+  const at = zonedInstant(day, time, zone);
+  return hasLocalTime(at, day, time, zone) ? at : undefined;
+}
+
 /** Every calendar day of the trip, first to last, in the trip time zone. */
 export function tripDates(trip: Pick<Trip, 'start_at' | 'end_at' | 'timezone'>) {
   const first = Date.parse(localDate(trip.start_at, trip.timezone));

@@ -44,6 +44,7 @@ export const fundHistoryEn: typeof fundHistoryVi = {
     CREATE_CONTRIBUTION_REQUEST: 'Asked for contributions',
     UPDATE_CONTRIBUTION_REQUEST: 'Changed a contribution request',
     UPDATE_CONTRIBUTION_AMOUNT: 'Changed an amount owed',
+    REISSUE_CONTRIBUTION: 'Reissued a contribution',
     WAIVE_CONTRIBUTION: 'Waived a contribution',
     CANCEL_CONTRIBUTION: 'Cancelled a contribution',
     REPORT_TRANSFER: 'Reported a bank transfer',

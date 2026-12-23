@@ -80,14 +80,14 @@ function MemberRow({
   const name = member.display_name ?? `${t('fund.member')} ${member.user_id.slice(0, 4)}`;
   const depart = useCrewWrite(
     trip.id,
-    (repo, revision, reason: string) =>
+    (repo, _revision, { revision, reason }: { revision: number; reason: string }) =>
       self
         ? repo.leave(trip.id, revision, reason)
         : repo.remove(trip.id, member.id, revision, reason),
     { leavesTrip: self },
   );
-  const canRemove = isOwner && !self && member.role !== 'OWNER';
-  const canLeave = self && member.role !== 'OWNER';
+  const canRemove = !trip.archived_at && isOwner && !self && member.role !== 'OWNER';
+  const canLeave = !trip.archived_at && self && member.role !== 'OWNER';
 
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[18px] border border-border bg-surface px-4 py-3.5">
@@ -137,8 +137,12 @@ function MemberRow({
           {t('crew.leave.button')}
         </Button>
       )}
-      {(canRemove || canLeave) && (
+      {confirming && (canRemove || canLeave) && (
         <DepartureDialog
+          tripId={trip.id}
+          memberId={member.id}
+          userId={member.user_id}
+          self={self}
           open={confirming}
           icon={self ? 'logout' : 'crew'}
           onOpenChange={(open) => {
@@ -153,20 +157,23 @@ function MemberRow({
           defaultReason={self ? t('crew.leave.defaultReason') : t('crew.remove.defaultReason')}
           pending={depart.isPending}
           error={error}
-          onConfirm={(reason) =>
-            depart.mutate(reason, {
-              onSuccess: () => {
-                setConfirming(false);
-                toast({
-                  title: self
-                    ? t('crew.leave.done', { trip: trip.name })
-                    : t('crew.remove.done', { name }),
-                  tone: 'success',
-                });
-                if (self) navigate('/app', { replace: true });
+          onConfirm={(reason, revision) =>
+            depart.mutate(
+              { reason, revision },
+              {
+                onSuccess: () => {
+                  setConfirming(false);
+                  toast({
+                    title: self
+                      ? t('crew.leave.done', { trip: trip.name })
+                      : t('crew.remove.done', { name }),
+                    tone: 'success',
+                  });
+                  if (self) navigate('/app', { replace: true });
+                },
+                onError: (failure) => setError(t(crewError(failure))),
               },
-              onError: (failure) => setError(t(crewError(failure))),
-            })
+            )
           }
         />
       )}
@@ -403,11 +410,11 @@ export function CrewPage() {
       ? []
       : pending.filter((item) => matchesName(invitationTarget(item) ?? '', search));
 
-  // can_invite is the Owner's and the plan editors' (see TripPermissions).
+  // Editing a plan and inviting a new member are independent permissions.
   const myRoles: CrewRole[] = [
     ...(isOwner ? (['owner'] as const) : []),
     ...(fund.data?.holder_user_id === me ? (['holder'] as const) : []),
-    ...(!isOwner && trip.data.permissions.can_invite ? (['editor'] as const) : []),
+    ...(!isOwner && trip.data.permissions.can_edit_plan ? (['editor'] as const) : []),
     'member',
   ];
   const tabs: { id: Tab; label: string; count: number }[] = [

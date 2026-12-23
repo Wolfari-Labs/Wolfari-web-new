@@ -24,6 +24,7 @@ export interface NotificationPreference {
 }
 
 export interface AppNotification {
+  target?: NotificationComponents['schemas']['NotificationTarget'] | null;
   id: string;
   type: string;
   title: string;
@@ -34,6 +35,7 @@ export interface AppNotification {
   read_at: string | null;
 }
 export interface NotificationPage {
+  unreadCount?: number;
   items: AppNotification[];
   nextCursor: string | null;
 }
@@ -54,6 +56,7 @@ export interface AccountRepository {
     options: { unread?: boolean; cursor?: string | null; limit?: number },
     signal?: AbortSignal,
   ): Promise<NotificationPage>;
+  markAllRead(newestId: string): Promise<void>;
   markRead(id: string): Promise<AppNotification>;
   /**
    * Registers this browser's push token (platform WEB), or re-binds it to this account and
@@ -117,6 +120,8 @@ export function createApiAccountRepository(): AccountRepository {
       await apiRequest('/me/password-change', {
         method: 'POST',
         body: { current_password: current, new_password: next },
+        // A wrong password is also a 401. Never replay the submitted credentials.
+        skipRefresh: true,
       });
     },
     async sessions(signal) {
@@ -155,7 +160,18 @@ export function createApiAccountRepository(): AccountRepository {
         signal,
       });
       const next = result.meta.next_cursor;
-      return { items: result.data, nextCursor: typeof next === 'string' ? next : null };
+      return {
+        items: result.data,
+        nextCursor: typeof next === 'string' ? next : null,
+        unreadCount:
+          typeof result.meta.unread_count === 'number' ? result.meta.unread_count : undefined,
+      };
+    },
+    async markAllRead(newestId) {
+      await apiRequest('/me/notifications/read-all', {
+        method: 'POST',
+        body: { up_to_notification_id: newestId },
+      });
     },
     async markRead(id) {
       return (

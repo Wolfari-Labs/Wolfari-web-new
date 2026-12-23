@@ -156,6 +156,8 @@ export const tripAccountVi = {
     listTitle: 'Lời nhắc của bạn · {{count}}',
     empty: 'Bạn chưa đặt lời nhắc nào cho chuyến này.',
     at: 'Nhắc lúc {{time}}',
+    tooLate: 'Đã quá giờ gửi lời nhắc.',
+    disabled: 'Máy chủ đang tắt gửi lời nhắc. Bạn vẫn có thể lưu hoặc thay đổi lời nhắc.',
     removedSource: 'Mục đã xoá khỏi kế hoạch',
     status: {
       PENDING: 'Đang chờ',

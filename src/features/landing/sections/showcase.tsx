@@ -17,7 +17,9 @@ import {
   Wallet,
 } from '@/components/brand/icons';
 import { CONTAINER, PANEL, PANEL_CONTAINER } from '@/components/layout/page-grid';
-import { Avatar } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogTrigger, DialogClose } from '@/components/ui/dialog';
+import { sampleItinerary, type SampleId } from '@/features/trips/sample-itineraries';
 import { useSession } from '@/features/auth/session';
 import { cn } from '@/lib/utils';
 import { draftPath } from '../ask-bar';
@@ -158,8 +160,7 @@ export function Everything() {
   );
 }
 
-/** Headline figures. These are demo numbers for the internal showcase, not live metrics. */
-const FACTS = ['travellers', 'trips', 'free'] as const;
+const FACTS = ['samples', 'languages', 'free'] as const;
 
 function Facts() {
   const { t } = useTranslation();
@@ -168,7 +169,7 @@ function Facts() {
       {FACTS.map((key) => (
         <li key={key} className="border-t border-border pt-6">
           <p className="font-serif text-5xl leading-none text-ink sm:text-6xl">
-            {t(`landing.why.items.${key}.value`)}
+            {t(`landing.why.items.${key}.value`, { n: SAMPLES.length })}
           </p>
           <p className="mt-3 text-lg font-bold text-ink">{t(`landing.why.items.${key}.label`)}</p>
           <p className="text-muted-foreground">{t(`landing.why.items.${key}.hint`)}</p>
@@ -179,7 +180,6 @@ function Facts() {
 }
 
 type Filter = 'all' | 'beach' | 'city' | 'road' | 'nature';
-type SampleId = 'hagiang' | 'northern' | 'central' | 'halong' | 'dalat' | 'phuquoc';
 type Point = readonly [number, number];
 
 /**
@@ -202,26 +202,21 @@ function routePath(points: readonly Point[]) {
   return d;
 }
 
-/** Demo itineraries with made-up authors and use counts; one route point per stop. */
+/** Card artwork and filter categories. The preview and import use the same itinerary. */
 const SAMPLES: {
   id: SampleId;
   image: ImageName;
-  author: string;
-  uses: number;
-  days: number;
   kinds: Filter[];
   stops: readonly Point[];
 }[] = [
   {
     id: 'hagiang',
     image: 'hagiang',
-    author: 'Quốc Huy',
-    uses: 2140,
-    days: 4,
     kinds: ['road', 'nature'],
     stops: [
       [38, 122],
       [58, 80],
+      [78, 83],
       [96, 96],
       [124, 56],
       [166, 70],
@@ -230,37 +225,31 @@ const SAMPLES: {
   {
     id: 'northern',
     image: 'ninhbinh-canoe',
-    author: 'Thảo Vy',
-    uses: 1870,
-    days: 3,
     kinds: ['city', 'nature'],
     stops: [
       [156, 48],
       [112, 66],
       [136, 100],
+      [102, 110],
       [72, 118],
     ],
   },
   {
     id: 'central',
     image: 'danang',
-    author: 'Ngọc Trâm',
-    uses: 3260,
-    days: 5,
     kinds: ['beach', 'city'],
     stops: [
       [58, 46],
+      [83, 52],
       [100, 70],
       [80, 102],
+      [111, 110],
       [142, 120],
     ],
   },
   {
     id: 'halong',
     image: 'halong-drone',
-    author: 'Hoàng Nam',
-    uses: 1520,
-    days: 2,
     kinds: ['beach', 'nature'],
     stops: [
       [42, 72],
@@ -272,12 +261,10 @@ const SAMPLES: {
   {
     id: 'dalat',
     image: 'dalat',
-    author: 'Mai Chi',
-    uses: 980,
-    days: 3,
     kinds: ['nature'],
     stops: [
       [52, 112],
+      [73, 84],
       [104, 66],
       [160, 90],
     ],
@@ -285,12 +272,10 @@ const SAMPLES: {
   {
     id: 'phuquoc',
     image: 'phuquoc',
-    author: 'Đức Anh',
-    uses: 2410,
-    days: 4,
     kinds: ['beach'],
     stops: [
       [124, 44],
+      [95, 47],
       [70, 64],
       [98, 100],
       [154, 116],
@@ -350,7 +335,6 @@ function RouteLine({ stops }: { stops: readonly Point[] }) {
 export function SampleTrips() {
   const { t, i18n } = useTranslation();
   const { status } = useSession();
-  const count = new Intl.NumberFormat(i18n.language === 'en' ? 'en-US' : 'vi-VN');
   const [filter, setFilter] = useState<Filter>('all');
   const scroller = useScroller();
   const matches = (key: Filter) =>
@@ -411,6 +395,8 @@ export function SampleTrips() {
       </div>
       <ScrollTrack scroller={scroller} inPanel className="mt-4">
         {shown.map((sample, index) => {
+          const itinerary = sampleItinerary(sample.id, i18n.language);
+          if (!itinerary) return null;
           const title = t(`landing.trips.items.${sample.id}.title`);
           return (
             <article
@@ -428,22 +414,17 @@ export function SampleTrips() {
                 <Photo name={sample.image} sizes="304px" className="absolute inset-0 size-full" />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/5 to-black/30" />
                 <RouteLine stops={sample.stops} />
-                <span className="absolute top-3 left-3 inline-flex items-center gap-2 rounded-full bg-white/90 py-1 pr-3 pl-1 text-xs font-bold text-[#1b1f24]">
-                  <Avatar name={sample.author} size="sm" className="size-6 text-[0.6rem] ring-0" />
-                  {sample.author}
+                <span className="absolute top-3 left-3 inline-flex items-center gap-2 rounded-full bg-white/90 px-2.5 py-1 text-xs font-bold text-[#1b1f24]">
+                  <MapPin className="size-3.5" aria-hidden="true" />
+                  {t('landing.trips.stops', { count: itinerary.stops })}
                 </span>
                 <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1 text-xs font-bold text-[#1b1f24]">
                   <CalendarDays className="size-3.5" aria-hidden="true" />
-                  {t('landing.trips.days', { count: sample.days })}
+                  {t('landing.trips.days', { count: itinerary.days.length })}
                 </span>
                 <div className="absolute inset-x-0 bottom-0 p-4 text-white">
                   <p className="flex flex-wrap items-center gap-x-2 text-xs font-bold tracking-[0.12em] text-white/80 uppercase">
                     {t(`landing.trips.filters.${sample.kinds[0] ?? 'all'}`)}
-                    <span aria-hidden="true">·</span>
-                    <span className="inline-flex items-center gap-1 tracking-normal normal-case">
-                      <Users className="size-3.5" aria-hidden="true" />
-                      {t('landing.trips.uses', { n: count.format(sample.uses) })}
-                    </span>
                   </p>
                   <h3 className="mt-1 text-xl leading-tight font-extrabold tracking-tight text-balance">
                     {title}
@@ -453,19 +434,54 @@ export function SampleTrips() {
               <p className="mt-4 flex gap-2 text-sm text-muted-foreground">
                 <RouteIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
                 <span className="line-clamp-2 min-h-[2lh]">
-                  <span className="font-semibold text-ink">
-                    {t('landing.trips.stops', { count: sample.stops.length })}:
-                  </span>{' '}
                   {t(`landing.trips.items.${sample.id}.route`)}
                 </span>
               </p>
-              <Link
-                to={draftPath(title, status === 'authenticated')}
-                className="mt-4 inline-flex min-h-11 w-fit items-center gap-2 rounded-full border border-ink px-4 text-sm font-bold text-ink transition-colors hover:bg-ink hover:text-background"
-              >
-                {t('landing.trips.use')}
-                <ArrowRight className="size-4" aria-hidden="true" />
-              </Link>
+              <Dialog>
+                <DialogTrigger asChild>
+                  <Button
+                    variant="outline"
+                    aria-label={t('landing.trips.previewNamed', { title })}
+                    className="mt-4 w-fit border-ink text-sm font-bold text-ink hover:bg-ink hover:text-background"
+                  >
+                    {t('landing.trips.preview')}
+                    <ArrowRight className="size-4" aria-hidden="true" />
+                  </Button>
+                </DialogTrigger>
+                <DialogContent
+                  title={title}
+                  description={t('landing.trips.previewHint')}
+                  className="sm:w-[min(92vw,36rem)]"
+                >
+                  <ol className="grid gap-4">
+                    {itinerary.days.map((visits, day) => (
+                      <li key={day} className="flex items-start gap-3">
+                        <span className="shrink-0 rounded-full bg-primary-soft px-3 py-1 text-sm font-bold text-primary-soft-foreground">
+                          {t('landing.trips.day', { n: day + 1 })}
+                        </span>
+                        <ol className="grid min-w-0 gap-3 border-l border-border pl-4">
+                          {visits.map((stop) => (
+                            <li key={stop.name}>
+                              <h4 className="font-bold text-ink">{stop.name}</h4>
+                              <p className="text-sm text-muted-foreground">{stop.title}</p>
+                            </li>
+                          ))}
+                        </ol>
+                      </li>
+                    ))}
+                  </ol>
+                  <div className="mt-5 border-t border-border pt-4">
+                    <DialogClose asChild>
+                      <Button asChild className="w-full">
+                        <Link to={draftPath(title, status === 'authenticated', sample.id)}>
+                          {t('landing.trips.use')}
+                          <ArrowRight aria-hidden="true" />
+                        </Link>
+                      </Button>
+                    </DialogClose>
+                  </div>
+                </DialogContent>
+              </Dialog>
             </article>
           );
         })}

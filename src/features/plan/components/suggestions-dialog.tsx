@@ -14,6 +14,7 @@ import { canAdd, type SuggestionItem, type SuggestionKind } from '../suggestions
 
 const KNOWN_WARNINGS = [
   'WEATHER_UNAVAILABLE',
+  'DAY_LOCATION_UNKNOWN',
   'FORECAST_OUT_OF_RANGE',
   'ALREADY_IN_PLAN',
   'MANUAL_DRESS_CODE',
@@ -126,10 +127,17 @@ function SuggestionsPanel({
 
   const fresh = result?.status === 'PREVIEWED' && result.basePlanVersion === plan.plan_version;
   const addable = fresh && result.canApply && canWrite;
-  const open = (result?.items ?? []).filter(canAdd);
+  const open = (result?.items ?? []).filter((item) => canAdd(item) && !item.condition);
 
   function add(items: SuggestionItem[]) {
-    if (!result || !items.length) return;
+    if (
+      !addable ||
+      !result ||
+      !items.length ||
+      apply.isPending ||
+      items.some((item) => !canAdd(item))
+    )
+      return;
     const ids = items.map((item) => item.id);
     setAdding(ids);
     apply.mutate(
@@ -264,6 +272,11 @@ function SuggestionsPanel({
                       {line && <span className="block text-xs text-muted-foreground">{line}</span>}
                       {item.description && (
                         <span className="mt-1 block text-xs text-ink">{item.description}</span>
+                      )}
+                      {item.condition && (
+                        <span className="mt-1 block text-xs font-medium text-warning">
+                          {item.condition}
+                        </span>
                       )}
                       {item.reasons.map((reason) => (
                         <span key={reason} className="mt-1 block text-xs text-muted-foreground">

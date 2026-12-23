@@ -12,7 +12,7 @@ import { toast } from '@/components/ui/toaster';
 import { CreateTripDialog } from '@/features/trips/components/create-trip-dialog';
 import { TripRow } from '@/features/trips/components/trip-card';
 import { daysTravelled, orderTrips } from '@/features/trips/dashboard-model';
-import { useTripList } from '@/features/trips/queries';
+import { useTripList, useTripStats } from '@/features/trips/queries';
 import { cn } from '@/lib/utils';
 import { MyAvatar } from '../components/profile-avatar';
 import { useUnreadCount } from '../queries';
@@ -49,6 +49,7 @@ export function ProfilePage() {
   const { profile } = useSession();
   const [linking, setLinking] = useState(false);
   const list = useTripList();
+  const { data: totals } = useTripStats();
   const unread = useUnreadCount();
   const [filter, setFilter] = useState<Filter>('all');
   const trips = orderTrips(list.data?.pages.flatMap((page) => page.items) ?? []).filter(
@@ -59,10 +60,13 @@ export function ProfilePage() {
   );
   const past = trips.filter((trip) => trip.lifecycle === 'COMPLETED');
   const shown = filter === 'upcoming' ? upcoming : filter === 'past' ? past : trips;
-  const days = trips.reduce((total, trip) => total + daysTravelled(trip), 0);
+  const total = totals?.total ?? trips.length;
+  const upcomingCount = totals ? totals.ongoing + totals.upcoming : upcoming.length;
+  const days =
+    totals?.days_travelled ?? trips.reduce((total, trip) => total + daysTravelled(trip), 0);
   const stats = [
-    { label: t('profile.stats.trips', { count: trips.length }), value: trips.length },
-    { label: t('profile.stats.upcoming', { count: upcoming.length }), value: upcoming.length },
+    { label: t('profile.stats.trips', { count: total }), value: total },
+    { label: t('profile.stats.upcoming', { count: upcomingCount }), value: upcomingCount },
     { label: t('profile.stats.days', { count: days }), value: days },
   ];
 
@@ -207,11 +211,13 @@ export function ProfilePage() {
           <dl className="grid grid-cols-2 divide-x divide-border border-b border-border text-center">
             <div className="py-3">
               <dt className="text-xs text-muted-foreground">{t('profile.past')}</dt>
-              <dd className="text-xl font-extrabold text-ink">{past.length}</dd>
+              <dd className="text-xl font-extrabold text-ink">
+                {totals?.completed ?? past.length}
+              </dd>
             </div>
             <div className="py-3">
               <dt className="text-xs text-muted-foreground">{t('profile.upcoming')}</dt>
-              <dd className="text-xl font-extrabold text-ink">{upcoming.length}</dd>
+              <dd className="text-xl font-extrabold text-ink">{upcomingCount}</dd>
             </div>
           </dl>
           <nav aria-label={t('profile.account')} className="grid p-2">

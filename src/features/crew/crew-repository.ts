@@ -1,7 +1,9 @@
+import type { components as LifecycleComponents } from '@/lib/api/generated/trip-member-lifecycle';
 import type { components as InvitationComponents } from '@/lib/api/generated/trip-invitations';
 import type { components as TripComponents } from '@/lib/api/generated/trip-core';
 import { ApiError, apiRequest, newIdempotencyKey } from '@/lib/api/client';
 
+export type DeparturePreview = LifecycleComponents['schemas']['DeparturePreview'];
 export type Invitation = InvitationComponents['schemas']['Invitation'];
 export type InvitationPreview = InvitationComponents['schemas']['Preview'];
 export type PlanPolicy = TripComponents['schemas']['PlanPolicy'];
@@ -26,7 +28,7 @@ export type InvitationKey = { token: string } | { code: string } | { invitationI
  * `membership_revision`; a 409 means someone else changed the crew first.
  */
 export interface CrewRepository {
-  /** Owner or plan editors only; others get 403. */
+  /** Only the Owner can manage invitations. */
   invitations(tripId: string, signal?: AbortSignal): Promise<Invitation[]>;
   invite(
     tripId: string,
@@ -43,6 +45,11 @@ export interface CrewRepository {
     policy: EditPolicy,
     editorMemberIds: string[],
   ): Promise<PlanPolicy>;
+  previewDeparture(
+    tripId: string,
+    memberId: string | null,
+    signal?: AbortSignal,
+  ): Promise<DeparturePreview>;
   leave(tripId: string, revision: number, reason: string): Promise<void>;
   remove(tripId: string, memberId: string, revision: number, reason: string): Promise<void>;
   /**
@@ -161,6 +168,13 @@ export function createApiCrewRepository(): CrewRepository {
         },
       });
       return data;
+    },
+    async previewDeparture(tripId, memberId, signal) {
+      const path =
+        memberId === null
+          ? '/leave/preview'
+          : `/members/${encodeURIComponent(memberId)}/removal-preview`;
+      return (await apiRequest<DeparturePreview>(trip(tripId) + path, { signal })).data;
     },
     leave: (tripId, revision, reason) =>
       lifecycle(`${trip(tripId)}/leave`, 'POST', {

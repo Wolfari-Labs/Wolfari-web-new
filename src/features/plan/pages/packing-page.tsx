@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Plus, X } from 'lucide-react';
@@ -89,6 +89,12 @@ export function PackingPage() {
   const [params, setParams] = useSearchParams();
   const scope: Scope = params.get('scope') === 'mine' ? 'mine' : 'shared';
   const [search, setSearch] = useState('');
+  // Share a single clock across all rows while this page stays open.
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
   // Lists made here stay on screen until their first item is saved; the server only knows items.
   const [extra, setExtra] = useState<string[]>([]);
   const [template, setTemplate] = useState<TemplateId | null>(null);
@@ -115,9 +121,18 @@ export function PackingPage() {
 
   const myMemberId = trip.data.current_membership.id;
   const access: PackingAccess = {
-    canEdit: plan.data.permissions.can_edit && plan.data.capabilities.packing_write,
-    canComplete: plan.data.permissions.can_complete && plan.data.capabilities.packing_write,
+    now,
+    canEdit:
+      !trip.data.archived_at &&
+      plan.data.permissions.can_edit &&
+      plan.data.capabilities.packing_write,
+    canComplete:
+      !trip.data.archived_at &&
+      plan.data.permissions.can_complete &&
+      plan.data.capabilities.packing_write,
     myMemberId,
+    mine: scope === 'mine',
+    trip: trip.data,
   };
   const all = plan.data.packing_items;
   const allLists = groupPacking(all, extra);
@@ -126,7 +141,7 @@ export function PackingPage() {
   const visible = (scope === 'mine' ? mine : all).filter(
     (item) => !searching || matchesSearch(item, search),
   );
-  const lists = groupPacking(visible, scope === 'shared' && !searching ? extra : []);
+  const lists = groupPacking(visible, !searching ? extra : []);
   const crew = members.data ?? [];
   const empty = all.length === 0 && extra.length === 0;
 
@@ -135,21 +150,27 @@ export function PackingPage() {
     const names = t(`packing.templates.${id}.items`).split('|');
     setTemplate(id);
     steps.mutate(
-      names.map(
-        (item) => (version: number) =>
-          repository.createPacking(tripId, version, {
-            name: item,
-            quantity: '1',
-            category: name,
-            assignedMemberId: null,
-          }),
-      ),
+      [
+        (version) =>
+          repository.createPackingBatch(
+            tripId,
+            version,
+            names.map((item) => ({
+              name: item,
+              quantity: '1',
+              category: name,
+              assignedMemberId: access.mine ? myMemberId : null,
+            })),
+          ),
+      ],
       {
-        onSuccess: () =>
+        onSuccess: () => {
+          setSearch('');
           toast({
             title: t('packing.templates.added', { name, count: names.length }),
             tone: 'success',
-          }),
+          });
+        },
         onError: failed,
         onSettled: () => setTemplate(null),
       },
@@ -159,7 +180,10 @@ export function PackingPage() {
   const newList = (trigger: ReactNode) => (
     <NewListDialog
       taken={allLists.map((list) => list.name ?? '')}
-      onCreate={(name) => setExtra((current) => [...current, name])}
+      onCreate={(name) => {
+        setSearch('');
+        setExtra((current) => [...current, name]);
+      }}
       trigger={trigger}
     />
   );
@@ -313,9 +337,14 @@ export function PackingPage() {
                 >
                   {lists.map((list) => (
                     <PackingListCard
-                      key={list.name ?? '∅'}
+                      key={JSON.stringify([tripId, scope, list.name])}
                       tripId={tripId}
                       list={list}
+                      fullList={allLists.find((entry) => entry.name === list.name) ?? list}
+                      onAdded={() => {
+                        setSearch('');
+                        setExtra((current) => current.filter((name) => name !== list.name));
+                      }}
                       members={crew}
                       access={access}
                       onFailed={failed}

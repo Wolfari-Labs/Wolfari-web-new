@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, MousePointerClick, X } from 'lucide-react';
 import { CalendarPlus } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import type { Trip } from '../trips-repository';
 import {
@@ -17,6 +18,7 @@ import {
   monthGrid,
   toDay,
   tripDayMap,
+  tripSpan,
   tripsInYear,
   type Day,
 } from '../trip-calendar-model';
@@ -68,6 +70,13 @@ export function TripCalendar({ trips }: { trips: Trip[] }) {
   const [anchor, setAnchor] = useState<Day | null>(null);
   const [hover, setHover] = useState<Day | null>(null);
   const [picked, setPicked] = useState<{ first: Day; last: Day } | null>(null);
+  const [review, setReview] = useState<{ first: Day; last?: Day } | null>(null);
+  const overlaps = (first: Day, last: Day) =>
+    trips.filter((trip) => {
+      if (trip.lifecycle === 'ARCHIVED') return false;
+      const span = tripSpan(trip);
+      return span.first <= last && span.last >= first;
+    });
 
   const entries = useMemo(() => tripsInYear(trips, year), [trips, year]);
   const byDay = useMemo(() => tripDayMap(entries), [entries]);
@@ -86,13 +95,31 @@ export function TripCalendar({ trips }: { trips: Trip[] }) {
 
   function changeYear(next: number) {
     setYear(next);
-    setAnchor(null);
+    setHover(null);
     setMonth(next === thisYear ? Number(today.slice(5, 7)) - 1 : 0);
+  }
+
+  function changeMonth(step: number) {
+    const next = new Date(Date.UTC(year, month + step, 1));
+    setYear(next.getUTCFullYear());
+    setMonth(next.getUTCMonth());
+    setHover(null);
+  }
+
+  function planRange(first: Day, last: Day) {
+    setAnchor(null);
+    setHover(null);
+    if (overlaps(first, last).length) setReview({ first, last });
+    else setPicked({ first, last });
   }
 
   function choose(day: Day) {
     const covering = byDay.get(day);
     if (anchor === null) {
+      if (covering && covering.length > 1) {
+        setReview({ first: day });
+        return;
+      }
       if (covering?.[0]) {
         void navigate(`/app/trips/${covering[0].trip.id}`);
         return;
@@ -102,9 +129,7 @@ export function TripCalendar({ trips }: { trips: Trip[] }) {
       return;
     }
     const range = day < anchor ? { first: day, last: anchor } : { first: anchor, last: day };
-    setAnchor(null);
-    setHover(null);
-    setPicked(range);
+    planRange(range.first, range.last);
   }
 
   // Escape drops a half-picked range.
@@ -243,7 +268,7 @@ export function TripCalendar({ trips }: { trips: Trip[] }) {
                         variant="outline"
                         className="col-start-2 justify-self-start"
                         aria-label={t('dashboard.calendar.planHolidayLabel', { name })}
-                        onClick={() => setPicked({ first: block.from, last: block.to })}
+                        onClick={() => planRange(block.from, block.to)}
                       >
                         {t('dashboard.calendar.planHoliday')}
                       </Button>
@@ -282,7 +307,7 @@ export function TripCalendar({ trips }: { trips: Trip[] }) {
         </SideCard>
       </aside>
 
-      <div className="min-w-0 flex-1">
+      <div className="order-first min-w-0 flex-1 lg:order-none">
         <div
           aria-live="polite"
           className="mb-4 flex min-h-11 items-center gap-3 rounded-2xl border border-border bg-surface px-4 py-2 text-sm"
@@ -319,8 +344,7 @@ export function TripCalendar({ trips }: { trips: Trip[] }) {
         <div className="mb-3 flex items-center justify-between sm:hidden">
           <button
             type="button"
-            disabled={month === 0}
-            onClick={() => setMonth((value) => value - 1)}
+            onClick={() => changeMonth(-1)}
             aria-label={t('dashboard.calendar.prevMonth')}
             className="grid size-10 place-items-center rounded-full border border-border bg-surface disabled:opacity-40"
           >
@@ -331,8 +355,7 @@ export function TripCalendar({ trips }: { trips: Trip[] }) {
           </p>
           <button
             type="button"
-            disabled={month === 11}
-            onClick={() => setMonth((value) => value + 1)}
+            onClick={() => changeMonth(1)}
             aria-label={t('dashboard.calendar.nextMonth')}
             className="grid size-10 place-items-center rounded-full border border-border bg-surface disabled:opacity-40"
           >
@@ -430,9 +453,11 @@ export function TripCalendar({ trips }: { trips: Trip[] }) {
                             </button>
                             {covering.length > 1 && (
                               <span
-                                className="absolute top-0.5 right-1 size-1.5 rounded-full bg-ink ring-1 ring-surface"
+                                className="pointer-events-none absolute -top-1 right-0 grid min-w-4 place-items-center rounded-full bg-ink px-1 text-[10px] font-bold text-surface ring-1 ring-surface"
                                 aria-hidden="true"
-                              />
+                              >
+                                {covering.length}
+                              </span>
                             )}
                           </div>
                         );
@@ -446,6 +471,63 @@ export function TripCalendar({ trips }: { trips: Trip[] }) {
         </div>
       </div>
 
+      <Dialog
+        open={Boolean(review)}
+        onOpenChange={(open) => {
+          if (!open) setReview(null);
+        }}
+      >
+        {review && (
+          <DialogContent
+            title={t(review.last ? 'dashboard.calendar.overlap' : 'dashboard.calendar.chooseTrip')}
+            description={
+              review.last
+                ? formats.full.formatRange(utc(review.first), utc(review.last))
+                : formats.full.format(utc(review.first))
+            }
+          >
+            <ul className="my-4 grid gap-2">
+              {overlaps(review.first, review.last ?? review.first).map((trip) => {
+                const span = tripSpan(trip);
+                return (
+                  <li key={trip.id}>
+                    <Link
+                      className="flex items-center gap-3 rounded-2xl border border-border p-3 hover:border-primary/40 hover:bg-primary-soft/40"
+                      to={`/app/trips/${trip.id}`}
+                    >
+                      <span className="grid min-w-0 flex-1 gap-1">
+                        <span className="font-bold break-words text-ink">{trip.name}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {formats.short.formatRange(utc(span.first), utc(span.last))}
+                        </span>
+                      </span>
+                      <ChevronRight
+                        className="size-4 shrink-0 text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+            <Button
+              variant="secondary"
+              className="w-full py-2 whitespace-normal"
+              onClick={() => {
+                if (review.last) setPicked({ first: review.first, last: review.last });
+                else {
+                  setAnchor(review.first);
+                  setHover(null);
+                }
+                setReview(null);
+              }}
+            >
+              <CalendarPlus aria-hidden="true" />
+              {t(review.last ? 'dashboard.calendar.continueTrip' : 'dashboard.calendar.startHere')}
+            </Button>
+          </DialogContent>
+        )}
+      </Dialog>
       {picked && (
         <CreateTripDialog
           key={`${picked.first}-${picked.last}`}
