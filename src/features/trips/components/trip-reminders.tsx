@@ -7,7 +7,7 @@ import { Badge, Skeleton } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/input';
 import { EmptyRow, ErrorState, errorMessageKey } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
-import { localDate, localTime, zonedInstant } from '@/features/plan/itinerary-model';
+import { deadlineInstant, deadlineLocal } from '@/features/plan/itinerary-model';
 import { usePlan } from '@/features/plan/queries';
 import { isApiError } from '@/lib/api/client';
 import { intlLocale } from '@/lib/format';
@@ -58,20 +58,13 @@ function useWhen(timeZone: string) {
 /** The instant a choice stands for, or null while a custom time is incomplete. */
 function chosen(choice: Choice, custom: string, sourceAt: string, timeZone: string) {
   if (choice !== 'custom') return leadTime(sourceAt, choice);
-  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(custom)
-    ? zonedInstant(custom.slice(0, 10), custom.slice(11, 16), timeZone)
-    : null;
+  return deadlineInstant(custom, timeZone) ?? null;
 }
 
 /** The first lead that is still ahead: an hour before if possible. */
 function firstChoice(sourceAt: string): Choice {
   const order: Lead[] = [60, 15, 0, 1440];
   return order.find((lead) => !leadIsPast(sourceAt, lead)) ?? 'custom';
-}
-
-/** `2026-12-20T06:30` in the trip time zone, for a datetime-local field. */
-function wallClock(instant: string, timeZone: string) {
-  return `${localDate(instant, timeZone)}T${localTime(instant, timeZone)}`;
 }
 
 /** Pick when to be reminded: a lead before the item, or a date and time of your own. */
@@ -112,7 +105,7 @@ function ReminderTime({
               onClick={() => {
                 onChoice(option);
                 if (option === 'custom' && !custom)
-                  onCustom(wallClock(leadTime(source.at, 60), timeZone));
+                  onCustom(deadlineLocal(leadTime(source.at, 60), timeZone));
               }}
               className={cn(
                 'inline-flex h-10 items-center rounded-full border px-4 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45',
@@ -139,7 +132,7 @@ function ReminderTime({
               {...control}
               type="datetime-local"
               value={custom}
-              max={wallClock(source.at, timeZone)}
+              max={deadlineLocal(source.at, timeZone)}
               onChange={(event) => onCustom(event.target.value)}
             />
           )}
@@ -163,20 +156,26 @@ function NewReminder({
   trip,
   sources,
   blocked,
+  fixedSource,
+  onCreated,
 }: {
   trip: Trip;
   sources: ReminderSource[];
   blocked: string | null;
+  fixedSource?: ReminderSource;
+  onCreated?: () => void;
 }) {
   const { t } = useTranslation();
   const when = useWhen(trip.timezone);
   const check = useTimeCheck();
   const { create } = useReminderWrites(trip.id);
   const [key, setKey] = useState('');
-  const [choice, setChoice] = useState<Choice>(60);
+  const [choice, setChoice] = useState<Choice>(() =>
+    fixedSource ? firstChoice(fixedSource.at) : 60,
+  );
   const [custom, setCustom] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const source = sources.find((item) => `${item.type}:${item.id}` === key);
+  const source = fixedSource ?? sources.find((item) => `${item.type}:${item.id}` === key);
   const groups = [
     { type: 'ACTIVITY', label: t('tripAccount.reminders.activities') },
     { type: 'PACKING', label: t('tripAccount.reminders.packing') },
@@ -196,6 +195,7 @@ function NewReminder({
           toast({ title: t('tripAccount.reminders.created'), tone: 'success' });
           setKey('');
           setCustom('');
+          onCreated?.();
         },
         onError: (failure) => setError(t(reminderErrorKey(failure))),
       },
@@ -216,42 +216,55 @@ function NewReminder({
       aria-label={t('tripAccount.reminders.newTitle')}
       className="grid gap-4 rounded-2xl border border-border p-4 sm:p-5"
     >
-      <h4 className="text-[15px] font-bold text-ink">{t('tripAccount.reminders.newTitle')}</h4>
-      <Field label={t('tripAccount.reminders.source')}>
-        {(control) => (
-          <select
-            {...control}
-            value={key}
-            onChange={(event) => {
-              setKey(event.target.value);
-              setError(null);
-              const next = sources.find((item) => `${item.type}:${item.id}` === event.target.value);
-              if (next) {
-                setChoice(firstChoice(next.at));
-                setCustom('');
-              }
-            }}
-            className="min-h-11 w-full rounded-md border border-input bg-surface px-3 text-base text-foreground focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-ring/25 focus-visible:outline-none"
-          >
-            <option value="">{t('tripAccount.reminders.sourcePlaceholder')}</option>
-            {groups.map((group) => {
-              const items = sources.filter((item) => item.type === group.type);
-              return items.length === 0 ? null : (
-                <optgroup key={group.type} label={group.label}>
-                  {items.map((item) => (
-                    <option key={item.id} value={`${item.type}:${item.id}`}>
-                      {t('tripAccount.reminders.sourceOption', {
-                        label: item.label,
-                        time: when(item.at),
-                      })}
-                    </option>
-                  ))}
-                </optgroup>
-              );
-            })}
-          </select>
-        )}
-      </Field>
+      {fixedSource ? (
+        <p className="font-semibold text-ink">
+          {t('tripAccount.reminders.sourceOption', {
+            label: fixedSource.label,
+            time: when(fixedSource.at),
+          })}
+        </p>
+      ) : (
+        <>
+          <h4 className="text-[15px] font-bold text-ink">{t('tripAccount.reminders.newTitle')}</h4>
+          <Field label={t('tripAccount.reminders.source')}>
+            {(control) => (
+              <select
+                {...control}
+                value={key}
+                onChange={(event) => {
+                  setKey(event.target.value);
+                  setError(null);
+                  const next = sources.find(
+                    (item) => `${item.type}:${item.id}` === event.target.value,
+                  );
+                  if (next) {
+                    setChoice(firstChoice(next.at));
+                    setCustom('');
+                  }
+                }}
+                className="min-h-11 w-full rounded-md border border-input bg-surface px-3 text-base text-foreground focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-ring/25 focus-visible:outline-none"
+              >
+                <option value="">{t('tripAccount.reminders.sourcePlaceholder')}</option>
+                {groups.map((group) => {
+                  const items = sources.filter((item) => item.type === group.type);
+                  return items.length === 0 ? null : (
+                    <optgroup key={group.type} label={group.label}>
+                      {items.map((item) => (
+                        <option key={item.id} value={`${item.type}:${item.id}`}>
+                          {t('tripAccount.reminders.sourceOption', {
+                            label: item.label,
+                            time: when(item.at),
+                          })}
+                        </option>
+                      ))}
+                    </optgroup>
+                  );
+                })}
+              </select>
+            )}
+          </Field>
+        </>
+      )}
       {source && (
         <ReminderTime
           source={source}
@@ -274,6 +287,47 @@ function NewReminder({
         </Button>
       </div>
     </form>
+  );
+}
+
+/** Reuse the settings form for a single item, without asking the user to find it again. */
+export function PackingReminderForm({
+  trip,
+  source,
+  onCreated,
+}: {
+  trip: Trip;
+  source: ReminderSource;
+  onCreated: () => void;
+}) {
+  const { t } = useTranslation();
+  const list = useReminders(trip.id);
+  if (list.isPending) return <Skeleton className="h-28 rounded-2xl" />;
+  if (list.isError) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
+  const waiting = list.data.items.filter(
+    (item) => item.status === 'PENDING' || item.status === 'PROCESSING',
+  );
+  const blocked = trip.archived_at
+    ? t('tripAccount.reminders.archived')
+    : waiting.length >= MAX_PENDING_REMINDERS
+      ? t('tripAccount.reminders.limit')
+      : null;
+  return (
+    <div className="grid gap-3">
+      <p className="text-sm text-muted-foreground">
+        {t('tripAccount.reminders.timezone', { zone: trip.timezone })}
+      </p>
+      <NewReminder
+        trip={trip}
+        sources={[source]}
+        fixedSource={source}
+        blocked={blocked}
+        onCreated={onCreated}
+      />
+      {!list.data.deliveryEnabled && (
+        <p className="text-xs text-muted-foreground">{t('tripAccount.reminders.disabled')}</p>
+      )}
+    </div>
   );
 }
 
@@ -335,8 +389,13 @@ function ReminderRow({
               {t(`tripAccount.reminders.status.${reminder.status}`)}
             </Badge>
           </p>
+          {reminder.cancel_reason === 'TOO_LATE' && (
+            <p className="text-xs text-muted-foreground">{t('tripAccount.reminders.tooLate')}</p>
+          )}
           {reminder.status === 'CANCELLED' &&
-            reminder.last_error === 'SOURCE_CHANGED_OR_UNAVAILABLE' && (
+            (reminder.cancel_reason === 'SOURCE_CHANGED' ||
+              reminder.cancel_reason === 'SOURCE_UNAVAILABLE' ||
+              reminder.last_error === 'SOURCE_CHANGED_OR_UNAVAILABLE') && (
               <p className="text-xs text-muted-foreground">
                 {t('tripAccount.reminders.autoCancelled')}
               </p>
@@ -428,7 +487,7 @@ export function TripReminders({ trip }: { trip: Trip }) {
   const plan = usePlan(trip.id);
   const list = useReminders(trip.id);
   const sources = reminderSources(plan.data);
-  const reminders = list.data ?? [];
+  const reminders = list.data?.items ?? [];
   const waiting = reminders.filter(
     (item) => item.status === 'PENDING' || item.status === 'PROCESSING',
   ).length;
@@ -478,7 +537,13 @@ export function TripReminders({ trip }: { trip: Trip }) {
       </section>
       <div className="flex gap-3 rounded-2xl bg-surface-muted px-4 py-3 text-sm text-muted-foreground">
         <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        <p>{t('tripAccount.reminders.delivery')}</p>
+        <p>
+          {t(
+            list.data?.deliveryEnabled === false
+              ? 'tripAccount.reminders.disabled'
+              : 'tripAccount.reminders.delivery',
+          )}
+        </p>
       </div>
     </div>
   );

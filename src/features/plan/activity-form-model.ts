@@ -6,9 +6,15 @@ export interface ScheduleFields {
   day: string;
   start: string;
   end: string;
+  /** Elapsed minutes override the wall-clock end until that field is edited again. */
+  duration?: string;
 }
 
-export function scheduleFields(activity: Activity, dates: string[], timeZone: string) {
+export function scheduleFields(
+  activity: Activity,
+  dates: string[],
+  timeZone: string,
+): ScheduleFields {
   const day = activityDate(activity, timeZone);
   return {
     day: day && dates.includes(day) ? day : '',
@@ -22,6 +28,7 @@ export function beginEdit(activity: Activity, version: number, dates: string[], 
     original: activity,
     version,
     title: activity.title,
+    activityType: activity.activity_type,
     note: activity.description ?? '',
     placeId: activity.selected_location_id ?? '',
     fields: scheduleFields(activity, dates, timeZone),
@@ -42,6 +49,13 @@ export function slot(fields: ScheduleFields, timeZone: string, tripEndsAt: strin
   if (!fields.day || !fields.start) return null;
   const startsAt = zonedInstant(fields.day, fields.start, timeZone);
   const start = Date.parse(startsAt);
+  if (fields.duration !== undefined) {
+    const minutes = Number(fields.duration);
+    const end = start + minutes * 60_000;
+    if (!Number.isSafeInteger(minutes) || minutes <= 0 || !Number.isFinite(new Date(end).getTime()))
+      return null;
+    return { startsAt, endsAt: new Date(end).toISOString() };
+  }
   if (fields.end) {
     let endsAt = zonedInstant(fields.day, fields.end, timeZone);
     if (Date.parse(endsAt) <= start)
@@ -58,12 +72,16 @@ export function validSlot(
   timeZone: string,
   timed: ReturnType<typeof slot>,
   tripEndsAt: string,
+  tripStartsAt?: string,
 ) {
-  if (!timed) return true;
+  if (!timed) return !fields.start;
   const endDay = fields.end <= fields.start ? nextDay(fields.day) : fields.day;
   return (
     hasLocalTime(timed.startsAt, fields.day, fields.start, timeZone) &&
-    (!fields.end || hasLocalTime(timed.endsAt, endDay, fields.end, timeZone)) &&
+    (!tripStartsAt || Date.parse(timed.startsAt) >= Date.parse(tripStartsAt)) &&
+    (fields.duration !== undefined ||
+      !fields.end ||
+      hasLocalTime(timed.endsAt, endDay, fields.end, timeZone)) &&
     Date.parse(timed.endsAt) > Date.parse(timed.startsAt) &&
     Date.parse(timed.endsAt) <= Date.parse(tripEndsAt)
   );
@@ -80,7 +98,12 @@ export function scheduleChange(
   timeZone: string,
   tripEndsAt: string,
 ): ActivityChange {
-  if (initial.day === fields.day && initial.start === fields.start && initial.end === fields.end)
+  if (
+    initial.day === fields.day &&
+    initial.start === fields.start &&
+    initial.end === fields.end &&
+    initial.duration === fields.duration
+  )
     return {};
   const timed = slot(fields, timeZone, tripEndsAt);
   if (timed) return timed;

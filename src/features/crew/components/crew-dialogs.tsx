@@ -1,4 +1,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useRepositories } from '@/app/repositories';
+import { formatVnd } from '@/lib/format';
+import { tripKeys } from '@/features/trips/queries';
 import { useTranslation } from 'react-i18next';
 import { Check, Copy } from 'lucide-react';
 import { Link2, Mail } from '@/components/brand/icons';
@@ -174,6 +178,10 @@ export function InviteDialog({ tripId, trigger }: { tripId: string; trigger: Rea
 
 /** Confirms leaving or removing someone, with the reason the server keeps in its record. */
 export function DepartureDialog({
+  tripId,
+  memberId,
+  userId,
+  self,
   open,
   onOpenChange,
   title,
@@ -194,9 +202,34 @@ export function DepartureDialog({
   pending: boolean;
   error: string | null;
   icon?: BrandIconName;
-  onConfirm: (reason: string) => void;
+  tripId: string;
+  memberId: string;
+  userId: string;
+  self: boolean;
+  onConfirm: (reason: string, revision: number) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const { crew } = useRepositories();
+  const preview = useQuery({
+    queryKey: [...tripKeys.detail(tripId), 'departure', memberId, self],
+    queryFn: async ({ signal }) => {
+      const data = await crew.previewDeparture(tripId, self ? null : memberId, signal);
+      if (data.member_id !== memberId || data.user_id !== userId)
+        throw new Error('Departure target changed');
+      return data;
+    },
+    enabled: open,
+    retry: false,
+    gcTime: 0,
+    staleTime: 0,
+  });
+  const impact = preview.data;
+  const ready =
+    !pending &&
+    !preview.isFetching &&
+    !preview.isError &&
+    impact?.can_leave &&
+    impact.blockers.length === 0;
   const [reason, setReason] = useState('');
   return (
     <Dialog
@@ -211,9 +244,52 @@ export function DepartureDialog({
           className="grid gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            onConfirm(reason.trim() || defaultReason);
+            if (ready && impact)
+              onConfirm(reason.trim() || defaultReason, impact.membership_revision);
           }}
         >
+          {preview.isFetching ? (
+            <p role="status">{t('common.loading')}</p>
+          ) : preview.isError ? (
+            <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-danger">
+              {t('crew.departure.failed')}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void preview.refetch()}
+              >
+                {t('common.retry')}
+              </Button>
+            </div>
+          ) : (
+            impact && (
+              <div className="grid gap-2 rounded-xl bg-surface-muted p-3 text-sm">
+                {impact.blockers.map(({ kind, count }) => (
+                  <p role="alert" className="text-danger" key={kind}>
+                    {t(`crew.departure.blockers.${kind}`)} {count > 1 ? `(${count})` : ''}
+                  </p>
+                ))}
+                {impact.packing_items.count > 0 && (
+                  <p>
+                    {t('crew.departure.packing', { count: impact.packing_items.count })}{' '}
+                    {impact.packing_items.titles.join(', ')}
+                  </p>
+                )}
+                {impact.waived_contributions && impact.waived_contributions.count > 0 && (
+                  <p>
+                    {t('crew.departure.waived', {
+                      count: impact.waived_contributions.count,
+                      amount: formatVnd(impact.waived_contributions.amount, i18n.language),
+                    })}
+                  </p>
+                )}
+                {ready && !impact.packing_items.count && !impact.waived_contributions?.count && (
+                  <p>{t('crew.departure.ready')}</p>
+                )}
+              </div>
+            )
+          )}
           <Field label={t('crew.reason')} hint={t('crew.reasonHint')}>
             {(control) => (
               <Textarea
@@ -235,7 +311,7 @@ export function DepartureDialog({
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               {t('common.cancel')}
             </Button>
-            <Button type="submit" variant="danger" loading={pending}>
+            <Button type="submit" variant="danger" loading={pending} disabled={!ready}>
               {confirm}
             </Button>
           </DialogActions>

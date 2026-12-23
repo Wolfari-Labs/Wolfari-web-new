@@ -184,6 +184,7 @@ export interface OutfitSuggestion {
   media_ids?: string[];
   reference_image?: OutfitReferenceImage | null;
   matched_activity_ids?: string[];
+  missing_context_activity_ids?: string[];
   reason?: string;
   recommended_colors?: OutfitColor[];
   kind?: 'normal' | 'special';

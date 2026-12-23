@@ -15,6 +15,7 @@ import {
 import { overlapsWith } from '../conflict-model';
 import { formatPlanDay } from '../format';
 import { RevisionReview } from './revision-review';
+import { ActivityDetails } from './activity-details';
 import { localDate, localTime, type Stop } from '../itinerary-model';
 import type { Activity, ActivityChange } from '../plan-repository';
 import { isVersionConflict, useUpdateActivity } from '../queries';
@@ -39,6 +40,7 @@ export function ActivityEditor({
   stops,
   timeZone,
   tripEndsAt,
+  tripStartsAt,
   onDone,
 }: {
   tripId: string;
@@ -53,25 +55,28 @@ export function ActivityEditor({
   stops: Stop[];
   timeZone: string;
   tripEndsAt: string;
+  tripStartsAt?: string;
   onDone: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const id = useId();
   const update = useUpdateActivity(tripId);
   const review = useSaveCheck();
-  const { title, note, fields, placeId, original } = draft;
+  const { title, note, fields, placeId, original, activityType } = draft;
   const latest = beginEdit(activity, version, dates, timeZone);
   const initial = beginEdit(original, draft.version, dates, timeZone);
   const stale = draft.version !== version;
   const renderSlot = (value: ScheduleFields) =>
-    [value.day, value.start, value.end].filter(Boolean).join(' ');
+    [value.day, value.start, value.duration !== undefined ? `${value.duration} min` : value.end]
+      .filter(Boolean)
+      .join(' ');
   const locationName = (id: string) => {
     const stop = stops.find((item) => item.location.id === id);
     return stop ? `${stop.number}. ${stop.location.name}` : id;
   };
   const timed = slot(fields, timeZone, tripEndsAt);
   const valid =
-    validSlot(fields, timeZone, timed, tripEndsAt) &&
+    validSlot(fields, timeZone, timed, tripEndsAt, tripStartsAt) &&
     (!fields.day || dates.includes(fields.day)) &&
     (!placeId || stops.some((stop) => stop.location.id === placeId));
   const endDate = timed ? localDate(timed.endsAt, timeZone) : '';
@@ -93,7 +98,7 @@ export function ActivityEditor({
         ? { day: '', start: '', end: '' }
         : next.start
           ? next
-          : { ...next, end: '' },
+          : { day: next.day, start: '', end: '' },
     });
   }
 
@@ -101,6 +106,7 @@ export function ActivityEditor({
     event.preventDefault();
     if (!title.trim() || stale || !valid || update.isPending) return;
     const change: ActivityChange = {
+      ...(activityType !== original.activity_type ? { activityType } : {}),
       ...(title.trim() !== original.title ? { title } : {}),
       ...((placeId || null) !== original.selected_location_id
         ? { selectedLocationId: placeId || null }
@@ -135,6 +141,13 @@ export function ActivityEditor({
           key={version}
           fields={[
             {
+              id: 'type',
+              label: t('planTools.activity.type'),
+              before: initial.activityType,
+              mine: activityType,
+              latest: latest.activityType,
+            },
+            {
               id: 'title',
               label: t('planTools.edit.title'),
               before: initial.title,
@@ -166,6 +179,7 @@ export function ActivityEditor({
           onApply={(keep) =>
             onChange({
               ...latest,
+              activityType: keep('type') ? activityType : latest.activityType,
               title: keep('title') ? title : latest.title,
               note: keep('note') ? note : latest.note,
               placeId: keep('place') ? placeId : latest.placeId,
@@ -218,10 +232,16 @@ export function ActivityEditor({
             {t('planTools.edit.end')}
             <input
               type="time"
-              value={fields.end}
+              value={
+                fields.duration !== undefined
+                  ? timed
+                    ? localTime(timed.endsAt, timeZone)
+                    : ''
+                  : fields.end
+              }
               disabled={!fields.start}
               aria-describedby={`${id}-end`}
-              onChange={(event) => set({ end: event.target.value })}
+              onChange={(event) => set({ end: event.target.value, duration: undefined })}
               className={control}
             />
           </label>
@@ -268,6 +288,22 @@ export function ActivityEditor({
             </select>
           </label>
         )}
+        <ActivityDetails
+          place={stops.find((stop) => stop.location.id === placeId)?.location}
+          type={activityType}
+          onType={(value) => onChange({ ...draft, activityType: value })}
+          duration={
+            !fields.start
+              ? null
+              : (fields.duration ??
+                (timed
+                  ? String(
+                      Math.round((Date.parse(timed.endsAt) - Date.parse(timed.startsAt)) / 60_000),
+                    )
+                  : ''))
+          }
+          onDuration={(duration) => set({ duration })}
+        />
         <label className={label}>
           {t('planTools.edit.note')}
           <textarea

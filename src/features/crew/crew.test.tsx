@@ -10,7 +10,11 @@ import { createMockAccountRepository } from '@/features/account/account-reposito
 import { createMockWeatherRepository } from '@/features/weather/weather-repository.mock';
 import { createMockCrewRepository, MOCK_INVITE } from './crew-repository.mock';
 
-function renderAt(url: string, trips = createMockTripsRepository()) {
+function renderAt(
+  url: string,
+  trips = createMockTripsRepository(),
+  crew = createMockCrewRepository(trips),
+) {
   window.history.pushState({}, '', url);
   render(
     <App
@@ -19,7 +23,7 @@ function renderAt(url: string, trips = createMockTripsRepository()) {
         trips,
         plan: createMockPlanRepository(),
         fund: createMockFundRepository(),
-        crew: createMockCrewRepository(trips),
+        crew,
         account: createMockAccountRepository(),
         weather: createMockWeatherRepository(),
       }}
@@ -33,6 +37,29 @@ const tripId = MOCK_TRIPS[0]?.id ?? '';
 const named = { selector: '.truncate' };
 
 describe('crew page', () => {
+  it('shows departure blockers and prevents removal while the handover remains open', async () => {
+    const trips = createMockTripsRepository();
+    const crew = createMockCrewRepository(trips);
+    const preview = crew.previewDeparture;
+    vi.spyOn(crew, 'previewDeparture').mockImplementation(async (id, memberId) => ({
+      ...(await preview(id, memberId)),
+      can_leave: false,
+      blockers: [{ kind: 'HOLDER_HANDOVER_OPEN', count: 1 }],
+      packing_items: { count: 1, titles: ['Bình nước'] },
+    }));
+    const remove = vi.spyOn(crew, 'remove');
+    const user = renderAt(`/app/trips/${tripId}/crew`, trips, crew);
+    await user.click(await screen.findByRole('button', { name: 'Mời Bảo An ra khỏi chuyến' }));
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Mời Bảo An ra khỏi chuyến?' }),
+    );
+    expect(await dialog.findByText('Đang chờ hoàn tất bàn giao quỹ.')).toBeVisible();
+    expect(dialog.getByText(/Bình nước/)).toBeVisible();
+    const confirm = dialog.getByRole('button', { name: 'Mời ra khỏi chuyến' });
+    expect(confirm).toBeDisabled();
+    await user.click(confirm);
+    expect(remove).not.toHaveBeenCalled();
+  });
   it('explains what each role may do and opens the roles you hold', async () => {
     renderAt(`/app/trips/${tripId}/crew`);
     const guide = within(await screen.findByRole('region', { name: 'Ai làm được gì' }));

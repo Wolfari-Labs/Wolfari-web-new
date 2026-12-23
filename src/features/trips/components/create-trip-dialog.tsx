@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, Plus, UserPlus, X } from 'lucide-react';
@@ -17,12 +18,24 @@ import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { Field, Input, Textarea } from '@/components/ui/input';
 import { errorMessageKey } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
+import { useRepositories } from '@/app/repositories';
 import { useSession } from '@/features/auth/session';
 import { newIdempotencyKey } from '@/lib/api/client';
 import { useTripFollowUps, type CreatedState } from '../create-trip-followups';
-import { useCreateTrip } from '../queries';
+import { useCreateTrip, tripKeys } from '../queries';
+import { copySample } from '../copy-sample';
+import { sampleItinerary, type SampleItinerary } from '../sample-itineraries';
+import { addDays } from '../trip-calendar-model';
+import type { Trip } from '../trips-repository';
 import { BudgetInput } from './budget-input';
 import { TripOverlapNotice } from './trip-overlap-notice';
+
+type PendingCopy = {
+  trip: Trip;
+  state: CreatedState;
+  sample: SampleItinerary;
+  firstDay: string;
+};
 
 type Errors = {
   name?: string;
@@ -88,6 +101,7 @@ export function CreateTripDialog({
   initialStartDate = '',
   initialEndDate = '',
   initialDestinations = [],
+  sampleId,
   onClosed,
 }: {
   /** Omit when the dialog is opened from elsewhere (with `defaultOpen`). */
@@ -100,9 +114,14 @@ export function CreateTripDialog({
   initialEndDate?: string;
   /** Places filled in beforehand, e.g. from a Discover idea. */
   initialDestinations?: string[];
+  sampleId?: string | null;
   onClosed?: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const { plan } = useRepositories();
+  const queryClient = useQueryClient();
+  const sample = sampleItinerary(sampleId, i18n.language);
+  const [pendingCopy, setPendingCopy] = useState<PendingCopy | null>(null);
   const navigate = useNavigate();
   const { profile } = useSession();
   const create = useCreateTrip();
@@ -137,6 +156,7 @@ export function CreateTripDialog({
   const days = dayCount(startDate, endDate);
 
   function reset() {
+    setPendingCopy(null);
     setName('');
     setStartDate('');
     setEndDate('');
@@ -154,6 +174,10 @@ export function CreateTripDialog({
 
   function changeOpen(next: boolean) {
     if (!next && busy) return;
+    if (!next && pendingCopy) {
+      openCreatedTrip(pendingCopy.state);
+      return;
+    }
     setOpen(next);
     if (!next && !create.isPending) reset();
     if (!next) onClosed?.();
@@ -197,6 +221,31 @@ export function CreateTripDialog({
     setCover(file);
   }
 
+  function openCreatedTrip(state: CreatedState) {
+    setOpen(false);
+    reset();
+    onClosed?.();
+    navigate(`/app/trips/${state.tripId}/overview`, { state, replace: Boolean(sample) });
+  }
+
+  async function finishCopy(copy: PendingCopy) {
+    setBusy(true);
+    try {
+      await copySample(plan, copy.trip.id, copy.firstDay, copy.sample);
+    } catch {
+      // Keep the created trip and its follow-ups. Retry must never create a second trip or invite.
+      setPendingCopy(copy);
+      return;
+    } finally {
+      setBusy(false);
+      void queryClient.invalidateQueries({ queryKey: ['plan', copy.trip.id] });
+      void queryClient.invalidateQueries({ queryKey: tripKeys.detail(copy.trip.id) });
+      void queryClient.invalidateQueries({ queryKey: tripKeys.list() });
+    }
+    toast({ title: t('landing.trips.copied', { name: copy.trip.name }), tone: 'success' });
+    openCreatedTrip(copy.state);
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (submitting.current || busy) return;
@@ -206,6 +255,8 @@ export function CreateTripDialog({
       found.startDate = t('validation.required', { field: t('trips.form.startDate') });
     if (!endDate) found.endDate = t('validation.required', { field: t('trips.form.endDate') });
     else if (startDate && endDate < startDate) found.endDate = t('validation.endAfterStart');
+    else if (sample && days !== null && days < sample.days.length)
+      found.endDate = t('landing.trips.tooShort', { count: sample.days.length });
     const digits = budget.replace(/\D/g, '');
     if (budget && !/^[1-9]\d{0,11}$/.test(digits)) found.budget = t('auth.errors.invalidInput');
     setErrors(found);
@@ -236,28 +287,53 @@ export function CreateTripDialog({
         endDate,
         description,
         requestId: requestId.current,
+        ...(places.length ? { pendingDestinations: places } : {}),
         ...(digits ? { budgetAmount: digits } : {}),
       });
       const result = await followUps(trip, { cover, emails: invites, destinations: places });
+      const state: CreatedState = {
+        tripId: trip.id,
+        userId: trip.current_membership.user_id,
+        created: result,
+      };
+      if (sample) {
+        await finishCopy({ trip, state, sample, firstDay: startDate });
+        return;
+      }
       toast({ title: t('trips.form.created', { name: trip.name }), tone: 'success' });
       setBusy(false);
-      setOpen(false);
-      reset();
-      onClosed?.();
-      // The overview welcomes the new trip and lists whatever could not be done.
-      navigate(`/app/trips/${trip.id}/overview`, {
-        state: {
-          tripId: trip.id,
-          userId: trip.current_membership.user_id,
-          created: result,
-        } satisfies CreatedState,
-      });
+      openCreatedTrip(state);
     } catch (error) {
       setBusy(false);
       setErrors({ form: t(errorMessageKey(error)) });
     } finally {
       submitting.current = false;
     }
+  }
+
+  if (pendingCopy) {
+    return (
+      <Dialog open={open} onOpenChange={changeOpen}>
+        <DialogContent
+          title={t('landing.trips.partial', { name: pendingCopy.trip.name })}
+          description={t('landing.trips.partialHint')}
+          closeDisabled={busy}
+        >
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => openCreatedTrip(pendingCopy.state)}
+            >
+              {t('landing.trips.openTrip')}
+            </Button>
+            <Button loading={busy} onClick={() => void finishCopy(pendingCopy)}>
+              {t('landing.trips.retry')}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    );
   }
 
   const coverPanel = (
@@ -364,11 +440,15 @@ export function CreateTripDialog({
       {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent
         title={t('trips.form.title')}
+        closeDisabled={busy}
         description={t('trips.form.description')}
         className="sm:max-h-[96dvh] sm:w-[min(94vw,62rem)]"
       >
         <form noValidate onSubmit={submit}>
-          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-6">
+          <fieldset
+            disabled={busy}
+            className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-6"
+          >
             <div className="grid min-w-0 content-start gap-4">
               {errors.form && (
                 <p
@@ -377,6 +457,15 @@ export function CreateTripDialog({
                 >
                   {errors.form}
                 </p>
+              )}
+              {sample && (
+                <div className="rounded-xl bg-primary-soft px-4 py-3 text-sm text-primary-soft-foreground">
+                  <p className="font-bold">
+                    {t('landing.trips.summary', { days: sample.days.length, stops: sample.stops })}
+                  </p>
+                  <p className="mt-1">{t(`landing.trips.items.${sample.id}.route`)}</p>
+                  <p className="mt-1">{t('landing.trips.dateHint')}</p>
+                </div>
               )}
               <Field label={t('trips.form.name')} error={errors.name}>
                 {(control) => (
@@ -392,11 +481,11 @@ export function CreateTripDialog({
               </Field>
 
               <Field
-                label={t('trips.form.destinations')}
+                label={t(sample ? 'landing.trips.extraPlaces' : 'trips.form.destinations')}
                 hint={
                   destinations.length >= MAX_DESTINATIONS
                     ? t('trips.form.destinationsFull', { count: MAX_DESTINATIONS })
-                    : t('trips.form.destinationsHint')
+                    : t(sample ? 'landing.trips.extraPlacesHint' : 'trips.form.destinationsHint')
                 }
               >
                 {(control) => (
@@ -453,7 +542,8 @@ export function CreateTripDialog({
                         onChange={(day) => {
                           setStartDate(day);
                           // A start after the end leaves the end to be picked again.
-                          if (day && endDate && endDate < day) setEndDate('');
+                          if (sample) setEndDate(day ? addDays(day, sample.days.length - 1) : '');
+                          else if (day && endDate && endDate < day) setEndDate('');
                         }}
                       />
                     )}
@@ -468,7 +558,11 @@ export function CreateTripDialog({
                         {...control}
                         label={t('trips.form.endDate')}
                         value={endDate}
-                        min={startDate || undefined}
+                        min={
+                          sample && startDate
+                            ? addDays(startDate, sample.days.length - 1)
+                            : startDate || undefined
+                        }
                         rangeStart={startDate}
                         onChange={setEndDate}
                       />
@@ -506,14 +600,14 @@ export function CreateTripDialog({
               {coverPanel}
               {invitePanel}
             </aside>
-          </div>
+          </fieldset>
 
           <div className="mt-5 flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end">
             <Button variant="ghost" disabled={busy} onClick={() => changeOpen(false)}>
               {t('common.cancel')}
             </Button>
             <Button type="submit" loading={busy}>
-              {t('trips.form.submit')}
+              {busy && sample ? t('landing.trips.copying') : t('trips.form.submit')}
             </Button>
           </div>
         </form>

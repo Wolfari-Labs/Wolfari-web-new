@@ -110,7 +110,9 @@ function StopTitle({ stop }: { stop: Stop }) {
         {stop.number}
       </span>
       <span className="min-w-0">
-        <span className="block truncate text-[15px] font-bold text-ink">{stop.location.name}</span>
+        <span title={stop.location.name} className="block truncate text-[15px] font-bold text-ink">
+          {stop.location.name}
+        </span>
         <span className="block truncate text-xs text-muted-foreground">
           {stop.dates.length
             ? [...new Set([stop.dates[0], stop.dates.at(-1)])]

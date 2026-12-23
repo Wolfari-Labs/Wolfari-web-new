@@ -42,6 +42,8 @@ export interface AuthRepository {
   login(email: string, password: string): Promise<Profile>;
   loginGoogle(input: GoogleInput): Promise<Profile>;
   reauthenticate(input: { password: string } | GoogleInput): Promise<ReauthProof>;
+  /** A Google proof for the current login. Success revokes all sessions. */
+  setFirstPassword(proof: ReauthProof, password: string): Promise<void>;
   linkGoogle(input: GoogleInput, proof: ReauthProof): Promise<Profile>;
   register(input: RegisterInput): Promise<void>;
   logout(): Promise<void>;
@@ -100,6 +102,14 @@ export function createApiAuthRepository(): AuthRepository {
         signal: AbortSignal.timeout(15_000),
       });
       return data;
+    },
+    async setFirstPassword(proof, password) {
+      await apiRequest('/me/password', {
+        method: 'POST',
+        body: { reauthentication_token: proof.reauthentication_token, new_password: password },
+        skipRefresh: true,
+        signal: AbortSignal.timeout(15_000),
+      });
     },
     async linkGoogle(input, proof) {
       const { data } = await apiRequest<Profile>('/me/oauth/google', {

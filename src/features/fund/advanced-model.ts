@@ -95,6 +95,7 @@ export const CLOSURE_CONDITIONS: ClosureBlockerKind[] = [
 ];
 
 export interface Viewer {
+  archived?: boolean;
   me: string | null;
   isOwner: boolean;
   isHolder: boolean;
@@ -108,8 +109,10 @@ export interface Viewer {
  * tell): the recipient, else the Owner, else the assigned verifier. The server checks again.
  */
 export function refundConfirmer(refund: Refund, viewer: Viewer) {
+  if (refund.next_confirmer_user_id !== undefined)
+    return Boolean(viewer.me && refund.next_confirmer_user_id === viewer.me);
   const recipient = refund.member_user_id;
-  if (recipient !== viewer.holderId) return recipient === viewer.me;
+  if (recipient !== (refund.payer_user_id ?? viewer.holderId)) return recipient === viewer.me;
   if (viewer.memberCount <= 1) return recipient === viewer.me;
   if (!viewer.isHolder && viewer.isOwner) return true;
   return refund.verifier_user_id === viewer.me;
@@ -117,6 +120,18 @@ export function refundConfirmer(refund: Refund, viewer: Viewer) {
 
 /** The refund actions this viewer may take now; the server is the final judge. */
 export function refundActions(refund: Refund, viewer: Viewer) {
+  const actions = refund.available_actions;
+  if (actions)
+    return {
+      reportPaid: actions.includes('REPORT_PAID'),
+      assignVerifier: actions.includes('ASSIGN_VERIFIER'),
+      confirmReceived: actions.includes('CONFIRM_RECEIVED'),
+      confirmNonreceipt: actions.includes('CONFIRM_NONRECEIPT'),
+      cancel: actions.includes('CANCEL'),
+      requestReversal: actions.includes('REQUEST_REVERSAL'),
+      consentReversal: actions.includes('CONSENT_REVERSAL'),
+      reverse: actions.includes('REVERSE'),
+    };
   const recipient = refund.member_user_id === viewer.me;
   const open = refund.status === 'PENDING' || refund.status === 'HOLDER_REPORTED';
   const confirmed = refund.status === 'CONFIRMED';

@@ -149,6 +149,15 @@ export function OutfitSuggestions({
           {warning}
         </p>
       ))}
+      {Boolean(outfit.missing_context_activity_ids?.length) && (
+        <p className="px-1 text-xs text-muted-foreground">
+          {english ? 'Not enough information to assess ' : 'Chưa đủ thông tin để đánh giá '}
+          {activities
+            .filter((activity) => outfit.missing_context_activity_ids?.includes(activity.id))
+            .map((activity) => activity.title)
+            .join(' · ') || outfit.missing_context_activity_ids?.length}
+        </p>
+      )}
       {Boolean(outfit.not_recommended_activity_ids?.length) && (
         <p className="px-1 text-xs text-muted-foreground">
           {english ? 'Not recommended at: ' : 'Chưa phù hợp tại: '}

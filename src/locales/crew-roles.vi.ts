@@ -12,6 +12,8 @@ export const crewRolesVi = {
         'Mời bạn bè, thu hồi lời mời và mời thành viên ra khỏi chuyến',
         'Chọn ai được sửa kế hoạch',
         'Bật quỹ chung và chọn thủ quỹ',
+        'Tạo đợt thu, sửa, miễn, huỷ hoặc cấp lại khoản góp',
+        'Tạo khoản hoàn tiền, đề cử thủ quỹ mới và bắt đầu chốt quỹ',
         'Kết thúc hoặc lưu trữ chuyến đi',
       ],
     },
@@ -20,10 +22,9 @@ export const crewRolesVi = {
       summary: 'Giữ tiền của quỹ chung.',
       can: [
         'Nhận tiền vào tài khoản của mình và xác nhận tiền đã về',
-        'Tạo đợt thu, sửa hoặc miễn khoản góp',
         'Duyệt hoặc từ chối khoản chi',
-        'Đối soát thanh toán, hoàn tiền và chốt quỹ cuối chuyến',
-        'Bàn giao quỹ cho người khác khi cần',
+        'Đối soát thanh toán và báo đã chuyển khoản hoàn tiền',
+        'Xác nhận bàn giao tiền cho thủ quỹ mới',
       ],
     },
     editor: {

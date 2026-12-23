@@ -1,5 +1,7 @@
+import { useEffect, useEffectEvent } from 'react';
 import {
   type QueryClient,
+  skipToken,
   useMutation,
   useQueries,
   useQuery,
@@ -26,11 +28,40 @@ import type { SuggestionKind } from './suggestions-model';
 export const planKeys = {
   plan: (tripId: string) => ['plan', tripId] as const,
   // Do not refetch the old revision when a write invalidates the Plan.
-  conflicts: (tripId: string, version?: number) => ['plan-conflicts', tripId, version] as const,
-  search: (tripId: string, q: string, near?: Stop['coordinate']) =>
-    ['places', tripId, 'search', q, near?.latitude ?? null, near?.longitude ?? null] as const,
-  explore: (tripId: string, category: ExploreCategory, frame: string | null, q: string) =>
-    ['places', tripId, 'explore', category, frame, q, EXPLORE_LIMIT] as const,
+  conflicts: (tripId: string, version?: number, mode: RouteMode = 'DRIVING') =>
+    ['plan-conflicts', tripId, version, mode] as const,
+  search: (tripId: string, q: string, near?: Stop['coordinate'], cursor?: string) =>
+    [
+      'places',
+      tripId,
+      'search',
+      q,
+      near?.latitude ?? null,
+      near?.longitude ?? null,
+      cursor ?? null,
+    ] as const,
+  explore: (
+    tripId: string,
+    category: ExploreCategory,
+    frame: string | null,
+    q: string,
+    cursor?: string,
+    exclude: string[] = [],
+    near?: Coordinate,
+  ) =>
+    [
+      'places',
+      tripId,
+      'explore',
+      category,
+      frame,
+      q,
+      EXPLORE_LIMIT,
+      cursor ?? null,
+      exclude,
+      near?.latitude ?? null,
+      near?.longitude ?? null,
+    ] as const,
   route: (mode: RouteMode, points: string) => ['route', mode, points] as const,
   // Outside the plan key: a Plan refresh must not clear the notice, nor refetch every image.
   writeConflict: (tripId: string) => ['plan-write-conflict', tripId] as const,
@@ -48,15 +79,15 @@ export function usePlan(tripId: string, enabled = true) {
 }
 
 /** Sidebar, overview and itinerary share one advisory read per loaded Plan revision. */
-export function usePlanConflicts(tripId: string, version?: number) {
+export function usePlanConflicts(tripId: string, version?: number, mode: RouteMode = 'DRIVING') {
   const { plan } = useRepositories();
   const queryClient = useQueryClient();
   const result = useQuery({
-    queryKey: planKeys.conflicts(tripId, version),
+    queryKey: planKeys.conflicts(tripId, version, mode),
     queryFn: async ({ signal }) => {
       // An error without cached data is immediately stale in TanStack Query. Cache the
       // unavailable state briefly so each panel does not call a failing service in turn.
-      const data = await plan.conflicts(tripId, signal).catch((error: unknown) => {
+      const data = await plan.conflicts(tripId, signal, mode).catch((error: unknown) => {
         if (signal.aborted || !isApiError(error)) throw error;
         return null;
       });
@@ -210,18 +241,47 @@ export function useSavePin(tripId: string) {
   );
 }
 
+// A catalogue release can invalidate the cursor and the cached first page in one step.
+export function useRestartPlaceSearch(
+  error: unknown,
+  firstPage: readonly unknown[] | null,
+  reset: () => void,
+) {
+  const client = useQueryClient();
+  const stale = Boolean(
+    firstPage &&
+    isApiError(error) &&
+    error.details &&
+    typeof error.details === 'object' &&
+    'reason' in error.details &&
+    error.details.reason === 'PLACES_CURSOR_STALE',
+  );
+  const restart = useEffectEvent(() => {
+    if (!firstPage) return;
+    void client.invalidateQueries({ queryKey: firstPage, exact: true });
+    reset();
+  });
+  useEffect(() => {
+    if (stale) restart();
+  }, [stale]);
+}
+
 export function usePlaceSearch(
   tripId: string,
   q: string,
   near?: Stop['coordinate'],
-  { keepPrevious = false }: { keepPrevious?: boolean } = {},
+  { keepPrevious = false, cursor }: { keepPrevious?: boolean; cursor?: string } = {},
 ) {
   const { plan } = useRepositories();
   const term = q.trim();
   const query = useQuery({
-    queryKey: planKeys.search(tripId, term, near),
+    queryKey: planKeys.search(tripId, term, near, cursor),
     queryFn: ({ signal }) =>
-      plan.searchPlacePage(tripId, { q: term, near: near ?? undefined }, signal),
+      plan.searchPlacePage(
+        tripId,
+        { q: term, ...(near ? { near } : { nationwide: true }), ...(cursor ? { cursor } : {}) },
+        signal,
+      ),
     enabled: Boolean(tripId) && term.length >= 2,
     staleTime: 5 * 60_000,
     retry: false,
@@ -238,35 +298,54 @@ export function usePlaceSearch(
   return { ...query, data: query.data?.items, meta: query.data?.meta };
 }
 
-/**
- * The catalogue photo of a trip stop. Stops picked from the Wolfari catalogue keep the place's key
- * as `provider_place_id`, which is the `id` of the same place in search results, so a search by
- * its name finds the photo. Manual and other-provider stops have none.
- */
+/** Look up the saved ID directly, even when the name or search ranking has changed. */
 export function useStopPhoto(tripId: string, stop: Stop) {
-  const { provider, provider_place_id: key, name } = stop.location;
-  const catalogue = provider === 'WOLFARI' && Boolean(key);
-  const search = usePlaceSearch(tripId, catalogue ? name : '', stop.coordinate);
-  return search.data?.find((place) => place.id === key)?.hero_image ?? null;
+  const { plan } = useRepositories();
+  const { provider, provider_place_id: key } = stop.location;
+  const photo = useQuery({
+    queryKey: ['places', tripId, 'detail', provider, key],
+    queryFn: key ? ({ signal }) => plan.getPlace(tripId, key, signal) : skipToken,
+    enabled: Boolean(tripId && provider === 'WOLFARI' && key),
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+  return photo.data && photo.data.id === key && photo.data.provider === provider
+    ? (photo.data.hero_image ?? null)
+    : null;
 }
 
-/** Query only the accepted viewport. Panning alone does not change this key. */
+/** A null frame identifies a name search. Only submitted requests change the cache key. */
 export function useExplorePlaces(
   tripId: string,
   bbox: BBox | null,
   category: ExploreCategory,
   enabled: boolean,
   q = '',
+  cursor?: string,
+  exclude: string[] = [],
+  near?: Coordinate,
 ) {
   const { plan } = useRepositories();
-  const frame = serializedFrame(bbox);
   const term = q.trim();
-  const valid = enabled && Boolean(tripId && frame) && (term.length === 0 || term.length >= 2);
+  const frame = serializedFrame(bbox, Boolean(term));
+  const valid =
+    enabled && Boolean(tripId) && (bbox ? Boolean(frame) : Boolean(term)) && term.length !== 1;
   const result = useQuery({
-    queryKey: planKeys.explore(tripId, category, frame, term),
+    queryKey: planKeys.explore(tripId, category, frame, term, cursor, exclude, near),
     queryFn: ({ signal }) => {
-      if (!bbox || !frame) throw new Error('No valid map frame');
-      return plan.explorePlaces(tripId, { bbox, category, ...(term ? { q: term } : {}) }, signal);
+      if (!valid) throw new Error('No valid search area or name');
+      return plan.explorePlaces(
+        tripId,
+        {
+          bbox,
+          category,
+          ...(near ? { near } : {}),
+          ...(term ? { q: term } : {}),
+          ...(cursor ? { cursor } : {}),
+          ...(exclude.length ? { exclude } : {}),
+        },
+        signal,
+      );
     },
     enabled: valid,
     staleTime: 10 * 60_000,

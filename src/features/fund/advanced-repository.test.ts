@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { session } from '@/lib/api/client';
-import { checkReceipt } from './advanced-model';
+import { checkReceipt, refundActions } from './advanced-model';
+import { createApiFundRepository } from './fund-repository';
+import type { Refund } from './advanced-repository';
 import {
   createApiAdvancedRepository,
   type Closure,
   type FinancialNote,
 } from './advanced-repository';
-import type { Contribution, Destination, Fund } from './fund-repository';
+import type { Contribution, Destination, Expense, Fund } from './fund-repository';
 import { PAYOS_RETURN_PATH, payosReturnUrl, readPayosReturn } from './payos-return';
 
 function json(status: number, data: unknown) {
@@ -46,6 +48,84 @@ const sent = (index: number) => {
 };
 
 describe('Gateway Finance commands', () => {
+  it('keeps an expense advance distinct from the holder payment and permits clearing the draft field', async () => {
+    fetchMock.mockResolvedValueOnce(json(201, {})).mockResolvedValueOnce(json(200, {}));
+    const repository = createApiFundRepository();
+    await repository.createExpense(
+      fund,
+      {
+        title: 'Lunch',
+        amount: '30000',
+        description: null,
+        category: 'FOOD',
+        paidAt: null,
+        advancedByUserId: 'member',
+      },
+      false,
+    );
+    expect(sent(0).body).toMatchObject({ advanced_by_user_id: 'member' });
+    expect(sent(0).body).not.toHaveProperty('paid_by_user_id');
+    await repository.setExpenseAdvancer(fund, { id: 'e', version: 4 } as Expense, null);
+    expect(sent(1)).toMatchObject({
+      method: 'PATCH',
+      url: '/api/v1/expenses/e',
+      body: { expected_finance_version: 7, expected_version: 4, advanced_by_user_id: null },
+    });
+  });
+  it('sends the handover attestation only after the holder explicitly checks it', async () => {
+    const repository = createApiFundRepository();
+    const old = { ...contribution, previous_holder_confirmation_required: true };
+    await expect(
+      repository.contributionAction(fund, old, { action: 'confirm' }),
+    ).rejects.toMatchObject({ code: 'STATE_CONFLICT' });
+    expect(fetchMock).not.toHaveBeenCalled();
+    fetchMock.mockResolvedValueOnce(json(200, {})).mockResolvedValueOnce(json(200, {}));
+    await repository.contributionAction(fund, old, {
+      action: 'confirm',
+      previousHolderTransferConfirmed: true,
+    });
+    await repository.contributionAction(fund, contribution, { action: 'confirm' });
+    expect(sent(0).url).toBe('/api/v1/contributions/c-1/confirm-received');
+    expect(sent(0).body).toEqual({
+      expected_finance_version: 7,
+      expected_version: 3,
+      previous_holder_transfer_confirmed: true,
+    });
+    expect(sent(1).body).toEqual({ expected_finance_version: 7, expected_version: 3 });
+  });
+
+  it('replays a pending reissue with its original body and key', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(202, { operation_id: 'op-1', state: 'SUCCEEDED' }))
+      .mockResolvedValueOnce(json(201, { id: 'c-2' }));
+    await createApiFundRepository().contributionAction(fund, contribution, {
+      action: 'reissue',
+      reason: ' New holder ',
+    });
+    expect(sent(0).url).toBe('/api/v1/contributions/c-1/reissue');
+    expect(sent(0).body).toEqual({
+      expected_finance_version: 7,
+      expected_version: 3,
+      reason: 'New holder',
+    });
+    expect(sent(1).body).toEqual(sent(0).body);
+    expect(sent(0).headers.get('Idempotency-Key')).toBeTruthy();
+    expect(sent(1).headers.get('Idempotency-Key')).toBe(sent(0).headers.get('Idempotency-Key'));
+  });
+
+  it('uses refund actions after a handover even when the viewer is no longer the holder', () => {
+    const viewer = { me: 'me', isHolder: false, isOwner: false, holderId: 'new', memberCount: 3 };
+    const row = {
+      status: 'HOLDER_REPORTED',
+      member_user_id: 'other',
+      available_actions: ['CONFIRM_RECEIVED'],
+    } as Refund;
+    expect(refundActions(row, viewer).confirmReceived).toBe(true);
+    expect(
+      refundActions({ ...row, member_user_id: 'me', available_actions: [] }, viewer)
+        .confirmReceived,
+    ).toBe(false);
+  });
   it('starts a payOS payment and takes the 202 attempt as the result', async () => {
     fetchMock.mockResolvedValueOnce(json(202, attempt));
     const returnUrl = `http://localhost:3000${PAYOS_RETURN_PATH}abc`;

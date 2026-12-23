@@ -244,9 +244,96 @@ describe('explore tab', () => {
     expect(search).toHaveBeenCalledOnce();
     await user.dblClick(submit);
     await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
-    const bbox = search.mock.calls[1]![1].bbox;
+    const bbox = search.mock.calls[1]![1].bbox!;
     expect(bbox[0]).toBeLessThan(bbox[2]);
     expect(bbox[1]).toBeLessThan(bbox[3]);
+  }, 25_000);
+
+  it('searches by name on a country-wide map, with no implicit centre for a trip without pins', async () => {
+    const plan = createMockPlanRepository();
+    const initial = await plan.get(trip.id);
+    vi.spyOn(plan, 'get').mockResolvedValue({ ...initial, selected_locations: [] });
+    const search = vi.spyOn(plan, 'explorePlaces');
+    const user = renderAt('explore', undefined, plan);
+    await user.click(await screen.findByText('zoom out'));
+    expect(screen.getByRole('button', { name: 'Tìm trong vùng này' })).toBeDisabled();
+    await user.type(screen.getByRole('searchbox'), 'Ho Hoan Kiem{Enter}');
+    await screen.findByRole('button', { name: /Hồ Hoàn Kiếm/ });
+    expect(search.mock.calls[0]![1]).toEqual({ bbox: null, q: 'Ho Hoan Kiem', category: 'all' });
+    await user.click(screen.getByRole('button', { name: 'Tìm trong vùng này' }));
+    await waitFor(() =>
+      expect(search.mock.calls[1]![1]).toMatchObject({
+        bbox: [100, 10, 110, 20],
+        q: 'Ho Hoan Kiem',
+        category: 'all',
+      }),
+    );
+  }, 25_000);
+
+  it('retains the card after leaving the frame and verifies the exact place before the separate add action', async () => {
+    const plan = createMockPlanRepository();
+    const sample = (await plan.searchPlaces(trip.id, { q: 'Ngũ Hành Sơn' }))[0]!;
+    const check = vi
+      .spyOn(plan, 'getPlace')
+      .mockResolvedValueOnce({ ...sample, id: 'different-id' })
+      .mockResolvedValueOnce({ ...sample, selection_token: 'newly-issued' });
+    const save = vi.spyOn(plan, 'selectPlace').mockResolvedValue(undefined);
+    const user = renderAt('explore', undefined, plan);
+    await user.click(await screen.findByRole('button', { name: /Ngũ Hành Sơn/ }));
+    const detail = screen.getByRole('region', { name: 'Chi tiết Ngũ Hành Sơn' });
+    await user.click(screen.getByText('move north'));
+    expect(detail).toBeVisible();
+    const refresh = within(detail).getByRole('button', { name: 'Kiểm tra lại để thêm' });
+    await user.click(refresh);
+    expect(check).toHaveBeenCalledWith(trip.id, sample.id);
+    expect(within(detail).queryByRole('button', { name: 'Thêm vào chuyến đi' })).toBeNull();
+    await user.click(refresh);
+    const confirm = await within(detail).findByRole('button', { name: 'Thêm vào chuyến đi' });
+    expect(save).not.toHaveBeenCalled();
+    await user.click(confirm);
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]![2]).toBe('newly-issued');
+  }, 25_000);
+
+  it('can page past ten previously saved results and restarts a changed catalogue without reusing a stale first page', async () => {
+    const plan = createMockPlanRepository();
+    const initial = await plan.get(trip.id);
+    const sample = (await plan.searchPlaces(trip.id, { q: 'Ngũ Hành Sơn' }))[0]!;
+    const saved = Array.from({ length: 10 }, (_, i) => ({ ...sample, id: 'saved-' + i }));
+    vi.spyOn(plan, 'get').mockResolvedValue({
+      ...initial,
+      selected_locations: saved.map((item, i) => ({
+        ...initial.selected_locations[0]!,
+        id: 'stop-' + i,
+        provider_place_id: item.id,
+      })),
+    });
+    const meta = { status: 'SUCCESS' as const, stale: false, warnings: [], bbox_truncated: false };
+    const search = vi
+      .spyOn(plan, 'explorePlaces')
+      .mockResolvedValueOnce({ items: saved, meta: { ...meta, nextCursor: 'next' } })
+      .mockResolvedValueOnce({ items: [sample], meta: { ...meta, nextCursor: 'old' } })
+      .mockRejectedValueOnce(
+        new ApiError({
+          status: 400,
+          code: 'VALIDATION_FAILED',
+          details: { reason: 'PLACES_CURSOR_STALE' },
+        }),
+      )
+      .mockResolvedValueOnce({ items: [{ ...sample, id: 'new', name: 'Mục mới' }], meta });
+    const user = renderAt('explore', undefined, plan);
+    await user.click(await screen.findByRole('button', { name: 'Xem thêm' }));
+    expect(await screen.findByRole('button', { name: /Ngũ Hành Sơn/ })).toBeVisible();
+    expect(search.mock.calls[0]![1].exclude).toEqual(saved.map((item) => item.id));
+    expect(search.mock.calls[1]![1].cursor).toBe('next');
+    await user.click(screen.getByRole('button', { name: 'Xem thêm' }));
+    expect(await screen.findByRole('button', { name: /Mục mới/ })).toBeVisible();
+    expect(search.mock.calls.map(([, params]) => params.cursor)).toEqual([
+      undefined,
+      'next',
+      'old',
+      undefined,
+    ]);
   }, 25_000);
 
   it('coalesces category taps, submits the keyword and category together and never shows late data', async () => {

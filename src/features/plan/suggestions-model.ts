@@ -14,6 +14,7 @@ export interface SuggestionItem {
   /** Packing item name or dress code label. */
   title: string;
   description: string | null;
+  condition?: string | null;
   quantity: string | null;
   unit: string | null;
   category: string | null;
@@ -72,6 +73,7 @@ function item(value: unknown): SuggestionItem | null {
     kind,
     title,
     description: text(fields.description),
+    condition: text(raw.condition),
     quantity: kind === 'PACKING' ? (text(fields.quantity) ?? '1') : null,
     unit: text(fields.unit),
     category: text(fields.category),

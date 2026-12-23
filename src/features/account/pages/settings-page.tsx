@@ -33,6 +33,7 @@ import { ErrorState, errorMessageKey } from '@/components/ui/states';
 import { retryAction, toast } from '@/components/ui/toaster';
 import { setTheme, useTheme } from '@/components/layout/preferences';
 import { authPath } from '@/features/auth/auth-links';
+import { beginGoogleOAuth, googleOAuthEnabled, securityPath } from '@/features/auth/google-oauth';
 import { EmailVerificationDemo, EmailVerificationPanel } from '@/features/auth/email-verification';
 import { useSession } from '@/features/auth/session';
 import { LANGUAGES, setLanguage, type Language } from '@/i18n';
@@ -526,13 +527,20 @@ function NotificationsTab() {
             >
               <div className="flex gap-3">
                 {channels.map(({ key }) => (
-                  <Toggle
-                    key={key}
-                    checked={current[`${key}_enabled`] && channel(group, key)}
-                    disabled={!current[`${key}_enabled`]}
-                    label={`${t(`settings.notifications.groups.${group}`)} · ${t(`settings.notifications.${key}`)}`}
-                    onChange={(value) => setChannel(group, key, value)}
-                  />
+                  <span key={key} className="grid justify-items-center gap-1">
+                    <Toggle
+                      checked={current[`${key}_enabled`] && channel(group, key)}
+                      disabled={!current[`${key}_enabled`]}
+                      label={`${t(`settings.notifications.groups.${group}`)} · ${t(`settings.notifications.${key}`)}`}
+                      onChange={(value) => setChannel(group, key, value)}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="text-xs font-semibold text-muted-foreground sm:hidden"
+                    >
+                      {key === 'push' ? 'Push' : t('settings.notifications.email')}
+                    </span>
+                  </span>
                 ))}
               </div>
             </Row>
@@ -581,10 +589,48 @@ function AppearanceTab() {
   );
 }
 
+function FirstPasswordOptions() {
+  const { t } = useTranslation();
+  const { profile } = useSession();
+  const [pending, setPending] = useState(false);
+  const google = googleOAuthEnabled() && profile?.google_linked;
+
+  async function verify() {
+    if (!google || !profile || pending) return;
+    setPending(true);
+    try {
+      await beginGoogleOAuth('first-password', securityPath, profile.id);
+    } catch {
+      setPending(false);
+      toast({ title: t('auth.googleFailed'), tone: 'error' });
+    }
+  }
+
+  return (
+    <Panel
+      id="settings-password"
+      icon={KeyRound}
+      title={t('settings.security.firstPassword')}
+      hint={t('settings.security.firstHint')}
+    >
+      <div className="flex flex-wrap gap-3 p-5 sm:p-6">
+        {google && (
+          <Button loading={pending} onClick={() => void verify()}>
+            {t('settings.security.verifyGoogle')}
+          </Button>
+        )}
+        <Button asChild variant={google ? 'outline' : 'primary'}>
+          <Link to={authPath('forgot', securityPath)}>{t('settings.security.verifyEmail')}</Link>
+        </Button>
+      </div>
+    </Panel>
+  );
+}
+
 function SecurityTab() {
   const { t, i18n } = useTranslation();
   const { account } = useRepositories();
-  const { logout } = useSession();
+  const { profile, logout, setProfile } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const sessions = useSessions();
@@ -594,9 +640,9 @@ function SecurityTab() {
   const [error, setError] = useState<string | null>(null);
   const thisSession = tokens.get()?.sessionId ?? null;
   const signOutEverywhere = () =>
-    void logout().then(() =>
-      navigate(authPath('login', '/app/settings?tab=security'), { replace: true }),
-    );
+    void logout()
+      .catch(() => undefined)
+      .then(() => navigate(authPath('login', securityPath), { replace: true }));
 
   const change = useMutation({
     mutationFn: () => account.changePassword(current, next),
@@ -604,14 +650,27 @@ function SecurityTab() {
       toast({ title: t('settings.security.changed'), tone: 'success' });
       signOutEverywhere();
     },
-    onError: (failure) =>
+    onError: (failure) => {
+      if (
+        profile &&
+        isApiError(failure) &&
+        failure.status === 401 &&
+        (failure.details as { reason?: string } | null)?.reason === 'PASSWORD_NOT_SET'
+      ) {
+        setCurrent('');
+        setNext('');
+        setConfirm('');
+        setProfile({ ...profile, has_password: false });
+        return;
+      }
       setError(
         t(
-          isApiError(failure, 'UNAUTHENTICATED')
+          isApiError(failure) && failure.status === 401
             ? 'settings.security.wrongPassword'
             : errorMessageKey(failure),
         ),
-      ),
+      );
+    },
   });
   const revoke = useMutation({
     mutationFn: (id: string) => account.revokeSession(id),
@@ -626,7 +685,7 @@ function SecurityTab() {
     event.preventDefault();
     if (!current)
       return setError(t('validation.required', { field: t('settings.security.current') }));
-    if (next.length < 8)
+    if ([...next].length < 8)
       return setError(t('validation.minLength', { field: t('settings.security.new'), count: 8 }));
     if (next !== confirm) return setError(t('settings.security.mismatch'));
     setError(null);
@@ -642,65 +701,69 @@ function SecurityTab() {
 
   return (
     <div className="grid gap-5">
-      <form onSubmit={submit} noValidate>
-        <Panel
-          id="settings-password"
-          icon={KeyRound}
-          title={t('settings.security.password')}
-          hint={t('settings.security.passwordHint')}
-          footer={
-            <Button type="submit" className="ml-auto" loading={change.isPending}>
-              {t('settings.security.change')}
-            </Button>
-          }
-        >
-          <div className="grid items-start gap-4 p-5 sm:grid-cols-2 sm:p-6">
-            <Field label={t('settings.security.current')} className="sm:col-span-2 sm:max-w-sm">
-              {(control) => (
-                <Input
-                  {...control}
-                  type="password"
-                  autoComplete="current-password"
-                  value={current}
-                  onChange={(event) => setCurrent(event.target.value)}
-                />
+      {profile?.has_password === false ? (
+        <FirstPasswordOptions />
+      ) : (
+        <form onSubmit={submit} noValidate>
+          <Panel
+            id="settings-password"
+            icon={KeyRound}
+            title={t('settings.security.password')}
+            hint={t('settings.security.passwordHint')}
+            footer={
+              <Button type="submit" className="ml-auto" loading={change.isPending}>
+                {t('settings.security.change')}
+              </Button>
+            }
+          >
+            <div className="grid items-start gap-4 p-5 sm:grid-cols-2 sm:p-6">
+              <Field label={t('settings.security.current')} className="sm:col-span-2 sm:max-w-sm">
+                {(control) => (
+                  <Input
+                    {...control}
+                    type="password"
+                    autoComplete="current-password"
+                    value={current}
+                    onChange={(event) => setCurrent(event.target.value)}
+                  />
+                )}
+              </Field>
+              <Field label={t('settings.security.new')} hint={t('settings.security.newHint')}>
+                {(control) => (
+                  <Input
+                    {...control}
+                    type="password"
+                    autoComplete="new-password"
+                    maxLength={128}
+                    value={next}
+                    onChange={(event) => setNext(event.target.value)}
+                  />
+                )}
+              </Field>
+              <Field label={t('settings.security.confirm')}>
+                {(control) => (
+                  <Input
+                    {...control}
+                    type="password"
+                    autoComplete="new-password"
+                    maxLength={128}
+                    value={confirm}
+                    onChange={(event) => setConfirm(event.target.value)}
+                  />
+                )}
+              </Field>
+              {error && (
+                <p
+                  role="alert"
+                  className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger sm:col-span-2"
+                >
+                  {error}
+                </p>
               )}
-            </Field>
-            <Field label={t('settings.security.new')} hint={t('settings.security.newHint')}>
-              {(control) => (
-                <Input
-                  {...control}
-                  type="password"
-                  autoComplete="new-password"
-                  maxLength={128}
-                  value={next}
-                  onChange={(event) => setNext(event.target.value)}
-                />
-              )}
-            </Field>
-            <Field label={t('settings.security.confirm')}>
-              {(control) => (
-                <Input
-                  {...control}
-                  type="password"
-                  autoComplete="new-password"
-                  maxLength={128}
-                  value={confirm}
-                  onChange={(event) => setConfirm(event.target.value)}
-                />
-              )}
-            </Field>
-            {error && (
-              <p
-                role="alert"
-                className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger sm:col-span-2"
-              >
-                {error}
-              </p>
-            )}
-          </div>
-        </Panel>
-      </form>
+            </div>
+          </Panel>
+        </form>
+      )}
 
       <Panel
         id="settings-sessions"

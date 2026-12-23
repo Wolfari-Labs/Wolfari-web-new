@@ -20,7 +20,7 @@ import { useClosureReadiness, useClosures } from '../queries';
 import { ActionButton, ListState, Panel } from './advanced-shared';
 import { Money, Person, StatusChip } from './fund-shared';
 
-function Checklist({ readiness }: { readiness: ClosureReadiness }) {
+function Checklist({ readiness, people }: { readiness: ClosureReadiness; people: People }) {
   const { t, i18n } = useTranslation();
   return (
     <ul aria-label={t('fundAdvanced.closure.readiness')} className="grid gap-1.5">
@@ -29,7 +29,7 @@ function Checklist({ readiness }: { readiness: ClosureReadiness }) {
         const done = !blocker;
         const Icon = done ? CheckCircle2 : Circle;
         return (
-          <li key={kind} className="flex items-center gap-3 text-sm">
+          <li key={kind} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
             <Icon
               className={cn('size-4 shrink-0', done ? 'text-success' : 'text-warning')}
               aria-hidden="true"
@@ -46,6 +46,26 @@ function Checklist({ readiness }: { readiness: ClosureReadiness }) {
                     })
                   : t('fundAdvanced.closure.remaining', { count: blocker.count })}
             </span>
+            {blocker?.items && blocker.items.length > 0 && (
+              <details className="w-full pl-7 text-xs text-muted-foreground">
+                <summary className="cursor-pointer py-1 font-semibold text-primary">
+                  {t('fundAdvanced.closure.details')}
+                </summary>
+                <ul className="grid gap-1">
+                  {blocker.items.map((item) => (
+                    <li key={item.id} className="flex flex-wrap items-center gap-2">
+                      <code title={item.id}>{shortId(item.id)}</code>
+                      <span>{t(`fundAdvanced.closure.role.${item.required_role}`)}</span>
+                      {item.required_user_id && <span>{people.name(item.required_user_id)}</span>}
+                      {item.amount !== null && (
+                        <Money value={item.amount} className="ml-auto font-semibold" />
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                {blocker.has_more_items && <p>{t('fundAdvanced.closure.more')}</p>}
+              </details>
+            )}
           </li>
         );
       })}
@@ -158,7 +178,7 @@ function ClosureItem({
           {t('fundAdvanced.closure.closedAt', { time: when(closure.closed_at) })}
         </p>
       )}
-      {pending && (
+      {pending && !viewer.archived && (
         <div className="flex flex-wrap justify-end gap-2">
           {mine && !mine.confirmed_at && (
             <ActionButton
@@ -288,8 +308,8 @@ export function ClosurePanel({
           <ErrorState error={readiness.error} onRetry={() => void readiness.refetch()} />
         ) : (
           <>
-            {status === 'OPEN' && <Checklist readiness={readiness.data} />}
-            {status === 'OPEN' && (
+            {status === 'OPEN' && <Checklist readiness={readiness.data} people={people} />}
+            {status === 'OPEN' && !viewer.archived && (
               <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-surface-muted p-3">
                 <p className="min-w-0 flex-1 text-sm text-muted-foreground">
                   {readiness.data.ready

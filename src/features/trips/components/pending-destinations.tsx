@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useRepositories } from '@/app/repositories';
 import { Button } from '@/components/ui/button';
@@ -162,15 +162,38 @@ function ChoosePlace({
  * here never repeats trip creation, the cover upload or an invitation. */
 export function PendingDestinations({ trip, initial }: { trip: Trip; initial?: string[] }) {
   const { t } = useTranslation();
-  const [names, setNames] = useState(() => pendingDestinations(trip, initial));
+  const { trips } = useRepositories();
+  const client = useQueryClient();
+  const queryKey = ['destination-draft', trip.current_membership.user_id, trip.id];
+  const draft = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => trips.destinationDraft(trip.id, signal),
+    enabled: !trip.archived_at,
+    retry: false,
+  });
+  const [fallback, setFallback] = useState(() => pendingDestinations(trip, initial));
+  const names = draft.data?.version ? draft.data.names : fallback;
+  const update = useMutation({
+    mutationFn: ({ version, names }: { version: number; names: string[] }) =>
+      trips.saveDestinationDraft(trip.id, version, names),
+    onSuccess: (updated) => {
+      client.setQueryData(queryKey, updated);
+      rememberDestinations(trip, updated.names);
+      setFallback(updated.names);
+      setActive(null);
+    },
+    onError: () => {
+      toast({ title: t('planSafety.draftFailed'), tone: 'error' });
+      void draft.refetch();
+    },
+  });
   const [active, setActive] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   if (!names.length || trip.archived_at) return null;
+  const busy = saving || update.isPending || !draft.data || draft.isError;
   function finish(name: string) {
-    const next = names.filter((item) => item !== name);
-    rememberDestinations(trip, next);
-    setNames(next);
-    setActive(null);
+    if (!draft.data || update.isPending) return;
+    update.mutate({ version: draft.data.version, names: names.filter((item) => item !== name) });
   }
   return (
     <section
@@ -180,6 +203,23 @@ export function PendingDestinations({ trip, initial }: { trip: Trip; initial?: s
       <PlanConflictNotice tripId={trip.id} />
       <h3 className="font-bold">{t('planSafety.pending')}</h3>
       <p className="text-muted-foreground">{t('planSafety.destinationHint')}</p>
+      {draft.isError && (
+        <Button size="sm" variant="outline" onClick={() => void draft.refetch()}>
+          {t('common.retry')}
+        </Button>
+      )}
+      {trip.permissions.can_edit_plan === false && names.length > 1 && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          onClick={() => {
+            if (draft.data && !busy) update.mutate({ version: draft.data.version, names: [] });
+          }}
+        >
+          {t('planSafety.clearDraft')}
+        </Button>
+      )}
       {names.map((name) => (
         <div key={name} className="grid min-w-0 gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -187,7 +227,7 @@ export function PendingDestinations({ trip, initial }: { trip: Trip; initial?: s
             <Button
               variant="secondary"
               size="sm"
-              disabled={saving}
+              disabled={busy || trip.permissions.can_edit_plan === false}
               aria-expanded={active === name}
               aria-label={t('planSafety.findDestination', { name })}
               onClick={() => setActive(active === name ? null : name)}
@@ -197,16 +237,24 @@ export function PendingDestinations({ trip, initial }: { trip: Trip; initial?: s
             <Button
               variant="ghost"
               size="sm"
-              disabled={saving}
+              disabled={busy || (trip.permissions.can_edit_plan === false && names.length > 1)}
               onClick={() => finish(name)}
               aria-label={t('planSafety.skipName', { name })}
             >
               {t('planSafety.skip')}
             </Button>
           </div>
-          {active === name && (
-            <ChoosePlace trip={trip} name={name} onSaving={setSaving} onDone={() => finish(name)} />
-          )}
+          {active === name &&
+            !update.isPending &&
+            !draft.isError &&
+            trip.permissions.can_edit_plan !== false && (
+              <ChoosePlace
+                trip={trip}
+                name={name}
+                onSaving={setSaving}
+                onDone={() => finish(name)}
+              />
+            )}
         </div>
       ))}
     </section>

@@ -71,7 +71,10 @@ export function useUnreadCount() {
     queryKey: accountKeys.unread,
     queryFn: async ({ signal }) => {
       const page = await account.notifications({ unread: true, limit: 100 }, signal);
-      return { count: page.items.length, more: page.nextCursor !== null };
+      return {
+        count: page.unreadCount ?? page.items.length,
+        more: page.unreadCount === undefined && page.nextCursor !== null,
+      };
     },
     refetchInterval: 60_000,
   });
@@ -91,13 +94,14 @@ export function useNotifications(filter: 'all' | 'unread', limit = 20) {
   });
 }
 
-/** Marks notifications read one by one (the API has no bulk call), then refreshes lists. */
+/** "All" includes unpaged items, but never ones received after opening the list. */
 export function useMarkRead() {
   const { account } = useRepositories();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (items: AppNotification[]) => {
-      for (const item of items.filter((entry) => !entry.read_at)) await account.markRead(item.id);
+    mutationFn: async (input: AppNotification | { newestId: string }) => {
+      if ('newestId' in input) await account.markAllRead(input.newestId);
+      else if (!input.read_at) await account.markRead(input.id);
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['account', 'notifications'] }),
   });

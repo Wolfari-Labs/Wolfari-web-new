@@ -187,19 +187,41 @@ function placeResult(tripId: string, seed: Seed): PlaceResult {
     selection_token: `${tripId}|${seed[0]}`,
     tier: 1,
     typical_duration_min: food ? 60 : 120,
-    hero_image: {
-      attribution: 'Ảnh: Wolfari',
-      license: 'internal',
-      is_placeholder: false,
-      source_url: '',
-      url: `/media/img/${seed[3]}-1280.webp`,
-      small_url: `/media/img/${seed[3]}-640.webp`,
-      thumbnail_url: `/media/img/${seed[3]}-640.webp`,
-    },
+    // The Đà Nẵng stock photo is the Golden Bridge, not Marble Mountains.
+    hero_image:
+      seed[0] === 'Ngũ Hành Sơn'
+        ? undefined
+        : {
+            attribution: 'Wolfari',
+            license: 'internal',
+            is_placeholder: false,
+            source_url: '',
+            url: `/media/img/${seed[3]}-1280.webp`,
+            small_url: `/media/img/${seed[3]}-640.webp`,
+            thumbnail_url: `/media/img/${seed[3]}-640.webp`,
+          },
   };
 }
 
-function catalogPage(tripId: string, seeds: Seed[], limit: number, scope?: string): PlacePage {
+function catalogPage(
+  tripId: string,
+  all: Seed[],
+  limit: number,
+  scope?: string,
+  cursor?: string,
+  near?: Coordinate,
+): PlacePage {
+  if (near) {
+    const distance = (seed: Seed) => haversineKm(near, { latitude: seed[1], longitude: seed[2] });
+    all.sort((a, b) => distance(a) - distance(b));
+  }
+  const widened = Boolean(
+    near &&
+    all.length &&
+    all.some((seed) => haversineKm(near, { latitude: seed[1], longitude: seed[2] }) > 50),
+  );
+  const offset = Number(cursor ?? 0);
+  const seeds = all.slice(offset);
   return {
     items: seeds.slice(0, limit).map((seed) => placeResult(tripId, seed)),
     meta: {
@@ -207,7 +229,9 @@ function catalogPage(tripId: string, seeds: Seed[], limit: number, scope?: strin
       stale: false,
       warnings: [],
       bbox_truncated: seeds.length > limit,
+      ...(seeds.length > limit ? { nextCursor: String(offset + limit) } : {}),
       ...(scope ? { scope } : {}),
+      ...(near ? { area: widened ? 'NATIONWIDE' : 'AROUND', widened } : {}),
     },
   };
 }
@@ -226,6 +250,7 @@ function location(trip: Trip, seed: Seed, id: string, version: number): Location
     trip_id: trip.id,
     name: seed[0],
     address: null,
+    category: ['Biển Mỹ Khê', 'Bãi Sao'].includes(seed[0]) ? 'beach' : place.category,
     latitude: String(seed[1]),
     longitude: String(seed[2]),
     metadata: {
@@ -527,7 +552,7 @@ export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanReposi
   function newPacking(
     tripId: string,
     next: number,
-    fields: { name: string; quantity: string; category: string | null },
+    fields: { name: string; quantity: string; category: string | null; dueAt?: string | null },
     source: PackingItem['source'],
     assignedMemberId: string | null = null,
   ): PackingItem {
@@ -539,7 +564,7 @@ export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanReposi
       unit: null,
       note: null,
       category: fields.category,
-      due_at: null,
+      due_at: fields.dueAt ?? null,
       assigned_member_id: assignedMemberId,
       status: 'TODO',
       completed_at: null,
@@ -566,9 +591,16 @@ export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanReposi
       const have = new Set(plan.packing_items.map((item) => foldText(item.name)));
       const seen = new Set<string>();
       for (const [keywords, name, quantity, category] of PACKING_RULES) {
-        const match = inScope.find((activity) =>
-          keywords.some((keyword) => plainWords(textOf(activity)).includes(` ${keyword} `)),
-        );
+        const match = inScope.find((activity) => {
+          if (name === 'Đồ bơi') {
+            if (['SWIMMING', 'BEACH'].includes(activity.activity_type)) return true;
+            if (
+              !['OTHER', 'SIGHTSEEING', 'OUTDOOR', 'ENTERTAINMENT'].includes(activity.activity_type)
+            )
+              return false;
+          }
+          return keywords.some((keyword) => plainWords(textOf(activity)).includes(` ${keyword} `));
+        });
         if (!match || seen.has(name)) continue;
         seen.add(name);
         items.push({
@@ -689,6 +721,7 @@ export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanReposi
       if (change.scheduledDate && change.startsAt) throw invalid();
       const updated: Activity = {
         ...item,
+        ...(change.activityType !== undefined ? { activity_type: change.activityType } : {}),
         ...(change.title !== undefined ? { title: change.title.trim() } : {}),
         ...(change.description !== undefined
           ? { description: change.description?.trim() || null }
@@ -797,19 +830,37 @@ export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanReposi
     async searchPlaces(tripId, { q }) {
       return catalogPage(tripId, matchingPlaces(q), 8).items;
     },
-    async searchPlacePage(tripId, { q, nationwide }) {
-      return catalogPage(tripId, matchingPlaces(q), 8, nationwide ? 'nationwide' : undefined);
+    async searchPlacePage(tripId, { q, nationwide, cursor, near }) {
+      return catalogPage(
+        tripId,
+        matchingPlaces(q),
+        8,
+        nationwide ? 'nationwide' : undefined,
+        cursor,
+        nationwide ? undefined : near,
+      );
     },
-    async explorePlaces(tripId, { bbox: [west, south, east, north], category, q }) {
+    async getPlace(tripId, id) {
+      const seed = CATALOGUE.find((candidate) => placeId(candidate) === id);
+      if (!seed) throw notFound();
+      return placeResult(tripId, seed);
+    },
+    async explorePlaces(tripId, { bbox, category, q, exclude, near, cursor }) {
       const visible = matchingPlaces(q ?? '').filter(
         (seed) =>
-          seedCategory(seed) === category &&
-          seed[2] >= west &&
-          seed[2] <= east &&
-          seed[1] >= south &&
-          seed[1] <= north,
+          !exclude?.includes(placeId(seed)) &&
+          (category === 'all' || seedCategory(seed) === category) &&
+          (!bbox ||
+            (seed[2] >= bbox[0] && seed[2] <= bbox[2] && seed[1] >= bbox[1] && seed[1] <= bbox[3])),
       );
-      return catalogPage(tripId, visible, EXPLORE_LIMIT, q ? 'viewport' : undefined);
+      return catalogPage(
+        tripId,
+        visible,
+        EXPLORE_LIMIT,
+        bbox ? (q ? 'viewport' : undefined) : near ? undefined : 'nationwide',
+        cursor,
+        near,
+      );
     },
     async selectPlace(tripId, version, selectionToken) {
       const seed = CATALOGUE.find(([name]) => selectionToken === `${tripId}|${name}`);
@@ -914,6 +965,17 @@ export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanReposi
         selected_locations: locationIds.flatMap((id) => byId.get(id) ?? []),
       }));
     },
+    async createPackingBatch(tripId, version, items) {
+      return write(tripId, version, (plan, next) => ({
+        ...plan,
+        packing_items: [
+          ...plan.packing_items,
+          ...items.map((input) =>
+            newPacking(tripId, next, input, 'MANUAL', input.assignedMemberId),
+          ),
+        ],
+      }));
+    },
     async createPacking(tripId, version, input) {
       return write(tripId, version, (plan, next) => ({
         ...plan,
@@ -932,7 +994,13 @@ export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanReposi
                 ...item,
                 ...(change.name !== undefined ? { name: change.name.trim() } : {}),
                 ...(change.quantity !== undefined ? { quantity: change.quantity } : {}),
+                ...((change.assignedMemberId !== undefined &&
+                  change.assignedMemberId !== item.assigned_member_id) ||
+                (change.quantity !== undefined && Number(change.quantity) > Number(item.quantity))
+                  ? { status: 'TODO' as const, completed_at: null, completed_by_user_id: null }
+                  : {}),
                 ...(change.category !== undefined ? { category: change.category } : {}),
+                ...(change.dueAt !== undefined ? { due_at: change.dueAt } : {}),
                 ...(change.assignedMemberId !== undefined
                   ? { assigned_member_id: change.assignedMemberId }
                   : {}),

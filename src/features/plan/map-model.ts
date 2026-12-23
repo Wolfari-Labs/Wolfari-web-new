@@ -2,13 +2,13 @@ import { activityDate, dayOrder, type Stop } from './itinerary-model';
 import { isApiError } from '@/lib/api/client';
 import { MAX_BBOX_SPAN, type BBox, type Coordinate, type RouteResult } from './plan-repository';
 
-/** The places search refuses frames over 2 degrees a side. */
+/** Browsing without a name is limited to two degrees per side. */
 export const tooWide = ([west, south, east, north]: BBox) =>
   east - west > MAX_BBOX_SPAN || north - south > MAX_BBOX_SPAN;
 
 /** Round outwards at transport precision. Never let zoom collapse a dimension to zero. */
-export function searchFrame(view: BBox | null): BBox | null {
-  if (!view || !view.every(Number.isFinite) || tooWide(view)) return null;
+export function searchFrame(view: BBox | null, named = false): BBox | null {
+  if (!view || !view.every(Number.isFinite) || (!named && tooWide(view))) return null;
   const [west, south, east, north] = view;
   if (west < -180 || east > 180 || south < -90 || north > 90 || west >= east || south >= north)
     return null;
@@ -19,11 +19,13 @@ export function searchFrame(view: BBox | null): BBox | null {
       Math.ceil(east * scale) / scale,
       Math.ceil(north * scale) / scale,
     ];
-    if (frame[0] < frame[2] && frame[1] < frame[3] && !tooWide(frame)) return frame;
+    if (frame[0] < frame[2] && frame[1] < frame[3] && (named || !tooWide(frame))) return frame;
   }
   // The outward expansion of a view exactly at the two-degree limit can exceed it.
   const rounded = view.map((n) => Number(n.toFixed(8))) as BBox;
-  return rounded[0] < rounded[2] && rounded[1] < rounded[3] && !tooWide(rounded) ? rounded : null;
+  return rounded[0] < rounded[2] && rounded[1] < rounded[3] && (named || !tooWide(rounded))
+    ? rounded
+    : null;
 }
 
 export function inFrame(frame: BBox, point: Coordinate) {

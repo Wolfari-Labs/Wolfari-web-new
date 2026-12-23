@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
+import { useRepositories } from '@/app/repositories';
 import { useTranslation } from 'react-i18next';
-import { Check, MapPinOff, Plus, X } from 'lucide-react';
+import { Check, MapPinOff, Plus, RefreshCw, X } from 'lucide-react';
 import { CalendarDays, Clock, MapPin } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { errorMessageKey } from '@/components/ui/states';
@@ -62,6 +63,7 @@ export function PlaceRow({
     <button
       type="button"
       aria-pressed={active}
+      title={[title, detail].filter(Boolean).join(' · ')}
       onClick={onClick}
       className={cn(
         'flex w-full items-center gap-3 rounded-xl p-2 text-left transition-colors hover:bg-surface-muted',
@@ -153,7 +155,7 @@ export function DetailCard({
   return (
     <section
       aria-label={t('tripMap.detail.label', { name: title })}
-      className="absolute bottom-11 left-6 z-10 flex max-h-[max(6rem,min(50%,calc(100%-14rem)))] w-[min(24rem,calc(100%-3rem))] flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-pop"
+      className="absolute bottom-11 left-6 z-10 flex max-h-[max(6rem,min(50%,calc(100%-14rem)))] w-[min(24rem,calc(100%-3rem))] flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-pop max-lg:bottom-7 max-lg:left-3 max-lg:max-h-[min(56%,22rem)] max-lg:w-[calc(100%-1.5rem)]"
     >
       <button
         type="button"
@@ -165,7 +167,7 @@ export function DetailCard({
       </button>
       <div className="min-h-0 overflow-y-auto overscroll-contain [overflow-wrap:anywhere]">
         {image ? (
-          <figure className="relative h-32 overflow-hidden rounded-t-2xl bg-surface-muted lg:h-40">
+          <figure className="relative h-28 overflow-hidden rounded-t-2xl bg-surface-muted lg:h-40">
             <img
               onError={() => setFailedPhoto(image.url)}
               src={image.url}
@@ -177,18 +179,27 @@ export function DetailCard({
             <figcaption className="absolute inset-x-0 bottom-0 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 p-4 text-white">
               <span className="flex items-center gap-2 pr-7">
                 {badge !== undefined && <NumberBadge number={badge} onPhoto />}
-                <h3 className="line-clamp-2 text-lg leading-tight font-extrabold drop-shadow-sm">
+                <h3
+                  title={title}
+                  className="line-clamp-2 text-lg leading-tight font-extrabold drop-shadow-sm"
+                >
                   {title}
                 </h3>
               </span>
-              {subtitle && <span className="truncate text-sm text-white/85">{subtitle}</span>}
+              {subtitle && (
+                <span title={subtitle} className="truncate text-sm text-white/85">
+                  {subtitle}
+                </span>
+              )}
               <a
-                href={image.href}
+                href={image.href || undefined}
                 target="_blank"
                 rel="noreferrer"
                 className="w-fit max-w-full truncate text-[10px] text-white/70 underline-offset-2 hover:text-white hover:underline"
               >
-                {t('tripMap.detail.photo', { credit: image.credit })}
+                {t('tripMap.detail.photo', {
+                  credit: image.credit.replace(/^(?:Ảnh|Photo)\s*:\s*/i, ''),
+                })}
               </a>
             </figcaption>
           </figure>
@@ -350,6 +361,7 @@ export function PlaceIdea({
   tripId,
   place,
   canAdd,
+  needsRefresh = false,
   added,
   dates,
   timeZone,
@@ -358,6 +370,7 @@ export function PlaceIdea({
   tripId: string;
   place: PlaceResult;
   canAdd: boolean;
+  needsRefresh?: boolean;
   added: boolean;
   dates: string[];
   timeZone: string;
@@ -365,13 +378,36 @@ export function PlaceIdea({
 }) {
   const { t } = useTranslation();
   const select = useSelectPlace(tripId);
+  const { plan } = useRepositories();
+  const [renewed, setRenewed] = useState<PlaceResult>();
+  const [rejected, setRejected] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const refresh = rejected || (needsRefresh && !renewed);
+  const current = renewed ?? place;
   const writing = useRef(false);
-  const photo = place.hero_image;
+  const photo = current.hero_image;
+  async function checkPlace() {
+    if (writing.current || !canAdd || added || place.provider !== 'WOLFARI') return;
+    writing.current = true;
+    setChecking(true);
+    try {
+      const next = await plan.getPlace(tripId, place.id);
+      if (next.id !== place.id || next.provider !== place.provider || !next.selection_token)
+        throw new Error('Unconfirmed location');
+      setRenewed(next);
+      setRejected(false);
+    } catch {
+      toast({ title: t('tripMap.explore.refreshFailed'), tone: 'error' });
+    } finally {
+      writing.current = false;
+      setChecking(false);
+    }
+  }
   return (
     <DetailCard
       key={`${place.provider}:${place.id}`}
-      title={place.name}
-      subtitle={[place.category_label, place.address, place.province_name]
+      title={current.name}
+      subtitle={[current.category_label, current.address, current.province_name]
         .filter(Boolean)
         .join(' · ')}
       image={
@@ -379,16 +415,16 @@ export function PlaceIdea({
           ? { url: photo.thumbnail_url, credit: photo.attribution, href: photo.source_url }
           : null
       }
-      point={place.coordinates}
+      point={current.coordinates}
       dates={dates}
       timeZone={timeZone}
       onClose={onClose}
     >
-      {place.typical_duration_min !== undefined && (
+      {current.typical_duration_min !== undefined && (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <Clock className="size-4" aria-hidden="true" />
           {t('tripMap.detail.duration', {
-            duration: formatDuration(place.typical_duration_min * 60, t),
+            duration: formatDuration(current.typical_duration_min * 60, t),
           })}
         </p>
       )}
@@ -397,6 +433,20 @@ export function PlaceIdea({
           <Check className="size-4" aria-hidden="true" />
           {t('tripMap.detail.already')}
         </p>
+      ) : canAdd && refresh ? (
+        place.provider === 'WOLFARI' ? (
+          <Button
+            size="sm"
+            loading={checking}
+            className="justify-self-start rounded-full"
+            onClick={() => void checkPlace()}
+          >
+            <RefreshCw aria-hidden="true" />
+            {t('tripMap.explore.refresh')}
+          </Button>
+        ) : (
+          <p className="text-sm text-muted-foreground">{t('tripMap.explore.searchAgain')}</p>
+        )
       ) : (
         canAdd && (
           <Button
@@ -406,22 +456,27 @@ export function PlaceIdea({
             onClick={() => {
               if (!canAdd || added || writing.current || select.isPending) return;
               writing.current = true;
-              select.mutate(place.selection_token, {
+              select.mutate(current.selection_token, {
                 onSettled: () => {
                   writing.current = false;
                 },
                 onSuccess: () =>
                   toast({
-                    title: t('tripMap.detail.added', { name: place.name }),
+                    title: t('tripMap.detail.added', { name: current.name }),
                     tone: 'success',
                   }),
-                onError: (error) =>
+                onError: (error) => {
+                  if (isApiError(error, 'VALIDATION_FAILED') && error.status === 400) {
+                    setRejected(true);
+                    return;
+                  }
                   toast({
                     title: t(
                       isVersionConflict(error) ? 'itinerary.conflict' : errorMessageKey(error),
                     ),
                     tone: 'error',
-                  }),
+                  });
+                },
               });
             }}
           >

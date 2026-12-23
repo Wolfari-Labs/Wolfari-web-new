@@ -14,6 +14,7 @@ import { zonedInstant } from '@/features/plan/itinerary-model';
 import { CATEGORIES, type CategoryId } from '../fund-model';
 import { useBanks, useEnableFund, useFundWrite } from '../queries';
 import { Money } from './fund-shared';
+import type { Destination } from '../fund-repository';
 import { fundError, receiptError } from '../fund-helpers';
 import {
   expenseAttempt,
@@ -67,8 +68,40 @@ const today = (timeZone: string) =>
     day: '2-digit',
   }).format(new Date());
 
+export function AdvancerField({
+  members,
+  value,
+  onChange,
+}: {
+  members: Membership[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Field label={t('fundAdvanced.expense.advance')}>
+      {(control) => (
+        <select
+          {...control}
+          className="h-11 w-full rounded-md border border-input bg-surface px-3"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        >
+          <option value="">{t('fundAdvanced.expense.noAdvance')}</option>
+          {members.map((member) => (
+            <option key={member.user_id} value={member.user_id}>
+              {member.display_name ?? member.user_id.slice(0, 8)}
+            </option>
+          ))}
+        </select>
+      )}
+    </Field>
+  );
+}
+
 export function ExpenseDialog({
   tripId,
+  members = [],
   recoveryKey,
   reviewExpenses,
   timeZone,
@@ -77,6 +110,7 @@ export function ExpenseDialog({
   tripId: string;
   recoveryKey: string;
   reviewExpenses: () => Promise<boolean>;
+  members?: Membership[];
   timeZone: string;
   trigger: ReactNode;
 }) {
@@ -88,6 +122,7 @@ export function ExpenseDialog({
   const [date, setDate] = useState(() => today(timeZone));
   const [note, setNote] = useState('');
   const [submitNow, setSubmitNow] = useState(true);
+  const [advancedBy, setAdvancedBy] = useState('');
   const [receipt, setReceipt] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const attempt = useRef<ExpenseAttempt | null>(null);
@@ -113,6 +148,7 @@ export function ExpenseDialog({
           amount,
           category,
           paidAt,
+          advancedByUserId: advancedBy || undefined,
           description: note || null,
           receiptObjectKey: staged?.object_key ?? null,
         },
@@ -173,6 +209,7 @@ export function ExpenseDialog({
   }
 
   function reset() {
+    setAdvancedBy('');
     setTitle('');
     setAmount('');
     setNote('');
@@ -329,6 +366,9 @@ export function ExpenseDialog({
                   />
                 )}
               </Field>
+              {members.length > 0 && (
+                <AdvancerField members={members} value={advancedBy} onChange={setAdvancedBy} />
+              )}
               <Field label={t('fund.expenseForm.note')}>
                 {(control) => (
                   <Textarea
@@ -379,13 +419,15 @@ export function RequestDialog({
   tripId,
   timeZone,
   members,
-  destinationId,
+  destinations,
+  allowed,
   trigger,
 }: {
   tripId: string;
   timeZone: string;
   members: Membership[];
-  destinationId: string;
+  destinations: Destination[];
+  allowed: boolean;
   trigger: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -394,9 +436,10 @@ export function RequestDialog({
   const [amount, setAmount] = useState('');
   const [due, setDue] = useState('');
   const [note, setNote] = useState('');
-  const [picked, setPicked] = useState<Set<string>>(
-    () => new Set(members.map((member) => member.user_id)),
-  );
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [destinationId, setDestinationId] = useState('');
+  const selected = members.filter((member) => picked.has(member.user_id));
+  const validDestination = destinations.some((row) => row.id === destinationId);
   const [error, setError] = useState<string | null>(null);
   const create = useFundWrite(tripId, (repo, fund) =>
     repo.createRequest(fund, {
@@ -404,13 +447,20 @@ export function RequestDialog({
       note: note || null,
       dueAt: due ? zonedInstant(due, '23:59', timeZone) : null,
       destinationId,
-      allocations: [...picked].map((memberUserId) => ({ memberUserId, amount })),
+      allocations: selected.map(({ user_id }) => ({ memberUserId: user_id, amount })),
     }),
   );
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!title.trim() || !amount || amount === '0' || picked.size === 0) {
+    if (
+      !allowed ||
+      !validDestination ||
+      !title.trim() ||
+      !amount ||
+      amount === '0' ||
+      selected.length === 0
+    ) {
       setError(t('fund.requestForm.invalid'));
       return;
     }
@@ -429,7 +479,16 @@ export function RequestDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open && allowed}
+      onOpenChange={(next) => {
+        if (next) {
+          setPicked(new Set(members.map((member) => member.user_id)));
+          setDestinationId(destinations.find((row) => row.is_default)?.id ?? '');
+        }
+        setOpen(next);
+      }}
+    >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent
         title={t('fund.requestForm.title')}
@@ -449,6 +508,30 @@ export function RequestDialog({
           </Field>
           <Field label={t('fund.requestForm.amount')}>
             {(control) => <MoneyInput {...control} value={amount} onChange={setAmount} />}
+          </Field>
+          <Field label={t('fundAdvanced.contribution.destination')}>
+            {(control) => (
+              <select
+                {...control}
+                className="h-11 w-full rounded-md border border-input bg-surface px-3"
+                value={validDestination ? destinationId : ''}
+                onChange={(event) => setDestinationId(event.target.value)}
+              >
+                <option value="">{t('fundAdvanced.contribution.pickDestination')}</option>
+                {destinations.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {[
+                      row.bank_code ?? row.destination_type,
+                      row.account_name,
+                      row.account_number ?? row.momo_phone,
+                      row.is_default && t('fundAdvanced.destinations.default'),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </option>
+                ))}
+              </select>
+            )}
           </Field>
           <fieldset>
             <legend className="mb-1.5 text-sm font-semibold">
@@ -481,10 +564,13 @@ export function RequestDialog({
                 </li>
               ))}
             </ul>
-            {amount && picked.size > 0 && (
+            {amount && selected.length > 0 && (
               <p className="mt-2 text-right text-sm">
                 {t('fund.requestForm.total')}{' '}
-                <Money value={BigInt(amount) * BigInt(picked.size)} className="font-extrabold" />
+                <Money
+                  value={BigInt(amount) * BigInt(selected.length)}
+                  className="font-extrabold"
+                />
               </p>
             )}
           </fieldset>
@@ -515,7 +601,7 @@ export function RequestDialog({
               {error}
             </p>
           )}
-          <Button type="submit" loading={create.isPending}>
+          <Button type="submit" loading={create.isPending} disabled={!allowed || !validDestination}>
             {t('fund.requestForm.save')}
           </Button>
         </form>

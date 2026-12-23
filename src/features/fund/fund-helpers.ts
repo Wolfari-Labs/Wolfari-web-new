@@ -24,6 +24,13 @@ export function fundError(error: unknown) {
   if (isApiError(error, 'VERSION_CONFLICT')) return 'fund.errors.conflict' as const;
   if (isApiError(error) && error.details && typeof error.details === 'object') {
     const reason = (error.details as { reason?: string }).reason;
+    if (reason === 'PREVIOUS_HOLDER_CONFIRMATION_REQUIRED')
+      return 'fundAdvanced.contribution.checkHandover' as const;
+    if (reason === 'DEFAULT_DESTINATION_NOT_READY')
+      return 'fundAdvanced.contribution.needsDefault' as const;
+    if (reason === 'DESTINATION_HOLDER_CHANGED')
+      return 'fundAdvanced.contribution.changedHolder' as const;
+    if (reason === 'PAYMENT_IN_PROGRESS') return 'fundAdvanced.pay.busy' as const;
     if (reason === 'INSUFFICIENT_AVAILABLE_BALANCE') return 'fund.errors.balance' as const;
     if (reason === 'HANDOVER_IN_PROGRESS' || reason === 'CLOSURE_PENDING')
       return 'fund.errors.locked' as const;

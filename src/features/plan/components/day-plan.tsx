@@ -30,16 +30,10 @@ import { errorMessageKey } from '@/components/ui/states';
 import { cn } from '@/lib/utils';
 import { config } from '@/lib/config';
 import { useSaveCheck } from '../dss/save-check';
-import { beginEdit, type ActivityDraft } from '../activity-form-model';
+import { beginEdit, slot, validSlot, type ActivityDraft } from '../activity-form-model';
+import { ActivityDetails } from './activity-details';
 import { DeleteActivityDialog } from './delete-activity-dialog';
-import {
-  activityDate,
-  hasLocalTime,
-  localDate,
-  localTime,
-  zonedInstant,
-  type Stop,
-} from '../itinerary-model';
+import { activityDate, hasLocalTime, localDate, localTime, type Stop } from '../itinerary-model';
 import type { Activity, Plan, RouteMode } from '../plan-repository';
 import {
   isVersionConflict,
@@ -286,6 +280,7 @@ function AddActivity({
   stops,
   timeZone,
   tripEndsAt,
+  tripStartsAt,
   position,
   activities,
   request,
@@ -301,6 +296,7 @@ function AddActivity({
   stops: Stop[];
   timeZone: string;
   tripEndsAt: string;
+  tripStartsAt?: string;
   position: number;
 }) {
   const { t } = useTranslation();
@@ -310,6 +306,8 @@ function AddActivity({
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [time, setTime] = useState('');
+  const [duration, setDuration] = useState('60');
+  const [activityType, setActivityType] = useState('OTHER');
   const [stopId, setStopId] = useState('');
   const form = useRef<HTMLFormElement>(null);
 
@@ -317,6 +315,7 @@ function AddActivity({
   const [seen, setSeen] = useState<AddRequest | null>(null);
   if (request && request !== seen) {
     setSeen(request);
+    if (request.locationId !== stopId) setActivityType('OTHER');
     setStopId(request.locationId);
     setOpen(true);
   }
@@ -327,17 +326,11 @@ function AddActivity({
     onRequestHandled?.();
   }, [request, onRequestHandled]);
 
-  // A timed activity gets a one-hour slot (never past the trip's end); a day-only one keeps
-  // just its calendar date.
-  const startsAt = time ? zonedInstant(date, time, timeZone) : null;
-  const endsAt = startsAt
-    ? new Date(Math.min(Date.parse(startsAt) + 3_600_000, Date.parse(tripEndsAt))).toISOString()
-    : null;
-  const invalidTime = Boolean(
-    startsAt &&
-    endsAt &&
-    (!hasLocalTime(startsAt, date, time, timeZone) || Date.parse(endsAt) <= Date.parse(startsAt)),
-  );
+  const fields = { day: date, start: time, end: '', duration };
+  const timed = slot(fields, timeZone, tripEndsAt);
+  const startsAt = timed?.startsAt ?? null;
+  const endsAt = timed?.endsAt ?? null;
+  const invalidTime = !validSlot(fields, timeZone, timed, tripEndsAt, tripStartsAt);
   const clash =
     !invalidTime && startsAt && endsAt
       ? overlapsWith(activities, date, startsAt, endsAt, timeZone)[0]
@@ -348,7 +341,7 @@ function AddActivity({
     if (!title.trim() || invalidTime || create.isPending) return;
     const input = {
       title,
-      activityType: 'OTHER',
+      activityType,
       scheduledDate: time ? null : date,
       startsAt,
       endsAt,
@@ -360,6 +353,8 @@ function AddActivity({
       onSuccess: () => {
         setTitle('');
         setTime('');
+        setDuration('60');
+        setActivityType('OTHER');
         setStopId('');
         setOpen(false);
       },
@@ -395,6 +390,13 @@ function AddActivity({
         placeholder={t('itinerary.days.titlePlaceholder')}
         maxLength={255}
         className="h-10 rounded-xl border border-border bg-surface px-3 text-sm font-medium focus:border-primary focus:outline-none"
+      />
+      <ActivityDetails
+        place={stops.find((stop) => stop.location.id === stopId)?.location}
+        type={activityType}
+        onType={setActivityType}
+        duration={time ? duration : null}
+        onDuration={setDuration}
       />
       {invalidTime && (
         <p role="alert" className="text-sm text-danger">
@@ -894,9 +896,13 @@ export function DayPlan({
       return t('itinerary.conflicts.overlap', { title: other?.title ?? '', time: span(other) });
     });
   }
-  // Weather for each day at its first located place, else the trip's first located place.
+  // An explicit missing anchor must not inherit another day's weather.
   const fallbackStop = stops.find((stop) => stop.coordinate);
-  const weatherStops = [...days].map(([, list]) => {
+  const anchors = new Map(
+    plan.day_anchors?.map((anchor) => [anchor.plan_date, anchor.selected_location_id]),
+  );
+  const weatherStops = [...days].map(([date, list]) => {
+    if (plan.day_anchors) return stopById.get(anchors.get(date) ?? '');
     const here = list
       .map((activity) => stopById.get(activity.selected_location_id ?? ''))
       .find((stop) => stop?.coordinate);
@@ -926,6 +932,7 @@ export function DayPlan({
             stops={stops}
             timeZone={timeZone}
             tripEndsAt={tripEndsAt}
+            tripStartsAt={trip.data?.start_at}
             onDone={() => setEditing(null)}
           />
         </li>
@@ -1093,6 +1100,7 @@ export function DayPlan({
                   stops={stops}
                   timeZone={timeZone}
                   tripEndsAt={tripEndsAt}
+                  tripStartsAt={trip.data?.start_at}
                   position={plan.activities.length}
                   activities={plan.activities}
                   request={addRequest?.date === date ? addRequest : null}

@@ -88,7 +88,10 @@ function ExceptionRow({
               title={t('fundAdvanced.reconcile.exceptions.linkTitle')}
               description={t('fundAdvanced.reconcile.exceptions.linkBody')}
               reason={{ label: t('fundAdvanced.common.reason') }}
-              ready={UUID.test(linked.trim())}
+              ready={
+                UUID.test(linked.trim()) &&
+                (code !== 'PREVIOUS_HOLDER_REVIEW_REQUIRED' || previousHolder)
+              }
               done={t('fundAdvanced.reconcile.exceptions.linked')}
               onOpenChange={(open) => {
                 if (!open) {
@@ -113,7 +116,10 @@ function ExceptionRow({
                     spellCheck={false}
                     autoComplete="off"
                     className="font-mono text-sm"
-                    onChange={(event) => setLinked(event.target.value)}
+                    onChange={(event) => {
+                      setLinked(event.target.value);
+                      setPreviousHolder(false);
+                    }}
                   />
                 )}
               </Field>
@@ -324,6 +330,7 @@ function AttemptLookup({
 
 /** Owner and Holder see what providers reported; only the Holder records how it was handled. */
 export function ReconcilePanel({
+  open,
   tripId,
   fund,
   people,
@@ -332,6 +339,7 @@ export function ReconcilePanel({
 }: {
   tripId: string;
   fund: Fund;
+  open: boolean;
   people: People;
   isHolder: boolean;
   timeZone: string;
@@ -339,7 +347,7 @@ export function ReconcilePanel({
   const { t } = useTranslation();
   const exceptions = usePaymentExceptions(tripId, fund.id, true);
   const transfers = useBankTransfers(tripId, fund.id, true);
-  const canResolve = isHolder && fund.status === 'OPEN';
+  const canResolve = isHolder && open;
   const exceptionRows = exceptions.data ?? [];
   const transferRows = transfers.data ?? [];
   return (

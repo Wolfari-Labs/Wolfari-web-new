@@ -4,7 +4,8 @@ import { safeNext } from './session';
 
 export type GoogleInput = components['schemas']['GoogleAuthorization'];
 export type ReauthProof = components['schemas']['Reauthentication'];
-export type GoogleFlow = 'login' | 'link' | 'reauth';
+export type GoogleFlow = 'login' | 'link' | 'reauth' | 'first-password';
+export const securityPath = '/app/settings?tab=security';
 
 const callbackPath = '/auth/google/callback';
 const storageKey = 'wolfari.google.oauth';
@@ -104,7 +105,7 @@ function takePending(): PendingFlow {
   }
   if (
     !saved ||
-    !['login', 'link', 'reauth'].includes(saved.flow) ||
+    !['login', 'link', 'reauth', 'first-password'].includes(saved.flow) ||
     (saved.flow !== 'login' && (typeof saved.userId !== 'string' || !saved.userId)) ||
     typeof saved.returnTo !== 'string' ||
     typeof saved.state !== 'string' ||

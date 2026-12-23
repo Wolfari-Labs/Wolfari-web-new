@@ -352,7 +352,7 @@ export function DestinationPanel({
   viewer: Viewer;
 }) {
   const { t } = useTranslation();
-  const open = fund.status === 'OPEN';
+  const open = fund.status === 'OPEN' && !viewer.archived;
   const banks = useBanks(true);
   const bankNames = new Map((banks.data ?? []).map((bank) => [bank.code, bank.short_name]));
   const state = receivingState(destinations);
@@ -415,7 +415,7 @@ export function ReceivingPrompt({
   const { t } = useTranslation();
   const handovers = useHandovers(tripId, fund.id);
   const state = receivingState(destinations);
-  if (state === 'ready') return null;
+  if (state === 'ready' || (state === 'noDefault' && fund.setup?.step === 'READY')) return null;
   const latest = (handovers.data ?? []).find((item) => item.status === 'COMPLETED');
   const handedToMe =
     viewer.isHolder && latest?.new_holder_user_id === viewer.me && state === 'none';

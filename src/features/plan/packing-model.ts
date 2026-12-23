@@ -1,5 +1,12 @@
 import { foldText } from '@/features/trips/dashboard-model';
 import type { PackingItem } from './plan-repository';
+import { localDate } from './itinerary-model';
+
+/** The previous calendar day, even if the trip starts shortly after midnight or DST changes. */
+export function eveningBefore(start: string, zone: string) {
+  const day = new Date(Date.parse(localDate(start, zone)) - 86_400_000).toISOString().slice(0, 10);
+  return day + 'T20:00';
+}
 
 /** Dot colours for lists, picked from the list name so a list keeps its colour. */
 const COLORS = [

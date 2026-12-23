@@ -297,11 +297,28 @@ export const landingEn: Widen<typeof landingVi> = {
     },
   },
   trips: {
-    eyebrow: 'Popular itineraries',
+    eyebrow: 'Sample itineraries',
     titleLead: 'Not sure where to go?',
-    titleAccent: 'Follow a trip that worked.',
-    body: 'The itineraries groups use most, with days, stops and routes ready.',
-    uses: '{{n}} uses',
+    titleAccent: 'Pick an itinerary.',
+    body: 'Preview each day, pick your dates and adapt the plan for your group.',
+    preview: 'View itinerary',
+    previewNamed: 'View itinerary for {{title}}',
+    previewHint:
+      'When you create a trip, Wolfari will copy the activities to each day and pin the stops in this order. You can edit them later.',
+    day: 'Day {{n}}',
+    summary: 'Sample itinerary · {{days}} days · {{stops}} stops',
+    extraPlaces: 'Additional destinations (optional)',
+    extraPlacesHint:
+      'Sample stops are added automatically. You can confirm extra places after creating the trip.',
+    dateHint: 'Pick a start date to fill in the end date. You can stay longer.',
+    tooShort: 'Choose at least {{count}} days to fit the whole itinerary.',
+    partial: 'Your trip “{{name}}” was created, but the itinerary is incomplete.',
+    partialHint:
+      'Saved items are still in the trip. Retry to continue copying or open the trip to finish it yourself.',
+    retry: 'Resume copying',
+    openTrip: 'Open trip',
+    copied: 'Created “{{name}}” and copied the itinerary.',
+    copying: 'Copying itinerary…',
     days: '{{count}} days',
     stops: '{{count}} stops',
     use: 'Use this itinerary',
@@ -344,8 +361,12 @@ export const landingEn: Widen<typeof landingVi> = {
   },
   why: {
     items: {
-      travellers: { value: '50K+', label: 'travellers', hint: 'and growing every day' },
-      trips: { value: '12K+', label: 'trips planned', hint: 'all over Vietnam' },
+      samples: {
+        value: '{{n}}',
+        label: 'sample itineraries',
+        hint: 'preview each day before choosing',
+      },
+      languages: { value: '2', label: 'languages', hint: 'Vietnamese and English' },
       free: { value: 'Free', label: 'for the whole group', hint: 'no card needed' },
     },
   },

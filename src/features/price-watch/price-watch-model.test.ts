@@ -8,6 +8,7 @@ import {
   outcomeUnknown,
   patchFrom,
   validateDraft,
+  toWrite,
   watchErrorKey,
   type WatchDraft,
 } from './price-watch-model';
@@ -66,6 +67,30 @@ const watch: PriceWatch = {
 };
 
 describe('fare watch drafts', () => {
+  it('keeps the local airport day even when the stop instant is on the previous UTC date', () => {
+    const local = draft({ departureTimezone: 'Asia/Ho_Chi_Minh', stopTime: '00:30' });
+    const input = toWrite(local, REAL.provider);
+    expect(input.departure_at).toBe('2026-12-19T17:30:00.000Z');
+    expect(input.departure_timezone).toBe('Asia/Ho_Chi_Minh');
+    const stored = {
+      ...watch,
+      normalized_query: {
+        ...watch.normalized_query,
+        departure_at: input.departure_at,
+        departure_timezone: input.departure_timezone,
+      },
+    };
+    expect(draftFromWatch(stored).stopTime).toBe('00:30');
+    expect(patchFrom(stored, draftFromWatch(stored))).toEqual({});
+  });
+  it('rejects the local clock gap at a daylight-saving transition', () => {
+    const local = draft({
+      departureTimezone: 'America/New_York',
+      departureDate: '2027-03-14',
+      stopTime: '02:30',
+    });
+    expect(validateDraft(local, REAL, NOW).stopTime).toBe('priceWatch.form.errors.time');
+  });
   it('accept a supported one-way query and reject what Automation would refuse', () => {
     expect(validateDraft(draft(), REAL, NOW)).toEqual({});
     expect(validateDraft(draft({ origin: 'SG', destination: 'SGN' }), REAL, NOW)).toEqual({

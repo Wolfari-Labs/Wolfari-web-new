@@ -5,11 +5,12 @@ import { ArrowUp } from 'lucide-react';
 import { WolfMark } from '@/components/brand/logo';
 import { authPath } from '@/features/auth/auth-links';
 import { useSession } from '@/features/auth/session';
+import type { SampleId } from '@/features/trips/sample-itineraries';
 import { cn } from '@/lib/utils';
 
 /** Where a trip idea typed on the landing page continues: straight into a new-trip draft. */
-export function draftPath(draft: string, signedIn: boolean) {
-  const target = `/app?draft=${encodeURIComponent(draft)}`;
+export function draftPath(draft: string, signedIn: boolean, sample?: SampleId) {
+  const target = `/app?draft=${encodeURIComponent(draft)}${sample ? `&sample=${sample}` : ''}`;
   return signedIn ? target : authPath('register', target);
 }
 

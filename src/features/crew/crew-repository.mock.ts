@@ -175,6 +175,22 @@ export function createMockCrewRepository(
       const updated = trips.changeMembers(tripId, (list) => list);
       return { ...saved, membership_revision: updated.membership_revision };
     },
+    async previewDeparture(tripId, memberId) {
+      const { trip, members } = await current(tripId);
+      const member = members.find((row) =>
+        memberId ? row.id === memberId : row.user_id === MOCK_USER.id,
+      );
+      if (!member) throw forbidden();
+      return {
+        member_id: member.id,
+        user_id: member.user_id,
+        membership_revision: trip.membership_revision,
+        can_leave: member.role !== 'OWNER',
+        blockers: member.role === 'OWNER' ? [{ kind: 'OWNER_MUST_TRANSFER', count: 1 }] : [],
+        packing_items: { count: 0, titles: [] },
+        waived_contributions: null,
+      };
+    },
     async leave(tripId, revision) {
       const { trip, members } = await current(tripId);
       check(trip, revision);
@@ -253,7 +269,12 @@ export function createMockCrewRepository(
             joined_at: me.joined_at,
             left_at: null,
           },
-          permissions: { can_read: true, can_update: false, can_invite: false },
+          permissions: {
+            can_read: true,
+            can_update: false,
+            can_invite: false,
+            can_edit_plan: invitedTrip.plan_edit_policy === 'ALL_MEMBERS',
+          },
         },
         [owner, me],
       );

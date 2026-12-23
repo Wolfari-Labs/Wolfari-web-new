@@ -95,6 +95,7 @@ describe('grounded activity guidance', () => {
                 id: 'trekking',
                 name: 'Trang phục trekking',
                 matched_activity_ids: ['hike'],
+                missing_context_activity_ids: ['museum'],
                 reason: 'Lịch trình có hoạt động trekking hoặc hiking.',
               },
             ],
@@ -105,6 +106,7 @@ describe('grounded activity guidance', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Gợi ý concept' }));
     expect(await screen.findByText('Phù hợp tại: Trekking đường mòn')).toBeVisible();
+    expect(screen.getByText('Chưa đủ thông tin để đánh giá Tham quan bảo tàng')).toBeVisible();
     expect(screen.queryByText(/Phù hợp tại:.*Tham quan bảo tàng/)).not.toBeInTheDocument();
   });
 

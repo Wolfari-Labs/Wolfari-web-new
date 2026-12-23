@@ -174,7 +174,7 @@ function HandoverItem({
           {t('fundAdvanced.handover.cancelledBecause', { reason: handover.cancellation_reason })}
         </p>
       )}
-      {active && (
+      {active && !viewer.archived && (
         <div className="flex flex-wrap justify-end gap-2">
           {open && handover.status === 'NOMINATED' && next && (
             <ActionButton
@@ -269,7 +269,7 @@ export function HandoverPanel({
 }) {
   const { t } = useTranslation();
   const handovers = useHandovers(tripId, fund.id);
-  const open = fund.status === 'OPEN';
+  const open = fund.status === 'OPEN' && !viewer.archived;
   const rows = handovers.data ?? [];
   const active = rows.some((row) => row.status === 'NOMINATED' || row.status === 'ACCEPTED');
   const candidates = members.filter((member) => member.user_id !== fund.holder_user_id);

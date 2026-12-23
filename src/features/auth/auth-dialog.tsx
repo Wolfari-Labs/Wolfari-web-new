@@ -31,7 +31,8 @@ export function AuthDialog() {
   const resetToken = readResetToken(state);
   const verifyToken = readVerifyToken(state);
   const mode = authMode(params.get('auth'));
-  const [email, setEmail] = useState('');
+  const { profile } = useSession();
+  const [email, setEmail] = useState(() => (mode === 'forgot' ? (profile?.email ?? '') : ''));
   const update = (change: (next: URLSearchParams) => void) => {
     const next = new URLSearchParams(params);
     change(next);

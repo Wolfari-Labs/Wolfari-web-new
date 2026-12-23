@@ -79,6 +79,7 @@ export const priceWatchVi = {
     journey: 'Hành trình',
     departureDate: 'Ngày bay',
     returnDate: 'Ngày về',
+    stopTimeLocal: 'Dừng theo dõi lúc ({{zone}})',
     stopTime: 'Dừng theo dõi lúc (giờ UTC)',
     stopTimeHint: 'Vào ngày bay. Theo giờ chuyến đi là {{local}}.',
     passengers: 'Hành khách',
@@ -132,6 +133,7 @@ export const priceWatchVi = {
     conflict: 'Theo dõi vừa được thay đổi ở nơi khác. Đã tải lại, bạn thử lại nhé.',
     state: 'Theo dõi đã đổi trạng thái hoặc chuyến đi không còn mở. Đã tải lại để bạn xem.',
     unsupported: 'Nguồn giá hiện tại chưa so sánh được chặng hoặc hành khách này.',
+    timezone: 'Hãy kiểm tra lại ngày bay và giờ dừng theo múi giờ của sân bay đi.',
     notConfigured: 'Nguồn giá chưa sẵn sàng. Thử lại sau.',
     memberLimit:
       'Bạn đã có 20 theo dõi đang chạy trong chuyến này. Tạm dừng hoặc dừng bớt một theo dõi.',

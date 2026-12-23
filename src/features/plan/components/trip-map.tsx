@@ -1,6 +1,15 @@
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LoaderCircle, MapPinOff } from 'lucide-react';
+import {
+  LoaderCircle,
+  MapPinOff,
+  Maximize,
+  Minimize,
+  Plus,
+  Minus,
+  Scan,
+  ZoomIn,
+} from 'lucide-react';
 import type * as MapLibre from 'maplibre-gl';
 import type { GeoJSONSource, Map as MapLibreMap, Marker, StyleSpecification } from 'maplibre-gl';
 import { Button } from '@/components/ui/button';
@@ -33,6 +42,20 @@ const FALLBACK_STYLE: StyleSpecification = {
 };
 const LOAD_TIMEOUT = 12_000;
 const ROUTE_WAIT_MS = 350;
+
+// Keep the provider's labels, boundaries and zoom-dependent detail on the light basemap.
+const landscape = {
+  water: '#b9deef',
+  park: '#d9edd8',
+  landcover_wood: '#c0dfc8',
+};
+const roads = {
+  waterway: '#8ac6df',
+  highway_major_casing: '#c7c8bd',
+  highway_major_inner: '#fffdf3',
+  highway_motorway_casing: '#dbbd86',
+  highway_motorway_inner: '#ffedbc',
+};
 
 type MapLib = typeof MapLibre;
 
@@ -134,6 +157,8 @@ export function TripMap({
   onSelectPoint,
   onViewChange,
   draftPin = null,
+  fullscreen = false,
+  onToggleFullscreen,
   onMapClick,
   className,
 }: {
@@ -158,6 +183,8 @@ export function TripMap({
   onViewChange?: (bbox: BBox, reason?: 'initial' | 'selection' | 'move') => void;
   /** A new pin not saved yet, drawn as a marker. */
   draftPin?: Coordinate | null;
+  fullscreen?: boolean;
+  onToggleFullscreen?: () => void;
   /** When set, a click on the map reports its coordinates (placing a pin). */
   onMapClick?: (point: Coordinate) => void;
   className?: string;
@@ -189,7 +216,7 @@ export function TripMap({
     mapClick.current = onMapClick;
   });
 
-  const readFrame = useEffectEvent((node: HTMLDivElement) => {
+  function frameFor(node: HTMLDivElement) {
     const controls = controlsRef?.current;
     return tripFrame(
       stops,
@@ -199,7 +226,8 @@ export function TripMap({
       node.clientHeight,
       controls ? controls.getBoundingClientRect().bottom - node.getBoundingClientRect().top : 0,
     );
-  });
+  }
+  const readFrame = useEffectEvent(frameFor);
   const initialView = useEffectEvent((node: HTMLDivElement) => {
     framed.current = fitKey;
     return cameraRef?.current ?? readFrame(node);
@@ -235,11 +263,20 @@ export function TripMap({
           attributionControl: { compact: true },
         });
         created = instance;
-        instance.addControl(new maplibre.NavigationControl({ showCompass: false }), 'top-right');
         instance.on('load', () => {
           if (cancelled || failed || ready) return;
           ready = true;
           window.clearTimeout(timeout);
+          if (basemap === 'vector') {
+            for (const [id, colour] of Object.entries(landscape)) {
+              if (instance.getLayer(id)?.type === 'fill')
+                instance.setPaintProperty(id, 'fill-color', colour);
+            }
+            for (const [id, colour] of Object.entries(roads)) {
+              if (instance.getLayer(id)?.type === 'line')
+                instance.setPaintProperty(id, 'line-color', colour);
+            }
+          }
           instance.addSource('route', {
             type: 'geojson',
             data: { type: 'FeatureCollection', features: [] },
@@ -267,10 +304,9 @@ export function TripMap({
             type: 'circle',
             source: 'points',
             paint: {
-              'circle-radius': ['case', ['boolean', ['get', 'active'], false], 9, 6],
-              'circle-color': ['case', ['boolean', ['get', 'active'], false], '#e2603f', '#ffffff'],
-              'circle-stroke-color': '#e2603f',
-              'circle-stroke-width': 2.5,
+              'circle-radius': ['case', ['boolean', ['get', 'active'], false], 19, 5],
+              'circle-color': '#ce4b2d',
+              'circle-opacity': ['case', ['boolean', ['get', 'active'], false], 0.22, 0.35],
             },
           });
           instance.on('click', 'points', (event) => {
@@ -389,7 +425,7 @@ export function TripMap({
       const clusters = groupMapPoints(
         located,
         (c) => instance.project([c.longitude, c.latitude]),
-        radius,
+        radius > 0 ? radius + 8 : 0,
       );
       const shown = clusters.flatMap((cluster) => {
         const first = cluster[0];
@@ -401,8 +437,11 @@ export function TripMap({
             first.stop.location.id,
             cluster.map((item) => item.stop.location.id),
           );
-        const digits = cluster.map((item) => item.numbers).join('·');
-        first.pin.textContent = many && digits.length > 7 ? '+' + cluster.length : digits;
+        first.pin.textContent = many
+          ? t('tripMap.controls.count', { count: cluster.length })
+          : first.numbers;
+        first.pin.classList.toggle('rounded-xl', many);
+        first.pin.classList.toggle('rounded-full', !many);
         const name = many
           ? t('tripMap.cluster', { count: cluster.length }) +
             ' · ' +
@@ -410,9 +449,8 @@ export function TripMap({
           : first.name;
         first.element.setAttribute('aria-label', name);
         first.element.title = name;
-        first.label.textContent = many
-          ? t('tripMap.cluster', { count: cluster.length })
-          : first.stop.location.name;
+        first.label.textContent = many ? '' : first.stop.location.name;
+        first.label.hidden = many;
         return [first];
       });
       // Read all dimensions before writing visibility. Labels never cover a pin. Hover,
@@ -490,11 +528,20 @@ export function TripMap({
       viewChange.current?.(visibleFrame(instance), reason);
     };
     report('initial');
+    let resizing = false;
+    const resize = () => {
+      resizing = true;
+      queueMicrotask(() => {
+        resizing = false;
+      });
+    };
     const moved = (event: MapLibre.MapLibreEvent) =>
-      report('selectedByUser' in event ? 'selection' : 'move');
+      report(resizing || 'selectedByUser' in event ? 'selection' : 'move');
+    instance.on('resize', resize);
     instance.on('moveend', moved);
     return () => {
       instance.off('moveend', moved);
+      instance.off('resize', resize);
     };
   }, [state, cameraRef]);
 
@@ -515,7 +562,9 @@ export function TripMap({
     const stop = stops.find((item) => item.location.id === focusId);
     const point = points.find((item) => item.id === activePointId);
     const coordinate = stop?.coordinate ?? point?.coordinate;
-    if (coordinate && map.current && container.current)
+    if (coordinate && map.current && container.current) {
+      // Opening the detail card can change the sheet height before ResizeObserver runs.
+      map.current.resize();
       map.current.easeTo(
         {
           center: [coordinate.longitude, coordinate.latitude],
@@ -526,6 +575,7 @@ export function TripMap({
         },
         { selectedByUser: true },
       );
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new selection may recenter the view
   }, [focusId, activePointId, detailOpen, state]);
 
@@ -578,13 +628,57 @@ export function TripMap({
           : groupMapPoints(points, (c) => instance.project([c.longitude, c.latitude]));
       const single = groups.flatMap((group) => {
         const first = group[0];
-        if (!first || group.length < 2) return group;
+        if (!first) return group;
+        if (group.length < 2) {
+          const active = first.id === activePointId;
+          const element = document.createElement('button');
+          element.type = 'button';
+          element.title = first.name;
+          element.setAttribute('aria-label', first.name);
+          element.setAttribute('aria-pressed', String(active));
+          element.className = 'group/hit grid size-10 place-items-center focus-visible:z-10';
+          const pin = document.createElement('span');
+          pin.className = cn(
+            'grid -rotate-45 place-items-center rounded-full rounded-bl-sm border-2 border-white shadow-md transition-transform group-hover/hit:scale-110',
+            active ? 'size-8 bg-accent ring-2 ring-white/60' : 'size-6 bg-accent',
+          );
+          const dot = document.createElement('span');
+          dot.className = 'size-2 rounded-full bg-white';
+          pin.append(dot);
+          const label = document.createElement('span');
+          label.className = cn(
+            'pointer-events-none absolute bottom-full left-1/2 max-w-40 -translate-x-1/2 truncate rounded-lg bg-surface px-2 py-1 text-xs font-bold text-ink shadow-sm',
+            !active && 'opacity-0 group-hover/hit:opacity-100 group-focus-visible/hit:opacity-100',
+          );
+          label.textContent = first.name;
+          element.append(pin, label);
+          element.addEventListener('click', (event) => {
+            event.stopPropagation();
+            selectPoint.current?.(first.id);
+          });
+          if (active) element.style.zIndex = '3';
+          const location = instance.project([
+            first.coordinate.longitude,
+            first.coordinate.latitude,
+          ]);
+          const overStop = stops.some(({ coordinate }) => {
+            if (!coordinate) return false;
+            const saved = instance.project([coordinate.longitude, coordinate.latitude]);
+            return Math.abs(saved.x - location.x) < 32 && Math.abs(saved.y - location.y) < 28;
+          });
+          clusters.push(
+            new maplibre.Marker({ element, offset: [0, overStop ? -36 : -13] })
+              .setLngLat([first.coordinate.longitude, first.coordinate.latitude])
+              .addTo(instance),
+          );
+          return group;
+        }
         const selected = group.find((point) => point.id === activePointId);
         const element = document.createElement('button');
         element.type = 'button';
-        element.textContent = String(group.length);
+        element.textContent = t('tripMap.controls.count', { count: group.length });
         element.className = cn(
-          'grid size-9 place-items-center rounded-full border-2 border-white bg-accent text-sm font-bold text-white shadow-md',
+          'grid h-8 place-items-center rounded-xl border-2 border-white bg-accent px-2 text-xs font-bold whitespace-nowrap text-white shadow-md',
           selected && 'ring-2 ring-primary ring-offset-2',
         );
         if (selected) element.setAttribute('aria-current', 'location');
@@ -621,13 +715,13 @@ export function TripMap({
       });
     };
     update();
-    if (points.length > 1) instance.on('zoomend', update);
+    if (points.length > 1 || (points.length && stops.length)) instance.on('zoomend', update);
     return () => {
-      if (points.length > 1) instance.off('zoomend', update);
+      if (points.length > 1 || (points.length && stops.length)) instance.off('zoomend', update);
       clear();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- pointKey includes every visible field
-  }, [state, pointKey, t]);
+  }, [state, pointKey, stopKey, t]);
 
   const choices =
     choice?.kind === 'stop'
@@ -641,10 +735,63 @@ export function TripMap({
   const routeNotices = [...new Set(showRoute ? routeStatus : [])].filter(
     (status) => status !== 'ok',
   );
+  const selectedCoordinate =
+    points.find((point) => point.id === activePointId)?.coordinate ??
+    stops.find((stop) => stop.location.id === focusId)?.coordinate;
+  function fitRoute() {
+    if (!container.current) return;
+    const { bounds, fitBoundsOptions } = frameFor(container.current);
+    map.current?.fitBounds(bounds, { ...fitBoundsOptions, duration: 350 });
+  }
+  function zoomToPlace() {
+    const node = container.current;
+    const instance = map.current;
+    if (!instance || !node || !selectedCoordinate) return;
+    instance.easeTo(
+      {
+        center: [selectedCoordinate.longitude, selectedCoordinate.latitude],
+        zoom: Math.min(instance.getMaxZoom(), Math.max(instance.getZoom() + 1, 16)),
+        offset: detailOpen ? detailOffset(node.clientWidth, node.clientHeight) : [0, 0],
+        duration: 350,
+      },
+      { selectedByUser: true },
+    );
+  }
 
   return (
     <div className={cn('relative overflow-hidden bg-surface-muted', className)}>
       <div ref={container} className="isolate h-full w-full" />
+      {(onToggleFullscreen || state === 'ready') && (
+        <div className="absolute top-3 right-3 z-[1] grid max-h-[calc(100%-3.5rem)] divide-y divide-border overflow-y-auto rounded-2xl border border-border bg-surface/95 shadow-sm backdrop-blur">
+          {onToggleFullscreen && (
+            <MapButton
+              label={t(fullscreen ? 'tripMap.controls.collapse' : 'tripMap.controls.expand')}
+              icon={fullscreen ? Minimize : Maximize}
+              onClick={onToggleFullscreen}
+            />
+          )}
+          {state === 'ready' && (
+            <>
+              <MapButton
+                label={t('tripMap.controls.zoomIn')}
+                icon={Plus}
+                onClick={() => map.current?.zoomIn()}
+              />
+              <MapButton
+                label={t('tripMap.controls.zoomOut')}
+                icon={Minus}
+                onClick={() => map.current?.zoomOut()}
+              />
+              {stops.some((stop) => stop.coordinate) && (
+                <MapButton label={t('tripMap.controls.fit')} icon={Scan} onClick={fitRoute} />
+              )}
+              {selectedCoordinate && (
+                <MapButton label={t('tripMap.controls.near')} icon={ZoomIn} onClick={zoomToPlace} />
+              )}
+            </>
+          )}
+        </div>
+      )}
       {state === 'ready' && routeNotices.length > 0 && (
         <p
           role="status"
@@ -704,5 +851,27 @@ export function TripMap({
         </div>
       )}
     </div>
+  );
+}
+
+function MapButton({
+  label,
+  icon: Icon,
+  onClick,
+}: {
+  label: string;
+  icon: typeof Plus;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className="grid size-9 place-items-center text-ink transition-colors hover:bg-primary-soft hover:text-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
+    >
+      <Icon className="size-[18px]" aria-hidden="true" />
+    </button>
   );
 }

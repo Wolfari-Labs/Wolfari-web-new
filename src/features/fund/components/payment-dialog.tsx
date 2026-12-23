@@ -75,14 +75,14 @@ export function PaymentDialog({
   isHolder: boolean;
   timeZone: string;
   onStarted: (attemptId: string) => void;
-  onReport: () => void;
+  onReport?: () => void;
   reporting: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const vietqr = contribution.destination_type === 'VIETQR';
-  const instruction = usePaymentInstruction(tripId, contribution.id, open && vietqr);
+  const instruction = usePaymentInstruction(tripId, contribution.id, open && vietqr && !inFlight);
   const returnUrl = payosReturnUrl(window.location.pathname);
   const start = useFundWrite(tripId, (repository, fund, provider: PaymentProvider) =>
     repository.createPayment(fund, contribution, provider, returnUrl),
@@ -90,6 +90,7 @@ export function PaymentDialog({
   const amount = formatVnd(contribution.amount, i18n.language);
   const offersPayos =
     vietqr &&
+    !instruction.isFetching &&
     !instruction.isError &&
     Boolean(instruction.data?.online_payment_providers.includes('PAYOS'));
   const offersMomo = __WOLFARI_DEMO__ && contribution.destination_type === 'MOMO_SANDBOX';
@@ -120,17 +121,13 @@ export function PaymentDialog({
         description={t('fundAdvanced.pay.description')}
       >
         <div className="grid gap-5">
-          {vietqr ? (
-            instruction.isPending ? (
+          {inFlight ? (
+            <p className="text-sm text-muted-foreground">{t('fundAdvanced.pay.qrHidden')}</p>
+          ) : vietqr ? (
+            instruction.isPending || instruction.isFetching ? (
               <Skeleton className="h-64 rounded-2xl" />
             ) : instruction.isError ? (
-              inFlight ? (
-                <p className="rounded-2xl bg-surface-muted px-4 py-3 text-sm text-muted-foreground">
-                  {t('fundAdvanced.pay.qrHidden')}
-                </p>
-              ) : (
-                <ErrorState error={instruction.error} onRetry={() => void instruction.refetch()} />
-              )
+              <ErrorState error={instruction.error} onRetry={() => void instruction.refetch()} />
             ) : (
               <section aria-label={t('fundAdvanced.pay.reference')} className="grid gap-3">
                 <div className="flex flex-col items-center gap-3 rounded-2xl bg-surface-muted p-4 sm:flex-row sm:items-start">
@@ -236,16 +233,18 @@ export function PaymentDialog({
             <Button variant="ghost" onClick={() => setOpen(false)}>
               {t('common.close')}
             </Button>
-            <Button
-              variant="outline"
-              onClick={onReport}
-              loading={reporting}
-              disabled={inFlight}
-              title={inFlight ? t('fundAdvanced.pay.reportBlocked') : undefined}
-            >
-              <Send aria-hidden="true" />
-              {t('fund.contributions.report')}
-            </Button>
+            {onReport && (
+              <Button
+                variant="outline"
+                onClick={onReport}
+                loading={reporting}
+                disabled={inFlight}
+                title={inFlight ? t('fundAdvanced.pay.reportBlocked') : undefined}
+              >
+                <Send aria-hidden="true" />
+                {t('fund.contributions.report')}
+              </Button>
+            )}
           </div>
         </div>
       </DialogContent>

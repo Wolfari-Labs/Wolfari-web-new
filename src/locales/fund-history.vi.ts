@@ -42,6 +42,7 @@ export const fundHistoryVi = {
     CREATE_CONTRIBUTION_REQUEST: 'Tạo đợt thu',
     UPDATE_CONTRIBUTION_REQUEST: 'Sửa đợt thu',
     UPDATE_CONTRIBUTION_AMOUNT: 'Sửa số tiền cần góp',
+    REISSUE_CONTRIBUTION: 'Cấp lại khoản góp',
     WAIVE_CONTRIBUTION: 'Miễn khoản góp',
     CANCEL_CONTRIBUTION: 'Huỷ khoản góp',
     REPORT_TRANSFER: 'Báo đã chuyển khoản',

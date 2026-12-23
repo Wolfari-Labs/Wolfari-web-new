@@ -14,6 +14,9 @@ import { useFundWrite } from '../queries';
 import { Money, Person, ReasonDialog, StatusChip } from './fund-shared';
 import { useFailureToast, type People } from '../fund-helpers';
 import { AttachReceipt, ReceiptViewer } from './receipts';
+import { ActionButton } from './advanced-shared';
+import { AdvancerField } from './fund-dialogs';
+import type { Membership } from '@/features/trips/trips-repository';
 
 const STATUS_TONE = {
   DRAFT: 'neutral',
@@ -25,6 +28,8 @@ const STATUS_TONE = {
 
 function ExpenseCard({
   tripId,
+  members,
+  open,
   expense,
   pendingSubmit,
   people,
@@ -32,6 +37,8 @@ function ExpenseCard({
   isOwner,
 }: {
   tripId: string;
+  members: Membership[];
+  open: boolean;
   expense: Expense;
   pendingSubmit: boolean;
   people: People;
@@ -41,6 +48,7 @@ function ExpenseCard({
   const { t } = useTranslation();
   const failed = useFailureToast();
   const [rejecting, setRejecting] = useState(false);
+  const [advancedBy, setAdvancedBy] = useState(expense.advanced_by_user_id ?? '');
   const act = useFundWrite(
     tripId,
     (repo, fund, input: { action: 'submit' | 'confirm' | 'reject' | 'delete'; reason?: string }) =>
@@ -49,6 +57,10 @@ function ExpenseCard({
   const category = categoryOf(expense);
   const Icon = category.icon;
   const mine = expense.created_by_user_id === people.me;
+  const actions = expense.available_actions;
+  const draft = open && expense.status === 'DRAFT' && !pendingSubmit;
+  const submitted = open && expense.status === 'SUBMITTED';
+  const short = Boolean(expense.shortfall_amount && expense.shortfall_amount !== '0');
   const run = (action: 'submit' | 'confirm' | 'delete') =>
     act.mutate(
       { action },
@@ -59,7 +71,7 @@ function ExpenseCard({
     );
 
   return (
-    <li className="relative flex flex-wrap items-center gap-4 rounded-[20px] border border-border bg-surface p-4 pt-6 shadow-[0_1px_2px_rgb(var(--shadow-color)/0.04)] sm:flex-nowrap sm:pt-4 sm:pl-5">
+    <li className="relative flex min-w-0 flex-wrap items-center gap-3 rounded-[20px] border border-border bg-surface p-4 pt-6 shadow-[0_1px_2px_rgb(var(--shadow-color)/0.04)] @min-[44rem]/ledger:gap-4 @min-[44rem]/ledger:pt-4 @min-[44rem]/ledger:pl-5">
       <span
         className={cn(
           'absolute -top-2.5 left-4 rounded-md px-2 py-0.5 text-[10px] font-extrabold tracking-[0.08em] uppercase',
@@ -71,8 +83,8 @@ function ExpenseCard({
       <span className={cn('grid size-12 shrink-0 place-items-center rounded-2xl', category.tone)}>
         <Icon className="size-5" aria-hidden="true" />
       </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[15px] font-bold text-ink">{expense.title}</p>
+      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        <p className="text-[15px] font-bold text-ink">{expense.title}</p>
         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
           <Person userId={expense.created_by_user_id} people={people} size="xs" />
           <span aria-hidden="true">·</span>
@@ -86,12 +98,32 @@ function ExpenseCard({
             {t('fund.expenses.rejectedBecause', { reason: expense.rejected_reason })}
           </p>
         )}
+        {expense.advanced_by_user_id && (
+          <p className="mt-1 text-xs text-muted-foreground">
+            {t('fundAdvanced.expense.advancedBy', {
+              name: people.name(expense.advanced_by_user_id),
+            })}
+          </p>
+        )}
+        {submitted && (short || expense.available_balance_after !== undefined) && (
+          <p
+            className={cn(
+              'mt-1 text-xs',
+              short ? 'font-semibold text-warning' : 'text-muted-foreground',
+            )}
+          >
+            {t(short ? 'fundAdvanced.expense.shortfall' : 'fundAdvanced.expense.balanceAfter')}{' '}
+            <Money
+              value={(short ? expense.shortfall_amount : expense.available_balance_after) ?? '0'}
+            />
+          </p>
+        )}
       </div>
-      <div className="flex items-center gap-2 sm:ml-auto">
+      <div className="ml-auto flex min-w-0 basis-full flex-wrap items-center justify-end gap-2 @min-[44rem]/ledger:max-w-[55%] @min-[44rem]/ledger:basis-auto [&_button]:max-w-full [&_button]:py-1.5 [&_button]:whitespace-normal">
         <Money
           value={expense.amount}
           className={cn(
-            'rounded-full border border-border px-3.5 py-1.5 text-[15px] font-extrabold text-ink',
+            'max-w-full rounded-full border border-border px-3.5 py-1.5 text-[15px] font-extrabold [overflow-wrap:anywhere] text-ink @max-[28rem]/ledger:mr-auto',
             expense.status === 'REJECTED' && 'text-muted-foreground line-through',
           )}
         />
@@ -100,9 +132,28 @@ function ExpenseCard({
             {t('fund.expenseForm.lockedDraft')}
           </span>
         )}
-        {expense.status === 'DRAFT' && !pendingSubmit && (mine || isOwner) && (
-          <>
-            <AttachReceipt tripId={tripId} expense={expense} />
+        {draft && (actions?.includes('UPDATE') ?? (mine || isOwner)) && (
+          <AttachReceipt tripId={tripId} expense={expense} />
+        )}
+        <div className="contents @max-[28rem]/ledger:order-last @max-[28rem]/ledger:flex @max-[28rem]/ledger:basis-full @max-[28rem]/ledger:flex-wrap @max-[28rem]/ledger:justify-end @max-[28rem]/ledger:gap-2 @max-[28rem]/ledger:empty:hidden">
+          {draft && members.length > 0 && (actions?.includes('UPDATE') ?? (mine || isOwner)) && (
+            <ActionButton
+              tripId={tripId}
+              label={t('fundAdvanced.expense.editAdvance')}
+              title={t('fundAdvanced.expense.editAdvance')}
+              description={expense.title}
+              done={t('fundAdvanced.expense.advanceSaved')}
+              ready={
+                advancedBy !== (expense.advanced_by_user_id ?? '') &&
+                (!advancedBy || members.some((member) => member.user_id === advancedBy))
+              }
+              onOpenChange={() => setAdvancedBy(expense.advanced_by_user_id ?? '')}
+              run={(repo, fund) => repo.setExpenseAdvancer(fund, expense, advancedBy || null)}
+            >
+              <AdvancerField members={members} value={advancedBy} onChange={setAdvancedBy} />
+            </ActionButton>
+          )}
+          {draft && (actions?.includes('SUBMIT') ?? (mine || isOwner)) && (
             <Button
               size="sm"
               variant="secondary"
@@ -112,23 +163,49 @@ function ExpenseCard({
               <Send aria-hidden="true" />
               {t('fund.expenses.submit')}
             </Button>
-            <button
-              type="button"
-              aria-label={t('fund.expenses.delete', { title: expense.title })}
-              onClick={() => run('delete')}
-              disabled={act.isPending}
-              className="grid size-9 place-items-center rounded-full text-muted-foreground hover:bg-danger-soft hover:text-danger"
-            >
-              <Trash2 className="size-4" aria-hidden="true" />
-            </button>
-          </>
+          )}
+        </div>
+        {draft && (actions?.includes('DELETE') ?? (mine || isOwner)) && (
+          <button
+            type="button"
+            aria-label={t('fund.expenses.delete', { title: expense.title })}
+            onClick={() => run('delete')}
+            disabled={act.isPending}
+            className="grid size-9 place-items-center rounded-full text-muted-foreground hover:bg-danger-soft hover:text-danger"
+          >
+            <Trash2 className="size-4" aria-hidden="true" />
+          </button>
         )}
-        {expense.status === 'SUBMITTED' && isHolder && (
-          <>
+        {submitted && actions?.includes('WITHDRAW') && (
+          <ActionButton
+            tripId={tripId}
+            label={t('fundAdvanced.expense.withdraw')}
+            title={t('fundAdvanced.expense.withdraw')}
+            description={t('fundAdvanced.expense.withdrawBody', { title: expense.title })}
+            done={t('fundAdvanced.expense.withdrawn')}
+            run={(repo, fund) => repo.expenseAction(fund, expense, 'withdraw')}
+          />
+        )}
+        {open && expense.status === 'CONFIRMED' && actions?.includes('REVERSE') && (
+          <ActionButton
+            tripId={tripId}
+            tone="danger"
+            label={t('fundAdvanced.expense.reverse')}
+            title={t('fundAdvanced.expense.reverse')}
+            reason={{ label: t('fundAdvanced.common.reason') }}
+            description={t('fundAdvanced.expense.reverseBody', { title: expense.title })}
+            done={t('fundAdvanced.expense.reversed')}
+            run={(repo, fund, reason) => repo.expenseAction(fund, expense, 'reverse', reason)}
+          />
+        )}
+        <div className="contents @max-[28rem]/ledger:flex @max-[28rem]/ledger:basis-full @max-[28rem]/ledger:flex-wrap @max-[28rem]/ledger:justify-end @max-[28rem]/ledger:gap-2 @max-[28rem]/ledger:empty:hidden">
+          {submitted && !short && (actions?.includes('CONFIRM') ?? isHolder) && (
             <Button size="sm" onClick={() => run('confirm')} loading={act.isPending}>
               <Check aria-hidden="true" />
               {t('fund.expenses.confirm')}
             </Button>
+          )}
+          {submitted && (actions?.includes('REJECT') ?? isHolder) && (
             <Button
               size="sm"
               variant="outline"
@@ -138,11 +215,11 @@ function ExpenseCard({
               <X aria-hidden="true" />
               {t('fund.expenses.reject')}
             </Button>
-          </>
-        )}
+          )}
+        </div>
       </div>
       <ReasonDialog
-        open={rejecting}
+        open={rejecting && submitted && (actions?.includes('REJECT') ?? isHolder)}
         onOpenChange={setRejecting}
         title={t('fund.expenses.rejectTitle', { title: expense.title })}
         pending={act.isPending}
@@ -159,6 +236,8 @@ function ExpenseCard({
 
 export function ExpenseList({
   tripId,
+  members = [],
+  open = true,
   recoveryKey,
   expenses,
   timeZone,
@@ -167,6 +246,8 @@ export function ExpenseList({
   isOwner,
 }: {
   tripId: string;
+  members?: Membership[];
+  open?: boolean;
   recoveryKey: string;
   expenses: Expense[];
   timeZone: string;
@@ -219,6 +300,8 @@ export function ExpenseList({
             <ul className="grid gap-4">
               {list.map((expense) => (
                 <ExpenseCard
+                  members={members}
+                  open={open}
                   key={expense.id}
                   pendingSubmit={expense.id === pendingDraft}
                   tripId={tripId}
