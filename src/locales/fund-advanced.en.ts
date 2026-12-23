@@ -262,6 +262,7 @@ export const fundAdvancedEn: Widen<typeof fundAdvancedVi> = {
         CONTRIBUTION_NOT_PAYABLE: 'Contribution no longer due',
         ALREADY_CONFIRMED: 'Contribution already confirmed',
         FUND_NOT_OPEN: 'Fund no longer open',
+        PREVIOUS_HOLDER_REVIEW_REQUIRED: 'Money went to the previous holder’s account',
         VERSION_LIMIT: 'Couldn’t match (version limit)',
       },
       direction: { IN: 'Money in', OUT: 'Money out' },

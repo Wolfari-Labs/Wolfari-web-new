@@ -257,6 +257,7 @@ export const fundAdvancedVi = {
         CONTRIBUTION_NOT_PAYABLE: 'Khoản góp không còn phải thu',
         ALREADY_CONFIRMED: 'Khoản góp đã được xác nhận',
         FUND_NOT_OPEN: 'Quỹ không còn mở',
+        PREVIOUS_HOLDER_REVIEW_REQUIRED: 'Tiền vào tài khoản của thủ quỹ cũ',
         VERSION_LIMIT: 'Không khớp được do phiên bản',
       },
       direction: { IN: 'Tiền vào', OUT: 'Tiền ra' },
