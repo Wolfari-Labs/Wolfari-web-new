@@ -1,18 +1,42 @@
-import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogActions, DialogContent } from '@/components/ui/dialog';
-import { Field, Textarea } from '@/components/ui/input';
-import { errorMessageKey } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
 import { isApiError } from '@/lib/api/client';
 import type { AdminUserDetail, UserAction } from './admin-repository';
-import { useAdminUserAction } from './queries';
+import { useAccountImpact, useAdminUserAction } from './queries';
+import { ReasonDialog } from './reason-dialog';
 
-const MIN = 10;
-const MAX = 500;
+/** What the lock leaves behind. An unread count is said to be unread, never shown as zero. */
+function LockImpact({ userId }: { userId: string }) {
+  const { t } = useTranslation();
+  const impact = useAccountImpact(userId, true);
+  const trips = impact.data?.owned_trips ?? null;
+  const funds = impact.data?.held_funds ?? null;
+  if (trips === 0 && funds === 0 && !impact.isFetching)
+    return <p className="text-sm text-muted-foreground">{t('admin.actions.lock.noImpact')}</p>;
+  return (
+    <div className="grid gap-1 rounded-md bg-warning-soft px-3.5 py-3 text-sm text-warning">
+      {impact.isFetching ? (
+        <p role="status">{t('admin.actions.lock.checking')}</p>
+      ) : (
+        <ul className="font-semibold">
+          <li>
+            {trips === null
+              ? t('admin.actions.lock.tripsUnknown')
+              : t('admin.actions.lock.trips', { count: trips })}
+          </li>
+          <li>
+            {funds === null
+              ? t('admin.actions.lock.fundsUnknown')
+              : t('admin.actions.lock.funds', { count: funds })}
+          </li>
+        </ul>
+      )}
+      <p>{t('admin.actions.lock.roles')}</p>
+    </div>
+  );
+}
 
-/** Names the account and the consequence, and asks why. The reason goes to the audit log. */
+/** Names the account and the consequence before an account changes. */
 export function UserActionDialog({
   user,
   action,
@@ -24,86 +48,37 @@ export function UserActionDialog({
 }) {
   const { t } = useTranslation();
   const mutation = useAdminUserAction();
-  // Opened from state, without a DialogTrigger, so the way back to the button is kept here.
-  const [opener] = useState(() => document.activeElement);
-  const [reason, setReason] = useState('');
-  const [tooShort, setTooShort] = useState(false);
-  const length = [...reason.trim()].length;
   const name = user.full_name;
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (length < MIN || length > MAX) return setTooShort(true);
-    mutation.mutate(
-      { user, action, reason: reason.trim() },
-      {
-        onSuccess: () => {
-          toast({ title: t(`admin.actions.${action}.done`, { name }), tone: 'success' });
-          onClose();
-        },
-        onError: (error) => {
-          // Someone changed the account meanwhile: show its new state and ask again from there.
-          if (!isApiError(error) || error.status !== 409) return;
-          toast({ title: t('admin.actions.conflict'), tone: 'error' });
-          onClose();
-        },
-      },
-    );
-  }
-
   return (
-    <Dialog open onOpenChange={(open) => !open && !mutation.isPending && onClose()}>
-      <DialogContent
-        title={t(`admin.actions.${action}.title`, { name })}
-        description={user.email}
-        closeDisabled={mutation.isPending}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          // After a change the button that opened this is replaced by another one.
-          const back = mutation.isSuccess ? document.getElementById('main') : opener;
-          if (back instanceof HTMLElement) back.focus();
-        }}
-      >
-        <form onSubmit={submit} className="grid gap-4" noValidate>
-          <p className="text-sm">{t(`admin.actions.${action}.effect`)}</p>
-          {action === 'lock' && (
-            <p className="rounded-md bg-warning-soft px-3.5 py-3 text-sm text-warning">
-              {t('admin.actions.lock.roles')}
-            </p>
-          )}
-          <Field
-            label={t('admin.actions.reason')}
-            hint={t('admin.actions.reasonHint', { length, max: MAX })}
-            error={tooShort && (length < MIN || length > MAX) && t('admin.actions.reasonError')}
-          >
-            {(control) => (
-              <Textarea
-                {...control}
-                required
-                value={reason}
-                onChange={(event) => setReason(event.target.value)}
-              />
-            )}
-          </Field>
-          {mutation.isError && (
-            <p role="alert" className="text-sm font-medium text-danger">
-              {t(errorMessageKey(mutation.error))}
-            </p>
-          )}
-          <DialogActions>
-            <Button variant="outline" disabled={mutation.isPending} onClick={onClose}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              type="submit"
-              variant={action === 'unlock' ? 'primary' : 'danger'}
-              loading={mutation.isPending}
-            >
-              {t(`admin.actions.${action}.confirm`)}
-            </Button>
-          </DialogActions>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <ReasonDialog
+      title={t(`admin.actions.${action}.title`, { name })}
+      description={user.email}
+      confirm={t(`admin.actions.${action}.confirm`)}
+      variant={action === 'unlock' ? 'primary' : 'danger'}
+      pending={mutation.isPending}
+      done={mutation.isSuccess}
+      error={mutation.error}
+      onClose={onClose}
+      onSubmit={(reason) =>
+        mutation.mutate(
+          { user, action, reason },
+          {
+            onSuccess: () => {
+              toast({ title: t(`admin.actions.${action}.done`, { name }), tone: 'success' });
+              onClose();
+            },
+            onError: (error) => {
+              // Someone changed the account meanwhile: show its new state and ask again from there.
+              if (!isApiError(error) || error.status !== 409) return;
+              toast({ title: t('admin.actions.conflict'), tone: 'error' });
+              onClose();
+            },
+          },
+        )
+      }
+    >
+      <p className="text-sm">{t(`admin.actions.${action}.effect`)}</p>
+      {action === 'lock' && <LockImpact userId={user.id} />}
+    </ReasonDialog>
   );
 }

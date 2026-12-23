@@ -1,11 +1,13 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ShieldCheck } from 'lucide-react';
+import { Search } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Badge, Skeleton } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/states';
 import { cn } from '@/lib/utils';
-import type { AdminUser, Page, UserStatus } from './admin-repository';
+import type { AdminUser, Page, TripStatus, UserStatus } from './admin-repository';
 
 export function PageHeader({
   title,
@@ -52,6 +54,59 @@ export function UserBadges({ user }: { user: Pick<AdminUser, 'status' | 'system_
         </Badge>
       )}
     </span>
+  );
+}
+
+const TRIP_TONE = {
+  ACTIVE: 'success',
+  ARCHIVED: 'neutral',
+  DELETED: 'danger',
+} as const satisfies Record<TripStatus, string>;
+
+export function TripBadge({ status }: { status: TripStatus }) {
+  const { t } = useTranslation();
+  return <Badge tone={TRIP_TONE[status]}>{t(`admin.trips.status.${status}`)}</Badge>;
+}
+
+/** Label and value pairs. */
+export function Facts({ items }: { items: [label: string, value: ReactNode][] }) {
+  return (
+    <dl className="grid grid-cols-1 gap-x-8 gap-y-4 p-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+      {items.map(([label, value]) => (
+        <div key={label} className="grid content-start gap-1">
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className="font-semibold break-words tabular-nums">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function SearchBox({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="relative w-full sm:w-80">
+      <Search
+        className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+        aria-hidden="true"
+      />
+      <Input
+        type="search"
+        maxLength={100}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        aria-label={label}
+        placeholder={label}
+        className="pl-9 text-sm"
+      />
+    </div>
   );
 }
 

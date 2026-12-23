@@ -2,6 +2,7 @@ import { ApiError } from '@/lib/api/client';
 import { foldText } from '@/features/trips/dashboard-model';
 import type {
   AdminRepository,
+  AdminTripDetail,
   AdminUserDetail,
   AuditAction,
   AuditEntry,
@@ -17,6 +18,12 @@ const USERS: [string, string, UserStatus, 'USER' | 'ADMIN', number, string][] = 
   ['Trịnh Quốc Việt', 'quocviet@example.com', 'LOCKED', 'USER', 0, '2026-09-10'],
   ['Hoàng Mai Chi', 'maichi@example.com', 'ACTIVE', 'USER', 3, '2026-10-02'],
   ['Lý Thanh Sơn', 'thanhson@example.com', 'ACTIVE', 'USER', 0, '2026-10-14'],
+];
+const TRIPS: [string, number, AdminTripDetail['status'], AdminTripDetail['fund_status']][] = [
+  ['Đà Lạt cuối năm', 2, 'ACTIVE', 'OPEN'],
+  ['Phú Quốc 4 ngày', 2, 'ACTIVE', 'UNAVAILABLE'],
+  ['Hà Giang mùa hoa', 3, 'ARCHIVED', 'CLOSED'],
+  ['Huế – Hội An', 5, 'DELETED', 'NONE'],
 ];
 const PAGE = 20;
 const mockId = (n: number) => `a0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -62,6 +69,29 @@ export function createMockAdminRepository(extraUsers = 24): AdminRepository {
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
   const operator = { type: 'USER' as const, id: mockId(1), name: 'Điều hành Wolfari' };
   let log: AuditEntry[] = [];
+  const trips = TRIPS.map(([name, owner, status, fund_status], i): AdminTripDetail => ({
+    id: `b0000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+    name,
+    start_at: `2027-0${i + 1}-10T00:00:00.000Z`,
+    end_at: `2027-0${i + 1}-14T00:00:00.000Z`,
+    timezone: 'Asia/Ho_Chi_Minh',
+    status,
+    owner_user_id: mockId(owner),
+    owner_name: USERS[owner - 1]?.[0] ?? null,
+    member_count: 4,
+    created_at: `2026-12-0${9 - i}T03:00:00.000Z`,
+    plan_edit_policy: 'OWNER_ONLY',
+    plan_version: 5,
+    closing: false,
+    activity_count: 2,
+    pending_invitations: 1,
+    updated_at: '2026-12-20T03:00:00.000Z',
+    archived_at: status === 'ARCHIVED' ? '2026-12-20T03:00:00.000Z' : null,
+    deleted_at: status === 'DELETED' ? '2026-12-20T03:00:00.000Z' : null,
+    operation: null,
+    fund_status,
+  }));
+  const views: { trip: AuditEntry[]; finance: AuditEntry[] } = { trip: [], finance: [] };
   const write = (action: AuditAction, user: AdminUserDetail, reason: string, at = new Date()) => {
     log = [
       {
@@ -96,6 +126,11 @@ export function createMockAdminRepository(extraUsers = 24): AdminRepository {
           active: count((user) => user.status === 'ACTIVE'),
           locked: count((user) => user.status === 'LOCKED'),
           unverified: count((user) => user.status === 'ACTIVE' && !user.email_verified_at),
+          new_last_7_days: 0,
+        },
+        trips: {
+          active: trips.filter((trip) => trip.status === 'ACTIVE').length,
+          archived: trips.filter((trip) => trip.status === 'ARCHIVED').length,
           new_last_7_days: 0,
         },
         services: {
@@ -147,8 +182,108 @@ export function createMockAdminRepository(extraUsers = 24): AdminRepository {
       );
       return structuredClone(next);
     },
+    async impact(userId) {
+      const owned = trips.filter(
+        (trip) => trip.owner_user_id === userId && trip.status === 'ACTIVE',
+      );
+      return {
+        owned_trips: owned.length,
+        held_funds: owned.filter((trip) => trip.fund_status === 'OPEN').length,
+      };
+    },
+    async trips({ q = '', status, member_user_id }, cursor) {
+      const wanted = foldText(q.trim());
+      return page(
+        trips.filter(
+          (trip) =>
+            (!status || trip.status === status) &&
+            (!member_user_id || trip.owner_user_id === member_user_id) &&
+            (foldText(trip.name).includes(wanted) || trip.id === wanted),
+        ),
+        cursor,
+      );
+    },
+    async trip(id) {
+      return structuredClone(
+        trips.find((trip) => trip.id === id) ?? fail(404, 'RESOURCE_NOT_FOUND'),
+      );
+    },
+    async supportView(tripId, scope, reason) {
+      const trip = await this.trip(tripId);
+      if ([...reason.trim()].length < 10) return fail(400, 'VALIDATION_FAILED');
+      if (scope === 'FINANCE' && trip.fund_status === 'NONE')
+        return fail(404, 'RESOURCE_NOT_FOUND');
+      if (scope === 'FINANCE' && trip.fund_status === 'UNAVAILABLE')
+        return fail(503, 'SERVICE_UNAVAILABLE');
+      const service = scope === 'PLAN' ? 'trip' : 'finance';
+      views[service].unshift({
+        id: crypto.randomUUID(),
+        action: 'ADMIN_SUPPORT_VIEWED',
+        target: { type: 'TRIP', id: trip.id, name: service === 'trip' ? trip.name : null },
+        actor: operator,
+        reason: reason.trim(),
+        correlation_id: crypto.randomUUID(),
+        occurred_at: new Date().toISOString(),
+      });
+      const owner = { user_id: trip.owner_user_id ?? '', name: trip.owner_name };
+      if (scope === 'PLAN')
+        return {
+          scope,
+          members: [{ ...owner, role: 'OWNER', joined_at: trip.created_at }],
+          activities: ['Chợ đêm', 'Hồ Xuân Hương'].map((title, i) => ({
+            id: mockId(900 + i),
+            title,
+            status: 'TODO',
+            starts_at: `2027-01-1${i}T12:00:00.000Z`,
+            ends_at: `2027-01-1${i}T14:00:00.000Z`,
+            scheduled_date: null,
+            location_name: null,
+          })),
+          truncated: false,
+        };
+      return {
+        scope,
+        fund: {
+          status: 'OPEN',
+          holder_user_id: owner.user_id,
+          holder_name: owner.name,
+          budget_amount: '8000000',
+          current_balance: '1500000',
+          created_at: trip.created_at,
+          closed_at: null,
+        },
+        destinations: [
+          {
+            destination_type: 'VIETQR',
+            bank_code: 'VCB',
+            account_masked: '••••4556',
+            is_default: true,
+            active: true,
+            confirmed: true,
+          },
+        ],
+        contributions: [
+          { status: 'CONFIRMED', count: 3, amount: '1500000' },
+          { status: 'PENDING', count: 1, amount: '500000' },
+        ],
+        transactions: [
+          {
+            id: mockId(950),
+            direction: 'IN',
+            transaction_type: 'CONTRIBUTION',
+            amount: '1500000',
+            balance_after: '1500000',
+            actor_user_id: owner.user_id,
+            actor_name: owner.name,
+            created_at: '2026-12-15T03:00:00.000Z',
+          },
+        ],
+        truncated: false,
+      };
+    },
     async audit(filter, cursor) {
-      const found = log.filter(
+      const service = filter.service ?? 'identity';
+      const found = (service === 'identity' ? log : views[service]).filter(
         (entry) =>
           (!filter.action || entry.action === filter.action) &&
           (!filter.target_id || entry.target.id === filter.target_id) &&

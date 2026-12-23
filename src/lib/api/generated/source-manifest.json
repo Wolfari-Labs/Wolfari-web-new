@@ -1,8 +1,8 @@
 {
   "admin": {
     "source": "Wolfari-backend/docs/api/admin.openapi.json",
-    "sha256": "05b655a73e454438e30c8dac1ad59246c1d5631a51f37108698eb1822ba74f30",
-    "ref_label": "working-tree-13082e5000eedbb9"
+    "sha256": "fef67138b3553530a7daa86c380642d0fc5164c29054fb535534122516a6c179",
+    "ref_label": "working-tree-3a1db0657b79b75a"
   },
   "dresscode": {
     "source": "Wolfari-backend/docs/api/dresscode.openapi.json",

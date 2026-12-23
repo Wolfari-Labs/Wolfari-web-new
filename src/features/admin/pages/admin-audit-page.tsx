@@ -14,6 +14,8 @@ const ACTIONS = [
   'ADMIN_REVOKED',
 ] as const satisfies AuditAction[];
 
+const SERVICES = ['identity', 'trip', 'finance'] as const;
+
 /** A day in Vietnam; `after` moves to the next midnight, because `to` is exclusive. */
 function midnight(day: string | null, after = 0): string | undefined {
   if (!day || !/^\d{4}-\d\d-\d\d$/.test(day)) return undefined;
@@ -24,10 +26,13 @@ function midnight(day: string | null, after = 0): string | undefined {
 export function AdminAuditPage() {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
-  const action = ACTIONS.find((value) => value === params.get('action'));
+  const service = SERVICES.find((value) => value === params.get('service')) ?? 'identity';
+  const action =
+    service === 'identity' ? ACTIONS.find((value) => value === params.get('action')) : undefined;
   const from = midnight(params.get('from'));
   const to = midnight(params.get('to'), 1);
   const filter: AuditFilter = {
+    service,
     ...(action ? { action } : {}),
     ...(from ? { from } : {}),
     ...(to ? { to } : {}),
@@ -48,20 +53,36 @@ export function AdminAuditPage() {
       <Panel aria-label={t('admin.audit.title')}>
         <div className="flex flex-wrap items-end gap-3 border-b border-border p-4">
           <div className="grid w-full gap-1.5 sm:w-auto">
-            <Label htmlFor="audit-action">{t('admin.audit.columns.action')}</Label>
+            <Label htmlFor="audit-service">{t('admin.audit.log')}</Label>
             <Select
-              id="audit-action"
-              value={action ?? ''}
-              onChange={(event) => set('action', event.target.value)}
+              id="audit-service"
+              value={service}
+              onChange={(event) => set('service', event.target.value)}
             >
-              <option value="">{t('admin.audit.anyAction')}</option>
-              {ACTIONS.map((value) => (
+              {SERVICES.map((value) => (
                 <option key={value} value={value}>
-                  {t(`admin.audit.actions.${value}`)}
+                  {t(`admin.audit.logs.${value}`)}
                 </option>
               ))}
             </Select>
           </div>
+          {service === 'identity' && (
+            <div className="grid w-full gap-1.5 sm:w-auto">
+              <Label htmlFor="audit-action">{t('admin.audit.columns.action')}</Label>
+              <Select
+                id="audit-action"
+                value={action ?? ''}
+                onChange={(event) => set('action', event.target.value)}
+              >
+                <option value="">{t('admin.audit.anyAction')}</option>
+                {ACTIONS.map((value) => (
+                  <option key={value} value={value}>
+                    {t(`admin.audit.actions.${value}`)}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
           {(['from', 'to'] as const).map((key) => (
             <div key={key} className="grid gap-1.5">
               <Label htmlFor={`audit-${key}`}>{t(`admin.audit.${key}`)}</Label>

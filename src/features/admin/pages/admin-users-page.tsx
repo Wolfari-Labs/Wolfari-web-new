@@ -1,10 +1,8 @@
-import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Search } from '@/components/brand/icons';
-import { Input } from '@/components/ui/input';
 import type { UserFilter, UserStatus } from '../admin-repository';
-import { cell, PagedTable, PageHeader, Panel, Select, UserBadges } from '../components';
+import { cell, PagedTable, PageHeader, Panel, SearchBox, Select, UserBadges } from '../components';
+import { useUrlFilters } from '../use-url-filters';
 import { useWhen } from '../use-when';
 import { useAdminUsers } from '../queries';
 
@@ -18,35 +16,8 @@ const STATUSES = [
 export function AdminUsersPage() {
   const { t } = useTranslation();
   const when = useWhen();
-  const [params, setParams] = useSearchParams();
-  const q = (params.get('q') ?? '').slice(0, 100);
+  const { params, q, text, setText, setFilter } = useUrlFilters();
   const status = STATUSES.find((value) => value === params.get('status'));
-  const [text, setText] = useState(q);
-  // Back and forward change the URL from outside the box.
-  const [seen, setSeen] = useState(q);
-  if (seen !== q) {
-    setSeen(q);
-    if (text.trim() !== q) setText(q);
-  }
-
-  const setFilter = (key: 'q' | 'status', value: string) =>
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        if (value) next.set(key, value);
-        else next.delete(key);
-        return next;
-      },
-      { replace: true },
-    );
-  useEffect(() => {
-    if (text.trim() === q) return;
-    const timer = setTimeout(() => setFilter('q', text.trim()), 300);
-    return () => clearTimeout(timer);
-    // Only typing starts the delay.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text]);
-
   const filter: UserFilter = { ...(q ? { q } : {}), ...(status ? { status } : {}) };
   const users = useAdminUsers(filter);
   return (
@@ -54,21 +25,7 @@ export function AdminUsersPage() {
       <PageHeader title={t('admin.users.title')} body={t('admin.users.body')} />
       <Panel aria-label={t('admin.users.title')}>
         <div className="flex flex-wrap gap-3 border-b border-border p-4">
-          <div className="relative w-full sm:w-80">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <Input
-              type="search"
-              maxLength={100}
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              aria-label={t('admin.users.search')}
-              placeholder={t('admin.users.search')}
-              className="pl-9 text-sm"
-            />
-          </div>
+          <SearchBox label={t('admin.users.search')} value={text} onChange={setText} />
           <Select
             aria-label={t('admin.users.filter')}
             value={status ?? ''}

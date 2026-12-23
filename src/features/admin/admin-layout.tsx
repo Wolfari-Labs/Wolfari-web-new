@@ -9,6 +9,7 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Route,
   X,
 } from 'lucide-react';
 import { Users } from '@/components/brand/icons';
@@ -24,7 +25,13 @@ import { cn } from '@/lib/utils';
 // Only sections with a real API appear here.
 const GROUPS = [
   { id: 'home', items: [{ id: 'overview', to: '/admin', icon: LayoutDashboard }] },
-  { id: 'manage', items: [{ id: 'users', to: '/admin/users', icon: Users }] },
+  {
+    id: 'manage',
+    items: [
+      { id: 'users', to: '/admin/users', icon: Users },
+      { id: 'trips', to: '/admin/trips', icon: Route },
+    ],
+  },
   { id: 'operate', items: [{ id: 'audit', to: '/admin/audit', icon: History }] },
 ] as const;
 const COLLAPSED_KEY = 'wolfari.admin.collapsed';
@@ -95,9 +102,11 @@ export function AdminLayout() {
   const [drawer, setDrawer] = useState(false);
   const section = pathname.startsWith('/admin/users')
     ? 'users'
-    : pathname.startsWith('/admin/audit')
-      ? 'audit'
-      : 'overview';
+    : pathname.startsWith('/admin/trips')
+      ? 'trips'
+      : pathname.startsWith('/admin/audit')
+        ? 'audit'
+        : 'overview';
   const sectionName = t(`admin.nav_items.${section}`);
 
   useEffect(() => {

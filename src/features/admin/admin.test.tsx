@@ -115,7 +115,9 @@ describe('admin console', () => {
 
     await user.keyboard('{Enter}');
     dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/trưởng nhóm hoặc người giữ quỹ/)).toBeVisible();
+    expect(within(dialog).getByText(/Vai trò trưởng nhóm, người giữ quỹ/)).toBeVisible();
+    expect(await within(dialog).findByText('Đang làm trưởng nhóm 2 chuyến đang mở.')).toBeVisible();
+    expect(within(dialog).getByText('Đang giữ 1 quỹ chưa đóng.')).toBeVisible();
     const reason = within(dialog).getByRole('textbox', { name: 'Lý do' });
     await user.type(reason, 'ngắn');
     await user.click(within(dialog).getByRole('button', { name: 'Khoá tài khoản' }));
@@ -162,6 +164,67 @@ describe('admin console', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Đăng xuất mọi thiết bị' }));
     expect(await within(dialog).findByRole('alert')).toBeVisible();
     expect(within(dialog).getByRole('textbox')).toHaveValue(REASON);
+  });
+
+  it('AD-09 says a count could not be read instead of showing zero', async () => {
+    const admin = createMockAdminRepository();
+    vi.spyOn(admin, 'impact').mockResolvedValue({ owned_trips: 0, held_funds: null });
+    const [target] = (await admin.users({ q: 'maichi' })).items;
+    const user = open(`/admin/users/${target!.id}`, admin);
+    await user.click(await screen.findByRole('button', { name: 'Khoá tài khoản' }, LONG));
+    expect(await screen.findByText('Không lấy được số quỹ họ giữ.')).toBeVisible();
+    expect(screen.getByText('Đang làm trưởng nhóm 0 chuyến đang mở.')).toBeVisible();
+  });
+
+  it('AD-10/11 opens trip data only after a reason, hides it again and lists the view', async () => {
+    const admin = createMockAdminRepository();
+    const supportView = vi.spyOn(admin, 'supportView');
+    const user = open('/admin/trips', admin);
+    await user.type(await screen.findByRole('searchbox', undefined, LONG), 'da lat');
+    await waitFor(() => expect(window.location.search).toBe('?q=da+lat'));
+    await user.click(await screen.findByRole('link', { name: 'Đà Lạt cuối năm' }));
+
+    const button = await screen.findByRole('button', { name: 'Xem quỹ' }, LONG);
+    expect(screen.queryByText(/1\.500\.000/)).not.toBeInTheDocument();
+    await user.click(button);
+    const dialog = await screen.findByRole('dialog', { name: 'Xem quỹ' });
+    await user.click(within(dialog).getByRole('button', { name: 'Mở dữ liệu' }));
+    expect(supportView).not.toHaveBeenCalled();
+    await user.type(within(dialog).getByRole('textbox'), REASON);
+    await user.click(within(dialog).getByRole('button', { name: 'Mở dữ liệu' }));
+    expect(await screen.findByRole('heading', { name: 'Xem hỗ trợ: Quỹ' })).toBeVisible();
+    expect(screen.getByText('VCB ••••4556')).toBeVisible();
+    expect(screen.getAllByText(/1\.500\.000/).length).toBeGreaterThan(0);
+    expect(supportView).toHaveBeenCalledTimes(1);
+    expect(window.location.href).not.toContain('reason');
+    await user.click(screen.getByRole('button', { name: 'Ẩn dữ liệu' }));
+    expect(screen.queryByText('VCB ••••4556')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: 'Nhật ký' }));
+    await user.selectOptions(
+      await screen.findByLabelText('Loại nhật ký', undefined, LONG),
+      'finance',
+    );
+    expect(await screen.findByText(REASON)).toBeVisible();
+    expect(screen.queryByLabelText('Thao tác')).not.toBeInTheDocument();
+  });
+
+  it('keeps the typed reason when a support view fails and offers no fund view without a fund', async () => {
+    const admin = createMockAdminRepository();
+    const { items } = await admin.trips({});
+    const user = open(`/admin/trips/${items[1]!.id}`, admin);
+    expect(await screen.findByText('Không lấy được', undefined, LONG)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Xem quỹ' }));
+    const dialog = screen.getByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox'), REASON);
+    await user.click(within(dialog).getByRole('button', { name: 'Mở dữ liệu' }));
+    expect(await within(dialog).findByRole('alert')).toBeVisible();
+    expect(within(dialog).getByRole('textbox')).toHaveValue(REASON);
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('link', { name: 'Danh sách chuyến đi' }));
+    await user.click(await screen.findByRole('link', { name: 'Huế – Hội An' }, LONG));
+    expect(await screen.findByText('Chưa có quỹ', undefined, LONG)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Xem quỹ' })).not.toBeInTheDocument();
   });
 
   it('AD-17 prints hostile text as text and keeps log filters in the URL', async () => {

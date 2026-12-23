@@ -8,7 +8,7 @@ import { Skeleton } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/states';
 import type { UserAction } from '../admin-repository';
 import { AuditTable } from '../audit-table';
-import { PageHeader, Panel, UserBadges } from '../components';
+import { Facts, PageHeader, Panel, UserBadges } from '../components';
 import { useWhen } from '../use-when';
 import { useAdminUser } from '../queries';
 import { UserActionDialog } from '../user-action-dialog';
@@ -73,8 +73,8 @@ export function AdminUserPage() {
                   {t('admin.user.adminNote')}
                 </p>
               )}
-              <dl className="grid grid-cols-1 gap-x-8 gap-y-4 p-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
-                {[
+              <Facts
+                items={[
                   [t('admin.user.status'), <UserBadges key="status" user={user} />],
                   [
                     t('admin.user.email'),
@@ -89,13 +89,18 @@ export function AdminUserPage() {
                     t('admin.user.lastActive'),
                     user.last_active_at ? when(user.last_active_at) : t('admin.user.never'),
                   ],
-                ].map(([label, value]) => (
-                  <div key={String(label)} className="grid content-start gap-1">
-                    <dt className="text-muted-foreground">{label}</dt>
-                    <dd className="font-semibold tabular-nums">{value}</dd>
-                  </div>
-                ))}
-              </dl>
+                  [
+                    t('admin.nav_items.trips'),
+                    <Link
+                      key="trips"
+                      to={`/admin/trips?member=${user.id}`}
+                      className="underline underline-offset-4"
+                    >
+                      {t('admin.user.trips')}
+                    </Link>,
+                  ],
+                ]}
+              />
             </Panel>
             <Panel aria-labelledby="admin-user-history">
               <h2 id="admin-user-history" className="px-4 pt-4 pb-3 text-base font-bold text-ink">

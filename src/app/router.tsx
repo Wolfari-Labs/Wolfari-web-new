@@ -206,6 +206,20 @@ export const routes: RouteObject[] = [
                       ),
                     },
                     {
+                      path: 'trips',
+                      ...lazyPage(
+                        () => import('@/features/admin/pages/admin-trips-page'),
+                        'AdminTripsPage',
+                      ),
+                    },
+                    {
+                      path: 'trips/:tripId',
+                      ...lazyPage(
+                        () => import('@/features/admin/pages/admin-trip-page'),
+                        'AdminTripPage',
+                      ),
+                    },
+                    {
                       path: 'audit',
                       ...lazyPage(
                         () => import('@/features/admin/pages/admin-audit-page'),

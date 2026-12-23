@@ -28,14 +28,16 @@ export function AuditTable({ filter, empty }: { filter: AuditFilter; empty: stri
           <td className={`${cell} align-top`}>
             <span className="block font-semibold">{t(`admin.audit.actions.${entry.action}`)}</span>
             <Link
-              to={`/admin/users/${entry.target.id}`}
+              to={`/admin/${entry.target.type === 'TRIP' ? 'trips' : 'users'}/${entry.target.id}`}
               className="text-muted-foreground underline underline-offset-4 hover:text-foreground"
             >
               {entry.target.name ?? entry.target.id}
             </Link>
           </td>
           <td className={`${cell} align-top`}>
-            {entry.actor.type === 'SYSTEM' ? t('admin.audit.server') : entry.actor.name}
+            {entry.actor.type === 'SYSTEM'
+              ? t('admin.audit.server')
+              : (entry.actor.name ?? entry.actor.id)}
           </td>
           <td className={`${cell} max-w-md align-top`}>
             <span className="block break-words whitespace-pre-wrap">{entry.reason}</span>

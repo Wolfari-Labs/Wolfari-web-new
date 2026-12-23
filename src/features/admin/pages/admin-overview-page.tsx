@@ -14,6 +14,7 @@ export function AdminOverviewPage() {
   const overview = useAdminOverview();
   const format = new Intl.NumberFormat(intlLocale(i18n.language));
   const users = overview.data?.users;
+  const trips = overview.data?.trips;
   const tiles = users
     ? [
         { id: 'total', value: users.total, to: '/admin/users' },
@@ -21,6 +22,13 @@ export function AdminOverviewPage() {
         { id: 'locked', value: users.locked, to: '/admin/users?status=LOCKED' },
         { id: 'unverified', value: users.unverified },
         { id: 'new_last_7_days', value: users.new_last_7_days },
+        { id: 'trips_active', value: trips?.active ?? null, to: '/admin/trips?status=ACTIVE' },
+        {
+          id: 'trips_archived',
+          value: trips?.archived ?? null,
+          to: '/admin/trips?status=ARCHIVED',
+        },
+        { id: 'trips_new', value: trips?.new_last_7_days ?? null },
       ]
     : [];
   return (
@@ -37,7 +45,7 @@ export function AdminOverviewPage() {
         <div className="grid gap-6">
           <ul
             aria-label={t('admin.overview.users')}
-            className="grid grid-cols-2 gap-3 xl:grid-cols-5"
+            className="grid grid-cols-2 gap-3 lg:grid-cols-4"
           >
             {tiles.map(({ id, value, to }) => {
               const content = (
@@ -46,7 +54,13 @@ export function AdminOverviewPage() {
                     {t(`admin.overview.tiles.${id as 'total'}`)}
                   </span>
                   <span className="text-3xl font-extrabold tracking-[-0.02em] text-ink tabular-nums">
-                    {format.format(value)}
+                    {value === null ? (
+                      <span className="text-sm font-semibold tracking-normal text-danger">
+                        {t('admin.overview.unread')}
+                      </span>
+                    ) : (
+                      format.format(value)
+                    )}
                   </span>
                 </>
               );
