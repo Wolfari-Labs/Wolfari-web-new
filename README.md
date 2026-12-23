@@ -65,7 +65,7 @@ With a matching Backend checkout alongside Web, run `corepack pnpm run gen:api -
 
 ### What ships
 
-The API build goes to `dist/`. The separate `corepack pnpm run build:mock` target writes `dist-mock/`. Tasks, AI Planner, Discover, public sharing and Admin are [demo-only](src/lib/config.ts). Google sign-in and payment or fare providers depend on configuration. Check provider availability against your own Gateway before testing either flow.
+The API build goes to `dist/`. The separate `corepack pnpm run build:mock` target writes `dist-mock/`. Tasks, AI Planner, Discover and public sharing are [demo-only](src/lib/config.ts). Google sign-in and payment or fare providers depend on configuration. Check provider availability against your own Gateway before testing either flow. The operator console is a separate app, [web-admin](https://github.com/Wolfari-Labs/web-admin).
 
 [Web CI](.github/workflows/ci.yml) checks both builds. Releases pair the API build with Backend. See [contributing and release notes](docs/readme/DEVELOPMENT.md) and [README media](docs/readme/MAINTENANCE.md).
 

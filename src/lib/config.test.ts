@@ -16,7 +16,7 @@ describe('readConfig', () => {
   it('uses the real API by default with every mock-only feature off', () => {
     expect(readConfig({})).toEqual({
       dataMode: 'api',
-      features: { tasks: false, aiPlanner: false, discover: false, share: false, admin: false },
+      features: { tasks: false, aiPlanner: false, discover: false, share: false },
       travelDss: { optimize: false, validate: false },
     });
   });
@@ -46,7 +46,6 @@ describe('readConfig', () => {
       aiPlanner: true,
       discover: true,
       share: true,
-      admin: true,
     });
     expect(readConfig({ VITE_FEATURE_DISCOVER: 'true' }).features.discover).toBe(false);
   });

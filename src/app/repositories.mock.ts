@@ -8,7 +8,6 @@ import { createMockAccountRepository } from '@/features/account/account-reposito
 import { createMockWeatherRepository } from '@/features/weather/weather-repository.mock';
 import { createMockPriceWatchRepository } from '@/features/price-watch/price-watch-repository.mock';
 import { createMockTasksRepository } from '@/features/tasks/tasks-repository.mock';
-import { createMockAdminRepository } from '@/features/admin/admin-repository.mock';
 import { createMockDresscodeRepository } from '@/features/dresscode/dresscode-repository.mock';
 import { createLocalShareRepository } from '@/features/share/share-repository';
 
@@ -28,6 +27,5 @@ export function createMockRepositories(storage?: Storage): Repositories {
     priceWatch: createMockPriceWatchRepository(),
     tasks: createMockTasksRepository(),
     share: createLocalShareRepository({ trips, plan, storage }),
-    admin: createMockAdminRepository(),
   };
 }

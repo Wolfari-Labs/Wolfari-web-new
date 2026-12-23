@@ -1,7 +1,7 @@
 export type DataMode = 'api' | 'mock';
 
 /** Features with no backend yet: they only ever run on local mock data. */
-export type MockOnlyFeature = 'tasks' | 'aiPlanner' | 'discover' | 'share' | 'admin';
+export type MockOnlyFeature = 'tasks' | 'aiPlanner' | 'discover' | 'share';
 
 interface Env {
   readonly VITE_GOOGLE_OAUTH_CLIENT_ID?: string;
@@ -12,7 +12,6 @@ interface Env {
   readonly VITE_FEATURE_AI_PLANNER?: string;
   readonly VITE_FEATURE_DISCOVER?: string;
   readonly VITE_FEATURE_SHARE?: string;
-  readonly VITE_FEATURE_ADMIN?: string;
 }
 
 const FLAG_KEYS: Record<MockOnlyFeature, keyof Env> = {
@@ -20,7 +19,6 @@ const FLAG_KEYS: Record<MockOnlyFeature, keyof Env> = {
   aiPlanner: 'VITE_FEATURE_AI_PLANNER',
   discover: 'VITE_FEATURE_DISCOVER',
   share: 'VITE_FEATURE_SHARE',
-  admin: 'VITE_FEATURE_ADMIN',
 };
 
 function flag(value: string | undefined, fallback: boolean) {
@@ -69,7 +67,6 @@ export const config: AppConfig = readConfig({
         VITE_FEATURE_AI_PLANNER: import.meta.env.VITE_FEATURE_AI_PLANNER,
         VITE_FEATURE_DISCOVER: import.meta.env.VITE_FEATURE_DISCOVER,
         VITE_FEATURE_SHARE: import.meta.env.VITE_FEATURE_SHARE,
-        VITE_FEATURE_ADMIN: import.meta.env.VITE_FEATURE_ADMIN,
       }
     : {}),
 });

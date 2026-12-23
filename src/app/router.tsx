@@ -165,27 +165,6 @@ export const routes: RouteObject[] = [
           { path: '*', element: <NotFoundPage /> },
         ],
       },
-      // The operator console: mock data only while the backend has no admin API.
-      ...(__WOLFARI_DEMO__ && config.features.admin
-        ? [
-            {
-              path: 'admin',
-              element: (
-                <RequireAuth>
-                  <VerificationGate>
-                    <AppLayout />
-                  </VerificationGate>
-                </RequireAuth>
-              ),
-              children: [
-                {
-                  index: true,
-                  ...lazyPage(() => import('@/features/admin/pages/admin-page'), 'AdminPage'),
-                },
-              ],
-            },
-          ]
-        : []),
     ],
   },
 ];

@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { LogOut, ShieldCheck, Sun } from 'lucide-react';
+import { LogOut, Sun } from 'lucide-react';
 import {
   Bell,
   CalendarDays,
@@ -75,12 +75,6 @@ export function AccountMenu() {
           <Settings aria-hidden="true" />
           {t('nav.settings')}
         </DropdownMenuItem>
-        {config.features.admin && (
-          <DropdownMenuItem onSelect={() => navigate('/admin')}>
-            <ShieldCheck aria-hidden="true" />
-            {t('admin.nav')}
-          </DropdownMenuItem>
-        )}
         <DropdownMenuSeparator />
         <DropdownMenuLabel>{t('language.label')}</DropdownMenuLabel>
         <DropdownMenuRadioGroup
