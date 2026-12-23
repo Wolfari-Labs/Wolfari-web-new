@@ -14,12 +14,12 @@ Set the Gateway's `WEB_ORIGIN` to the exact Web origin. Use `corepack pnpm dev` 
 
 ## Environment
 
-| Variable                                                                                                             | Default                             | Purpose                                                                                             |
-| -------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `VITE_DATA_MODE`                                                                                                     | `api`                               | `api` uses the Gateway; `mock` uses in-memory sample data                                           |
-| `VITE_API_PROXY_TARGET`                                                                                              | `http://127.0.0.1:3000`             | Where `corepack pnpm run dev` / `preview` forward `/api`                                            |
-| `VITE_FEATURE_TASKS`, `VITE_FEATURE_AI_PLANNER`, `VITE_FEATURE_DISCOVER`, `VITE_FEATURE_SHARE`, `VITE_FEATURE_ADMIN` | off                                 | Demo-only controls. Enabled by default in explicit mock mode. API builds reject enabled demo flags. |
-| `VITE_REQUIRE_VERIFIED_EMAIL`                                                                                        | `false` locally, `true` for release | Hold protected pages and invitation previews until email verification.                              |
+| Variable                                                                                       | Default                             | Purpose                                                                                             |
+| ---------------------------------------------------------------------------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `VITE_DATA_MODE`                                                                               | `api`                               | `api` uses the Gateway; `mock` uses in-memory sample data                                           |
+| `VITE_API_PROXY_TARGET`                                                                        | `http://127.0.0.1:3000`             | Where `corepack pnpm run dev` / `preview` forward `/api`                                            |
+| `VITE_FEATURE_TASKS`, `VITE_FEATURE_AI_PLANNER`, `VITE_FEATURE_DISCOVER`, `VITE_FEATURE_SHARE` | off                                 | Demo-only controls. Enabled by default in explicit mock mode. API builds reject enabled demo flags. |
+| `VITE_REQUIRE_VERIFIED_EMAIL`                                                                  | `false` locally, `true` for release | Hold protected pages and invitation previews until email verification.                              |
 
 Everything prefixed `VITE_` is bundled into the browser, so never put secrets in these files. `.env.local` is git-ignored.
 
@@ -59,7 +59,7 @@ src/
 
 ### Data layer
 
-Production features use Gateway repositories. Offline fixtures are loaded in explicit mock mode. `src/app/repositories.tsx` picks one from `VITE_DATA_MODE`. The API bundle excludes Tasks, AI Planner, Discover, public Share and Admin. Google sign-in is optional in the API build. Browser push registration is unavailable in this release. Mobile notification preferences remain separate.
+Production features use Gateway repositories. Offline fixtures are loaded in explicit mock mode. `src/app/repositories.tsx` picks one from `VITE_DATA_MODE`. The API bundle excludes Tasks, AI Planner, Discover and public Share. Google sign-in is optional in the API build. Browser push registration is unavailable in this release. Mobile notification preferences remain separate.
 
 ### Check the OpenAPI types
 

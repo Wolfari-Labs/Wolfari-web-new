@@ -10,7 +10,6 @@ import { tasksVi } from './tasks.vi';
 import { autoPlanVi } from './auto-plan.vi';
 import { discoverVi } from './discover.vi';
 import { shareVi } from './share.vi';
-import { adminVi } from './admin.vi';
 
 /** Vietnamese is the default language and the source of truth for translation keys. */
 export const vi = {
@@ -1385,7 +1384,6 @@ export const vi = {
   autoPlan: autoPlanVi,
   discover: discoverVi,
   share: shareVi,
-  admin: adminVi,
   footer: {
     rights: '© {{year}} Wolfari. Dự án học tập.',
   },

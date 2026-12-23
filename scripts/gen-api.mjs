@@ -21,6 +21,8 @@ if (args.some((arg) => arg !== '--check' && arg !== onlyArg) || (only && !only.l
   throw new Error('Usage: node scripts/gen-api.mjs [--check] [--only=trip-core,plan]');
 const available = (await readdir(specs))
   .filter((name) => /\.openapi\.(json|ya?ml)$/.test(name))
+  // The operator console and its contract live in Wolfari-Labs/web-admin.
+  .filter((name) => name !== 'admin.openapi.json')
   .sort();
 const files = only
   ? available.filter((name) => only.includes(name.replace(/\.openapi\.(json|ya?ml)$/, '')))

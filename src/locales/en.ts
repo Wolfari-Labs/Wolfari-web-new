@@ -10,7 +10,6 @@ import { tasksEn } from './tasks.en';
 import { autoPlanEn } from './auto-plan.en';
 import { discoverEn } from './discover.en';
 import { shareEn } from './share.en';
-import { adminEn } from './admin.en';
 import type { Messages } from './vi';
 
 export const en: Messages = {
@@ -1385,7 +1384,6 @@ export const en: Messages = {
   autoPlan: autoPlanEn,
   discover: discoverEn,
   share: shareEn,
-  admin: adminEn,
   footer: {
     rights: '© {{year}} Wolfari. A student project.',
   },

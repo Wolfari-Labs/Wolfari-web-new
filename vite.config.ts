@@ -45,7 +45,7 @@ export default defineConfig(({ mode, command }) => {
               const path = id.replaceAll('\\', '/');
               if (
                 module.renderedLength > 0 &&
-                /(?:\.mock\.tsx?$|\/features\/(?:tasks|admin|discover|share)\/|\/(?:auto-plan-dialog|browser-push-panel)\.tsx$)/.test(
+                /(?:\.mock\.tsx?$|\/features\/(?:tasks|discover|share)\/|\/(?:auto-plan-dialog|browser-push-panel)\.tsx$)/.test(
                   path,
                 )
               )
