@@ -203,17 +203,23 @@ describe('create trip dialog', () => {
     await waitFor(() =>
       expect(screen.queryByRole('region', { name: 'Chuyến đi đã sẵn sàng' })).toBeNull(),
     );
-    expect(await screen.findByText(/1 điểm đến/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Tìm địa điểm cho Atlantis' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: 'Tìm địa điểm cho Atlantis' }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Tìm địa điểm cho Phố cổ Hội An' })).toBeNull();
     expect(select).toHaveBeenCalledTimes(1);
 
     const nav = screen.getByRole('navigation', { name: 'Mọi thứ trong chuyến đi' });
     await user.click(within(nav).getByRole('link', { name: /Lịch trình/ }));
+    // Nothing is planned yet: the first day names no place and points to the ones that were picked.
+    expect(await screen.findByText('Chưa có hoạt động')).toBeInTheDocument();
+    expect(screen.queryByText('Phố cổ Hội An', { selector: '[class*="_where"] *' })).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'Chọn nơi muốn đến' }));
     const route = await screen.findByRole('list', { name: 'Các điểm đến theo thứ tự' });
     expect(await within(route).findByText('Phố cổ Hội An')).toBeInTheDocument();
 
     await user.click(within(nav).getByRole('link', { name: /Thành viên/ }));
+    await user.click(await screen.findByRole('tab', { name: 'Đang chờ 1' }));
     expect(await screen.findByText('lan@example.com')).toBeInTheDocument();
   }, 40_000);
 });

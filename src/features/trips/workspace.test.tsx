@@ -108,13 +108,21 @@ describe('trip workspace shell', () => {
       await within(nav).findByRole('link', { name: /Thành viên.*2 việc cần bạn xử lý/ }),
     ).toBeInTheDocument();
 
-    // Back to the trip list from the header breadcrumb.
+    // Back to the trip list from the header, where the sidebar's logo is out of sight.
     const header = screen.getByRole('banner');
-    expect(within(header).getByRole('link', { name: 'Chuyến đi' })).toHaveAttribute('href', '/app');
-    // The Owner changes the trip's dates (and so its days) straight from the date chip.
+    expect(within(header).getByRole('link', { name: 'Tất cả chuyến đi' })).toHaveAttribute(
+      'href',
+      '/app',
+    );
+    // The Owner changes the trip's dates (and so its days) straight from the dates beside its name.
     await user.click(within(header).getByRole('button', { name: /Đổi ngày đi/ }));
     expect(await screen.findByRole('dialog', { name: 'Cài đặt chuyến đi' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
+    // The overview shows the dates itself, so the header does not repeat them there.
+    await user.click(within(nav).getByRole('link', { name: 'Tổng quan' }));
+    await waitFor(() =>
+      expect(within(header).queryByRole('button', { name: /Đổi ngày đi/ })).toBeNull(),
+    );
 
     // The sidebar folds from its own toggle, next to the logo.
     await user.click(within(nav).getByRole('button', { name: 'Thu gọn' }));
@@ -154,7 +162,12 @@ describe('trip workspace shell', () => {
 
   it('switches to another trip on the same section', async () => {
     const user = renderAt(`/app/trips/${first?.id}/packing`);
-    await user.click(await screen.findByRole('button', { name: 'Chuyển sang chuyến khác' }));
+    // The name itself opens the list of trips.
+    await user.click(
+      await screen.findByRole('button', {
+        name: new RegExp(`^${first?.name}.*Chuyển sang chuyến khác$`),
+      }),
+    );
     await user.click(await screen.findByRole('menuitem', { name: second?.name }));
     await waitFor(() => expect(window.location.pathname).toBe(`/app/trips/${second?.id}/packing`));
     expect(
