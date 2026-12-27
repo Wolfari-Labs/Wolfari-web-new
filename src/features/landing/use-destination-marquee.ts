@@ -4,6 +4,8 @@ import { useScroller, type Scroller } from './media';
 const AUTOPLAY_QUERY =
   '(min-width: 768px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)';
 const PIXELS_PER_SECOND = 20;
+/** How long the page must be still before the strip moves again. */
+const SCROLL_SETTLE_MS = 180;
 
 /** A looping destination strip with independent user and interaction pauses. */
 export function useDestinationMarquee() {
@@ -45,6 +47,8 @@ export function useDestinationMarquee() {
     let position = track.scrollLeft;
     let lastWritten = position;
     let inView = true;
+    let pageScrolling = false;
+    let settle = 0;
 
     const advance = (time: number) => {
       // Preserve fractional movement even when the browser rounds scrollLeft to whole pixels.
@@ -61,7 +65,19 @@ export function useDestinationMarquee() {
     const syncVisibility = () => {
       cancelAnimationFrame(frame);
       previousTime = null;
-      if (inView && document.visibilityState !== 'hidden') frame = requestAnimationFrame(advance);
+      if (inView && !pageScrolling && document.visibilityState !== 'hidden')
+        frame = requestAnimationFrame(advance);
+    };
+    // Moving the cards while the page scrolls makes both stutter on integrated graphics.
+    const holdWhileScrolling = () => {
+      window.clearTimeout(settle);
+      settle = window.setTimeout(() => {
+        pageScrolling = false;
+        syncVisibility();
+      }, SCROLL_SETTLE_MS);
+      if (pageScrolling) return;
+      pageScrolling = true;
+      syncVisibility();
     };
     const observer =
       typeof IntersectionObserver === 'undefined'
@@ -72,11 +88,14 @@ export function useDestinationMarquee() {
           });
     observer?.observe(track);
     document.addEventListener('visibilitychange', syncVisibility);
+    window.addEventListener('scroll', holdWhileScrolling, { passive: true });
     syncVisibility();
     return () => {
       cancelAnimationFrame(frame);
       observer?.disconnect();
       document.removeEventListener('visibilitychange', syncVisibility);
+      window.removeEventListener('scroll', holdWhileScrolling);
+      window.clearTimeout(settle);
     };
   }, [track, canAnimate, paused, hovered, focused]);
 

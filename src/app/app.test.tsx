@@ -240,17 +240,25 @@ describe('app shell', () => {
     expect(document.documentElement.lang).toBe('en');
   });
 
-  it('turns a trip idea typed on the landing page into a prefilled new trip', async () => {
+  it('turns a trip name typed on the landing page into a prefilled new trip', async () => {
     const { user } = renderAt('/');
-    // The hero and the closing call to action both have the prompt; use the hero one.
-    const [input] = await screen.findAllByRole('textbox', { name: 'Hỏi Wolfari' });
-    if (!input) throw new Error('Missing hero prompt');
+    const input = await screen.findByRole('textbox', { name: 'Tên chuyến đi' });
     await user.type(input, 'Đà Lạt 3 ngày cùng nhóm bạn{Enter}');
     const dialog = await screen.findByRole('dialog', { name: 'Chuyến đi mới' });
     expect(within(dialog).getByLabelText('Tên chuyến đi')).toHaveValue(
       'Đà Lạt 3 ngày cùng nhóm bạn',
     );
     expect(window.location.pathname).toBe('/app');
+  });
+
+  it('opens the new trip form without a name when the landing field is left empty', async () => {
+    const { user } = renderAt('/');
+    await user.click(await screen.findByRole('button', { name: 'Tạo chuyến' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Chuyến đi mới' });
+    expect(within(dialog).getByLabelText('Tên chuyến đi')).toHaveValue('');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(window.location.search).toBe(''));
+    expect(screen.queryByRole('dialog', { name: 'Chuyến đi mới' })).not.toBeInTheDocument();
   });
 
   it('shows the five planning steps, sample filters and an accessible FAQ', async () => {

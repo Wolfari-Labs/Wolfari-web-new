@@ -49,7 +49,8 @@ function DestinationCards() {
       <Photo name={id} sizes={CARD_SIZES} className="absolute inset-0 size-full" />
       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
       <div className="absolute inset-x-0 bottom-0 grid gap-1 p-5 text-white">
-        <span className="w-fit rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-semibold backdrop-blur">
+        {/* No backdrop blur here: the strip moves, so it would be recomputed on every frame. */}
+        <span className="w-fit rounded-full bg-black/45 px-2.5 py-0.5 text-xs font-semibold">
           {t(`landing.destinations.items.${id}.tag`)}
         </span>
         <h3 className="text-2xl font-extrabold tracking-tight">

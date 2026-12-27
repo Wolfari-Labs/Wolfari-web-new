@@ -13,7 +13,7 @@ import { sampleItinerary } from '@/features/trips/sample-itineraries';
 import { createMockTripsRepository } from '@/features/trips/trips-repository.mock';
 import { createMockWeatherRepository } from '@/features/weather/weather-repository.mock';
 import { typeDate } from '@/test/dates';
-import { draftPath } from './ask-bar';
+import { draftPath } from './trip-name-bar';
 
 function mount(path: string, signedIn = true) {
   const trips = createMockTripsRepository();

@@ -244,6 +244,32 @@ describe('destination marquee', () => {
     expect(lastMove.left).toBeGreaterThan(2019);
   });
 
+  it('holds still while the page scrolls and carries on once it has settled', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const { track } = connectTrack();
+      step(0);
+      step(50);
+      expect(track.scrollLeft).toBe(1);
+
+      fireEvent.scroll(window);
+      expect(frames.size).toBe(0);
+      act(() => vi.advanceTimersByTime(150));
+      fireEvent.scroll(window);
+      act(() => vi.advanceTimersByTime(150));
+      expect(frames.size).toBe(0);
+
+      act(() => vi.advanceTimersByTime(50));
+      expect(frames.size).toBe(1);
+      step(100_000);
+      expect(track.scrollLeft).toBe(1);
+      step(100_050);
+      expect(track.scrollLeft).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('cancels offscreen work, avoids a time jump on return and cleans up subscriptions', () => {
     const { track, unmount } = connectTrack();
     step(0);

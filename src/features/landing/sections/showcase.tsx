@@ -22,7 +22,7 @@ import { Dialog, DialogContent, DialogTrigger, DialogClose } from '@/components/
 import { sampleItinerary, type SampleId } from '@/features/trips/sample-itineraries';
 import { useSession } from '@/features/auth/session';
 import { cn } from '@/lib/utils';
-import { draftPath } from '../ask-bar';
+import { draftPath } from '../trip-name-bar';
 import { Photo, Reveal, ScrollButtons, ScrollTrack, useScroller, type ImageName } from '../media';
 import { SectionHeading } from '../section-heading';
 import { FRAME, STRAIGHTEN_IN_GROUP, tilt } from '../tilt';

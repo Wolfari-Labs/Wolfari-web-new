@@ -6,7 +6,6 @@ import { CONTAINER, PANEL } from '@/components/layout/page-grid';
 import { Button } from '@/components/ui/button';
 import { useAuthLink } from '@/features/auth/auth-links';
 import { cn } from '@/lib/utils';
-import { AskBar } from '../ask-bar';
 import { LoopVideo, Reveal } from '../media';
 import { SectionHeading } from '../section-heading';
 
@@ -61,14 +60,13 @@ export function FinalCta() {
     <section className={cn(PANEL, 'relative isolate px-6 py-24 text-center sm:py-32')}>
       <LoopVideo name="cta" className="absolute inset-0 -z-20 size-full" />
       <div className="absolute inset-0 -z-10 bg-gradient-to-b from-[#0f3a45]/55 via-[#0f3a45]/65 to-[#0f3a45]/90" />
-      <Reveal className="mx-auto max-w-3xl text-white">
+      <Reveal className="mx-auto max-w-5xl text-white">
         <p className="font-semibold text-white/85">{t('landing.cta.eyebrow')}</p>
-        <h2 className="mt-4 font-serif text-[clamp(2.6rem,7vw,5.25rem)] leading-[1] font-semibold tracking-[-0.02em]">
+        <h2 className="mt-4 font-serif text-[clamp(2.6rem,7vw,5.25rem)] leading-[1.1] font-semibold tracking-[-0.02em]">
           {t('landing.cta.titleLead')}{' '}
-          <span className="font-normal italic">{t('landing.cta.titleAccent')}</span>
+          <span className="block font-normal italic">{t('landing.cta.titleAccent')}</span>
         </h2>
-        <AskBar size="md" className="mx-auto mt-10 max-w-xl text-left" />
-        <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
+        <div className="mt-10 flex flex-col justify-center gap-3 sm:flex-row">
           <Button asChild size="lg">
             <Link to={authLink('register')} preventScrollReset>
               {t('landing.cta.primary')}

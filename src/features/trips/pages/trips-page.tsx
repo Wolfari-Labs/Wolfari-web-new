@@ -161,7 +161,8 @@ export function TripsPage() {
   const [search, setSearch] = useState('');
   const [view, setView] = useState(initialView);
   const [archivedOpen, setArchivedOpen] = useState(false);
-  const draft = params.get('draft')?.trim() ?? '';
+  // `?draft=` opens the new-trip form, with or without a name in it.
+  const draft = params.get('draft')?.trim();
   const calendar = params.get('view') === 'calendar';
 
   const trips = orderTrips(list.data?.pages.flatMap((page) => page.items) ?? []);
@@ -282,7 +283,7 @@ export function TripsPage() {
               </h2>
               <ul
                 className={cn(
-                  'grid',
+                  'trail grid',
                   view === 'grid' ? 'gap-4 sm:grid-cols-2 xl:grid-cols-3' : 'gap-2',
                 )}
               >
@@ -362,11 +363,11 @@ export function TripsPage() {
           </Link>
         </Button>
         <CreateTripDialog
-          key={`${draft}:${params.get('sample') ?? ''}`}
+          key={`${draft ?? ''}:${params.get('sample') ?? ''}`}
           sampleId={params.get('sample')}
-          defaultOpen={Boolean(draft)}
+          defaultOpen={draft !== undefined}
           initialName={draft}
-          onClosed={() => draft && setParams({}, { replace: true })}
+          onClosed={() => draft !== undefined && setParams({}, { replace: true })}
           trigger={
             <Button className="h-12 px-3 text-xs shadow-pop sm:px-5 sm:text-sm">
               <Plus aria-hidden="true" strokeWidth={2.5} />
