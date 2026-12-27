@@ -15,6 +15,10 @@ export function formatPlanDay(
   }).format(new Date(`${date}T00:00:00Z`));
 }
 
+/** "Thứ Hai, 21/12" / "Monday 21/12": how the itinerary names a day everywhere. */
+export const longDay = (date: string, language: string) =>
+  formatPlanDay(date, language, { weekday: 'long', day: 'numeric', month: 'numeric' });
+
 export function formatDuration(seconds: number, t: TFunction) {
   const minutes = Math.max(1, Math.round(seconds / 60));
   const hours = Math.floor(minutes / 60);

@@ -84,28 +84,12 @@ export const planToolsEn: Widen<typeof planToolsVi> = {
     saved: '{{title}} saved.',
   },
   move: {
-    up: 'Move {{title}} up',
-    down: 'Move {{title}} down',
-    moved: 'Moved {{title}} to place {{place}} of {{total}} that day.',
-    confirmTitle: 'This move clears a time',
-    confirmBody_one:
-      'Start times in a day must stay in order. This activity loses its time but stays on its day:',
-    confirmBody_other:
-      'Start times in a day must stay in order. These activities lose their times but stay on their day:',
-    confirm: 'Move anyway',
-    handle: 'Drag to reorder {{title}}',
     instructions:
       'Press Space or Enter to pick up an activity, use the arrow keys to move it, press Space or Enter again to drop it, or Escape to cancel.',
     picked: 'Picked up {{title}}.',
-    over: 'Over {{day}}.',
-    dropped: 'Dropped {{title}} on {{day}}.',
     cancelled: 'Cancelled. {{title}} stays where it was.',
-    dropHere: 'Drop here',
-    movedDay: 'Moved {{title}} to {{day}}.',
-    unscheduled: 'unscheduled',
   },
   order: {
-    offer: 'Suggested order, about {{distance}} shorter',
     label: 'Suggested order for day {{number}}',
     title: 'A shorter order for the day',
     body: '“{{first}}” stays first; the other places follow the nearest next. Worked out on your device, in straight lines.',
@@ -120,11 +104,12 @@ export const planToolsEn: Widen<typeof planToolsVi> = {
     applied: 'Day {{number}} reordered.',
   },
   pin: {
-    place: 'Drop a pin',
-    clickHint: 'Tap the map to drop a pin.',
+    place: 'Add a place',
+    clickHint: 'Or tap the map to drop a pin.',
     byCoordinates: 'Enter coordinates',
     orManual: 'Can’t find the place?',
     draft: 'New pin',
+    addToDay: 'Add {{name}} to the plan',
     edit: 'Edit place',
     addTitle: 'Add a pin',
     editTitle: 'Edit place',

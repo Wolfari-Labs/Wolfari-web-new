@@ -195,7 +195,7 @@ export function DetailCard({
                 href={image.href || undefined}
                 target="_blank"
                 rel="noreferrer"
-                className="w-fit max-w-full truncate text-[10px] text-white/70 underline-offset-2 hover:text-white hover:underline"
+                className="w-fit max-w-full truncate text-[11px] text-white/70 underline-offset-2 hover:text-white hover:underline"
               >
                 {t('tripMap.detail.photo', {
                   credit: image.credit.replace(/^(?:Ảnh|Photo)\s*:\s*/i, ''),

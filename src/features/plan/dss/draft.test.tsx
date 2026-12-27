@@ -128,6 +128,42 @@ describe('travel drafts', () => {
       review({ kind: 'order', order: [other.id, activity.id], day: '2026-12-21' }),
     ).toMatchObject({ request: { proposed_changes: [first.operations[0]] } });
   });
+  it('checks a move together with everything it pushes back, on both days', () => {
+    const later = { startsAt: '2026-12-22T03:00:00Z', endsAt: '2026-12-22T04:00:00Z' };
+    const moved = { startsAt: '2026-12-22T01:00:00Z', endsAt: '2026-12-22T02:00:00Z' };
+    const shift = { id: other.id, change: later };
+    const set = (activity_id: string, { startsAt, endsAt }: typeof later) => ({
+      type: 'SET_TIME',
+      activity_id,
+      starts_at: startsAt,
+      ends_at: endsAt,
+    });
+    expect(
+      review({
+        kind: 'shift',
+        shifts: [{ id: activity.id, change: { ...moved, position: 1 } }, shift],
+        day: '2026-12-22',
+      }),
+    ).toMatchObject({
+      request: {
+        dates: ['2026-12-21', '2026-12-22'],
+        proposed_changes: [
+          set(activity.id, moved),
+          set(other.id, later),
+          { type: 'REORDER', activity_ids: [activity.id, other.id] },
+        ],
+      },
+    });
+    // A move that leaves an activity without a time cannot be checked, and says so.
+    const free = { scheduledDate: '2026-12-22', startsAt: null, endsAt: null };
+    expect(
+      review({
+        kind: 'shift',
+        shifts: [{ id: activity.id, change: free }, shift],
+        day: '2026-12-22',
+      }),
+    ).toEqual({ unsupported: 'day' });
+  });
   it('preserves whole selected groups and never assumes a vehicle', () => {
     expect(review({ kind: 'apply', preview, itemIds: ['second'] })).toEqual({
       request: {

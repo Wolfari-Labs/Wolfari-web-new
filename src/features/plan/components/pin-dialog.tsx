@@ -27,6 +27,7 @@ export function PinDialog({
   tripId,
   draft,
   center,
+  onAdded,
   onClose,
 }: {
   tripId: string;
@@ -34,6 +35,8 @@ export function PinDialog({
   draft: PinDraft | null;
   /** The map's centre, offered as the pin's position. */
   center: Coordinate | null;
+  /** A new pin is saved and in the Plan; called before the dialog closes. */
+  onAdded?: (locationId: string) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -49,6 +52,7 @@ export function PinDialog({
             tripId={tripId}
             draft={draft}
             center={center}
+            onAdded={onAdded}
             onDone={onClose}
           />
         </DialogContent>
@@ -61,11 +65,13 @@ function PinForm({
   tripId,
   draft,
   center,
+  onAdded,
   onDone,
 }: {
   tripId: string;
   draft: PinDraft;
   center: Coordinate | null;
+  onAdded?: (locationId: string) => void;
   onDone: () => void;
 }) {
   const { t } = useTranslation();
@@ -101,13 +107,14 @@ function PinForm({
         },
       },
       {
-        onSuccess: () => {
+        onSuccess: (saved) => {
           toast({
             title: t(draft.id ? 'planTools.pin.saved' : 'planTools.pin.added', {
               name: name.trim(),
             }),
             tone: 'success',
           });
+          if (!draft.id) onAdded?.(saved.id);
           onDone();
         },
         onError: (error) => {

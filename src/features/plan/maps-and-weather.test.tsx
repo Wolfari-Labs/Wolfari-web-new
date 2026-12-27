@@ -32,7 +32,14 @@ vi.mock('./components/trip-map', async () => {
         initial();
       }, []);
       return (
-        <div data-testid="test-map" data-ideas={points?.length ?? 0} data-stops={stops.length}>
+        <div
+          data-testid="test-map"
+          data-ideas={points?.length ?? 0}
+          data-stops={stops.length}
+          data-pins={stops
+            .map((stop) => `${stop.location.name} ${stop.visitNumbers?.join() ?? stop.number}`)
+            .join('; ')}
+        >
           <button type="button" onClick={() => onViewChange?.([108, 15.85, 108.4, 16.12], 'move')}>
             move map
           </button>
@@ -133,33 +140,150 @@ describe('weather', () => {
   it('shows each day’s forecast at that day’s place, with the provider credit', async () => {
     twoDaysBeforeTrip();
     const forecast = vi.fn(createMockWeatherRepository().forecast);
-    renderAt('itinerary?view=days', { forecast });
-    const day1 = await screen.findByRole('listitem', { name: /20 tháng 12/ }, { timeout: 25_000 });
-    expect(await within(day1).findByRole('img', { name: /^Chợ Hàn · \d+–\d+°C/ })).toBeVisible();
-    // Day 4 has no place of its own: it falls back to the trip's first place.
-    const day4 = screen.getByRole('listitem', { name: /23 tháng 12/ });
-    expect(await within(day4).findByRole('img', { name: /^Chợ Hàn · / })).toBeVisible();
-    expect(screen.getByRole('link', { name: /Open-Meteo/ })).toHaveAttribute(
+    const user = renderAt('itinerary?day=2026-12-20', { forecast });
+    const more = { name: /°.*Xem thêm về thời tiết/ };
+    await user.click(await screen.findByRole('button', more, { timeout: 25_000 }));
+    const panel = screen.getByRole('group', { name: 'Thời tiết theo giờ' });
+    expect(panel).toHaveTextContent(/Chợ Hàn · 20\/12 · \d+–\d+°C/);
+    expect(
+      within(panel)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      expect.stringMatching(/^09:00.+\d+°.*Khả năng mưa \d+%$/),
+      expect.stringMatching(/^12:00/),
+      expect.stringMatching(/^15:00/),
+      expect.stringMatching(/^18:00/),
+    ]);
+    expect(panel).toHaveTextContent(/lúc \d\d:00\..*Chỉ số UV \d+\./);
+    expect(within(panel).getByRole('link', { name: /Open-Meteo/ })).toHaveAttribute(
       'href',
       'https://open-meteo.com/',
     );
+    // Closing from inside the panel hands the keyboard back to the line that opened it.
+    await user.click(within(panel).getByRole('button', { name: 'Đóng thời tiết' }));
+    expect(panel).not.toBeInTheDocument();
+    expect(screen.getByRole('button', more)).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('group', { name: 'Thời tiết theo giờ' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('group', { name: 'Thời tiết theo giờ' })).not.toBeInTheDocument();
+    // Day 4 has no place of its own: it falls back to the trip's first place.
+    await user.click(screen.getByRole('button', { name: 'Thứ Tư, 23/12' }));
+    await screen.findByRole('heading', { name: 'Thứ Tư, 23/12' });
+    await user.click(await screen.findByRole('button', more));
+    expect(screen.getByRole('group', { name: 'Thời tiết theo giờ' })).toHaveTextContent(
+      'Chợ Hàn · 23/12',
+    );
     expect(forecast).toHaveBeenCalledTimes(4);
+    // The whole trip shows every day's weather and credits the provider too.
+    await user.click(screen.getByRole('button', { name: 'Cả chuyến' }));
+    const days = await screen.findAllByRole('button', { name: /^Mở Thứ|^Mở Chủ Nhật/ });
+    expect(days).toHaveLength(4);
+    for (const day of days) expect(day).toHaveTextContent(/\d+–\d+°/);
+    expect(screen.getByRole('link', { name: /Open-Meteo/ })).toBeInTheDocument();
+    expect(forecast).toHaveBeenCalledTimes(4);
+  }, 40_000);
+
+  it('says in the header which part of the day is rainy, whatever the night brings', async () => {
+    twoDaysBeforeTrip();
+    // One chance of rain per day for 04:00, 09:00 and 15:00.
+    const chances: Record<string, number[]> = {
+      '2026-12-20': [0.75, 0.7, 0.1],
+      '2026-12-21': [0.75, 0.1, 0.1],
+      '2026-12-22': [0.1, 0.7, 0.8],
+    };
+    const user = renderAt('itinerary?day=2026-12-20', {
+      forecast: (_point, date) => {
+        const rains = chances[date] ?? [0, 0, 0];
+        return Promise.resolve({
+          forecast: {
+            date,
+            maxC: 28,
+            minC: 23,
+            rain: Math.max(...rains),
+            uv: 6,
+            hours: rains.map((rain, i) => ({
+              hour: [4, 9, 15][i]!,
+              temperatureC: 25,
+              rain,
+              code: null,
+              day: i > 0,
+            })),
+          },
+          stale: false,
+          credits: [],
+        });
+      },
+    });
+    const line = (words: string) =>
+      screen.findByRole('button', { name: new RegExp(`23–28°.*${words}`) }, { timeout: 25_000 });
+    expect(await line('Mưa buổi sáng')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Thứ Hai, 21\/12/ }));
+    await user.click(await line('Trời nắng'));
+    // The panel still tells about the rain at night.
+    expect(screen.getByRole('group', { name: 'Thời tiết theo giờ' })).toHaveTextContent(
+      'Khả năng mưa cao nhất 75% lúc 04:00.',
+    );
+    await user.click(screen.getByRole('button', { name: /^Thứ Ba, 22\/12/ }));
+    expect(await line('Mưa sáng và chiều')).toBeInTheDocument();
+  }, 40_000);
+
+  it('falls back to the day’s own numbers when the server knows no hours', async () => {
+    twoDaysBeforeTrip();
+    const mock = createMockWeatherRepository();
+    const user = renderAt('itinerary?day=2026-12-20', {
+      async forecast(point, date) {
+        const result = await mock.forecast(point, date);
+        return {
+          ...result,
+          forecast: { date, maxC: 28, minC: 23, rain: 0.75, uv: 6 },
+        };
+      },
+    });
+    const more = { name: /23–28°.*Xem thêm về thời tiết/ };
+    await user.click(await screen.findByRole('button', more, { timeout: 25_000 }));
+    const panel = screen.getByRole('group', { name: 'Thời tiết theo giờ' });
+    expect(within(panel).queryByRole('list')).not.toBeInTheDocument();
+    expect(panel).toHaveTextContent('Khả năng mưa 75%. Chỉ số UV 6.');
   }, 40_000);
 
   it('makes no forecast calls for a trip beyond the forecast window', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-11-01T03:00:00Z'));
     const forecast = vi.fn(createMockWeatherRepository().forecast);
-    renderAt('itinerary?view=days', { forecast });
-    await screen.findByRole('listitem', { name: /20 tháng 12/ }, { timeout: 25_000 });
-    expect(screen.queryByRole('img', { name: /°C/ })).not.toBeInTheDocument();
+    renderAt('itinerary', { forecast });
+    await screen.findByRole('heading', { name: 'Chủ Nhật, 20/12' }, { timeout: 25_000 });
+    expect(screen.getByText('Dự báo sẽ có khi còn 16 ngày')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /°/ })).not.toBeInTheDocument();
     expect(forecast).not.toHaveBeenCalled();
   }, 40_000);
 });
 
 describe('map in the itinerary', () => {
-  it('narrows the map to one day and back', async () => {
-    const user = renderAt('itinerary');
+  it('numbers the pins like the activities beside them', async () => {
+    const user = renderAt('itinerary?day=2026-12-21');
+    const map = await screen.findByTestId('test-map', {}, { timeout: 25_000 });
+    await screen.findByText('Ăn trưa hải sản');
+    const rows = () =>
+      [...document.querySelectorAll('[data-row] [class*="_place"]')].map((row) => row.textContent);
+    expect(rows()).toEqual(['1Biển Mỹ Khê', '2Bà Nà Hills', '3Bà Nà Hills', '4Biển Mỹ Khê']);
+    await waitFor(() =>
+      expect(map).toHaveAttribute('data-pins', 'Biển Mỹ Khê 1,4; Bà Nà Hills 2,3'),
+    );
+    // Another day starts at one again, and hiding the map takes the numbers with it.
+    await user.click(screen.getByRole('button', { name: 'Thứ Ba, 22/12' }));
+    await waitFor(() =>
+      expect(map).toHaveAttribute('data-pins', 'Rừng dừa Bảy Mẫu 1; Phố cổ Hội An 2'),
+    );
+    await user.click(screen.getByRole('button', { name: 'Tuỳ chọn lịch trình' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Ẩn bản đồ' }));
+    await waitFor(() => expect(screen.queryByTestId('test-map')).not.toBeInTheDocument());
+    expect(rows()).toEqual(['Rừng dừa Bảy Mẫu', 'Phố cổ Hội An']);
+  }, 40_000);
+
+  it('narrows the map to one day and back while the list of places is open', async () => {
+    const user = renderAt('itinerary?view=route');
     const days = await screen.findByRole(
       'group',
       { name: 'Xem bản đồ theo ngày' },

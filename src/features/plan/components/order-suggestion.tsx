@@ -63,7 +63,7 @@ export function OrderSuggestionPanel({
   return (
     <section
       aria-label={t('planTools.order.label', { number: dayNumber })}
-      className="mx-2 mb-2 grid gap-3 rounded-2xl border border-primary/30 bg-primary-soft/40 p-3"
+      className="mt-4 grid gap-3 rounded-2xl bg-primary-soft/50 p-4"
     >
       <div className="flex items-start gap-2">
         <Sparkles className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
@@ -87,7 +87,7 @@ export function OrderSuggestionPanel({
           const stop = stopById.get(activity.selected_location_id ?? '');
           return (
             <li key={activity.id} className="flex items-center gap-2">
-              <span className="grid size-5 shrink-0 place-items-center rounded-full bg-surface text-[10px] font-extrabold text-ink">
+              <span className="grid size-5 shrink-0 place-items-center rounded-full bg-surface text-[11px] font-extrabold text-ink">
                 {index + 1}
               </span>
               <span className="min-w-0 flex-1 truncate font-semibold text-ink">

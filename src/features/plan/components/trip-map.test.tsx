@@ -14,6 +14,7 @@ const maps = vi.hoisted(() => {
     sources = new Map<string, { setData: ReturnType<typeof vi.fn> }>();
     remove = vi.fn();
     addControl = vi.fn();
+    removeControl = vi.fn();
     getLayer = vi.fn();
     zoomIn = vi.fn();
     zoomOut = vi.fn();
@@ -73,6 +74,9 @@ const maps = vi.hoisted(() => {
 vi.mock('maplibre-gl', () => ({
   Map: maps.MockMap,
   NavigationControl: vi.fn(),
+  AttributionControl: class {
+    constructor(public options: { compact: boolean; customAttribution: string }) {}
+  },
   LngLatBounds: class {
     extend = vi.fn();
   },
@@ -119,6 +123,68 @@ afterEach(() => {
 });
 
 describe('trip map loading', () => {
+  it('names the route sources in its corner, except the one the basemap already names', async () => {
+    const osm = {
+      text: '© OpenStreetMap contributors',
+      url: 'https://www.openstreetmap.org/copyright',
+    };
+    const fix = { text: 'Góp ý <sửa> bản đồ', url: 'https://www.openstreetmap.org/fixthemap' };
+    const props = { stops: [], route: [], showRoute: true, activeId: null, onSelect: vi.fn() };
+    const view = render(<TripMap {...props} />);
+    const map = await mapAt(0);
+    act(() => map.emit('load'));
+    const corner = () =>
+      (map.addControl.mock.lastCall?.[0] as { options: { customAttribution: string } }).options
+        .customAttribution;
+    expect(corner()).toBe('');
+    view.rerender(<TripMap {...props} credits={[osm, fix]} />);
+    expect(corner()).toBe(
+      '<a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">Góp ý &lt;sửa&gt; bản đồ</a>',
+    );
+    // Only one corner at a time, and it stays while another day's routes are looked up.
+    expect(map.removeControl).toHaveBeenCalledTimes(1);
+    view.rerender(<TripMap {...props} credits={[]} />);
+    expect(map.addControl).toHaveBeenCalledTimes(2);
+  });
+
+  it('names a place that is not on the route yet and brings it into view only when needed', async () => {
+    const props = { stops: [], route: [], showRoute: false, activeId: null, onSelect: vi.fn() };
+    const inside = { latitude: 15.5, longitude: 108.5 };
+    const view = render(<TripMap {...props} draftPin={inside} draftLabel="Chùa Cầu" />);
+    const map = await mapAt(0);
+    act(() => map.emit('load'));
+    expect(map.easeTo).not.toHaveBeenCalled();
+    view.rerender(
+      <TripMap {...props} draftPin={{ latitude: 21, longitude: 105.8 }} draftLabel="Hồ Gươm" />,
+    );
+    expect(map.easeTo).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ center: [105.8, 21] }),
+      { selectedByUser: true },
+    );
+  });
+
+  it('adds a picked place with its "+", while a pin still being placed stays a picture', async () => {
+    const onAddDraft = vi.fn();
+    const props = {
+      stops: [],
+      route: [],
+      showRoute: false,
+      activeId: null,
+      onSelect: vi.fn(),
+      onAddDraft,
+      draftPin: { latitude: 15.5, longitude: 108.5 },
+      className: 'maplibre-test',
+    };
+    const view = render(<TripMap {...props} draftLabel="Cầu Rồng" />);
+    const map = await mapAt(0);
+    act(() => map.emit('load'));
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm Cầu Rồng vào lịch trình' }));
+    expect(onAddDraft).toHaveBeenCalledOnce();
+    view.rerender(<TripMap {...props} />);
+    expect(screen.getByRole('img', { name: 'Ghim mới' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /vào lịch trình/ })).not.toBeInTheDocument();
+  });
+
   it('retains the camera across fullscreen changes and only zooms or fits on request', async () => {
     const plan = await createMockPlanRepository().get(MOCK_TRIPS[0]!.id);
     const stops = buildStops(plan, 'Asia/Ho_Chi_Minh').slice(0, 2);

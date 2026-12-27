@@ -1,672 +1,198 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  DndContext,
-  DragOverlay,
-  KeyboardSensor,
-  PointerSensor,
-  TouchSensor,
-  closestCorners,
-  useDroppable,
-  useSensor,
-  useSensors,
-  type Announcements,
-  type DragEndEvent,
-  type DragStartEvent,
-  type UniqueIdentifier,
-} from '@dnd-kit/core';
-import {
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
-import { useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, Check, GripVertical, Loader2, Plus, Sparkles, X } from 'lucide-react';
-import { AlertTriangle, Clock3, MapPin, Pencil, Trash2 } from '@/components/brand/icons';
-import { toast } from '@/components/ui/toaster';
-import { errorMessageKey } from '@/components/ui/states';
-import { cn } from '@/lib/utils';
-import { config } from '@/lib/config';
-import { useSaveCheck } from '../dss/save-check';
-import { beginEdit, slot, validSlot, type ActivityDraft } from '../activity-form-model';
-import { ActivityDetails } from './activity-details';
-import { DeleteActivityDialog } from './delete-activity-dialog';
-import { activityDate, hasLocalTime, localDate, localTime, type Stop } from '../itinerary-model';
-import type { Activity, Plan, RouteMode } from '../plan-repository';
-import {
-  isVersionConflict,
-  useCreateActivity,
-  useMoveActivityToDay,
-  usePlanWriteConflict,
-  useReorderActivities,
-  useToggleActivity,
-} from '../queries';
-import { formatDistance, formatDuration, formatPlanDay } from '../format';
-import { conflictsByActivity, overlapsWith, type PlanConflict } from '../conflict-model';
-import {
-  changeToDay,
-  clearedTimes,
-  dragInDay,
-  fixedTimePair,
-  insertInDay,
-  moveInDay,
-  matchesDayPreview,
-} from '../reorder-model';
-import { suggestDayOrder } from '../route-order-model';
-import { useForecasts } from '@/features/weather/queries';
-import { WeatherChip, WeatherCredit } from '@/features/weather/weather-view';
-import { ActivityEditor } from './activity-editor';
-import { OrderSuggestionPanel } from './order-suggestion';
-import { ReorderConfirm } from './reorder-confirm';
+import { notifyManager, useQueryClient } from '@tanstack/react-query';
+import { Check, ChevronRight } from 'lucide-react';
 import { useRepositories } from '@/app/repositories';
-import { useTrip } from '@/features/trips/queries';
-import { useDresscode, dresscodeKeys } from '@/features/dresscode/dresscode-queries';
+import { AlertTriangle } from '@/components/brand/icons';
+import { errorMessageKey } from '@/components/ui/states';
+import { toast, undoAction } from '@/components/ui/toaster';
 import {
   ActivityDresscodePanel,
   EffectiveDresscodeChip,
 } from '@/features/dresscode/activity-dresscode';
+import { dresscodeKeys, useDresscode } from '@/features/dresscode/dresscode-queries';
+import { useTrip } from '@/features/trips/queries';
+import { useForecasts } from '@/features/weather/queries';
+import { WeatherCredit } from '@/features/weather/weather-view';
+import { clockOf } from '@/lib/clock';
+import { cn } from '@/lib/utils';
+import { advanceEdit, beginEdit, type ActivityDraft } from '../activity-form-model';
+import { conflictsByActivity, isClash, type PlanConflict } from '../conflict-model';
+import { useSaveCheck } from '../dss/save-check';
+import { formatDuration, longDay } from '../format';
+import {
+  activityDate,
+  byPosition,
+  groupByDay,
+  localDate,
+  localTime,
+  upNext,
+  zonedInstant,
+  type Stop,
+} from '../itinerary-model';
+import type { Activity, Plan, RouteMode, RouteResult } from '../plan-repository';
+import {
+  isVersionConflict,
+  legKey,
+  planKeys,
+  usePlanWriteConflict,
+  useRouteLegs,
+  useShiftActivities,
+  useToggleActivity,
+} from '../queries';
+import {
+  applyShifts,
+  estimateMinutes,
+  inTimeOrder,
+  land,
+  mend,
+  shiftsAllowed,
+  shiftsFor,
+  stillSaved,
+  undoShifts,
+  visitOf,
+  type Landing,
+  type Shift,
+  type Visit,
+} from '../schedule-model';
+import { activityArt, skyLooks } from '../sky-model';
+import { useNow } from '../use-now';
+import { ActivityEditor } from './activity-editor';
+import { AddActivity, type AddRequest } from './add-activity';
+import type { DayAim } from './day-bar';
+import { DayHeader } from './day-header';
+import styles from './day-view.module.css';
+import { DeleteActivityDialog } from './delete-activity-dialog';
+import { FixCard } from './fix-card';
+import { useHeldActivity, useReflow, type Held, type Target } from './held-activity';
+import { HeldSheet } from './held-sheet';
+import { NowCard } from './now-card';
+import { SkyRow, type RowDone, type RowHandlers } from './sky-row';
+import { TravelLeg } from './travel-leg';
+import { TripColumns } from './trip-columns';
 
-/** Errors as a toast; a version conflict has its own notice above the plan. */
-function useFailure() {
-  const { t } = useTranslation();
-  return (error: unknown) => {
-    if (!isVersionConflict(error)) toast({ title: t(errorMessageKey(error)), tone: 'error' });
-  };
-}
-
-const rowAction =
-  'grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface hover:text-foreground disabled:pointer-events-none disabled:opacity-30';
-
-function ActivityRow({
-  tripId,
-  visitNumber,
-  activity,
-  stop,
-  timeZone,
-  canEdit,
-  canComplete,
-  onActivate,
-  warnings = [],
-  first,
-  last,
-  moving,
-  onMove,
-  onEdit,
-  onDelete,
-  container,
-  draggable,
-  dresscode,
-}: {
-  tripId: string;
-  activity: Activity;
-  /** The list it sits in: a trip date, or UNSCHEDULED. */
-  container: string;
-  visitNumber?: number;
-  /** Can be picked up and dragged (editors, while no move is saving). */
-  draggable: boolean;
-  /** Schedule conflicts that name this activity, already worded. */
-  warnings?: string[];
-  stop: Stop | undefined;
-  timeZone: string;
-  canEdit: boolean;
-  canComplete: boolean;
-  onActivate: (locationId: string | null) => void;
-  /** First or last in its day: it cannot move further that way. */
-  first: boolean;
-  last: boolean;
-  /** A move of any activity is being saved. */
-  moving: boolean;
-  onMove: (offset: -1 | 1) => void;
-  onEdit: () => void;
-  onDelete: () => void;
-  dresscode?: ReactNode;
-}) {
-  const { t } = useTranslation();
-  const toggle = useToggleActivity(tripId);
-  const failed = useFailure();
-  const done = activity.status === 'COMPLETED';
-  const {
-    setNodeRef,
-    setActivatorNodeRef,
-    attributes,
-    listeners,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({
-    id: activity.id,
-    data: { container, title: activity.title },
-    disabled: !draggable,
-  });
-  return (
-    <li
-      ref={setNodeRef}
-      id={'activity-' + activity.id}
-      tabIndex={-1}
-      style={{
-        transform: CSS.Translate.toString(transform),
-        transition: transition,
-      }}
-      className={cn(
-        'group relative flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2.5 hover:bg-surface-muted',
-        canEdit && 'pl-1',
-        warnings.length > 0 && 'bg-warning-soft/50 ring-1 ring-warning/30 ring-inset',
-        // The row stays as a placeholder while its copy follows the pointer.
-        isDragging && 'z-10 bg-primary-soft/50 opacity-50 ring-2 ring-primary/40 ring-inset',
-      )}
-      onMouseEnter={() => stop && onActivate(stop.location.id)}
-      onMouseLeave={() => onActivate(null)}
-    >
-      {canEdit && (
-        <button
-          type="button"
-          ref={setActivatorNodeRef}
-          {...attributes}
-          {...listeners}
-          aria-label={t('planTools.move.handle', { title: activity.title })}
-          disabled={!draggable}
-          className="grid h-8 w-5 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground/60 transition-colors hover:bg-surface hover:text-foreground focus-visible:text-foreground active:cursor-grabbing disabled:cursor-default disabled:opacity-30"
-        >
-          <GripVertical className="size-4" aria-hidden="true" />
-        </button>
-      )}
-      <span className="w-12 shrink-0 text-xs font-bold text-muted-foreground tabular-nums">
-        {activity.starts_at ? localTime(activity.starts_at, timeZone) : t('itinerary.days.allDay')}
-      </span>
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={done}
-        aria-label={t('itinerary.days.complete', { title: activity.title })}
-        disabled={!canComplete || toggle.isPending}
-        onClick={() => toggle.mutate({ id: activity.id, done: !done }, { onError: failed })}
-        className={cn(
-          'grid size-5 shrink-0 place-items-center rounded-full border-2 transition-colors disabled:opacity-60',
-          done ? 'border-success bg-success text-white' : 'border-border hover:border-primary',
-        )}
-      >
-        {done && <Check className="size-3" strokeWidth={3} aria-hidden="true" />}
-      </button>
-      {/* Wide enough to read: on narrow screens the edit and move buttons wrap below. */}
-      <span className="min-w-32 flex-1">
-        <span
-          className={cn(
-            'block truncate text-sm font-semibold text-ink',
-            done && 'text-muted-foreground line-through',
-          )}
-        >
-          {activity.title}
-        </span>
-        {stop && (
-          <span className="mt-0.5 inline-flex max-w-full items-center gap-1 text-xs text-muted-foreground">
-            <span className="grid size-4 shrink-0 place-items-center rounded-full bg-primary text-[9px] font-extrabold text-primary-foreground">
-              {visitNumber ?? stop.number}
-            </span>
-            <span className="truncate">{stop.location.name}</span>
-          </span>
-        )}
-        {activity.description && (
-          <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-            {activity.description}
-          </span>
-        )}
-        {dresscode}
-        {warnings.map((warning) => (
-          <span
-            key={warning}
-            className="mt-1 flex items-start gap-1.5 text-xs font-medium text-warning"
-          >
-            <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden="true" />
-            <span>{warning}</span>
-          </span>
-        ))}
-      </span>
-      {canEdit && (
-        <span className="ml-auto flex shrink-0 items-center gap-0.5 transition-opacity lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100">
-          <button
-            type="button"
-            aria-label={t('planTools.edit.open', { title: activity.title })}
-            onClick={onEdit}
-            className={rowAction}
-          >
-            <Pencil className="size-4" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            id={`move-${activity.id}-up`}
-            aria-label={t('planTools.move.up', { title: activity.title })}
-            disabled={first || moving}
-            onClick={() => onMove(-1)}
-            className={rowAction}
-          >
-            <ArrowUp className="size-4" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            id={`move-${activity.id}-down`}
-            aria-label={t('planTools.move.down', { title: activity.title })}
-            disabled={last || moving}
-            onClick={() => onMove(1)}
-            className={rowAction}
-          >
-            <ArrowDown className="size-4" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            aria-label={t('itinerary.days.delete', { title: activity.title })}
-            disabled={moving}
-            onClick={onDelete}
-            className={cn(rowAction, 'hover:bg-danger-soft hover:text-danger')}
-          >
-            <Trash2 className="size-4" aria-hidden="true" />
-          </button>
-        </span>
-      )}
-    </li>
-  );
-}
-
-/** Asks a day to open its "add" form for a place, e.g. from "Schedule" on the route list. */
-export interface AddRequest {
-  date: string;
-  locationId: string;
-}
-
-function AddActivity({
-  tripId,
-  date,
-  stops,
-  timeZone,
-  tripEndsAt,
-  tripStartsAt,
-  position,
-  activities,
-  request,
-  onRequestHandled,
-}: {
-  tripId: string;
-  date: string;
-  /** Opens the form with this place already picked, then is handed back as done. */
-  request?: AddRequest | null;
-  onRequestHandled?: () => void;
-  /** Every activity in the Plan, to warn about a clash before saving. */
-  activities: Activity[];
-  stops: Stop[];
-  timeZone: string;
-  tripEndsAt: string;
-  tripStartsAt?: string;
-  position: number;
-}) {
-  const { t } = useTranslation();
-  const create = useCreateActivity(tripId);
-  const review = useSaveCheck();
-  const failed = useFailure();
-  const [open, setOpen] = useState(false);
-  const [title, setTitle] = useState('');
-  const [time, setTime] = useState('');
-  const [duration, setDuration] = useState('60');
-  const [activityType, setActivityType] = useState('OTHER');
-  const [stopId, setStopId] = useState('');
-  const form = useRef<HTMLFormElement>(null);
-
-  // A new request opens the form with its place picked (adjusted while rendering, not in an effect).
-  const [seen, setSeen] = useState<AddRequest | null>(null);
-  if (request && request !== seen) {
-    setSeen(request);
-    if (request.locationId !== stopId) setActivityType('OTHER');
-    setStopId(request.locationId);
-    setOpen(true);
-  }
-  // The form a request opened is already rendered: bring it into view, then hand it back.
-  useEffect(() => {
-    if (!request) return;
-    form.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-    onRequestHandled?.();
-  }, [request, onRequestHandled]);
-
-  const fields = { day: date, start: time, end: '', duration };
-  const timed = slot(fields, timeZone, tripEndsAt);
-  const startsAt = timed?.startsAt ?? null;
-  const endsAt = timed?.endsAt ?? null;
-  const invalidTime = !validSlot(fields, timeZone, timed, tripEndsAt, tripStartsAt);
-  const clash =
-    !invalidTime && startsAt && endsAt
-      ? overlapsWith(activities, date, startsAt, endsAt, timeZone)[0]
-      : undefined;
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!title.trim() || invalidTime || create.isPending) return;
-    const input = {
-      title,
-      activityType,
-      scheduledDate: time ? null : date,
-      startsAt,
-      endsAt,
-      selectedLocationId: stopId || null,
-      position,
-    };
-    if (review && !(await review({ kind: 'create', input }))) return;
-    create.mutate(input, {
-      onSuccess: () => {
-        setTitle('');
-        setTime('');
-        setDuration('60');
-        setActivityType('OTHER');
-        setStopId('');
-        setOpen(false);
-      },
-      onError: failed,
-    });
-  }
-
-  if (!open)
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="mt-1 flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-primary hover:bg-primary-soft/60"
-      >
-        <Plus className="size-4" aria-hidden="true" />
-        {t('itinerary.days.add')}
-      </button>
-    );
-
-  return (
-    <form
-      ref={form}
-      onSubmit={submit}
-      aria-label={t('itinerary.days.addTo', { day: date })}
-      className="mt-2 grid gap-2 rounded-2xl border border-border bg-surface-muted/60 p-3"
-    >
-      <input
-        // eslint-disable-next-line jsx-a11y/no-autofocus -- the user just asked for this form
-        autoFocus
-        value={title}
-        onChange={(event) => setTitle(event.target.value)}
-        aria-label={t('itinerary.days.title')}
-        placeholder={t('itinerary.days.titlePlaceholder')}
-        maxLength={255}
-        className="h-10 rounded-xl border border-border bg-surface px-3 text-sm font-medium focus:border-primary focus:outline-none"
-      />
-      <ActivityDetails
-        place={stops.find((stop) => stop.location.id === stopId)?.location}
-        type={activityType}
-        onType={setActivityType}
-        duration={time ? duration : null}
-        onDuration={setDuration}
-      />
-      {invalidTime && (
-        <p role="alert" className="text-sm text-danger">
-          {t('planSafety.invalidSlot')}
-        </p>
-      )}
-      {!invalidTime && endsAt && localDate(endsAt, timeZone) > date && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {t('planSafety.ends', {
-            day: localDate(endsAt, timeZone),
-            clock: localTime(endsAt, timeZone),
-          })}
-        </p>
-      )}
-      {clash?.starts_at && clash.ends_at && (
-        <p
-          role="status"
-          className="flex items-start gap-1.5 rounded-xl bg-warning-soft px-3 py-2 text-xs font-medium text-warning"
-        >
-          <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden="true" />
-          {t('itinerary.conflicts.formOverlap', {
-            title: clash.title,
-            time: `${localTime(clash.starts_at, timeZone)}–${localTime(clash.ends_at, timeZone)}`,
-          })}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="flex h-9 items-center gap-2 rounded-xl border border-border bg-surface px-2.5 text-xs text-muted-foreground">
-          <Clock3 className="size-3.5" aria-hidden="true" />
-          <span className="sr-only">{t('itinerary.days.time')}</span>
-          <input
-            type="time"
-            value={time}
-            onChange={(event) => setTime(event.target.value)}
-            className="bg-transparent text-sm text-ink focus:outline-none"
-          />
-        </label>
-        {stops.length > 0 && (
-          <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-xl border border-border bg-surface px-2.5 text-xs text-muted-foreground">
-            <MapPin className="size-3.5 shrink-0" aria-hidden="true" />
-            <span className="sr-only">{t('itinerary.days.place')}</span>
-            <select
-              value={stopId}
-              onChange={(event) => setStopId(event.target.value)}
-              className="min-w-0 flex-1 bg-transparent text-sm text-ink focus:outline-none"
-            >
-              <option value="">{t('itinerary.days.noPlace')}</option>
-              {stops.map((stop) => (
-                <option key={stop.location.id} value={stop.location.id}>
-                  {stop.number}. {stop.location.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <div className="ml-auto flex gap-1.5">
-          <button
-            type="button"
-            onClick={() => setOpen(false)}
-            aria-label={t('common.cancel')}
-            className="grid size-9 place-items-center rounded-full text-muted-foreground hover:bg-surface"
-          >
-            <X className="size-4" aria-hidden="true" />
-          </button>
-          <button
-            type="submit"
-            disabled={!title.trim() || invalidTime || create.isPending}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-4 text-xs font-bold text-primary-foreground disabled:opacity-50"
-          >
-            {create.isPending && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
-            {t('itinerary.days.save')}
-          </button>
-        </div>
-      </div>
-    </form>
-  );
-}
+const NO_STOPS: null[] = [];
 
 /**
- * Keeps keyboard focus on a moved activity: once the re-read Plan is on screen, focus its button
- * for the same direction, or the other one when it reached the end of its day.
+ * The itinerary itself: one day on its ribbon of sky, or every day side by side. Editors drag an
+ * activity (or press the arrow keys on its handle) to another time or day; the times that no
+ * longer fit move with it, and one tap puts everything back.
  */
-function focusMoved(ids: string[], tries = 10) {
-  requestAnimationFrame(() => {
-    const target = ids
-      .map((id) => document.getElementById(id))
-      .find(
-        (element): element is HTMLButtonElement =>
-          element instanceof HTMLButtonElement && !element.disabled,
-      );
-    if (target) target.focus();
-    else if (tries > 0) focusMoved(ids, tries - 1);
-  });
-}
-
-interface Move {
-  version: number;
-  order: string[];
-  cleared: Activity[];
-  activity: Activity;
-  /** Set for the arrow buttons, whose focus follows the moved row; a drag leaves focus alone. */
-  offset?: -1 | 1;
-  /** 1-based place in its day after the move, and how many the day has. */
-  place: number;
-  total: number;
-}
-
-const UNSCHEDULED = 'UNSCHEDULED';
-
-/** A day card that also takes drops, so an activity can land on an empty day. */
-function DayDrop({
-  date,
-  labelledBy,
-  dragging,
-  children,
-}: {
-  date: string;
-  labelledBy: string;
-  /** An activity from another list is being dragged. */
-  dragging: boolean;
-  children: ReactNode;
-}) {
-  const { t } = useTranslation();
-  const { setNodeRef, isOver } = useDroppable({ id: `day:${date}`, data: { container: date } });
-  return (
-    <li
-      ref={setNodeRef}
-      aria-labelledby={labelledBy}
-      className={cn(
-        'relative min-w-0 rounded-[20px] border border-border bg-surface p-3 shadow-[0_1px_2px_rgb(var(--shadow-color)/0.04)] transition-[box-shadow,background-color]',
-        dragging && 'border-dashed',
-        dragging && isOver && 'border-primary bg-primary-soft/30 ring-2 ring-primary/30',
-      )}
-    >
-      {children}
-      {dragging && isOver && (
-        <span className="pointer-events-none absolute top-3 right-3 rounded-full bg-primary px-2.5 py-1 text-[11px] font-bold text-primary-foreground shadow-sm">
-          {t('planTools.move.dropHere')}
-        </span>
-      )}
-    </li>
-  );
-}
-
-/** The card that follows the pointer while an activity is dragged. */
-function DragPreview({ activity, timeZone }: { activity: Activity; timeZone: string }) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex cursor-grabbing items-center gap-3 rounded-xl border border-primary/30 bg-surface px-3 py-2.5 shadow-pop ring-1 ring-primary/20 motion-safe:rotate-[1.5deg]">
-      <GripVertical className="size-4 shrink-0 text-primary" aria-hidden="true" />
-      <span className="w-12 shrink-0 text-xs font-bold text-muted-foreground tabular-nums">
-        {activity.starts_at ? localTime(activity.starts_at, timeZone) : t('itinerary.days.allDay')}
-      </span>
-      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">
-        {activity.title}
-      </span>
-    </div>
-  );
-}
-
-/** The parent keys this component on the ordered IDs and coordinates for one day.
- * Dragging, hovering, other days and unrelated edits reuse the same route search.
- * Use fresh activity objects for the preview, including current titles and times. */
-function DayOrderOffer({
-  tripId,
-  plan,
-  list,
-  stopById,
-  number,
-  timeZone,
-  mode,
-  opened,
-  onOpen,
-  onClose,
-}: {
-  tripId: string;
-  plan: Plan;
-  list: Activity[];
-  stopById: Map<string, Stop>;
-  number: number;
-  timeZone: string;
-  mode: RouteMode;
-  opened: boolean;
-  onOpen: () => void;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  const [cached] = useState(() =>
-    suggestDayOrder(
-      list,
-      (activity) => stopById.get(activity.selected_location_id ?? '')?.coordinate ?? null,
-    ),
-  );
-  if (!cached) return null;
-  const byId = new Map(list.map((item) => [item.id, item]));
-  const suggestion = { ...cached, order: cached.order.map((item) => byId.get(item.id) ?? item) };
-  return opened ? (
-    <OrderSuggestionPanel
-      tripId={tripId}
-      version={plan.plan_version}
-      dayNumber={number}
-      suggestion={suggestion}
-      activities={plan.activities}
-      stopById={stopById}
-      timeZone={timeZone}
-      mode={mode}
-      onClose={onClose}
-    />
-  ) : (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="mx-2 mb-2 inline-flex items-center gap-1.5 rounded-full bg-primary-soft/60 px-3 py-1.5 text-xs font-bold text-primary-soft-foreground hover:bg-primary-soft"
-    >
-      <Sparkles className="size-3.5" aria-hidden="true" />
-      {t('planTools.order.offer', {
-        distance: formatDistance((suggestion.currentKm - suggestion.suggestedKm) * 1000),
-      })}
-    </button>
-  );
-}
-
 export function DayPlan({
   tripId,
-  visitNumbers,
-  focusRequest,
-  onFocusHandled,
   plan,
   stops,
-  days,
-  unscheduled,
+  dates,
+  view,
+  day,
   timeZone,
   tripEndsAt,
+  conflicts,
+  clashes,
+  checking,
+  mode,
+  onMode,
+  numbered,
+  activeId,
   onActivate,
-  conflicts = [],
-  mode = 'DRIVING',
-  addRequest = null,
+  onDay,
+  onPlaces,
+  onAim,
+  panel,
+  note,
+  focusRequest,
+  onFocusHandled,
+  addRequest,
   onAddRequestHandled,
+  onPickedPlace,
+  findingPlace,
+  onFindPlace,
 }: {
   tripId: string;
-  tripEndsAt: string;
-  /** A place to plan on a given day: that day's add form opens with it picked. */
-  addRequest?: AddRequest | null;
-  focusRequest?: { id: string; edit: boolean } | null;
-  visitNumbers?: Map<string, number>;
-  onFocusHandled?: () => void;
-  onAddRequestHandled?: () => void;
-  conflicts?: PlanConflict[];
   plan: Plan;
   stops: Stop[];
-  days: Map<string, Activity[]>;
-  unscheduled: Activity[];
+  /** Every trip day. */
+  dates: string[];
+  view: 'day' | 'all';
+  day: string;
   timeZone: string;
+  tripEndsAt: string;
+  /** What the server found for the Plan on screen. */
+  conflicts: PlanConflict[];
+  /** How many times do not fit, by day; the last known answer while the Plan is checked again. */
+  clashes: Map<string, number>;
+  checking: boolean;
+  /** How the group travels between places. */
+  mode: RouteMode;
+  onMode: (mode: RouteMode) => void;
+  /** The map is shown, so rows carry the numbers of its pins. */
+  numbered: boolean;
+  /** The place picked on the map. */
+  activeId: string | null;
   onActivate: (locationId: string | null) => void;
-  /** How the group travels, for comparing a suggested order with real routes. */
-  mode?: RouteMode;
+  onDay: (date: string) => void;
+  onPlaces: () => void;
+  /** Tells the day bar where an activity is being held; null when nothing is. */
+  onAim: (aim: DayAim | null) => void;
+  /** Shown under the day's header, e.g. a shorter order. */
+  panel?: ReactNode;
+  /** A quiet remark at the end, e.g. which journeys could not be checked. */
+  note?: ReactNode;
+  focusRequest?: { id: string; edit: boolean } | null;
+  onFocusHandled?: () => void;
+  /** A place to plan on a given day: that day's add form opens with it picked. */
+  addRequest?: AddRequest | null;
+  onAddRequestHandled?: () => void;
+  /** The place picked for an activity being added or edited; null when there is none. */
+  onPickedPlace?: (locationId: string | null) => void;
+  /** The map is open to add a place. */
+  findingPlace?: boolean;
+  /** Looks on the map for a place that is not in the trip yet, for the add form or an edit form. */
+  onFindPlace?: (activityId?: string) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const stopById = new Map(stops.map((stop) => [stop.location.id, stop]));
-  const { can_edit: canEdit, can_complete: canComplete } = plan.permissions;
-  const byId = new Map(plan.activities.map((activity) => [activity.id, activity]));
-  const byActivity = conflictsByActivity(conflicts);
-  const dates = [...days.keys()];
-  const reorder = useReorderActivities(tripId, plan.plan_version);
-  const review = useSaveCheck();
-  const moveDay = useMoveActivityToDay(tripId);
-  const { conflicted } = usePlanWriteConflict(tripId);
+  const instructions = useId();
+  const root = useRef<HTMLDivElement>(null);
   const queryClient = useQueryClient();
   const { dresscode: dresscodeRepository } = useRepositories();
   const trip = useTrip(tripId);
+  const review = useSaveCheck();
+  const shift = useShiftActivities(tripId);
+  const toggle = useToggleActivity(tripId);
+  const { conflicted } = usePlanWriteConflict(tripId);
+  const now = useNow();
+  const { can_edit: canEdit, can_complete: canComplete } = plan.permissions;
+
+  // A move shows at once, before the server answers.
+  const [preview, setPreview] = useState<Shift[] | null>(null);
+  const activities = useMemo(
+    () => (preview ? applyShifts(plan.activities, preview) : plan.activities),
+    [plan.activities, preview],
+  );
+  const { days, unscheduled } = useMemo(
+    () => groupByDay({ ...plan, activities }, dates, timeZone),
+    [plan, activities, dates, timeZone],
+  );
+  const byId = new Map(activities.map((activity) => [activity.id, activity]));
+  const stopById = new Map(stops.map((stop) => [stop.location.id, stop]));
+  const stopOf = (activity: Activity | undefined) =>
+    stopById.get(activity?.selected_location_id ?? '');
+  const visitById = new Map(activities.map((item) => [item.id, visitOf(item, timeZone)]));
+  const visitsOf = (list: Activity[]) => list.flatMap((item) => visitById.get(item.id) ?? []);
+
+  const failed = (error: unknown) => {
+    // A version conflict has its own notice above the plan.
+    if (!isVersionConflict(error)) toast({ title: t(errorMessageKey(error)), tone: 'error' });
+  };
+
   const dresscode = useDresscode(
     dresscodeRepository,
     tripId,
@@ -680,210 +206,276 @@ export function DayPlan({
       void queryClient.invalidateQueries({ queryKey: dresscodeKeys.trip(tripId) });
     }
   }, [plan.plan_version, queryClient, tripId]);
-  const failed = useFailure();
-  const [dragId, setDragId] = useState<string | null>(null);
-  const dragVersion = useRef<number | null>(null);
-  const saving = reorder.isPending || moveDay.isPending;
-  const sensors = useSensors(
-    // A short drag (not a click) picks the row up; on touch, a press-and-hold, so scrolling works.
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
+
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<{ activity: Activity; version: number } | null>(null);
   const [editing, setEditing] = useState<ActivityDraft | null>(null);
+  const editLost = editing && (!canEdit || !byId.has(editing.original.id));
+  const edit = (activity: Activity) =>
+    setEditing(beginEdit(activity, plan.plan_version, dates, timeZone));
   const [seenFocus, setSeenFocus] = useState<typeof focusRequest>(null);
   if (focusRequest && seenFocus !== focusRequest) {
     setSeenFocus(focusRequest);
     const target = byId.get(focusRequest.id);
-    if (target && canEdit && focusRequest.edit && !editing)
-      setEditing(beginEdit(target, plan.plan_version, dates, timeZone));
+    if (target && canEdit && focusRequest.edit && !editing) edit(target);
+  }
+  // A place this user just added: it goes to the form that asked, and never makes an open draft
+  // look out of date.
+  const editRequest =
+    addRequest?.activityId && addRequest.activityId === editing?.original.id ? addRequest : null;
+  const [seenPlace, setSeenPlace] = useState<typeof addRequest>(null);
+  if (addRequest && seenPlace !== addRequest) {
+    setSeenPlace(addRequest);
+    const current = editing && byId.get(editing.original.id);
+    if (current) {
+      const draft = advanceEdit(editing, current, plan.plan_version, dates, timeZone);
+      setEditing(editRequest ? { ...draft, placeId: editRequest.locationId } : draft);
+    }
   }
   useEffect(() => {
+    if (!editRequest) return;
+    const place = document
+      .getElementById(`activity-${editRequest.activityId}`)
+      ?.querySelector<HTMLSelectElement>('select[name="place"]');
+    place?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    place?.focus({ preventScroll: true });
+    onAddRequestHandled?.();
+  }, [editRequest, onAddRequestHandled]);
+  const [addingAt, setAddingAt] = useState<string | null>(null);
+  const editingAt =
+    editing && editing.placeId !== (editing.original.selected_location_id ?? '')
+      ? editing.placeId
+      : null;
+  const pickedPlace = addingAt || editingAt || null;
+  useEffect(() => {
+    onPickedPlace?.(pickedPlace);
+    return () => onPickedPlace?.(null);
+  }, [pickedPlace, onPickedPlace]);
+  useEffect(() => {
     if (!focusRequest) return;
-    const row = document.getElementById('activity-' + focusRequest.id);
-    row?.scrollIntoView?.({ block: 'center' });
-    if (!focusRequest.edit) row?.focus({ preventScroll: true });
+    const row = document.getElementById(`activity-${focusRequest.id}`);
+    // Its day may still be on the way in.
+    if (!row) return;
+    row.scrollIntoView?.({ block: 'center' });
+    if (!focusRequest.edit) row.focus({ preventScroll: true });
     onFocusHandled?.();
-  }, [focusRequest, onFocusHandled]);
-  const [deleting, setDeleting] = useState<{ activity: Activity; version: number } | null>(null);
-  const editLost = editing && (!canEdit || !byId.has(editing.original.id));
-  const [suggesting, setSuggesting] = useState<string | null>(null);
-  const [pending, setPending] = useState<Move | null>(null);
-  const [announcement, setAnnouncement] = useState('');
+  }, [focusRequest, onFocusHandled, day, view]);
 
-  async function save(move: Move) {
-    if (saving || !canEdit || conflicted || move.version !== plan.plan_version) {
-      setPending(null);
-      toast({ title: t('planSafety.changed'), tone: 'error' });
-      return;
-    }
-    if (
-      review &&
-      !move.cleared.length &&
-      !(await review({
-        kind: 'order',
-        order: move.order,
-        day: activityDate(move.activity, timeZone),
-      }))
-    )
-      return;
-    reorder.mutate(move.order, {
-      onSuccess: () => {
-        setAnnouncement(
-          t('planTools.move.moved', {
-            title: move.activity.title,
-            place: move.place,
-            total: move.total,
-          }),
-        );
-        if (!move.offset) return;
-        const way = move.offset < 0 ? 'up' : 'down';
-        const back = move.offset < 0 ? 'down' : 'up';
-        focusMoved([`move-${move.activity.id}-${way}`, `move-${move.activity.id}-${back}`]);
-      },
-      onError: failed,
-      onSettled: () => setPending(null),
+  // ---- Travel and landing
+  /** Minutes to allow between two activities: the real route when known, else an estimate. */
+  function travel(fromId: string, toId: string) {
+    const from = stopOf(byId.get(fromId));
+    const to = stopOf(byId.get(toId));
+    if (!from?.coordinate || !to?.coordinate || from.location.id === to.location.id) return 0;
+    const cached = [
+      legKey(mode, from.coordinate, to.coordinate),
+      legKey(mode, to.coordinate, from.coordinate),
+    ].map((key) => queryClient.getQueryData<RouteResult | null>(key)?.leg?.duration_seconds);
+    const checked = conflicts.find(
+      ({ kind, activity_ids: [before, after] }) =>
+        kind === 'TIGHT_TRANSFER' && before === fromId && after === toId,
+    )?.travel_seconds;
+    const known = Math.max(cached[0] ?? cached[1] ?? 0, checked ?? 0);
+    return known
+      ? Math.ceil(known / 60)
+      : Math.ceil(estimateMinutes(from.coordinate, to.coordinate, mode) / 5) * 5;
+  }
+  /** When the trip starts and ends, in minutes of that day. */
+  function limits(date: string) {
+    const midnight = Date.parse(zonedInstant(date, '00:00', timeZone));
+    const start = trip.data ? (Date.parse(trip.data.start_at) - midnight) / 60_000 : 0;
+    return { from: Math.max(0, start), to: (Date.parse(tripEndsAt) - midnight) / 60_000 };
+  }
+  function landing(id: string, target: Pick<Target, 'date' | 'index'>): Landing | null {
+    const moving = visitById.get(id);
+    if (!moving) return null;
+    const list = visitsOf(days.get(target.date) ?? []);
+    const at = list.findIndex((item) => item.id === id);
+    if (at >= 0 && (target.index === null || target.index === at))
+      return { list, moved: moving, later: [], full: false };
+    return land({
+      day: list.filter((item) => item.id !== id),
+      moving,
+      index: target.index,
+      travel,
+      ...limits(target.date),
     });
   }
 
-  function scheduleMove(list: Activity[], next: Move) {
-    if (!matchesDayPreview(list, next.order, next.cleared)) {
-      setAnnouncement(t('planSafety.fixedTime'));
-      toast({ title: t('planSafety.fixedTime'), tone: 'error' });
-      return;
-    }
-    if (next.cleared.length) setPending(next);
-    else void save(next);
+  // ---- Saving a move
+  const saving = shift.isPending || preview !== null;
+  const changed = () => toast({ title: t('planSafety.changed'), tone: 'error' });
+
+  function told(activity: Activity, date: string, { moved, later, full }: Landing) {
+    const { title } = activity;
+    const time = moved.start === null ? null : clockOf(moved.start);
+    const [pushed] = later;
+    const head =
+      activityDate(activity, timeZone) !== date
+        ? time
+          ? t('dayView.move.day', { title, day: longDay(date, i18n.language), time })
+          : t('dayView.move.dayFree', { title, day: longDay(date, i18n.language) })
+        : moved.start === visitById.get(activity.id)?.start
+          ? t('dayView.move.order', { title })
+          : time
+            ? t('dayView.move.time', { title, time })
+            : t('dayView.move.free', { title });
+    const tail = full
+      ? t('dayView.move.full')
+      : later.length > 1
+        ? t('dayView.move.pushedMany', { count: later.length })
+        : pushed?.start !== undefined && pushed.start !== null
+          ? t('dayView.move.pushed', {
+              title: byId.get(pushed.id)?.title ?? '',
+              time: clockOf(pushed.start),
+            })
+          : undefined;
+    return { title: head, description: tail };
   }
 
-  function move(list: Activity[], index: number, offset: -1 | 1) {
-    const order = moveInDay(plan.activities, list, index, offset);
-    const activity = list[index];
-    if (!order || !activity) return;
-    const next: Move = {
-      version: plan.plan_version,
-      order,
-      cleared: clearedTimes(plan.activities, order, timeZone),
-      activity,
-      offset,
-      place: index + offset + 1,
-      total: list.length,
-    };
-    scheduleMove(list, next);
+  function undo(before: Activity[], shifts: Shift[]) {
+    const current = queryClient.getQueryData<Plan>(planKeys.plan(tripId));
+    if (!current?.permissions.can_edit || !stillSaved(current.activities, shifts)) return changed();
+    shift.mutate(undoShifts(before, shifts), {
+      onSuccess: () => toast({ title: t('dayView.move.undone'), tone: 'success' }),
+      onError: failed,
+    });
   }
 
-  const listOf = (container: string) =>
-    container === UNSCHEDULED ? unscheduled : (days.get(container) ?? []);
-  const dayName = (container: string) =>
-    container === UNSCHEDULED
-      ? t('planTools.move.unscheduled')
-      : `${t('itinerary.days.day')} ${dates.indexOf(container) + 1}`;
-  const containerOf = (data: unknown) =>
-    (data as { container?: string } | undefined)?.container ?? null;
-
-  function onDragStart({ active }: DragStartEvent) {
-    dragVersion.current = plan.plan_version;
-    setDragId(String(active.id));
-  }
-
-  async function onDragEnd({ active, over }: DragEndEvent) {
-    setDragId(null);
-    if (dragVersion.current !== plan.plan_version || !canEdit || conflicted || saving) {
-      toast({ title: t('planSafety.changed'), tone: 'error' });
-      return;
-    }
-    const from = containerOf(active.data.current);
-    const to = containerOf(over?.data.current);
-    const activity = byId.get(String(active.id));
-    // Activities can leave "unscheduled" but not be dropped into it.
-    if (!over || !from || !to || !activity || to === UNSCHEDULED) return;
-    const target = listOf(to);
-    const overIndex = target.findIndex((item) => item.id === over.id);
-    if (from === to) {
-      // Dropped on its own day but not on a row: nothing moves.
-      if (overIndex < 0) return;
-      const index = target.findIndex((item) => item.id === activity.id);
-      const order = dragInDay(plan.activities, target, index, overIndex);
-      if (!order) return;
-      const next: Move = {
-        version: plan.plan_version,
-        order,
-        cleared: clearedTimes(plan.activities, order, timeZone),
-        activity,
-        place: overIndex + 1,
-        total: target.length,
-      };
-      scheduleMove(target, next);
-      return;
-    }
-    // The position-based view persists the drop slot even when the activity keeps its time.
-    const change = changeToDay(activity, to, timeZone);
-    if (
-      activity.starts_at &&
-      change.startsAt &&
-      (!hasLocalTime(change.startsAt, to, localTime(activity.starts_at, timeZone), timeZone) ||
-        (change.endsAt && Date.parse(change.endsAt) > Date.parse(tripEndsAt)))
-    ) {
+  async function save(id: string, date: string, result: Landing, version: number) {
+    const activity = byId.get(id);
+    if (!activity || saving) return;
+    if (version !== plan.plan_version || !canEdit || conflicted) return changed();
+    const before = plan.activities;
+    const shifts = shiftsFor(before, date, result.list, id, timeZone);
+    const [own] = shifts;
+    if (!own) return;
+    if (!shiftsAllowed(shifts, date, timeZone, trip.data)) {
       toast({ title: t('planSafety.invalidSlot'), tone: 'error' });
       return;
     }
-    const position =
-      activity.starts_at && !config.travelDss.optimize
-        ? undefined
-        : insertInDay(
-            plan.activities,
-            target,
-            activity,
-            overIndex < 0 ? target.length : overIndex,
-          ).indexOf(activity.id);
-    if (
-      review &&
-      !(await review({
-        kind: 'edit',
-        activity,
-        change: position === undefined ? change : { ...change, position },
-      }))
-    )
-      return;
-    moveDay.mutate(
-      {
-        id: activity.id,
-        change: position === undefined ? change : { ...change, position },
-        version: plan.plan_version,
-      },
-      {
-        onSuccess: () =>
-          setAnnouncement(
-            t('planTools.move.movedDay', { title: activity.title, day: dayName(to) }),
-          ),
-        onError: failed,
-      },
-    );
+    const message = told(activity, date, result);
+    setPreview(shifts);
+    if (review) {
+      const onlyOrder = shifts.length === 1 && Object.keys(own.change).join() === 'position';
+      const allowed = await review(
+        onlyOrder
+          ? {
+              kind: 'order',
+              order: applyShifts(before, shifts)
+                .sort(byPosition)
+                .map((item) => item.id),
+              day: date,
+            }
+          : shifts.length === 1
+            ? { kind: 'edit', activity, change: own.change }
+            : { kind: 'shift', shifts, day: date },
+      );
+      if (!allowed) return setPreview(null);
+    }
+    shift.mutate(shifts, {
+      onSuccess: () =>
+        toast({ ...message, tone: 'success', action: undoAction(() => undo(before, shifts)) }),
+      onError: failed,
+      // In the queue behind the refreshed Plan, or the old one would flash for a moment.
+      onSettled: () => notifyManager.schedule(() => setPreview(null)),
+    });
   }
 
-  const titleOf = (id: UniqueIdentifier) => byId.get(String(id))?.title ?? '';
-  const announcements: Announcements = {
-    onDragStart: ({ active }) => t('planTools.move.picked', { title: titleOf(active.id) }),
-    onDragOver: ({ over }) => {
-      const container = containerOf(over?.data.current);
-      return container ? t('planTools.move.over', { day: dayName(container) }) : undefined;
+  // ---- Drag, or the arrow keys on a handle
+  const grabbedAt = useRef(plan.plan_version);
+  const { held, sheet, grab } = useHeldActivity({
+    opens: (date) => view === 'day' && date !== day,
+    open: onDay,
+    drop: ({ id, target }: Held) => {
+      const result = target && landing(id, target);
+      if (result) void save(id, target.date, result, grabbedAt.current);
     },
-    onDragEnd: ({ active, over }) => {
-      const container = containerOf(over?.data.current);
-      return container
-        ? t('planTools.move.dropped', { title: titleOf(active.id), day: dayName(container) })
-        : t('planTools.move.cancelled', { title: titleOf(active.id) });
-    },
-    onDragCancel: ({ active }) => t('planTools.move.cancelled', { title: titleOf(active.id) }),
-  };
-  const dragging = dragId ? byId.get(dragId) : undefined;
-  const dragFrom = dragging ? activityDate(dragging, timeZone) : null;
+  });
+  const heldActivity = held ? byId.get(held.id) : undefined;
+  const target = held?.target ?? null;
+  const drop = held && target ? landing(held.id, target) : null;
+  const heldVisit = held ? (drop?.moved ?? visitById.get(held.id)) : undefined;
+  useReflow(root, held?.id ?? null);
 
+  const dragging = held !== null;
+  const aimed = target?.tab ? target.date : null;
+  const aimOpens = view === 'day' && aimed !== day;
+  useEffect(() => {
+    onAim(dragging ? { date: aimed, opens: aimOpens } : null);
+  }, [dragging, aimed, aimOpens, onAim]);
+  useEffect(() => () => onAim(null), [onAim]);
+
+  // The handle (or the row somebody jumped to) keeps the focus once it is at its new place.
+  const follow = useRef<{ id: string; row: boolean } | null>(null);
+  useEffect(() => {
+    if (!follow.current) return;
+    const { id, row } = follow.current;
+    const next = [...(root.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])]
+      .find((item) => item.dataset.row === id)
+      ?.querySelector<HTMLElement>(row ? '[data-face]' : '[data-grip]');
+    if (!next) return;
+    const { activeElement } = document;
+    const lost = !activeElement || activeElement === document.body;
+    if (lost || row) next.focus({ preventScroll: true });
+    if (lost || row) next.scrollIntoView?.({ block: row ? 'center' : 'nearest' });
+    if (!preview) follow.current = null;
+  });
+
+  const handlers: RowHandlers | null = canEdit
+    ? {
+        grab: (event, id, byHandle) => {
+          if (saving || conflicted || editing) return;
+          grabbedAt.current = plan.plan_version;
+          grab(event, id, byHandle);
+        },
+        keys: (event: KeyboardEvent, id) => {
+          const step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -1, ArrowRight: 1 }[event.key];
+          const activity = byId.get(id);
+          if (!step || !activity) return;
+          event.preventDefault();
+          if (saving || conflicted || editing) return;
+          const sideways = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
+          const own = activityDate(activity, timeZone);
+          const from = own && days.has(own) ? own : null;
+          const at = from ? (days.get(from) ?? []).findIndex((item) => item.id === id) : -1;
+          const date = !from ? day : sideways ? dates[dates.indexOf(from) + step] : from;
+          const index = !from || sideways ? null : at + step;
+          if (!date || (index !== null && (index < 0 || index >= (days.get(date)?.length ?? 0))))
+            return;
+          const result = landing(id, { date, index });
+          if (!result) return;
+          follow.current = { id, row: false };
+          setOpenId(null);
+          void save(id, date, result, plan.plan_version);
+          if (view === 'day' && date !== day) onDay(date);
+        },
+      }
+    : null;
+
+  // ---- Weather. An explicit missing anchor must not inherit another day's weather.
+  const fallbackStop = stops.find((stop) => stop.coordinate);
+  const anchors = new Map(
+    plan.day_anchors?.map((anchor) => [anchor.plan_date, anchor.selected_location_id]),
+  );
+  const weatherStops = dates.map((date) => {
+    if (plan.day_anchors) return stopById.get(anchors.get(date) ?? '');
+    return (days.get(date) ?? []).map(stopOf).find((stop) => stop?.coordinate) ?? fallbackStop;
+  });
+  const forecasts = useForecasts(
+    dates.map((date, index) => ({ date, point: weatherStops[index]?.coordinate ?? null })),
+    timeZone,
+  );
+  const weatherCredits = forecasts.find((query) => query.data?.forecast)?.data?.credits ?? [];
+
+  // ---- Clashes
+  const byActivity = conflictsByActivity(conflicts);
   const span = (activity: Activity | undefined) =>
     activity?.starts_at && activity.ends_at
       ? `${localTime(activity.starts_at, timeZone)}–${localTime(activity.ends_at, timeZone)}`
       : '';
   function warningsFor(activity: Activity) {
+    if (saving) return [];
     return (byActivity.get(activity.id) ?? []).map((conflict) => {
       if (conflict.kind === 'PAST_MIDNIGHT') return t('itinerary.conflicts.pastMidnight');
       if (conflict.kind === 'TIGHT_TRANSFER')
@@ -896,77 +488,228 @@ export function DayPlan({
       return t('itinerary.conflicts.overlap', { title: other?.title ?? '', time: span(other) });
     });
   }
-  // An explicit missing anchor must not inherit another day's weather.
-  const fallbackStop = stops.find((stop) => stop.coordinate);
-  const anchors = new Map(
-    plan.day_anchors?.map((anchor) => [anchor.plan_date, anchor.selected_location_id]),
+  const late = new Set(
+    saving || held ? [] : conflicts.filter(isClash).map((conflict) => conflict.activity_ids[1]),
   );
-  const weatherStops = [...days].map(([date, list]) => {
-    if (plan.day_anchors) return stopById.get(anchors.get(date) ?? '');
-    const here = list
-      .map((activity) => stopById.get(activity.selected_location_id ?? ''))
-      .find((stop) => stop?.coordinate);
-    return here ?? fallbackStop;
+  const [fixing, setFixing] = useState<{ date: string; total: number } | null>(null);
+  /** The day whose last clash was just fixed. */
+  const [solved, setSolved] = useState<string | null>(null);
+  // From morning to evening, whatever kind they are.
+  const startOf = ({ activity_ids: [, second] }: PlanConflict) =>
+    Date.parse(byId.get(second ?? '')?.starts_at ?? '') || 0;
+  const dayClashes = conflicts
+    .filter((item) => item.plan_date === day && isClash(item))
+    .sort((first, second) => startOf(first) - startOf(second));
+  const dayCount = clashes.get(day) ?? 0;
+  const showFix = view === 'day' && canEdit && fixing?.date === day && dayCount > 0;
+  if (fixing?.date === day && dayCount === 0 && !saving && !checking) {
+    setFixing(null);
+    setSolved(day);
+  } else if (solved && (solved !== day || dayCount > 0)) setSolved(null);
+  useEffect(() => {
+    // The button that fixed the last clash is gone with it.
+    if (solved && document.activeElement === document.body)
+      root.current?.querySelector<HTMLElement>('[data-day-name]')?.focus({ preventScroll: true });
+  }, [solved]);
+  const notice = useRef<HTMLButtonElement>(null);
+  const closed = useRef(false);
+  useEffect(() => {
+    if (!closed.current || !notice.current) return;
+    closed.current = false;
+    notice.current.focus({ preventScroll: true });
   });
-  const forecasts = useForecasts(
-    dates.map((date, index) => ({
-      date,
-      point: weatherStops[index]?.coordinate ?? null,
-    })),
-    timeZone,
+
+  function fixCard() {
+    const clash = dayClashes[0];
+    const first = byId.get(clash?.activity_ids[0] ?? '');
+    const second = byId.get(clash?.activity_ids[1] ?? '');
+    // Counted from this day's midnight, so a night that began the day before still lines up.
+    const midnight = Date.parse(zonedInstant(day, '00:00', timeZone));
+    const visitHere = (activity: Activity): Visit => ({
+      ...visitOf(activity, timeZone),
+      start: activity.starts_at ? (Date.parse(activity.starts_at) - midnight) / 60_000 : null,
+    });
+    if (!clash || !first || !second || (checking && !saving))
+      return (
+        <section aria-label={t('dayView.clash.label')} className={styles.fix}>
+          <p role="status">{t('dayView.clash.checking')}</p>
+        </section>
+      );
+    const list = inTimeOrder(visitsOf(days.get(day) ?? []));
+    const overnight = !list.some((item) => item.id === first.id);
+    const minutes = travel(first.id, second.id);
+    const fix = mend(
+      overnight ? [visitHere(first), ...list] : list,
+      [first.id, second.id],
+      minutes,
+      travel,
+      limits(day).to,
+    );
+    const fixed = fix && byId.get(fix.id);
+    const total = Math.max(fixing?.total ?? 0, dayClashes.length);
+    return (
+      <FixCard
+        index={total - dayClashes.length + 1}
+        total={total}
+        first={{ activity: first, visit: visitHere(first) }}
+        second={{ activity: second, visit: visitHere(second) }}
+        place={stopOf(second)?.location.name}
+        travelMinutes={minutes}
+        overlap={clash.kind === 'OVERLAP'}
+        fix={fixed ? { activity: fixed, start: fix.start } : null}
+        saving={saving}
+        onApply={() => {
+          const moving = fix && visitById.get(fix.id);
+          if (!moving) return;
+          const result = land({
+            day: list.filter((item) => item.id !== moving.id),
+            moving: { ...moving, start: fix.start },
+            index: list.findIndex((item) => item.id === moving.id),
+            travel,
+            ...limits(day),
+          });
+          void save(moving.id, day, result, plan.plan_version);
+        }}
+        onChoose={() => {
+          setFixing(null);
+          edit(second);
+        }}
+        onClose={() => {
+          closed.current = true;
+          setFixing(null);
+        }}
+      />
+    );
+  }
+
+  // ---- Rows
+  /** A day's activities as they would read if the one in the hand were dropped now. */
+  function shown(date: string) {
+    const list = visitsOf(days.get(date) ?? []);
+    if (!held || !target || target.tab) return list;
+    if (drop && target.date === date) return drop.list;
+    return list.filter((item) => item.id !== held.id);
+  }
+  const phaseOf = (id: string) =>
+    held?.id !== id ? undefined : target && !target.tab ? ('slot' as const) : ('ghost' as const);
+  const movedTo = (visit: Visit) =>
+    Boolean(drop) && !target?.tab && visit.start !== visitById.get(visit.id)?.start;
+
+  const today = localDate(new Date(now), timeZone);
+  const dayList = days.get(day) ?? [];
+  /** The journey to an activity from the one above it, when both have a different place. */
+  function journeyBetween(fromId: string | undefined, toId: string) {
+    const from = stopOf(byId.get(fromId ?? ''));
+    const to = stopOf(byId.get(toId));
+    return from?.coordinate && to?.coordinate && from.location.id !== to.location.id
+      ? { from, to }
+      : null;
+  }
+  const journeys =
+    view === 'day'
+      ? dayList.flatMap((item, index) => journeyBetween(dayList[index - 1]?.id, item.id) ?? [])
+      : [];
+  const legResults = useRouteLegs(
+    journeys.length ? journeys.flatMap(({ from, to }) => [from, to, null]) : NO_STOPS,
+    mode,
   );
-  const weatherCredits = forecasts.find((query) => query.data?.forecast)?.data?.credits ?? [];
-  const rows = (list: Activity[], container: string) => {
-    const fixed = fixedTimePair(list);
-    return list.map((activity, index) =>
-      canEdit && editing?.original.id === activity.id ? (
-        <li key={activity.id} id={'activity-' + activity.id} tabIndex={-1} className="list-none">
-          <ActivityEditor
-            tripId={tripId}
-            activity={activity}
-            version={plan.plan_version}
-            draft={editing}
-            onChange={setEditing}
-            activities={plan.activities}
-            dates={dates}
-            stops={stops}
-            timeZone={timeZone}
-            tripEndsAt={tripEndsAt}
-            tripStartsAt={trip.data?.start_at}
-            onDone={() => setEditing(null)}
-          />
-        </li>
-      ) : (
-        <ActivityRow
-          key={activity.id}
-          visitNumber={visitNumbers?.get(activity.id)}
-          tripId={tripId}
+  function legOf({ from, to }: { from: Stop; to: Stop }) {
+    const index = journeys.findIndex(
+      (item) =>
+        item.from.location.id === from.location.id && item.to.location.id === to.location.id,
+    );
+    if (index >= 0) return legResults[index * 3];
+    // Only while dragging: a pair that was never neighbours is not looked up, just remembered.
+    const data =
+      from.coordinate && to.coordinate
+        ? queryClient.getQueryData<RouteResult | null>(legKey(mode, from.coordinate, to.coordinate))
+        : undefined;
+    return { data, isLoading: false, isError: false };
+  }
+
+  const doneOf = (activity: Activity): RowDone => ({
+    checked: activity.status === 'COMPLETED',
+    disabled:
+      toggle.isPending ||
+      !canComplete ||
+      (!canEdit &&
+        activity.status === 'COMPLETED' &&
+        activity.completed_by_user_id !== trip.data?.current_membership.user_id),
+    onChange: () =>
+      toggle.mutate(
+        { id: activity.id, done: activity.status !== 'COMPLETED' },
+        { onError: failed },
+      ),
+  });
+
+  function rows(list: Visit[], noDay = false) {
+    const pairs = new Map(
+      list.map((visit, index) => [
+        visit.id,
+        noDay ? null : journeyBetween(list[index - 1]?.id, visit.id),
+      ]),
+    );
+    const looks = skyLooks(list, (id) => Boolean(pairs.get(id)) && !showFix);
+    return list.map((visit, index) => {
+      const activity = byId.get(visit.id);
+      if (!activity) return null;
+      if (canEdit && editing?.original.id === activity.id)
+        return (
+          <li key={visit.id} id={`activity-${visit.id}`} tabIndex={-1} className="py-2">
+            <ActivityEditor
+              tripId={tripId}
+              activity={activity}
+              version={plan.plan_version}
+              draft={editing}
+              onChange={setEditing}
+              activities={plan.activities}
+              dates={dates}
+              stops={stops}
+              timeZone={timeZone}
+              tripEndsAt={tripEndsAt}
+              tripStartsAt={trip.data?.start_at}
+              finding={findingPlace}
+              onFindPlace={onFindPlace && (() => onFindPlace(activity.id))}
+              onDone={() => setEditing(null)}
+            />
+          </li>
+        );
+      const pair = pairs.get(visit.id);
+      const stop = stopOf(activity);
+      return (
+        <SkyRow
+          key={visit.id}
           activity={activity}
-          stop={
-            activity.selected_location_id ? stopById.get(activity.selected_location_id) : undefined
+          visit={visit}
+          look={looks.get(visit.id)}
+          leg={
+            pair && (
+              <TravelLeg
+                {...pair}
+                mode={mode}
+                result={legOf(pair)}
+                late={late.has(visit.id)}
+                busy={dragging || saving}
+                onMode={onMode}
+              />
+            )
           }
-          timeZone={timeZone}
-          canEdit={canEdit}
-          canComplete={
-            canComplete &&
-            (canEdit ||
-              activity.status !== 'COMPLETED' ||
-              activity.completed_by_user_id === trip.data?.current_membership.user_id)
-          }
-          onActivate={onActivate}
-          warnings={
-            canEdit && index === fixed
-              ? [...warningsFor(activity), t('planSafety.fixedTime')]
-              : warningsFor(activity)
-          }
-          first={index === 0 || fixed === index - 1}
-          last={index === list.length - 1 || fixed === index}
-          moving={saving}
-          onMove={(offset) => move(list, index, offset)}
-          onEdit={() => setEditing(beginEdit(activity, plan.plan_version, dates, timeZone))}
+          number={numbered && !noDay ? index + 1 : undefined}
+          stop={stop}
+          noDay={noDay}
+          phase={phaseOf(visit.id)}
+          moved={movedTo(visit)}
+          late={late.has(visit.id)}
+          warnings={warningsFor(activity)}
+          open={openId === visit.id && !held}
+          near={Boolean(stop) && stop?.location.id === activeId}
+          done={doneOf(activity)}
+          handlers={handlers}
+          instructions={instructions}
+          onToggle={() => setOpenId((id) => (id === visit.id ? null : visit.id))}
+          onNear={onActivate}
+          onEdit={() => edit(activity)}
           onDelete={() => setDeleting({ activity, version: plan.plan_version })}
-          container={container}
-          draggable={canEdit && !saving && !conflicted && editing === null}
           dresscode={
             dresscode.data && (
               <EffectiveDresscodeChip
@@ -977,24 +720,57 @@ export function DayPlan({
             )
           }
         />
-      ),
-    );
-  };
+      );
+    });
+  }
+
+  const loose = visitsOf(unscheduled).filter(
+    (visit) => visit.id !== held?.id || !target || target.tab,
+  );
+  const longest = conflicts.find((item) => item.plan_date === day && item.kind === 'LONG_DAY');
+  const dayIndex = dates.indexOf(day);
+  const forecast = forecasts[dayIndex];
+  const next = day === today && view === 'day' ? upNext(dayList, now) : undefined;
+  const visits = shown(day);
+  const total = dates.reduce((sum, date) => sum + (days.get(date)?.length ?? 0), 0);
 
   return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={closestCorners}
-      onDragStart={onDragStart}
-      onDragEnd={onDragEnd}
-      onDragCancel={() => setDragId(null)}
-      accessibility={{
-        announcements,
-        screenReaderInstructions: { draggable: t('planTools.move.instructions') },
-      }}
-    >
+    <div ref={root} className={cn(showFix && styles.fixing)}>
+      {view === 'day' ? (
+        <DayHeader
+          key={day}
+          date={day}
+          today={day === today}
+          count={dayList.length}
+          left={dayList.filter((item) => item.status !== 'COMPLETED').length}
+          place={weatherStops[dayIndex]?.location.name}
+          goesThere={
+            Boolean(plan.day_anchors) ||
+            dayList.some(
+              (item) => stopOf(item)?.location.id === weatherStops[dayIndex]?.location.id,
+            )
+          }
+          hasPoint={Boolean(weatherStops[dayIndex]?.coordinate)}
+          timeZone={timeZone}
+          now={now}
+          weather={forecast?.data}
+          loading={Boolean(forecast?.isLoading)}
+        />
+      ) : (
+        <header className="mt-6">
+          <h2 className="text-[28px] leading-9 font-bold tracking-[-0.3px] text-ink">
+            {t('dayView.bar.all')}
+          </h2>
+          <p className="text-[15px] leading-6 text-muted-foreground">
+            {t('dayView.all.summary', {
+              activities: t('itinerary.days.activityCount', { count: total }),
+              days: t('itinerary.route.dayCount', { count: dates.length }),
+            })}
+          </p>
+        </header>
+      )}
       {editLost && (
-        <p role="alert" className="m-4 text-sm text-warning">
+        <p role="alert" className="mt-4 text-sm text-warning">
           {t('planSafety.changed')}{' '}
           <button
             type="button"
@@ -1005,139 +781,170 @@ export function DayPlan({
           </button>
         </p>
       )}
-      <ol className="grid min-w-0 grid-cols-1 gap-4 p-4 sm:p-5">
-        {[...days].map(([date, list], index) => {
-          const places = list
-            .map((activity) => stopById.get(activity.selected_location_id ?? ''))
-            .filter((stop): stop is Stop => Boolean(stop));
-          const dayConflicts = conflicts.filter((conflict) => conflict.plan_date === date);
-          const longDay = dayConflicts.find((conflict) => conflict.kind === 'LONG_DAY');
-          return (
-            <DayDrop
-              key={date}
-              date={date}
-              labelledBy={`day-${date}`}
-              dragging={Boolean(dragging) && dragFrom !== date}
-            >
-              <div className="flex items-center gap-3 px-2 pt-1 pb-2">
-                <span className="grid w-12 shrink-0 justify-items-center rounded-xl bg-primary-soft py-1.5 text-primary-soft-foreground">
-                  <span className="text-[9px] font-bold tracking-[0.08em] uppercase">
-                    {t('itinerary.days.day')}
-                  </span>
-                  <span className="text-lg leading-none font-extrabold">{index + 1}</span>
-                </span>
-                <span className="min-w-0 flex-1">
-                  <h3 id={`day-${date}`} className="text-[15px] font-bold text-ink capitalize">
-                    {formatPlanDay(date, i18n.language, {
-                      weekday: 'long',
-                      day: 'numeric',
-                      month: 'long',
-                    })}
-                  </h3>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {places.length
-                      ? places.map((stop) => stop.location.name).join(' → ')
-                      : t('itinerary.days.activityCount', { count: list.length })}
-                  </span>
-                </span>
-                {forecasts[index]?.data?.forecast && (
-                  <WeatherChip
-                    forecast={forecasts[index].data.forecast}
-                    place={weatherStops[index]?.location.name}
-                  />
-                )}
-                {dayConflicts.length > 0 && (
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-warning-soft px-2.5 py-1 text-xs font-bold text-warning">
-                    <AlertTriangle className="size-3.5" aria-hidden="true" />
-                    {t('itinerary.conflicts.dayBadge', { count: dayConflicts.length })}
-                  </span>
-                )}
-              </div>
-              {longDay && (
-                <p className="mx-2 mb-2 flex items-center gap-1.5 rounded-xl bg-warning-soft px-3 py-2 text-xs font-medium text-warning">
-                  <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
-                  {t('itinerary.conflicts.longDay', {
-                    duration: formatDuration(longDay.planned_seconds ?? 0, t),
-                  })}
-                </p>
-              )}
-              {canEdit && !config.travelDss.optimize && (
-                <DayOrderOffer
-                  key={JSON.stringify(
-                    list.map((item) => [
-                      item.id,
-                      stopById.get(item.selected_location_id ?? '')?.coordinate,
-                    ]),
-                  )}
-                  tripId={tripId}
-                  list={list}
-                  plan={plan}
-                  stopById={stopById}
-                  number={index + 1}
-                  timeZone={timeZone}
-                  mode={mode}
-                  opened={suggesting === date}
-                  onOpen={() => setSuggesting(date)}
-                  onClose={() => setSuggesting(null)}
-                />
-              )}
-              {list.length > 0 ? (
-                <SortableContext
-                  items={list.map((activity) => activity.id)}
-                  strategy={verticalListSortingStrategy}
-                >
-                  <ul className="grid min-w-0 grid-cols-1">{rows(list, date)}</ul>
-                </SortableContext>
-              ) : (
-                <p className="px-3 py-2 text-sm text-muted-foreground">
-                  {t('itinerary.days.empty')}
-                </p>
-              )}
-              {canEdit && (
-                <AddActivity
-                  tripId={tripId}
-                  date={date}
-                  stops={stops}
-                  timeZone={timeZone}
-                  tripEndsAt={tripEndsAt}
-                  tripStartsAt={trip.data?.start_at}
-                  position={plan.activities.length}
-                  activities={plan.activities}
-                  request={addRequest?.date === date ? addRequest : null}
-                  onRequestHandled={onAddRequestHandled}
-                />
-              )}
-            </DayDrop>
-          );
-        })}
-        {unscheduled.length > 0 && (
-          <li className="rounded-[20px] border border-dashed border-border p-3">
-            <h3 className="px-2 pt-1 pb-2 text-[15px] font-bold text-ink">
-              {t('itinerary.days.unscheduled')}
-            </h3>
-            <SortableContext
-              items={unscheduled.map((activity) => activity.id)}
-              strategy={verticalListSortingStrategy}
-            >
-              <ul className="grid min-w-0 grid-cols-1">{rows(unscheduled, UNSCHEDULED)}</ul>
-            </SortableContext>
-          </li>
+      {view === 'day' && panel}
+      {view === 'day' &&
+        dayCount > 0 &&
+        (showFix ? (
+          fixCard()
+        ) : canEdit ? (
+          <button
+            ref={notice}
+            type="button"
+            onClick={() => setFixing({ date: day, total: dayClashes.length })}
+            className={styles.notice}
+          >
+            <AlertTriangle className="size-5 shrink-0" aria-hidden="true" />
+            <span className="flex-1">{t('dayView.clash.notice', { count: dayCount })}</span>
+            <span className="inline-flex items-center gap-1">
+              {t('dayView.clash.open')}
+              <ChevronRight className="size-4" aria-hidden="true" />
+            </span>
+          </button>
+        ) : (
+          <p className={styles.notice}>
+            <AlertTriangle className="size-5 shrink-0" aria-hidden="true" />
+            {t('dayView.clash.notice', { count: dayCount })}
+          </p>
+        ))}
+      {view === 'day' && solved === day && (
+        <p role="status" className="mt-4 flex items-center gap-2 text-[15px] leading-6 text-ink">
+          <Check className="size-5 shrink-0 text-success" strokeWidth={2.5} aria-hidden="true" />
+          {t('dayView.clash.solved')}
+        </p>
+      )}
+      {next && (
+        <NowCard
+          activity={next}
+          stop={stopOf(next)}
+          now={now}
+          timeZone={timeZone}
+          done={doneOf(next)}
+        />
+      )}
+
+      {view === 'day' ? (
+        <ul data-zone={day} aria-label={t('dayView.list.label')} className={styles.list}>
+          {rows(visits)}
+        </ul>
+      ) : (
+        <TripColumns
+          columns={dates.map((date, index) => ({
+            date,
+            rows: shown(date).flatMap((visit) => {
+              const activity = byId.get(visit.id);
+              return activity
+                ? [
+                    {
+                      activity,
+                      visit,
+                      moved: movedTo(visit),
+                      late: late.has(visit.id),
+                      phase: phaseOf(visit.id),
+                      done: activity.status === 'COMPLETED',
+                    },
+                  ]
+                : [];
+            }),
+            forecast: forecasts[index]?.data?.forecast,
+            clashes: clashes.get(date) ?? 0,
+          }))}
+          aim={target?.date ?? null}
+          handlers={handlers}
+          instructions={instructions}
+          onDay={onDay}
+          onActivity={(date, id) => {
+            follow.current = { id, row: true };
+            setOpenId(id);
+            onDay(date);
+          }}
+          onClash={(date) => {
+            setFixing({ date, total: 0 });
+            onDay(date);
+          }}
+          empty={t('dayView.all.empty')}
+        />
+      )}
+
+      {canEdit && (
+        <AddActivity
+          key={view}
+          alone={view === 'day' && visits.length === 0}
+          tripId={tripId}
+          date={day}
+          dates={view === 'all' ? dates : undefined}
+          stops={stops}
+          timeZone={timeZone}
+          tripEndsAt={tripEndsAt}
+          tripStartsAt={trip.data?.start_at}
+          position={plan.activities.length}
+          activities={plan.activities}
+          request={addRequest?.date === day && !editRequest ? addRequest : null}
+          onRequestHandled={onAddRequestHandled}
+          onPlace={setAddingAt}
+          onFindPlace={onFindPlace && (() => onFindPlace())}
+        />
+      )}
+      {/* A trip with nothing planned at all can also start from the places it wants to see. */}
+      {canEdit && view === 'day' && plan.activities.length === 0 && (
+        <button
+          type="button"
+          onClick={onPlaces}
+          className="mx-auto mt-3 block rounded-lg px-3 py-2 text-[15px] font-semibold text-primary underline-offset-4 hover:underline"
+        >
+          {t('dayView.list.places')}
+        </button>
+      )}
+
+      {loose.length > 0 && (
+        <section className="mt-6" aria-labelledby={`${instructions}-loose`}>
+          <h3 id={`${instructions}-loose`} className="text-[17px] leading-6 font-semibold text-ink">
+            {t('itinerary.days.unscheduled')}
+          </h3>
+          <ul className={cn(styles.list, 'mt-2')}>{rows(loose, true)}</ul>
+        </section>
+      )}
+
+      <div className="mt-4 grid gap-1 text-sm leading-5 text-muted-foreground empty:hidden">
+        {view === 'day' && longest && !saving && (
+          <p>
+            {t('itinerary.conflicts.longDay', {
+              duration: formatDuration(longest.planned_seconds ?? 0, t),
+            })}
+          </p>
         )}
-        {weatherCredits.length > 0 && (
-          <li className="list-none px-2">
-            <WeatherCredit
-              credits={weatherCredits}
-              stale={forecasts.some((query) => query.data?.stale)}
-            />
-          </li>
+        {note}
+        {view === 'all' && weatherCredits.length > 0 && (
+          <WeatherCredit
+            credits={weatherCredits}
+            stale={forecasts.some((query) => query.data?.stale)}
+          />
         )}
-      </ol>
-      <DragOverlay dropAnimation={{ duration: 180, easing: 'cubic-bezier(0.2, 0, 0, 1)' }}>
-        {dragging ? <DragPreview activity={dragging} timeZone={timeZone} /> : null}
-      </DragOverlay>
-      <p role="status" className="sr-only">
-        {announcement}
-      </p>
+      </div>
+
+      {canEdit && (
+        <p id={instructions} className="sr-only">
+          {t('dayView.row.instructions')}
+        </p>
+      )}
+      {held && heldActivity && heldVisit && (
+        <HeldSheet
+          ref={sheet}
+          held={held}
+          title={heldActivity.title}
+          time={
+            heldVisit.start === null
+              ? t(
+                  target || activityDate(heldActivity, timeZone)
+                    ? 'dayView.list.free'
+                    : 'dayView.list.noDay',
+                )
+              : clockOf(heldVisit.start)
+          }
+          until={heldVisit.start === null ? null : clockOf(heldVisit.start + heldVisit.length)}
+          look={skyLooks([heldVisit], () => false).get(held.id)}
+          art={activityArt(heldActivity)}
+        />
+      )}
       {deleting && (
         <DeleteActivityDialog
           activity={deleting.activity}
@@ -1150,13 +957,6 @@ export function DayPlan({
           onClose={() => setDeleting(null)}
         />
       )}
-      <ReorderConfirm
-        cleared={pending?.cleared ?? []}
-        timeZone={timeZone}
-        pending={reorder.isPending}
-        onConfirm={() => pending && void save(pending)}
-        onCancel={() => setPending(null)}
-      />
       {dresscodeActivity && dresscode.data && dresscodeRepository && (
         <ActivityDresscodePanel
           state={dresscode.data}
@@ -1165,6 +965,6 @@ export function DayPlan({
           onClose={() => setDresscodeActivity(null)}
         />
       )}
-    </DndContext>
+    </div>
   );
 }

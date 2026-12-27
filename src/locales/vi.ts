@@ -8,6 +8,7 @@ import { crewRolesVi } from './crew-roles.vi';
 import { prepareVi } from './prepare.vi';
 import { tasksVi } from './tasks.vi';
 import { autoPlanVi } from './auto-plan.vi';
+import { dayViewVi } from './day-view.vi';
 import { discoverVi } from './discover.vi';
 import { shareVi } from './share.vi';
 
@@ -1287,27 +1288,20 @@ export const vi = {
   },
   itinerary: {
     dss: {
-      tools: 'Trợ lý lịch trình',
       optimize: 'Tối ưu lịch',
       validate: 'Kiểm tra lịch',
       refit: 'Căn lại bản đồ',
       current: 'Lịch hiện tại',
       proposed: 'Lịch đề xuất',
     },
-    views: { label: 'Cách xem lịch trình', route: 'Lộ trình', days: 'Theo ngày' },
+    views: { label: 'Cách xem lịch trình' },
     conflict: 'Lịch trình vừa được người khác cập nhật. Đã tải lại bản mới nhất, bạn thử lại nhé.',
     duration: { minutes: '{{minutes}} phút', hours: '{{hours}} giờ {{minutes}}' },
     conflicts: {
-      summary_one: '{{count}} chỗ trong lịch trình cần xem lại',
-      summary_other: '{{count}} chỗ trong lịch trình cần xem lại',
-      summaryBody: 'Chỉ là nhắc nhở, bạn vẫn lưu được bình thường.',
       coverage:
         'Đã kiểm tra {{checked}}/{{total}} chặng. Còn {{remaining}} chặng chưa có thời gian di chuyển.',
       travelUnchecked: 'Chưa kiểm tra được thời gian di chuyển, có thể còn chỗ chưa báo.',
-      unavailable: 'Chưa kiểm tra được xung đột lịch trình. Bạn vẫn có thể chỉnh sửa và lưu.',
-      showDays: 'Xem theo ngày',
-      dayBadge_one: '{{count}} cảnh báo',
-      dayBadge_other: '{{count}} cảnh báo',
+      unavailable: 'Chưa kiểm tra được xung đột lịch trình.',
       overlap: 'Trùng giờ với “{{title}}” ({{time}})',
       transfer: 'Chỉ còn {{gap}} để đi từ “{{from}}”, đi xe mất khoảng {{travel}}',
       pastMidnight: 'Kéo sang sau nửa đêm',
@@ -1352,22 +1346,17 @@ export const vi = {
       add: 'Thêm {{name}} vào lộ trình',
       addShort: 'Thêm',
       picked: 'Đã có',
+      use: 'Chọn',
       added: 'Đã thêm {{name}} vào lộ trình.',
     },
     days: {
-      day: 'Ngày',
-      allDay: 'Cả ngày',
-      empty: 'Chưa có hoạt động nào cho ngày này.',
       activityCount_one: '{{count}} hoạt động',
       activityCount_other: '{{count}} hoạt động',
       add: 'Thêm hoạt động',
       addTo: 'Thêm hoạt động cho ngày {{day}}',
-      title: 'Tên hoạt động',
       titlePlaceholder: 'Ví dụ: Ăn sáng bún chả',
-      time: 'Giờ bắt đầu (không bắt buộc)',
       place: 'Địa điểm',
       noPlace: 'Không gắn địa điểm',
-      save: 'Thêm',
       complete: 'Đánh dấu xong: {{title}}',
       delete: 'Xoá {{title}}',
       unscheduled: 'Chưa xếp ngày',
@@ -1403,9 +1392,6 @@ export const vi = {
     },
     observed: { rained: 'có mưa', dry: 'không mưa' },
     observedNote: 'Số liệu đo thực tế, không phải dự báo.',
-    at: 'Tại {{place}}',
-    rainLabel: 'Khả năng mưa',
-    uvLabel: 'Chỉ số UV',
   },
   tripMap: {
     controls: {
@@ -1514,6 +1500,7 @@ export const vi = {
   prepare: prepareVi,
   tasks: tasksVi,
   autoPlan: autoPlanVi,
+  dayView: dayViewVi,
   discover: discoverVi,
   share: shareVi,
   footer: {

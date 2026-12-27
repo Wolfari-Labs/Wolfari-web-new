@@ -16,7 +16,8 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { Stop } from '../itinerary-model';
 import { detailOffset, groupMapPoints, tripFrame, type MapRouteStatus } from '../map-model';
-import type { BBox, Coordinate } from '../plan-repository';
+import type { BBox, Coordinate, RouteCredit } from '../plan-repository';
+import { CreditLinks } from './route-mode';
 
 /** One catalogue suggestion, separate from numbered itinerary stops. */
 export interface MapPoint {
@@ -40,6 +41,8 @@ const FALLBACK_STYLE: StyleSpecification = {
   },
   layers: [{ id: 'openstreetmap', type: 'raster', source: 'openstreetmap' }],
 };
+/** Both basemaps link here themselves, so a route's own credit to it is not repeated. */
+const BASEMAP_CREDIT = 'https://www.openstreetmap.org/copyright';
 const LOAD_TIMEOUT = 12_000;
 const ROUTE_WAIT_MS = 350;
 
@@ -116,21 +119,55 @@ function markerElement(stop: Stop) {
   }
   const label = document.createElement('span');
   label.className =
-    'pointer-events-none absolute top-full left-1/2 mt-1 max-w-36 -translate-x-1/2 truncate rounded-md bg-white/90 px-1.5 py-0.5 text-[11px] font-bold text-ink shadow-sm group-hover/marker:opacity-100 group-focus-visible/marker:opacity-100 group-aria-pressed/marker:opacity-100';
+    'pointer-events-none absolute top-full left-1/2 mt-1 max-w-36 -translate-x-1/2 truncate rounded-md bg-surface/90 px-1.5 py-0.5 text-[11px] font-bold text-ink shadow-sm group-hover/marker:opacity-100 group-focus-visible/marker:opacity-100 group-aria-pressed/marker:opacity-100';
   label.textContent = stop.location.name;
   element.append(pin, label);
   return element;
 }
 
-function draftElement(label: string) {
-  const element = document.createElement('span');
-  element.setAttribute('role', 'img');
-  element.setAttribute('aria-label', label);
-  element.className =
-    'grid size-9 place-items-center rounded-full border-[3px] border-white bg-accent text-white shadow-[0_4px_12px_rgb(0_0_0/0.3)]';
-  element.innerHTML =
+/** A place not on the route yet. With `action`, its "+" is a button that adds it. */
+function draftElement(label: string, named: boolean, action?: string) {
+  const element = document.createElement(action ? 'button' : 'span');
+  if (element instanceof HTMLButtonElement) {
+    element.type = 'button';
+    element.title = action ?? '';
+  } else element.setAttribute('role', 'img');
+  element.setAttribute('aria-label', action ?? label);
+  element.className = 'group/marker grid size-9 hover:z-10 focus-visible:z-10';
+  const pin = document.createElement('span');
+  pin.className =
+    'grid place-items-center rounded-full border-[3px] border-white bg-accent text-white shadow-[0_4px_12px_rgb(0_0_0/0.3)]';
+  if (action)
+    pin.className +=
+      ' transition-transform group-hover/marker:scale-110 group-active/marker:scale-95';
+  pin.innerHTML =
     '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+  element.append(pin);
+  if (named) {
+    const name = document.createElement('span');
+    name.className =
+      'pointer-events-none absolute top-full left-1/2 mt-1 max-w-36 -translate-x-1/2 truncate rounded-md bg-surface/90 px-1.5 py-0.5 text-[11px] font-bold text-ink shadow-sm';
+    name.textContent = label;
+    element.append(name);
+  }
   return element;
+}
+
+/** The map's corner takes HTML, so names and links are escaped by the DOM first. */
+function creditHtml(credits: RouteCredit[]) {
+  return credits
+    .filter((credit) => credit.url !== BASEMAP_CREDIT)
+    .map((credit) => {
+      const element = document.createElement(credit.url ? 'a' : 'span');
+      if (element instanceof HTMLAnchorElement && credit.url) {
+        element.href = credit.url;
+        element.target = '_blank';
+        element.rel = 'noreferrer';
+      }
+      element.textContent = credit.text;
+      return element.outerHTML;
+    })
+    .join(' | ');
 }
 
 function visibleFrame(instance: MapLibreMap): BBox {
@@ -144,6 +181,7 @@ export function TripMap({
   stops,
   route,
   routeStatus,
+  credits = [],
   fitKey = 'initial',
   controlsRef,
   cameraRef,
@@ -157,6 +195,8 @@ export function TripMap({
   onSelectPoint,
   onViewChange,
   draftPin = null,
+  draftLabel,
+  onAddDraft,
   fullscreen = false,
   onToggleFullscreen,
   onMapClick,
@@ -166,6 +206,8 @@ export function TripMap({
   /** Road geometry follows visits, not the list of unique markers. Never invent a missing leg. */
   route: (Coordinate[] | null | undefined)[];
   routeStatus?: MapRouteStatus[];
+  /** Whom the route service credits; the map names them in its corner. */
+  credits?: RouteCredit[];
   /** Only an explicit day change should re-fit an already framed map. */
   fitKey?: string;
   controlsRef?: RefObject<HTMLDivElement | null>;
@@ -181,8 +223,11 @@ export function TripMap({
   onSelectPoint?: (id: string) => void;
   /** The visible frame after the map settles (load, pan, zoom). */
   onViewChange?: (bbox: BBox, reason?: 'initial' | 'selection' | 'move') => void;
-  /** A new pin not saved yet, drawn as a marker. */
+  /** A place not on the route yet: a new pin, or one picked for an activity being added. */
   draftPin?: Coordinate | null;
+  draftLabel?: string;
+  /** When set, the "+" of a named draft pin can be pressed to put the place on the plan. */
+  onAddDraft?: () => void;
   fullscreen?: boolean;
   onToggleFullscreen?: () => void;
   /** When set, a click on the map reports its coordinates (placing a pin). */
@@ -208,12 +253,14 @@ export function TripMap({
   const selectPoint = useRef(onSelectPoint);
   const viewChange = useRef(onViewChange);
   const mapClick = useRef(onMapClick);
+  const addDraft = useRef(onAddDraft);
   const focus = useRef({ focusId, activePointId, detailOpen });
   useEffect(() => {
     select.current = onSelect;
     selectPoint.current = onSelectPoint;
     viewChange.current = onViewChange;
     mapClick.current = onMapClick;
+    addDraft.current = onAddDraft;
   });
 
   function frameFor(node: HTMLDivElement) {
@@ -260,7 +307,8 @@ export function TripMap({
           style: basemap === 'vector' ? STYLE : FALLBACK_STYLE,
           // MapLibre fits these bounds before requesting tiles for the first frame.
           ...initialView(container.current),
-          attributionControl: { compact: true },
+          // The corner is added below, once the map is in view.
+          attributionControl: false,
         });
         created = instance;
         instance.on('load', () => {
@@ -352,18 +400,58 @@ export function TripMap({
     crosshair.current = placing;
     instance.getCanvas().style.cursor = placing ? 'crosshair' : '';
   }, [state, placing]);
-  const draftKey = draftPin ? `${draftPin.latitude},${draftPin.longitude}` : '';
+  const draftAction =
+    draftLabel && onAddDraft ? t('planTools.pin.addToDay', { name: draftLabel }) : undefined;
+  const draftKey = draftPin
+    ? `${draftPin.latitude},${draftPin.longitude},${draftLabel},${draftAction}`
+    : '';
   useEffect(() => {
     const instance = map.current;
     const maplibre = lib.current;
     draft.current?.remove();
     draft.current = null;
     if (state !== 'ready' || !instance || !maplibre || !draftPin) return;
-    draft.current = new maplibre.Marker({ element: draftElement(t('planTools.pin.draft')) })
+    const element = draftElement(
+      draftLabel ?? t('planTools.pin.draft'),
+      Boolean(draftLabel),
+      draftAction,
+    );
+    if (draftAction)
+      element.addEventListener('click', (event) => {
+        event.stopPropagation();
+        addDraft.current?.();
+      });
+    draft.current = new maplibre.Marker({ element })
       .setLngLat([draftPin.longitude, draftPin.latitude])
       .addTo(instance);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- draftKey captures the pin
+    const [west, south, east, north] = visibleFrame(instance);
+    if (
+      draftPin.longitude < west ||
+      draftPin.longitude > east ||
+      draftPin.latitude < south ||
+      draftPin.latitude > north
+    )
+      instance.easeTo(
+        { center: [draftPin.longitude, draftPin.latitude], duration: 500 },
+        { selectedByUser: true },
+      );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- draftKey captures the pin and its name
   }, [state, draftKey]);
+
+  // Kept while the next routes load, so the corner is not rebuilt on every change of day.
+  const [sources, setSources] = useState('');
+  const latestSources = creditHtml(credits);
+  if (latestSources && latestSources !== sources) setSources(latestSources);
+  useEffect(() => {
+    const instance = map.current;
+    const maplibre = lib.current;
+    if (state !== 'ready' || !instance || !maplibre) return;
+    const corner = new maplibre.AttributionControl({ compact: true, customAttribution: sources });
+    instance.addControl(corner);
+    return () => {
+      if (map.current === instance) instance.removeControl(corner);
+    };
+  }, [state, sources]);
 
   const updateHighlight = useEffectEvent(() => {
     for (const [id, marker] of markers.current) {
@@ -847,6 +935,11 @@ export function TripMap({
             >
               {t('common.retry')}
             </Button>
+            {credits.length > 0 && (
+              <span className="text-xs">
+                <CreditLinks credits={credits} />
+              </span>
+            )}
           </span>
         </div>
       )}

@@ -1,11 +1,15 @@
-import { useId, type FormEvent } from 'react';
+import { useId, useRef, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { errorMessageKey } from '@/components/ui/states';
+import { TimePicker } from '@/components/ui/time-picker';
 import { toast } from '@/components/ui/toaster';
 import {
+  advanceEdit,
   beginEdit,
+  fillEnd,
+  moveStart,
   scheduleChange,
   slot,
   validSlot,
@@ -13,12 +17,14 @@ import {
   type ScheduleFields,
 } from '../activity-form-model';
 import { overlapsWith } from '../conflict-model';
-import { formatPlanDay } from '../format';
+import { formatDuration, formatPlanDay } from '../format';
 import { RevisionReview } from './revision-review';
 import { ActivityDetails } from './activity-details';
+import { NewPlaceButton } from './add-place-panel';
 import { localDate, localTime, type Stop } from '../itinerary-model';
 import type { Activity, ActivityChange } from '../plan-repository';
 import { isVersionConflict, useUpdateActivity } from '../queries';
+import { afterLast } from '../schedule-model';
 import { useSaveCheck } from '../dss/save-check';
 
 const control =
@@ -33,7 +39,7 @@ export function ActivityEditor({
   tripId,
   activity,
   version,
-  draft,
+  draft: saved,
   onChange,
   activities,
   dates,
@@ -41,6 +47,8 @@ export function ActivityEditor({
   timeZone,
   tripEndsAt,
   tripStartsAt,
+  finding = false,
+  onFindPlace,
   onDone,
 }: {
   tripId: string;
@@ -56,12 +64,19 @@ export function ActivityEditor({
   timeZone: string;
   tripEndsAt: string;
   tripStartsAt?: string;
+  /** A place is being added to the trip, so a newer Plan is likely this user's own doing. */
+  finding?: boolean;
+  /** Looks for a place that is not in the trip yet. */
+  onFindPlace?: () => void;
   onDone: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const id = useId();
+  const form = useRef<HTMLFormElement>(null);
+  const endBox = useRef<HTMLInputElement>(null);
   const update = useUpdateActivity(tripId);
   const review = useSaveCheck();
+  const draft = finding ? advanceEdit(saved, activity, version, dates, timeZone) : saved;
   const { title, note, fields, placeId, original, activityType } = draft;
   const latest = beginEdit(activity, version, dates, timeZone);
   const initial = beginEdit(original, draft.version, dates, timeZone);
@@ -80,15 +95,18 @@ export function ActivityEditor({
     (!fields.day || dates.includes(fields.day)) &&
     (!placeId || stops.some((stop) => stop.location.id === placeId));
   const endDate = timed ? localDate(timed.endsAt, timeZone) : '';
+  const others = activities.filter((item) => item.id !== activity.id);
   const clash = timed
-    ? overlapsWith(
-        activities.filter((item) => item.id !== activity.id),
-        fields.day,
-        timed.startsAt,
-        timed.endsAt,
-        timeZone,
-      )[0]
+    ? overlapsWith(others, fields.day, timed.startsAt, timed.endsAt, timeZone)[0]
     : undefined;
+
+  const clashNote = valid && clash ? t('timePicker.clash', { title: clash.title }) : undefined;
+  const length =
+    valid && timed
+      ? t('timePicker.lasts', {
+          length: formatDuration((Date.parse(timed.endsAt) - Date.parse(timed.startsAt)) / 1000, t),
+        })
+      : undefined;
 
   function set(change: Partial<ScheduleFields>) {
     const next = { ...fields, ...change };
@@ -104,7 +122,10 @@ export function ActivityEditor({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!title.trim() || stale || !valid || update.isPending) return;
+    if (update.isPending) return;
+    // The map can ask too, with the form out of sight: bring what is missing into view.
+    if (!title.trim() || stale || !valid)
+      return form.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
     const change: ActivityChange = {
       ...(activityType !== original.activity_type ? { activityType } : {}),
       ...(title.trim() !== original.title ? { title } : {}),
@@ -132,6 +153,8 @@ export function ActivityEditor({
 
   return (
     <form
+      ref={form}
+      data-place={placeId || undefined}
       onSubmit={submit}
       aria-label={t('planTools.edit.label', { title: activity.title })}
       className="my-1 grid gap-3 rounded-2xl border border-primary/30 bg-surface-muted/60 p-3"
@@ -220,18 +243,24 @@ export function ActivityEditor({
           </label>
           <label className={label}>
             {t('planTools.edit.start')}
-            <input
-              type="time"
+            <TimePicker
               value={fields.start}
+              suggest={afterLast(others, fields.day, timeZone)}
+              note={clashNote}
+              warn={Boolean(clashNote)}
               disabled={!fields.day}
-              onChange={(event) => set({ start: event.target.value })}
+              onChange={(start) => set(moveStart(fields, start))}
+              onDone={(start) => {
+                set(fillEnd(moveStart(fields, start), timeZone, tripEndsAt));
+                requestAnimationFrame(() => endBox.current?.focus());
+              }}
               className={control}
             />
           </label>
           <label className={label}>
             {t('planTools.edit.end')}
-            <input
-              type="time"
+            <TimePicker
+              ref={endBox}
               value={
                 fields.duration !== undefined
                   ? timed
@@ -239,9 +268,12 @@ export function ActivityEditor({
                     : ''
                   : fields.end
               }
+              suggest={timed ? localTime(timed.endsAt, timeZone) : undefined}
+              note={clashNote ?? length}
+              warn={Boolean(clashNote)}
               disabled={!fields.start}
               aria-describedby={`${id}-end`}
-              onChange={(event) => set({ end: event.target.value, duration: undefined })}
+              onChange={(end) => set({ end, duration: undefined })}
               className={control}
             />
           </label>
@@ -271,22 +303,26 @@ export function ActivityEditor({
             })}
           </p>
         )}
-        {stops.length > 0 && (
-          <label className={label}>
-            {t('itinerary.days.place')}
-            <select
-              value={placeId}
-              onChange={(event) => onChange({ ...draft, placeId: event.target.value })}
-              className={control}
-            >
-              <option value="">{t('itinerary.days.noPlace')}</option>
-              {stops.map((stop) => (
-                <option key={stop.location.id} value={stop.location.id}>
-                  {stop.number}. {stop.location.name}
-                </option>
-              ))}
-            </select>
-          </label>
+        {(stops.length > 0 || onFindPlace) && (
+          <div className="relative min-w-0">
+            <label className={label}>
+              {t('itinerary.days.place')}
+              <select
+                name="place"
+                value={placeId}
+                onChange={(event) => onChange({ ...draft, placeId: event.target.value })}
+                className={control}
+              >
+                <option value="">{t('itinerary.days.noPlace')}</option>
+                {stops.map((stop) => (
+                  <option key={stop.location.id} value={stop.location.id}>
+                    {stop.number}. {stop.location.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {onFindPlace && <NewPlaceButton onClick={onFindPlace} className="-top-2.5 text-xs" />}
+          </div>
         )}
         <ActivityDetails
           place={stops.find((stop) => stop.location.id === placeId)?.location}

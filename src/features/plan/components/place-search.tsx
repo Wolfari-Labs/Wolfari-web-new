@@ -31,13 +31,16 @@ interface PlaceSearchProps {
   tripId: string;
   stops: Stop[];
   className?: string;
+  focusOnOpen?: boolean;
+  /** Takes the place once it is in the trip, so one that already is can be picked too. */
+  onPick?: (place: PlaceResult) => void;
 }
 
 export function PlaceSearch(props: PlaceSearchProps) {
   return <TripPlaceSearch key={props.tripId} {...props} />;
 }
 
-function TripPlaceSearch({ tripId, stops, className }: PlaceSearchProps) {
+function TripPlaceSearch({ tripId, stops, className, focusOnOpen, onPick }: PlaceSearchProps) {
   const { t } = useTranslation();
   const listId = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -108,20 +111,16 @@ function TripPlaceSearch({ tripId, stops, className }: PlaceSearchProps) {
   }
 
   function add(place: PlaceResult) {
-    if (
-      !selectable ||
-      writing.current ||
-      !places.includes(place) ||
-      isSelectedPlace(locations, place)
-    )
-      return;
+    if (!selectable || writing.current || !places.includes(place)) return;
+    if (isSelectedPlace(locations, place)) return onPick?.(place);
     writing.current = true;
     setAdding(place.id);
     select.mutate(place.selection_token, {
       onSuccess: () => {
         toast({ title: t('itinerary.search.added', { name: place.name }), tone: 'success' });
         close();
-        input.current?.focus();
+        if (onPick) onPick(place);
+        else input.current?.focus();
       },
       onError: (error) =>
         toast({
@@ -134,6 +133,17 @@ function TripPlaceSearch({ tripId, stops, className }: PlaceSearchProps) {
         setAdding(null);
       },
     });
+  }
+
+  useEffect(() => {
+    // On a phone the keyboard would cover the map around the box.
+    if (focusOnOpen && !window.matchMedia?.('(pointer: coarse)').matches) input.current?.focus();
+  }, [focusOnOpen]);
+  /** Moves through the results with the arrow keys, also when they scroll. */
+  function step(by: number) {
+    const next = (active + by + places.length) % places.length;
+    setHighlight(next);
+    document.getElementById(optionId(next))?.scrollIntoView?.({ block: 'nearest' });
   }
 
   const active = open && places.length ? Math.min(highlight, places.length - 1) : -1;
@@ -181,10 +191,10 @@ function TripPlaceSearch({ tripId, stops, className }: PlaceSearchProps) {
               setQuery(typed);
             } else if (event.key === 'ArrowDown' && places.length) {
               event.preventDefault();
-              setHighlight((index) => (index + 1) % places.length);
+              step(1);
             } else if (event.key === 'ArrowUp' && places.length) {
               event.preventDefault();
-              setHighlight((index) => (index - 1 + places.length) % places.length);
+              step(-1);
             } else if (event.key === 'Enter' && active >= 0 && selectable) {
               event.preventDefault();
               const place = places[active];
@@ -263,10 +273,14 @@ function TripPlaceSearch({ tripId, stops, className }: PlaceSearchProps) {
               role="listbox"
               aria-label={t('itinerary.search.results')}
               aria-busy={loading}
-              className={cn('grid gap-1 pt-2 transition-opacity', loading && 'opacity-60')}
+              className={cn(
+                'grid grid-cols-1 gap-1 pt-2 transition-opacity',
+                loading && 'opacity-60',
+              )}
             >
               {places.map((place, index) => {
                 const already = isSelectedPlace(locations, place);
+                const usable = !already || Boolean(onPick);
                 const image = place.hero_image?.small_url;
                 return (
                   // eslint-disable-next-line jsx-a11y/click-events-have-key-events -- Keys are handled by the combobox input (arrows + Enter), as the ARIA combobox pattern expects.
@@ -278,10 +292,10 @@ function TripPlaceSearch({ tripId, stops, className }: PlaceSearchProps) {
                     title={[place.name, place.address, place.province_name]
                       .filter(Boolean)
                       .join(' · ')}
-                    aria-disabled={already || !selectable}
+                    aria-disabled={!usable || !selectable}
                     aria-label={
                       already
-                        ? `${place.name} · ${t('itinerary.search.picked')}`
+                        ? `${place.name} · ${t(onPick ? 'itinerary.search.use' : 'itinerary.search.picked')}`
                         : t('itinerary.search.add', { name: place.name })
                     }
                     aria-describedby={`${optionId(index)}-address`}
@@ -292,7 +306,7 @@ function TripPlaceSearch({ tripId, stops, className }: PlaceSearchProps) {
                     className={cn(
                       'flex cursor-pointer items-center gap-3 rounded-xl p-2',
                       index === active && 'bg-surface-muted',
-                      already && 'cursor-default',
+                      !usable && 'cursor-default',
                     )}
                   >
                     <PlaceThumbnail image={image} large />
@@ -313,7 +327,7 @@ function TripPlaceSearch({ tripId, stops, className }: PlaceSearchProps) {
                       aria-hidden="true"
                       className={cn(
                         'inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-3 text-xs font-bold transition-colors',
-                        already
+                        !usable
                           ? 'text-muted-foreground'
                           : index === active
                             ? 'bg-primary text-primary-foreground'
@@ -327,7 +341,9 @@ function TripPlaceSearch({ tripId, stops, className }: PlaceSearchProps) {
                       ) : (
                         <Plus className="size-3.5" />
                       )}
-                      {already ? t('itinerary.search.picked') : t('itinerary.search.addShort')}
+                      {!already
+                        ? t('itinerary.search.addShort')
+                        : t(onPick ? 'itinerary.search.use' : 'itinerary.search.picked')}
                     </span>
                   </li>
                 );

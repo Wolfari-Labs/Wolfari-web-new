@@ -8,6 +8,7 @@ import { crewRolesEn } from './crew-roles.en';
 import { prepareEn } from './prepare.en';
 import { tasksEn } from './tasks.en';
 import { autoPlanEn } from './auto-plan.en';
+import { dayViewEn } from './day-view.en';
 import { discoverEn } from './discover.en';
 import { shareEn } from './share.en';
 import type { Messages } from './vi';
@@ -1289,26 +1290,19 @@ export const en: Messages = {
   },
   itinerary: {
     dss: {
-      tools: 'Itinerary assistant',
       optimize: 'Optimize itinerary',
       validate: 'Check itinerary',
       refit: 'Fit map',
       current: 'Current itinerary',
       proposed: 'Proposed itinerary',
     },
-    views: { label: 'Itinerary view', route: 'Route', days: 'Day by day' },
+    views: { label: 'Itinerary view' },
     conflict: 'Someone else just updated the plan. The latest version is loaded; please try again.',
     duration: { minutes: '{{minutes}} min', hours: '{{hours}} h {{minutes}}' },
     conflicts: {
-      summary_one: '{{count}} thing in the itinerary to look at',
-      summary_other: '{{count}} things in the itinerary to look at',
-      summaryBody: 'Just a heads-up; you can still save as usual.',
       coverage: 'Checked {{checked}} of {{total}} legs. Travel time is missing for {{remaining}}.',
       travelUnchecked: 'Travel times could not be checked, so some may be missing.',
-      unavailable: 'Could not check schedule conflicts. You can still edit and save.',
-      showDays: 'View day by day',
-      dayBadge_one: '{{count}} warning',
-      dayBadge_other: '{{count}} warnings',
+      unavailable: 'Could not check schedule conflicts.',
       overlap: 'Clashes with “{{title}}” ({{time}})',
       transfer: 'Only {{gap}} to get here from “{{from}}”; the drive takes about {{travel}}',
       pastMidnight: 'Runs past midnight',
@@ -1353,22 +1347,17 @@ export const en: Messages = {
       add: 'Add {{name}} to the route',
       addShort: 'Add',
       picked: 'Added',
+      use: 'Use',
       added: '{{name}} added to the route.',
     },
     days: {
-      day: 'Day',
-      allDay: 'All day',
-      empty: 'Nothing planned for this day yet.',
       activityCount_one: '{{count}} activity',
       activityCount_other: '{{count}} activities',
       add: 'Add activity',
       addTo: 'Add an activity on {{day}}',
-      title: 'Activity name',
       titlePlaceholder: 'e.g. Breakfast at the market',
-      time: 'Start time (optional)',
       place: 'Place',
       noPlace: 'No place',
-      save: 'Add',
       complete: 'Mark done: {{title}}',
       delete: 'Delete {{title}}',
       unscheduled: 'Not scheduled yet',
@@ -1404,9 +1393,6 @@ export const en: Messages = {
     },
     observed: { rained: 'rained', dry: 'stayed dry' },
     observedNote: 'Measured weather, not a forecast.',
-    at: 'At {{place}}',
-    rainLabel: 'Chance of rain',
-    uvLabel: 'UV index',
   },
   tripMap: {
     controls: {
@@ -1516,6 +1502,7 @@ export const en: Messages = {
   prepare: prepareEn,
   tasks: tasksEn,
   autoPlan: autoPlanEn,
+  dayView: dayViewEn,
   discover: discoverEn,
   share: shareEn,
   footer: {

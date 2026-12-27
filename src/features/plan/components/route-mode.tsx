@@ -3,7 +3,13 @@ import { useTranslation } from 'react-i18next';
 import { Bike, Footprints, type LucideIcon } from 'lucide-react';
 import { Car } from '@/components/brand/icons';
 import { cn } from '@/lib/utils';
-import { ROUTE_MODES, type RouteMode, type RouteResult } from '../plan-repository';
+import { routeCredits } from '../map-model';
+import {
+  ROUTE_MODES,
+  type RouteCredit,
+  type RouteMode,
+  type RouteResult,
+} from '../plan-repository';
 
 const MODE_ICONS: Record<RouteMode, LucideIcon> = {
   DRIVING: Car,
@@ -66,7 +72,9 @@ export function RouteModePicker({
             tabIndex={checked ? 0 : -1}
             onClick={() => onChange(mode)}
             onKeyDown={onKeyDown}
-            title={t(`planTools.route.modes.${mode}`)}
+            title={t(
+              mode === 'DRIVING' ? 'planTools.route.carEstimate' : `planTools.route.modes.${mode}`,
+            )}
             className={cn(
               'inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground',
               checked &&
@@ -84,49 +92,53 @@ export function RouteModePicker({
   );
 }
 
+export function CreditLinks({ credits }: { credits: RouteCredit[] }) {
+  return credits.map((credit, index) => (
+    <span key={credit.text}>
+      {index > 0 && ' · '}
+      {credit.url ? (
+        <a
+          href={credit.url}
+          target="_blank"
+          rel="noreferrer"
+          className="underline underline-offset-2 hover:text-foreground"
+        >
+          {credit.text}
+        </a>
+      ) : (
+        credit.text
+      )}
+    </span>
+  ));
+}
+
 /** Credits and caveats the route service sends with its answers, shown once under the routes. */
 export function RouteCredits({
   results,
+  onMap = false,
+  estimate = false,
   className,
 }: {
   results: (RouteResult | null | undefined)[];
+  /** The map beside the routes is open and names the sources in its corner. */
+  onMap?: boolean;
+  /** Also say that driving times leave out traffic, where no menu of travel modes does. */
+  estimate?: boolean;
   className?: string;
 }) {
   const { t } = useTranslation();
-  const answered = results.filter((result): result is RouteResult => Boolean(result));
-  const credits = [
-    ...new Map(
-      answered.flatMap((result) => result.credits).map((credit) => [credit.text, credit]),
-    ).values(),
-  ];
-  const stale = answered.some((result) => result.stale);
-  const carEstimate = answered.some((result) => result.carEstimate);
-  if (!credits.length && !stale && !carEstimate) return null;
+  const credits = onMap ? [] : routeCredits(results);
+  const stale = results.some((result) => result?.stale);
+  const byCar = estimate && results.some((result) => result?.carEstimate);
+  if (!credits.length && !stale && !byCar) return null;
   return (
     <p className={cn('text-[11px] leading-relaxed text-muted-foreground', className)}>
       {credits.length > 0 && (
         <>
-          {t('planTools.route.credit')}{' '}
-          {credits.map((credit, index) => (
-            <span key={credit.text}>
-              {index > 0 && ' · '}
-              {credit.url ? (
-                <a
-                  href={credit.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="underline underline-offset-2 hover:text-foreground"
-                >
-                  {credit.text}
-                </a>
-              ) : (
-                credit.text
-              )}
-            </span>
-          ))}
+          {t('planTools.route.credit')} <CreditLinks credits={credits} />
         </>
       )}
-      {carEstimate && <> {t('planTools.route.carEstimate')}</>}
+      {byCar && <> {t('planTools.route.carEstimate')}</>}
       {stale && <> {t('planTools.route.stale')}</>}
     </p>
   );

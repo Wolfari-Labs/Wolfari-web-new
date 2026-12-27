@@ -1,5 +1,5 @@
-import { activityDate, byPosition, dayOrder, localTime, zonedInstant } from './itinerary-model';
-import type { Activity, ActivityChange, Plan } from './plan-repository';
+import { activityDate, byPosition, dayOrder } from './itinerary-model';
+import type { Activity } from './plan-repository';
 
 /** The whole Plan order (every activity id) once one day's activities take `day` as their order. */
 export function withDayOrder(all: Activity[], day: Activity[]) {
@@ -8,44 +8,6 @@ export function withDayOrder(all: Activity[], day: Activity[]) {
   return [...all]
     .sort(byPosition)
     .map((activity) => (ids.has(activity.id) ? (queue.shift() ?? activity.id) : activity.id));
-}
-
-/** The Plan order after moving the activity at `index` of a day one place up (-1) or down (1). */
-export function moveInDay(all: Activity[], day: Activity[], index: number, offset: -1 | 1) {
-  const target = index + offset;
-  const moving = day[index];
-  const other = day[target];
-  if (!moving || !other) return null;
-  const next = [...day];
-  next[index] = other;
-  next[target] = moving;
-  return withDayOrder(all, next);
-}
-
-/** The Plan order after dragging the activity at `from` of a day to `to` in the same day. */
-export function dragInDay(all: Activity[], day: Activity[], from: number, to: number) {
-  if (from === to || to < 0 || to >= day.length) return null;
-  const moving = day[from];
-  if (!moving) return null;
-  const next = day.filter((_, index) => index !== from);
-  next.splice(to, 0, moving);
-  return withDayOrder(all, next);
-}
-
-/**
- * The change that moves an activity to another day. A timed one keeps its local start time and
- * its length; a day-only one just takes the new date.
- */
-export function changeToDay(activity: Activity, date: string, timeZone: string): ActivityChange {
-  if (!activity.starts_at) return { scheduledDate: date, startsAt: null, endsAt: null };
-  const startsAt = zonedInstant(date, localTime(activity.starts_at, timeZone), timeZone);
-  const length = activity.ends_at
-    ? Date.parse(activity.ends_at) - Date.parse(activity.starts_at)
-    : 0;
-  return {
-    startsAt,
-    endsAt: activity.ends_at ? new Date(Date.parse(startsAt) + length).toISOString() : null,
-  };
 }
 
 /** The server inserts into the whole Plan after removing the moved row. Locate
@@ -61,15 +23,6 @@ export function insertInDay(all: Activity[], day: Activity[], activity: Activity
   return rest.map((item) => item.id);
 }
 
-/** The only adjacent swap that would restore the exact stored order. In this
- * case no time is cleared by the server, so the display would snap back. */
-export function fixedTimePair(day: Activity[]) {
-  const saved = [...day].sort(byPosition);
-  const different = day.flatMap((item, index) => (item.id !== saved[index]?.id ? [index] : []));
-  const [left, right] = different;
-  return different.length === 2 && left !== undefined && right === left + 1 ? left : null;
-}
-
 /** A saved order may already match the requested order although the displayed
  * timed rows look different. Simulate the server's reconciliation before writing. */
 export function matchesDayPreview(day: Activity[], order: string[], cleared: Activity[]) {
@@ -80,43 +33,6 @@ export function matchesDayPreview(day: Activity[], order: string[], cleared: Act
     return item ? [{ ...item, position, starts_at: ids.has(id) ? null : item.starts_at }] : [];
   });
   return dayOrder(after).every((item, index) => item.id === after[index]?.id);
-}
-
-/** The Plan as it will read after a move, shown at once while the server saves it. */
-export function previewMove(
-  plan: Plan,
-  move: {
-    order?: string[];
-    cleared?: Activity[];
-    changed?: { id: string; change: ActivityChange };
-  },
-  timeZone: string,
-): Plan {
-  const position = new Map((move.order ?? []).map((id, index) => [id, index]));
-  const cleared = new Set((move.cleared ?? []).map((activity) => activity.id));
-  return {
-    ...plan,
-    activities: plan.activities.map((activity) => {
-      let next = { ...activity, position: position.get(activity.id) ?? activity.position };
-      if (cleared.has(activity.id))
-        next = {
-          ...next,
-          scheduled_date: activityDate(activity, timeZone),
-          starts_at: null,
-          ends_at: null,
-        };
-      if (move.changed?.id === activity.id) {
-        const { scheduledDate, startsAt, endsAt } = move.changed.change;
-        next = {
-          ...next,
-          scheduled_date: startsAt ? null : (scheduledDate ?? next.scheduled_date),
-          starts_at: startsAt === undefined ? next.starts_at : startsAt,
-          ends_at: endsAt === undefined ? next.ends_at : endsAt,
-        };
-      }
-      return next;
-    }),
-  };
 }
 
 /**

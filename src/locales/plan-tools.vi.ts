@@ -82,28 +82,12 @@ export const planToolsVi = {
     saved: 'Đã lưu {{title}}.',
   },
   move: {
-    up: 'Đưa {{title}} lên trên',
-    down: 'Đưa {{title}} xuống dưới',
-    moved: 'Đã chuyển {{title}} tới vị trí {{place}}/{{total}} trong ngày.',
-    confirmTitle: 'Đổi thứ tự sẽ bỏ giờ',
-    confirmBody_one:
-      'Trong một ngày, giờ bắt đầu phải theo thứ tự. Hoạt động dưới đây sẽ mất giờ nhưng vẫn ở ngày cũ:',
-    confirmBody_other:
-      'Trong một ngày, giờ bắt đầu phải theo thứ tự. Hoạt động dưới đây sẽ mất giờ nhưng vẫn ở ngày cũ:',
-    confirm: 'Vẫn đổi thứ tự',
-    handle: 'Kéo để sắp xếp {{title}}',
     instructions:
       'Nhấn Space hoặc Enter để nhấc hoạt động lên, dùng phím mũi tên để di chuyển, nhấn Space hoặc Enter lần nữa để thả, Esc để huỷ.',
     picked: 'Đã nhấc {{title}}.',
-    over: 'Đang ở {{day}}.',
-    dropped: 'Đã thả {{title}} vào {{day}}.',
     cancelled: 'Đã huỷ, {{title}} giữ nguyên chỗ cũ.',
-    dropHere: 'Thả vào đây',
-    movedDay: 'Đã chuyển {{title}} sang {{day}}.',
-    unscheduled: 'mục chưa xếp ngày',
   },
   order: {
-    offer: 'Gợi ý thứ tự đi ngắn hơn khoảng {{distance}}',
     label: 'Gợi ý thứ tự cho ngày {{number}}',
     title: 'Gợi ý thứ tự đi trong ngày',
     body: 'Giữ “{{first}}” đầu tiên, các nơi còn lại xếp theo khoảng cách gần nhau. Tính trên máy bạn, theo đường chim bay.',
@@ -118,11 +102,12 @@ export const planToolsVi = {
     applied: 'Đã đổi thứ tự ngày {{number}}.',
   },
   pin: {
-    place: 'Đặt ghim',
-    clickHint: 'Chạm vào bản đồ để đặt ghim.',
+    place: 'Thêm địa điểm',
+    clickHint: 'Hoặc chạm vào bản đồ để đặt ghim.',
     byCoordinates: 'Nhập toạ độ',
     orManual: 'Không tìm thấy nơi cần đến?',
     draft: 'Ghim mới',
+    addToDay: 'Thêm {{name}} vào lịch trình',
     edit: 'Sửa địa điểm',
     addTitle: 'Thêm ghim',
     editTitle: 'Sửa địa điểm',

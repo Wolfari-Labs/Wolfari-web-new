@@ -334,6 +334,7 @@ export function RouteList({
   stops,
   legs,
   mode = 'DRIVING',
+  onMap,
   canEdit,
   canReorder,
   version,
@@ -348,6 +349,8 @@ export function RouteList({
   stops: Stop[];
   legs: LegState[];
   mode?: RouteMode;
+  /** The map is open beside the list and names the route sources itself. */
+  onMap?: boolean;
   canEdit: boolean;
   canReorder: boolean;
   version: number;
@@ -575,7 +578,7 @@ export function RouteList({
           </DialogContent>
         </Dialog>
       )}
-      <RouteCredits results={legs.map((leg) => leg.data)} className="px-5 pt-2" />
+      <RouteCredits results={legs.map((leg) => leg.data)} onMap={onMap} className="px-5 pt-2" />
     </div>
   );
 }

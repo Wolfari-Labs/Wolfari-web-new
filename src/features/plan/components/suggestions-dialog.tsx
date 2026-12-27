@@ -35,6 +35,7 @@ export function SuggestionsButton({
   plan,
   dates,
   canWrite,
+  compact = false,
 }: {
   tripId: string;
   kind: SuggestionKind;
@@ -43,6 +44,8 @@ export function SuggestionsButton({
   dates: string[];
   /** This member may add suggestions (Plan editor, and the server offers the writer). */
   canWrite: boolean;
+  /** A small button of words only, for the end of a row. */
+  compact?: boolean;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -66,8 +69,8 @@ export function SuggestionsButton({
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="outline">
-          <Sparkles aria-hidden="true" />
+        <Button variant="outline" size={compact ? 'sm' : 'md'}>
+          {!compact && <Sparkles aria-hidden="true" />}
           {t(`planTools.suggest.${copy}.open`)}
         </Button>
       </DialogTrigger>
