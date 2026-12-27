@@ -9,6 +9,7 @@ import { prepareEn } from './prepare.en';
 import { tasksEn } from './tasks.en';
 import { autoPlanEn } from './auto-plan.en';
 import { dayViewEn } from './day-view.en';
+import { plannerEn } from './planner.en';
 import { discoverEn } from './discover.en';
 import { shareEn } from './share.en';
 import type { Messages } from './vi';
@@ -1290,13 +1291,6 @@ export const en: Messages = {
     allReadBody: 'When there is news from your trips, Wolfari will let you know.',
   },
   itinerary: {
-    dss: {
-      optimize: 'Optimize itinerary',
-      validate: 'Check itinerary',
-      refit: 'Fit map',
-      current: 'Current itinerary',
-      proposed: 'Proposed itinerary',
-    },
     views: { label: 'Itinerary view' },
     conflict: 'Someone else just updated the plan. The latest version is loaded; please try again.',
     duration: { minutes: '{{minutes}} min', hours: '{{hours}} h {{minutes}}' },
@@ -1504,6 +1498,7 @@ export const en: Messages = {
   tasks: tasksEn,
   autoPlan: autoPlanEn,
   dayView: dayViewEn,
+  planner: plannerEn,
   discover: discoverEn,
   share: shareEn,
   footer: {

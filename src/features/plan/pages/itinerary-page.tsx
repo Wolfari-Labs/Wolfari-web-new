@@ -1,16 +1,7 @@
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-} from 'react';
+import { lazy, Suspense, useCallback, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { LocateFixed, MapPinned, MapPinPlus, PanelLeftOpen, PanelLeftClose, X } from 'lucide-react';
+import { MapPinned, MapPinPlus, PanelLeftOpen, PanelLeftClose } from 'lucide-react';
 import { Pencil } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
@@ -58,17 +49,14 @@ import {
 } from '../plan-repository';
 import { usePlan, usePlanConflicts, useRouteLegs } from '../queries';
 import { suggestDayOrder } from '../route-order-model';
+import { MapSides } from '../dss/map-sides';
+import { PlannerNotice } from '../dss/planner-notice';
 import { SaveCheck, useDraftGate } from '../dss/save-check';
-import { useTravelApply } from '../dss/apply';
-import { useComparison } from '../dss/comparison';
-import type { Comparison, Tool } from '../dss/types';
+import { SuggestButton } from '../dss/suggest-button';
+import { usePlanner } from '../dss/use-planner';
+import { usePlannerMap } from '../dss/use-planner-map';
 
-const Optimize = lazy(async () => ({
-  default: (await import('../dss/optimize-panel')).OptimizePanel,
-}));
-const Validate = lazy(async () => ({
-  default: (await import('../dss/validation-panel')).ValidationPanel,
-}));
+const Planner = lazy(async () => ({ default: (await import('../dss/planner')).Planner }));
 
 const AutoPlanDialog = __WOLFARI_DEMO__
   ? lazy(async () => ({ default: (await import('../components/auto-plan-dialog')).AutoPlanDialog }))
@@ -187,7 +175,7 @@ function TripItinerary({ tripId }: { tripId: string }) {
   const { t } = useTranslation();
   const listPanel = useRef<HTMLElement>(null);
   const mapControls = useRef<HTMLDivElement>(null);
-  const mapDisplay = useMapFullscreen();
+  const { region: mapRegion, fullscreen, toggle: toggleFullscreen } = useMapFullscreen();
   const [collapsed, setCollapsed] = useState(false);
   const camera = useRef<TripCamera | null>(null);
   const trip = useTrip(tripId);
@@ -210,14 +198,8 @@ function TripItinerary({ tripId }: { tripId: string }) {
   const [ordering, setOrdering] = useState<string | null>(null);
   const [confirmedMode, setMode] = useState(storedMode);
   const mode = confirmedMode ?? 'DRIVING';
-  const [tool, setTool] = useState<Tool | null>(null);
-  const [initialDate, setInitialDate] = useState('');
-  const [comparison, setComparison] = useState<Comparison | null>(null);
-  const [fit, setFit] = useState(0);
   const [focusRequest, setFocusRequest] = useState<{ id: string; edit: boolean } | null>(null);
   const onFocusHandled = useCallback(() => setFocusRequest(null), []);
-  const opener = useRef<HTMLElement | null>(null);
-  const titleRef = useRef<HTMLHeadingElement>(null);
   // Adding a place: its name or a tap on the map, then the form for the new or edited pin.
   const [placing, setPlacing] = useState(false);
   const [pin, setPin] = useState<PinDraft | null>(null);
@@ -253,7 +235,7 @@ function TripItinerary({ tripId }: { tripId: string }) {
       : dates.includes(localToday)
         ? localToday
         : (dates[0] ?? '');
-  const wideMap = collapsed || mapDisplay.fullscreen;
+  const wideMap = collapsed || fullscreen;
   const selectedDay =
     view === 'places'
       ? mapDay && dates.includes(mapDay)
@@ -286,29 +268,19 @@ function TripItinerary({ tripId }: { tripId: string }) {
     confirmedMode,
     Boolean(trip.data?.archived_at),
   );
-  const submit = useTravelApply(tripId, trip.data, plan.data, gate.check, (nextMode) => {
-    changeMode(nextMode);
-    setTool(null);
-    setComparison(null);
-    go('day', comparison?.date);
-    listPanel.current?.scrollTo?.({ top: 0 });
-  });
-  const compared = useComparison({
-    comparison: tool === 'optimize' ? comparison : null,
+  const planner = usePlanner({
+    tripId,
+    trip: trip.data,
     plan: plan.data,
     stops,
-    timeZone,
-    enabled: showMap && showRoute,
+    dates,
+    onUsed: (date, nextMode) => {
+      changeMode(nextMode);
+      go('day', date);
+      scrollToStart();
+    },
   });
-  const compare = useCallback((next: Comparison | null) => {
-    setComparison(next);
-    if (next) {
-      setShowMap(true);
-      setShowRoute(true);
-      setDetailId(null);
-      setActiveId(null);
-    }
-  }, []);
+  const compared = usePlannerMap(planner, plan.data, stops, timeZone, showMap && showRoute);
   const dailyRoute = Boolean(selectedDay || view !== 'places');
   const journey = useMemo(
     () =>
@@ -329,16 +301,18 @@ function TripItinerary({ tripId }: { tripId: string }) {
   );
   // A day without a place yet still shows the picked ones, to plan from.
   const mapStops =
-    compared?.stops ?? (dailyRoute && journey.markers.length ? journey.markers : stops);
+    compared?.stops ??
+    (dailyRoute && !planner.open && journey.markers.length ? journey.markers : stops);
   // The map frames a day again when a place joins or leaves it, not when its order changes.
   const fitKey = [
-    selectedDay ?? 'all',
-    fit,
-    ...(view === 'day' && selectedDay ? mapStops.map((stop) => stop.location.id).sort() : []),
+    planner.open ? 'planner' : (selectedDay ?? 'all'),
+    ...(planner.open || (view === 'day' && selectedDay)
+      ? mapStops.map((stop) => stop.location.id).sort()
+      : []),
   ].join();
-  const legs = useRouteLegs(view === 'places' && !compared ? stops : [], mode);
+  const legs = useRouteLegs(view === 'places' && !planner.open ? stops : [], mode);
   const dayLegs = useRouteLegs(
-    !compared && (view === 'day' || (view === 'places' && showMap && showRoute))
+    !planner.open && (view === 'day' || (view === 'places' && showMap && showRoute))
       ? journey.visits
       : [],
     mode,
@@ -408,55 +382,26 @@ function TripItinerary({ tripId }: { tripId: string }) {
     setEveryDay(false);
     setOrdering(null);
     setDetailId(null);
-    closeTool();
     go(next, date);
   }
   const openDay = useCallback((date: string) => go('day', date), [go]);
-  const closeTool = useCallback(() => {
-    if (!tool) return;
-    setTool(null);
-    setComparison(null);
-    requestAnimationFrame(() => opener.current?.focus({ preventScroll: true }));
-  }, [tool]);
-  useEffect(() => {
-    if (!tool) return;
-    const frame = window.requestAnimationFrame(() => {
-      listPanel.current?.scrollTo?.({ top: 0 });
-      titleRef.current?.focus({ preventScroll: true });
-    });
-    function escape(event: KeyboardEvent) {
-      if (
-        event.key !== 'Escape' ||
-        mapDisplay.fullscreen ||
-        event.defaultPrevented ||
-        document.querySelector('[role="dialog"],[role="alertdialog"],[role="menu"]')
-      )
-        return;
-      closeTool();
-    }
-    document.addEventListener('keydown', escape);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      document.removeEventListener('keydown', escape);
-    };
-  }, [tool, closeTool, mapDisplay.fullscreen]);
-  function openTool(next: Tool, date?: string) {
-    if (!tool && document.activeElement instanceof HTMLElement)
-      opener.current = document.activeElement;
-    setInitialDate(
-      date ??
-        selectedDay ??
-        dates.find((d) => (grouped?.days.get(d)?.length ?? 0) > 0) ??
-        dates[0] ??
-        '',
-    );
+  /** Opens "Gợi ý lịch" for the whole trip, or for one day that does not fit. */
+  function suggestPlan(date?: string) {
     setDetailId(null);
+    setActiveId(null);
+    setCollapsed(false);
     closePin();
-    setComparison(null);
-    setTool(next);
+    planner.start(date);
+  }
+  /** The list starts at the top again; on a phone that is the page, with the map first. */
+  function scrollToStart(withMap = false) {
+    requestAnimationFrame(() => {
+      const list = listPanel.current;
+      if (window.matchMedia?.('(min-width: 64rem)').matches) list?.scrollTo?.({ top: 0 });
+      else (withMap ? list?.parentElement : list)?.scrollIntoView?.({ block: 'start' });
+    });
   }
   function changeMode(next: RouteMode) {
-    if (confirmedMode !== next) setComparison(null);
     setMode(next);
     remember(modeKey, next);
   }
@@ -483,14 +428,14 @@ function TripItinerary({ tripId }: { tripId: string }) {
     setPlacing(true);
     // On a phone the map is below the day.
     requestAnimationFrame(() =>
-      mapDisplay.region.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' }),
+      mapRegion.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' }),
     );
   }
   /** Back from a full-width map to the day, where the new place gets its activity. */
   function backToDay() {
     closePin();
     setCollapsed(false);
-    if (mapDisplay.fullscreen) mapDisplay.toggle();
+    if (fullscreen) toggleFullscreen();
   }
   /** The "+" on the map: saves the open form its place was picked in. */
   function savePicked() {
@@ -531,19 +476,6 @@ function TripItinerary({ tripId }: { tripId: string }) {
     });
   }
 
-  const title = tool === 'optimize' ? t('itinerary.dss.optimize') : t('itinerary.dss.validate');
-  const common =
-    plan.data && trip.data
-      ? {
-          tripId,
-          trip: trip.data,
-          plan: plan.data,
-          dates,
-          initialDate,
-          mode: confirmedMode,
-          onClose: closeTool,
-        }
-      : null;
   const choices: MenuChoice[] = [
     ...(AutoPlanDialog && config.features.aiPlanner && canPlan
       ? [
@@ -553,28 +485,6 @@ function TripItinerary({ tripId }: { tripId: string }) {
             title: t('dayView.menu.draft'),
             body: t('dayView.menu.draftBody'),
             run: () => setPlanning(true),
-          },
-        ]
-      : []),
-    ...(common && config.travelDss.optimize
-      ? [
-          {
-            id: 'optimize',
-            icon: 'compass' as const,
-            title: t('itinerary.dss.optimize'),
-            body: t('dayView.menu.optimizeBody'),
-            run: () => openTool('optimize'),
-          },
-        ]
-      : []),
-    ...(common && config.travelDss.validate
-      ? [
-          {
-            id: 'validate',
-            icon: 'tasks' as const,
-            title: t('itinerary.dss.validate'),
-            body: t('dayView.menu.validateBody'),
-            run: () => openTool('validate'),
           },
         ]
       : []),
@@ -614,8 +524,8 @@ function TripItinerary({ tripId }: { tripId: string }) {
         ]
       : []),
   ];
-  // The whole trip needs the full width; a comparison always needs the map.
-  const mapVisible = showMap && (view !== 'all' || Boolean(compared));
+  // The whole trip needs the full width; a suggested plan sits beside the map.
+  const mapVisible = showMap && (view !== 'all' || planner.open);
   const split = mapVisible && !collapsed;
   // With nothing planned there is nothing to check, so nothing to say about it either.
   const planned = plan.data?.activities.some(
@@ -636,9 +546,9 @@ function TripItinerary({ tripId }: { tripId: string }) {
         <div
           className={cn(
             'flex min-h-0 flex-1 lg:flex-row',
-            // With a tool open the map being compared stays above it on small screens; otherwise
-            // the day comes first and the map after it.
-            tool ? 'flex-col-reverse' : 'flex-col',
+            // On small screens a suggested plan has its map above it; otherwise the day comes
+            // first and the map after it.
+            planner.open ? 'flex-col-reverse justify-end' : 'flex-col',
           )}
         >
           <section
@@ -646,72 +556,61 @@ function TripItinerary({ tripId }: { tripId: string }) {
             aria-label={t('itinerary.views.label')}
             style={{ '--side': listWidth(share) } as CSSProperties}
             className={cn(
-              'relative min-w-0 lg:min-h-0 lg:overflow-y-auto',
-              tool ? 'min-h-0 max-lg:flex-1 max-lg:overflow-y-auto' : 'max-lg:shrink-0',
+              'relative min-w-0 max-lg:shrink-0 lg:min-h-0 lg:overflow-y-auto',
               split
                 ? 'lg:w-[clamp(30rem,var(--side),calc(100%-17.5rem))] lg:shrink-0'
                 : 'lg:flex-1',
-              collapsed && mapVisible && !tool && 'lg:hidden',
+              collapsed && mapVisible && !planner.open && 'lg:hidden',
             )}
           >
-            {config.travelDss.optimize && submit.notice}
-            {tool && common && (
-              <section aria-label={title} className="mx-auto max-w-3xl bg-surface text-ink">
-                <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-border bg-surface px-4 py-2.5 sm:px-5">
-                  <h2 ref={titleRef} tabIndex={-1} className="text-lg font-bold outline-none">
-                    {title}
-                  </h2>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    aria-label={t('common.close')}
-                    onClick={closeTool}
-                  >
-                    <X aria-hidden />
-                  </Button>
-                </div>
-                <div className="grid min-w-0 gap-3 p-4 sm:p-5 [&>*]:min-w-0">
-                  <Suspense fallback={<Skeleton className="h-36" />}>
-                    {tool === 'optimize' ? (
-                      <Optimize
-                        {...common}
-                        key={confirmedMode}
-                        routeSummary={compared?.summary}
-                        onCompare={compare}
-                        onApply={submit.apply}
-                        busy={submit.busy}
-                      />
-                    ) : (
-                      <Validate
-                        {...common}
-                        key={confirmedMode}
-                        conflicts={conflictItems}
-                        onOptimize={
-                          config.travelDss.optimize
-                            ? (date, chosenMode) => {
-                                setMode(chosenMode);
-                                openTool('optimize', date);
-                              }
-                            : undefined
+            {planner.open && plan.data && trip.data && (
+              <Suspense fallback={<Skeleton className="m-4 h-36 sm:m-8" />}>
+                <Planner
+                  tripId={tripId}
+                  trip={trip.data}
+                  plan={plan.data}
+                  stops={stops}
+                  planner={planner}
+                  mapShown={mapVisible}
+                  onShow={(screen) => {
+                    if (screen === 'result') {
+                      setShowMap(true);
+                      setShowRoute(true);
+                    }
+                    scrollToStart(screen === 'result');
+                  }}
+                  onMap={() => scrollToStart(true)}
+                  onNear={setActiveId}
+                  actions={{
+                    onPin: canPin
+                      ? (id) => {
+                          const stop = stops.find((item) => item.location.id === id);
+                          if (stop) setPin(pinOf(stop));
                         }
-                        onActivity={(id, edit, chosenMode) => {
-                          setMode(chosenMode);
-                          setTool(null);
-                          setComparison(null);
+                      : undefined,
+                    onSchedule: canPlan
+                      ? (locationId) => {
+                          const date = planner.day || day;
+                          planner.close();
+                          setAddRequest({ locationId, date });
+                          changeView('day', date);
+                        }
+                      : undefined,
+                    onEdit: canPlan
+                      ? (id) => {
                           const activity = activityById.get(id);
                           const date = activity && activityDate(activity, timeZone);
-                          go('day', date && dates.includes(date) ? date : undefined);
-                          setFocusRequest({ id, edit });
-                          setActiveId(activity?.selected_location_id ?? null);
-                        }}
-                      />
-                    )}
-                  </Suspense>
-                </div>
-              </section>
+                          planner.close();
+                          changeView('day', date && dates.includes(date) ? date : undefined);
+                          setFocusRequest({ id, edit: true });
+                        }
+                      : undefined,
+                  }}
+                />
+              </Suspense>
             )}
             <div
-              hidden={Boolean(tool && common)}
+              hidden={planner.open}
               className={cn(
                 styles.plan,
                 aim && styles.dragging,
@@ -739,8 +638,25 @@ function TripItinerary({ tripId }: { tripId: string }) {
                     aim={aim}
                     onDay={(date) => changeView('day', date)}
                     onAll={() => changeView('all')}
-                    menu={<ItineraryMenu choices={choices} />}
+                    menu={
+                      <span className="flex items-center gap-1">
+                        {planner.available && (
+                          <SuggestButton
+                            onClick={() => suggestPlan()}
+                            className="hidden @min-[34rem]:inline-flex"
+                          />
+                        )}
+                        <ItineraryMenu choices={choices} />
+                      </span>
+                    }
                   />
+                  {planner.available && (
+                    <SuggestButton
+                      onClick={() => suggestPlan()}
+                      className="mt-3 w-full @min-[34rem]:hidden"
+                    />
+                  )}
+                  <PlannerNotice planner={planner} />
                   <PlanConflictNotice tripId={tripId} className="mt-4" />
                   {view === 'places' ? (
                     <>
@@ -814,6 +730,7 @@ function TripItinerary({ tripId }: { tripId: string }) {
                       onActivate={setActiveId}
                       onDay={openDay}
                       onPlaces={() => changeView('places')}
+                      onSuggest={planner.available ? suggestPlan : undefined}
                       onAim={setAim}
                       panel={
                         shorter &&
@@ -878,26 +795,27 @@ function TripItinerary({ tripId }: { tripId: string }) {
           )}
           {mapVisible && (
             <div
-              ref={mapDisplay.region}
+              ref={mapRegion}
               className={cn(
                 '@container relative h-[max(20rem,55dvh)] shrink-0 p-3 lg:h-auto lg:min-h-0 lg:min-w-0 lg:flex-1 lg:p-0',
-                tool && !compared && 'max-lg:hidden',
+                planner.open && !compared && 'max-lg:hidden',
                 compared && 'max-lg:h-[clamp(10rem,33dvh,22rem)]',
-                mapDisplay.fullscreen &&
-                  'fixed inset-0 z-40 h-dvh bg-surface p-0 max-lg:h-dvh lg:h-dvh',
+                fullscreen && 'fixed inset-0 z-40 h-dvh bg-surface p-0 max-lg:h-dvh lg:h-dvh',
               )}
             >
               {plan.data && trip.data ? (
                 <TripMap
                   controlsRef={mapControls}
-                  fullscreen={mapDisplay.fullscreen}
-                  onToggleFullscreen={mapDisplay.toggle}
+                  fullscreen={fullscreen}
+                  onToggleFullscreen={toggleFullscreen}
                   cameraRef={camera}
                   className="h-full rounded-2xl border border-border lg:rounded-none lg:border-0"
                   stops={mapStops}
                   route={mapLegs.map((leg) => leg.data?.leg?.geometry)}
                   routeStatus={mapLegs.map(mapRouteStatus)}
-                  credits={routeCredits([...dayLegs, ...legs].map((leg) => leg.data))}
+                  credits={routeCredits(
+                    [...dayLegs, ...legs, ...(compared?.legs ?? [])].map((leg) => leg.data),
+                  )}
                   fitKey={fitKey}
                   focusId={detailStop?.location.id ?? null}
                   detailOpen={Boolean(detailStop && !placing)}
@@ -921,7 +839,7 @@ function TripItinerary({ tripId }: { tripId: string }) {
                   placing && 'invisible',
                 )}
               >
-                {!tool && !mapDisplay.fullscreen && (
+                {!planner.open && !fullscreen && (
                   <Button
                     size="icon"
                     variant="outline"
@@ -938,33 +856,15 @@ function TripItinerary({ tripId }: { tripId: string }) {
                     {collapsed ? <PanelLeftOpen aria-hidden /> : <PanelLeftClose aria-hidden />}
                   </Button>
                 )}
-                <Switch
-                  checked={showRoute}
-                  onChange={setShowRoute}
-                  label={t('itinerary.map.route')}
-                />
-                {compared && comparison && (
-                  <>
-                    <span className="inline-flex h-9 items-center rounded-full bg-surface/95 px-3 text-xs font-semibold text-ink shadow-sm">
-                      {comparison.side === 'current'
-                        ? t('itinerary.dss.current')
-                        : t('itinerary.dss.proposed')}
-                    </span>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      aria-label={t('itinerary.dss.refit')}
-                      onClick={() => {
-                        setActiveId(null);
-                        setFit((old) => old + 1);
-                      }}
-                    >
-                      <LocateFixed aria-hidden />
-                      <span className="hidden @min-[32rem]:inline">{t('itinerary.dss.refit')}</span>
-                    </Button>
-                  </>
+                {!planner.open && (
+                  <Switch
+                    checked={showRoute}
+                    onChange={setShowRoute}
+                    label={t('itinerary.map.route')}
+                  />
                 )}
-                {canPin && !tool && (
+                {compared && <MapSides planner={planner} />}
+                {canPin && !planner.open && (
                   <button
                     ref={placeButton}
                     type="button"
@@ -976,7 +876,7 @@ function TripItinerary({ tripId }: { tripId: string }) {
                     {t('planTools.pin.place')}
                   </button>
                 )}
-                {dates.length > 1 && !tool && (view === 'places' || wideMap) && (
+                {dates.length > 1 && !planner.open && (view === 'places' || wideMap) && (
                   <select
                     aria-label={t('itinerary.map.days')}
                     className={cn(
@@ -998,7 +898,7 @@ function TripItinerary({ tripId }: { tripId: string }) {
                 )}
                 {dates.length > 1 &&
                   dates.length <= 4 &&
-                  !tool &&
+                  !planner.open &&
                   (view === 'places' || wideMap) && (
                     <div
                       role="group"

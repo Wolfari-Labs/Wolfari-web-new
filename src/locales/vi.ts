@@ -9,6 +9,7 @@ import { prepareVi } from './prepare.vi';
 import { tasksVi } from './tasks.vi';
 import { autoPlanVi } from './auto-plan.vi';
 import { dayViewVi } from './day-view.vi';
+import { plannerVi } from './planner.vi';
 import { discoverVi } from './discover.vi';
 import { shareVi } from './share.vi';
 
@@ -1288,13 +1289,6 @@ export const vi = {
     allReadBody: 'Khi chuyến đi có tin mới, Wolfari sẽ báo bạn ngay.',
   },
   itinerary: {
-    dss: {
-      optimize: 'Tối ưu lịch',
-      validate: 'Kiểm tra lịch',
-      refit: 'Căn lại bản đồ',
-      current: 'Lịch hiện tại',
-      proposed: 'Lịch đề xuất',
-    },
     views: { label: 'Cách xem lịch trình' },
     conflict: 'Lịch trình vừa được người khác cập nhật. Đã tải lại bản mới nhất, bạn thử lại nhé.',
     duration: { minutes: '{{minutes}} phút', hours: '{{hours}} giờ {{minutes}}' },
@@ -1502,6 +1496,7 @@ export const vi = {
   tasks: tasksVi,
   autoPlan: autoPlanVi,
   dayView: dayViewVi,
+  planner: plannerVi,
   discover: discoverVi,
   share: shareVi,
   footer: {
