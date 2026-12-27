@@ -81,8 +81,8 @@
   },
   "places": {
     "source": "Wolfari-backend/docs/api/places.openapi.json",
-    "sha256": "c96e5893f5bc983d86a43a6a7ae8f6a3073490c91e6d0027e5c5dd58215b8d67",
-    "ref_label": "2e056314cb87d9be3c079179408cb0956e97c87d"
+    "sha256": "907bb1c3dd94b1cf7f567d44faea71599ba32261ebc93333633c1efa3c2be2f5",
+    "ref_label": "working-tree-d186946a7c1a5e30"
   },
   "plan": {
     "source": "Wolfari-backend/docs/api/plan.openapi.json",
@@ -111,13 +111,13 @@
   },
   "recommendations": {
     "source": "Wolfari-backend/docs/api/recommendations.openapi.json",
-    "sha256": "6a8a3391531b415c811375bd6965176f9fcc99535c5c7d641258bc89c612cb10",
-    "ref_label": "2e056314cb87d9be3c079179408cb0956e97c87d"
+    "sha256": "0a926fb78692d783bfd7bfb28405d8f990c9e2aeb7fea6677c1c1069fa5955d9",
+    "ref_label": "working-tree-d186946a7c1a5e30"
   },
   "travel-dss": {
     "source": "Wolfari-backend/docs/api/travel-dss.openapi.json",
-    "sha256": "507a2eb3b3ec59f0e2c08f60f27b086437cb5c614d2a1b4fdcc47ab19ce2020d",
-    "ref_label": "2e056314cb87d9be3c079179408cb0956e97c87d"
+    "sha256": "18b6c9c5ba8eaec2b2a3a9a2eb6999f9e36b1033866cf417889d25b3fabe37b9",
+    "ref_label": "working-tree-d186946a7c1a5e30"
   },
   "travel-places": {
     "source": "Wolfari-backend/docs/api/travel-places.openapi.json",

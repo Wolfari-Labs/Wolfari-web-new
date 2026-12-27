@@ -1,6 +1,5 @@
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSaveCheck } from '../dss/save-check';
 import { Trash2 } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogActions, DialogContent } from '@/components/ui/dialog';
@@ -30,8 +29,7 @@ export function DeleteActivityDialog({
   timeZone: string;
   onClose: () => void;
 }) {
-  const { t, i18n } = useTranslation();
-  const review = useSaveCheck();
+  const { t } = useTranslation();
   const remove = useDeleteActivity(plan.trip_id);
   const sending = useRef(false);
   const changed = version !== plan.plan_version || !plan.permissions.can_edit;
@@ -92,13 +90,6 @@ export function DeleteActivityDialog({
               ` – ${until !== day ? until + ' ' : ''}${localTime(activity.ends_at, timeZone)}`}
           </p>
           {place && <p>{place.name}</p>}
-          {review && (
-            <p>
-              {i18n.language.startsWith('en')
-                ? 'DSS cannot check a deletion before saving.'
-                : 'DSS chưa kiểm tra được việc xóa hoạt động trước khi lưu.'}
-            </p>
-          )}
           {outfits.size > 0 && (
             <p>
               {t('planSafety.deleteOutfits', {

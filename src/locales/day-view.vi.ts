@@ -14,8 +14,6 @@ export const dayViewVi = {
     shorterBody: 'Đổi thứ tự để đỡ phải đi vòng, ngắn hơn khoảng {{distance}}',
     places: 'Danh sách các nơi',
     placesBody: 'Thêm, bớt và đổi thứ tự nơi đến',
-    optimizeBody: 'Xếp lại thứ tự và giờ cho hợp đường đi',
-    validateBody: 'Tìm chỗ trùng giờ hoặc không kịp đi',
     hideMapBody: 'Để danh sách rộng hơn',
     showMapBody: 'Xem các nơi trên bản đồ',
   },
