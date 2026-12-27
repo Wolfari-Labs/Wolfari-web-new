@@ -29,7 +29,8 @@ describe('production invitations', () => {
       const decline = vi.spyOn(repositories.crew, 'decline');
       render(<App repositories={repositories} />);
       const user = userEvent.setup();
-      const link = await screen.findByRole('link', { name: 'Đăng nhập để tiếp tục' });
+      expect(await screen.findByRole('heading', { name: /^Đăng nhập/ })).toBeVisible();
+      const link = within(screen.getByRole('main')).getByRole('link', { name: 'Đăng nhập' });
       expect(window.location.hash).toBe('');
       expect(link.getAttribute('href')).not.toContain(MOCK_INVITE[field]);
       await user.click(link);
@@ -54,6 +55,32 @@ describe('production invitations', () => {
     },
     40_000,
   );
+
+  it('lets a visitor type the code first and keeps it through login', async () => {
+    window.history.pushState({}, '', '/?auth=login');
+    const repositories = createMockRepositories();
+    repositories.auth = createMockAuthRepository({ signedIn: false });
+    const preview = vi.spyOn(repositories.crew, 'preview');
+    render(<App repositories={repositories} />);
+    const user = userEvent.setup();
+    const login = { name: /Chào mừng trở lại/ };
+    const first = within(await screen.findByRole('dialog', login, { timeout: 25_000 }));
+    await user.click(first.getByRole('link', { name: /Bạn bè gửi mã mời/ }));
+    await user.type(await screen.findByLabelText('Mã mời'), MOCK_INVITE.code);
+    await user.click(screen.getByRole('button', { name: 'Xem lời mời' }));
+
+    expect(await screen.findByText(MOCK_INVITE.code)).toBeVisible();
+    expect(preview).not.toHaveBeenCalled();
+    await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Đăng nhập' }));
+    const dialog = within(await screen.findByRole('dialog', login));
+    // Already on that page: no need for the way there.
+    expect(dialog.queryByRole('link', { name: /Bạn bè gửi mã mời/ })).not.toBeInTheDocument();
+    await user.type(dialog.getByLabelText('Email'), MOCK_LOGIN.email);
+    await user.type(dialog.getByLabelText('Mật khẩu'), MOCK_LOGIN.password);
+    await user.click(dialog.getByRole('button', { name: 'Đăng nhập' }));
+    expect(await screen.findByRole('button', { name: 'Tham gia chuyến đi' })).toBeVisible();
+    expect(preview).toHaveBeenCalledExactlyOnceWith({ code: MOCK_INVITE.code });
+  }, 40_000);
 
   it('blocks business data until the verified profile is available and resumes the same route', async () => {
     window.history.pushState({}, '', '/app');

@@ -358,7 +358,7 @@ export function TripsPage() {
         >
           <Link to="/invitations">
             <Ticket aria-hidden="true" />
-            {t('dashboard.joinByCode')}
+            {t('invitation.enter.title')}
           </Link>
         </Button>
         <CreateTripDialog

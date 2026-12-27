@@ -1,0 +1,19 @@
+/* A role unfolds smoothly where the browser can animate to an automatic height; else at once. */
+.fold {
+  interpolate-size: allow-keywords;
+}
+.fold::details-content {
+  block-size: 0;
+  overflow: clip;
+  transition:
+    block-size 300ms cubic-bezier(0.23, 1, 0.32, 1),
+    content-visibility 300ms allow-discrete;
+}
+.fold[open]::details-content {
+  block-size: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fold::details-content {
+    transition: none;
+  }
+}

@@ -1,4 +1,5 @@
 import { ApiError } from '@/lib/api/client';
+import { INVITE_CODE } from '@/lib/code-entry';
 import { MOCK_USER } from '@/features/auth/auth-repository.mock';
 import {
   createMockTripsRepository,
@@ -16,7 +17,7 @@ import type {
 } from './crew-repository';
 
 /** A trip you are invited to but have not joined, so accepting can be tried offline. */
-export const MOCK_INVITE = { token: 'inv1_demo-ha-noi', code: 'HANO-IMUA' } as const;
+export const MOCK_INVITE = { token: 'inv1_demo-ha-noi', code: 'HAN0-M2TH' } as const;
 /** The same invitation as an EMAIL one, as listed in "my invitations". */
 export const MOCK_EMAIL_INVITE_ID = '50000000-0000-4000-8000-000000000042';
 
@@ -96,7 +97,7 @@ export function createMockCrewRepository(
     if ('invitationId' in key) return key.invitationId === MOCK_EMAIL_INVITE_ID;
     return 'token' in key
       ? key.token === MOCK_INVITE.token
-      : key.code.replace(/[\s-]/g, '').toUpperCase() === MOCK_INVITE.code.replace('-', '');
+      : INVITE_CODE.clean(key.code) === INVITE_CODE.clean(MOCK_INVITE.code);
   }
   let demoStatus: Invitation['status'] = 'PENDING';
 
