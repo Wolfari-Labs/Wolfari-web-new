@@ -1,0 +1,54 @@
+/*
+ * Changing sections in the trip settings: the old part fades away while the new one moves in from
+ * the side it lies on (below or above in the menu, right or left on a phone), heading first.
+ * See trip-settings-motion.ts. The distance stays under the padding, so no scrollbar flashes.
+ */
+.stage {
+  --x: 0px;
+  --y: 14px;
+}
+@media (max-width: 39.99rem) {
+  .stage {
+    --x: 16px;
+    --y: 0px;
+  }
+}
+.part[data-way='on'] {
+  --side: 1;
+}
+.part[data-way='back'] {
+  --side: -1;
+}
+.part[data-way] .body > * {
+  animation: arrive 300ms cubic-bezier(0.22, 1, 0.36, 1) 120ms backwards;
+}
+.part[data-way] .body > :first-child {
+  animation-delay: 80ms;
+}
+.part[data-way] footer {
+  animation: arrive-still 220ms ease-out 120ms backwards;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: calc(var(--x) * var(--side)) calc(var(--y) * var(--side));
+  }
+}
+@keyframes arrive-still {
+  from {
+    opacity: 0;
+  }
+}
+.leaving {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .part[data-way] .body > *,
+  .part[data-way] footer {
+    animation: none;
+  }
+}
