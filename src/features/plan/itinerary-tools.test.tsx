@@ -386,7 +386,7 @@ describe('with the travel checks of the server', () => {
     const before = ['Thúng chai rừng dừa', 'Thả hoa đăng sông Hoài'];
     grip('Thả hoa đăng sông Hoài').focus();
     await user.keyboard('{ArrowUp}');
-    const dialog = await screen.findByRole('dialog', { name: 'Kiểm tra trước khi lưu' });
+    const dialog = await screen.findByRole('dialog', { name: 'Giờ này có ổn không?' });
     // The new place shows while the question is open; nothing is saved yet.
     expect(activityTitles()).toEqual([...before].reverse());
     await user.click(await within(dialog).findByRole('button', { name: 'Quay lại chỉnh sửa' }));
@@ -402,21 +402,13 @@ describe('with the travel checks of the server', () => {
     expect(validate.mock.calls[1]?.[1]).toMatchObject({ dates: ['2026-12-22'] });
   });
 
-  it('opens each tool from the menu and gives the focus back when it closes', async () => {
+  it('leaves planning to its own button: the menu has no separate tools for it', async () => {
     const user = renderAt('itinerary?day=2026-12-21');
-    const menu = await screen.findByRole('button', { name: 'Tuỳ chọn lịch trình' });
     await screen.findByText('Ăn trưa hải sản');
-    await user.click(menu);
-    expect(await screen.findByRole('menuitem', { name: 'Tối ưu lịch' })).toBeInTheDocument();
-    // The server plans the order here, so the simpler suggestion stays away.
-    expect(screen.queryByRole('menuitem', { name: 'Đi theo đường ngắn hơn' })).toBeNull();
-    await user.click(screen.getByRole('menuitem', { name: 'Kiểm tra lịch' }));
-    const panel = await screen.findByRole('region', { name: 'Kiểm tra lịch' });
-    await user.click(within(panel).getByRole('button', { name: 'Đóng' }));
-    expect(screen.queryByRole('region', { name: 'Kiểm tra lịch' })).not.toBeInTheDocument();
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Tuỳ chọn lịch trình' })).toHaveFocus(),
-    );
+    await user.click(await screen.findByRole('button', { name: 'Tuỳ chọn lịch trình' }));
+    expect(await screen.findByRole('menuitem', { name: 'Danh sách các nơi' })).toBeInTheDocument();
+    for (const name of ['Tối ưu lịch', 'Kiểm tra lịch', 'Đi theo đường ngắn hơn'])
+      expect(screen.queryByRole('menuitem', { name })).toBeNull();
   });
 });
 

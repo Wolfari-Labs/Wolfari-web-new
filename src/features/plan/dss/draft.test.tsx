@@ -1,17 +1,15 @@
-import { act, fireEvent, renderHook, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import '@/i18n';
 import { MOCK_TRIPS } from '@/features/trips/trips-repository.mock';
 import { tripKeys } from '@/features/trips/queries';
-import { ApiError } from '@/lib/api/client';
 import { createMockPlanRepository } from '../plan-repository.mock';
 import { planKeys } from '../queries';
-import { draftReview, mayApply, selectedGroups, type Draft } from './draft';
-import { useTravelApply } from './apply';
+import { draftReview, type Draft } from './draft';
 import { useDraftGate } from './save-check';
-import { dssApi, type Preview, type Page } from './api';
+import { dssApi, type Page } from './api';
 const trip = MOCK_TRIPS[0]!;
 const data = await createMockPlanRepository().get(trip.id);
 const activity = {
@@ -38,32 +36,13 @@ const first = {
   resulting_order: [activity.id],
   operations: [{ type: 'REORDER' as const, activity_ids: [activity.id] }],
 };
-const second = {
-  ...first,
-  item_id: 'second',
-  dates: ['2026-12-22', '2026-12-23'],
-  operations: [{ type: 'REORDER' as const, activity_ids: [other.id] }],
-};
-const preview = {
-  id: 'id',
-  recommendation_id: 'id',
-  status: 'PREVIEWED',
-  trip_id: trip.id,
-  base_plan_version: version,
-  input_plan_version: version,
-  applicable: true,
-  can_apply: true,
-  expires_at: new Date(Date.now() + 1200000).toISOString(),
-  scope: { travel_mode: 'WALKING' },
-  apply_groups: [first, second],
-} as unknown as Preview;
 const review = (draft: Draft) => draftReview(draft, plan, zone, undefined, 'candidate');
 afterEach(() => {
   vi.restoreAllMocks();
   sessionStorage.clear();
 });
 describe('travel drafts', () => {
-  it('skips editorial changes and never claims to validate unsupported actions', () => {
+  it('asks nothing about changes that leave no times to compare', () => {
     expect(
       review({ kind: 'edit', activity, change: { description: 'note', title: 'New' } }),
     ).toEqual({ skip: true });
@@ -72,7 +51,7 @@ describe('travel drafts', () => {
       { startsAt: null, endsAt: null },
       { scheduledDate: '2026-12-22' },
     ])
-      expect(review({ kind: 'edit', activity, change })).toHaveProperty('unsupported');
+      expect(review({ kind: 'edit', activity, change })).toEqual({ skip: true });
   });
   it('includes the old day, new local day and exact position when changing a timed visit', () => {
     expect(review({ kind: 'edit', activity, change: { ...times, position: 1 } })).toEqual({
@@ -117,10 +96,10 @@ describe('travel drafts', () => {
       },
     });
     expect(review({ kind: 'create', input: { ...input, selectedLocationId: null } })).toEqual({
-      unsupported: 'new',
+      skip: true,
     });
     expect(review({ kind: 'create', input: { ...input, startsAt: null, endsAt: null } })).toEqual({
-      unsupported: 'new',
+      skip: true,
     });
   });
   it('does not bring another day into a day-local reorder', () => {
@@ -154,7 +133,7 @@ describe('travel drafts', () => {
         ],
       },
     });
-    // A move that leaves an activity without a time cannot be checked, and says so.
+    // Without a time there is nothing to compare, so nobody is asked anything.
     const free = { scheduledDate: '2026-12-22', startsAt: null, endsAt: null };
     expect(
       review({
@@ -162,40 +141,7 @@ describe('travel drafts', () => {
         shifts: [{ id: activity.id, change: free }, shift],
         day: '2026-12-22',
       }),
-    ).toEqual({ unsupported: 'day' });
-  });
-  it('preserves whole selected groups and never assumes a vehicle', () => {
-    expect(review({ kind: 'apply', preview, itemIds: ['second'] })).toEqual({
-      request: {
-        dates: second.dates,
-        travel_mode: 'WALKING',
-        proposed_changes: second.operations,
-        expected_plan_version: version,
-        page_size: 200,
-      },
-    });
-    expect(selectedGroups(preview, ['second', 'second'])).toEqual([]);
-    expect(selectedGroups(preview, ['unknown'])).toEqual([]);
-  });
-  it('requires both permission sources, a current version and a fresh proposal', () => {
-    expect(mayApply(preview, ['first'], plan, Date.now())).toBe(true);
-    for (const patch of [
-      { applicable: false },
-      { can_apply: false },
-      { expires_at: 'bad' },
-      { trip_id: 'other' },
-      { status: 'REJECTED' as const },
-      { base_plan_version: version + 1 },
-    ])
-      expect(mayApply({ ...preview, ...patch }, ['first'], plan, Date.now())).toBe(false);
-    expect(
-      mayApply(
-        preview,
-        ['first'],
-        { ...plan, permissions: { ...plan.permissions, can_edit: false } },
-        Date.now(),
-      ),
-    ).toBe(false);
+    ).toEqual({ skip: true });
   });
 });
 
@@ -209,61 +155,7 @@ function setup() {
   return { client, wrapper };
 }
 
-describe('single confirmation and recovery', () => {
-  it('prevents a double submission and rejects an outdated version during confirmation', async () => {
-    const { client, wrapper } = setup();
-    let resolve!: (value: boolean) => void;
-    const check = vi.fn(
-      () =>
-        new Promise<boolean>((r) => {
-          resolve = r;
-        }),
-    );
-    const apply = vi.spyOn(dssApi, 'apply');
-    const { result } = renderHook(() => useTravelApply(trip.id, trip, plan, check, vi.fn()), {
-      wrapper,
-    });
-    await act(async () => {
-      const pending = result.current.apply(preview, ['first']);
-      expect(await result.current.apply(preview, ['first'])).toBe('cancelled');
-      client.setQueryData(planKeys.plan(trip.id), { ...plan, plan_version: version + 1 });
-      resolve(true);
-      expect(await pending).toBe('refresh');
-    });
-    expect(check).toHaveBeenCalledOnce();
-    expect(apply).not.toHaveBeenCalled();
-  });
-  it('recovers a lost Apply response after remount, with the same body and key and no automatic send', async () => {
-    const { wrapper } = setup();
-    const check = vi.fn(async () => true);
-    const api = vi
-      .spyOn(dssApi, 'apply')
-      .mockRejectedValueOnce(new ApiError({ code: 'NETWORK_ERROR', status: 0 }))
-      .mockResolvedValueOnce({
-        ...preview,
-        applied: { outcome: 'APPLIED', item_ids: ['second'], created: [] },
-      });
-    const success = vi.fn();
-    const useSubmission = () => useTravelApply(trip.id, trip, plan, check, success);
-    const firstView = renderHook(useSubmission, { wrapper });
-    await act(async () => {
-      expect(await firstView.result.current.apply(preview, ['second'])).toBe('cancelled');
-    });
-    firstView.unmount();
-    const next = renderHook(useSubmission, { wrapper });
-    render(<>{next.result.current.notice}</>, { wrapper });
-    expect(api).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: /Thử lại|Retry/ }));
-    await waitFor(() => expect(success).toHaveBeenCalledExactlyOnceWith('WALKING'));
-    expect(api.mock.calls[0]).toEqual(api.mock.calls[1]);
-    expect(api).toHaveBeenCalledTimes(2);
-    expect(check).toHaveBeenCalledOnce();
-    expect(
-      sessionStorage.getItem(
-        'wolfari.dss.apply.' + trip.current_membership.user_id + '.' + trip.id,
-      ),
-    ).toBeNull();
-  });
+describe('the check before saving', () => {
   it('never checks on mount or sends a draft that only changes notes', async () => {
     const { wrapper } = setup();
     const api = vi.spyOn(dssApi, 'validate');
@@ -299,5 +191,62 @@ describe('single confirmation and recovery', () => {
     expect(api.mock.calls[0]?.[2]?.aborted).toBe(true);
     expect(await answer).toBe(false);
     expect(result.current.dialog).toBeNull();
+  });
+
+  const page = (patch: Partial<Page> = {}) =>
+    ({
+      base_plan_version: version,
+      expires_at: new Date(Date.now() + 600_000).toISOString(),
+      travel_check: 'PARTIAL',
+      unchecked_legs: 2,
+      total_warnings: 0,
+      warnings: [],
+      ...patch,
+    }) as Page;
+  const edit = { kind: 'edit', activity, change: times } as const;
+
+  it('stays quiet when nothing clashes, even if some journeys could not be checked', async () => {
+    const { wrapper } = setup();
+    const elsewhere = { reason: 'OVERLAP', activity_ids: ['another', 'one'] };
+    vi.spyOn(dssApi, 'validate').mockResolvedValue(
+      page({ total_warnings: 1, warnings: [elsewhere] }),
+    );
+    const { result } = renderHook(() => useDraftGate(trip.id, plan, zone, undefined, false), {
+      wrapper,
+    });
+    await act(async () => expect(await result.current.check(edit)).toBe(true));
+    expect(result.current.dialog).toBeNull();
+  });
+
+  it('says what does not fit in plain words and lets the group decide', async () => {
+    const { wrapper } = setup();
+    vi.spyOn(dssApi, 'validate').mockResolvedValue(
+      page({
+        total_warnings: 2,
+        warnings: [
+          { reason: 'OVERLAP', activity_ids: [activity.id, other.id] },
+          {
+            reason: 'INSUFFICIENT_TRAVEL_TIME',
+            activity_ids: [activity.id, 'new'],
+            missing_ms: 61_000,
+          },
+        ],
+      }),
+    );
+    const { result } = renderHook(() => useDraftGate(trip.id, plan, zone, undefined, false), {
+      wrapper,
+    });
+    let answer!: Promise<boolean>;
+    act(() => {
+      answer = result.current.check(edit);
+    });
+    await waitFor(() => expect(result.current.dialog).not.toBeNull());
+    render(<>{result.current.dialog}</>, { wrapper });
+    const title = `“${activity.title}”`;
+    expect(screen.getByText('Có 2 chỗ chưa khớp giờ:')).toBeInTheDocument();
+    expect(screen.getByText(`${title} và ${title} trùng giờ.`)).toBeInTheDocument();
+    expect(screen.getByText(`Từ ${title} đến Hoạt động mới còn thiếu 2 phút.`)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Vẫn lưu' }));
+    expect(await answer).toBe(true);
   });
 });

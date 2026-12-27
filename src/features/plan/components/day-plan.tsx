@@ -105,6 +105,7 @@ export function DayPlan({
   onActivate,
   onDay,
   onPlaces,
+  onSuggest,
   onAim,
   panel,
   note,
@@ -140,6 +141,8 @@ export function DayPlan({
   onActivate: (locationId: string | null) => void;
   onDay: (date: string) => void;
   onPlaces: () => void;
+  /** Has a whole day planned again; absent when the server cannot. */
+  onSuggest?: (date: string) => void;
   /** Tells the day bar where an activity is being held; null when nothing is. */
   onAim: (aim: DayAim | null) => void;
   /** Shown under the day's header, e.g. a shorter order. */
@@ -574,6 +577,7 @@ export function DayPlan({
           setFixing(null);
           edit(second);
         }}
+        onSuggest={onSuggest && (() => onSuggest(day))}
         onClose={() => {
           closed.current = true;
           setFixing(null);

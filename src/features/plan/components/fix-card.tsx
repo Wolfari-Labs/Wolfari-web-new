@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { X } from 'lucide-react';
+import { Sparkles, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { clockOf } from '@/lib/clock';
 import { cn } from '@/lib/utils';
@@ -24,6 +24,7 @@ export function FixCard({
   saving,
   onApply,
   onChoose,
+  onSuggest,
   onClose,
 }: {
   index: number;
@@ -39,6 +40,8 @@ export function FixCard({
   saving: boolean;
   onApply: () => void;
   onChoose: () => void;
+  /** Has the whole day planned again; absent when the server cannot. */
+  onSuggest?: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -146,6 +149,12 @@ export function FixCard({
         <Button variant="ghost" onClick={onChoose}>
           {t('dayView.clash.choose')}
         </Button>
+        {onSuggest && (
+          <Button variant="ghost" onClick={onSuggest} className="text-primary">
+            <Sparkles aria-hidden="true" />
+            {t('planner.redoDay')}
+          </Button>
+        )}
       </div>
     </section>
   );
