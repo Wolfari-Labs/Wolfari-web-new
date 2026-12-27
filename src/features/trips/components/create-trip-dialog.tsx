@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -22,9 +23,10 @@ import { useRepositories } from '@/app/repositories';
 import { useSession } from '@/features/auth/session';
 import { newIdempotencyKey } from '@/lib/api/client';
 import { useTripFollowUps, type CreatedState } from '../create-trip-followups';
-import { useCreateTrip, tripKeys } from '../queries';
+import { useCreateTrip, useTripCover, tripKeys } from '../queries';
 import { copySample } from '../copy-sample';
-import { sampleItinerary, type SampleItinerary } from '../sample-itineraries';
+import { copyTrip, tripLength, type TripSource } from '../copy-trip';
+import { sampleIds, sampleItinerary, type SampleItinerary } from '../sample-itineraries';
 import { addDays } from '../trip-calendar-model';
 import type { Trip } from '../trips-repository';
 import { BudgetInput } from './budget-input';
@@ -33,7 +35,7 @@ import { TripOverlapNotice } from './trip-overlap-notice';
 type PendingCopy = {
   trip: Trip;
   state: CreatedState;
-  sample: SampleItinerary;
+  from: SampleItinerary | TripSource;
   firstDay: string;
 };
 
@@ -102,6 +104,7 @@ export function CreateTripDialog({
   initialEndDate = '',
   initialDestinations = [],
   sampleId,
+  source,
   onClosed,
 }: {
   /** Omit when the dialog is opened from elsewhere (with `defaultOpen`). */
@@ -115,12 +118,17 @@ export function CreateTripDialog({
   /** Places filled in beforehand, e.g. from a Discover idea. */
   initialDestinations?: string[];
   sampleId?: string | null;
+  /** Duplicate this trip: its plan is copied into the new one from the chosen start day. */
+  source?: Trip;
   onClosed?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const { plan } = useRepositories();
   const queryClient = useQueryClient();
-  const sample = sampleItinerary(sampleId, i18n.language);
+  const [template, setTemplate] = useState(sampleId ?? null);
+  const sample = source ? null : sampleItinerary(template, i18n.language);
+  // A copied itinerary needs at least as many days as it plans.
+  const planned = source ? tripLength(source) : (sample?.days.length ?? 0);
   const [pendingCopy, setPendingCopy] = useState<PendingCopy | null>(null);
   const navigate = useNavigate();
   const { profile } = useSession();
@@ -128,16 +136,32 @@ export function CreateTripDialog({
   const followUps = useTripFollowUps();
   const [open, setOpen] = useState(defaultOpen);
   const [busy, setBusy] = useState(false);
-  const [name, setName] = useState(initialName.slice(0, 200));
+  const [name, setName] = useState(() =>
+    (source ? t('tripAccount.copy.name', { name: source.name.slice(0, 180) }) : initialName).slice(
+      0,
+      200,
+    ),
+  );
   const [startDate, setStartDate] = useState(initialStartDate);
   const [endDate, setEndDate] = useState(initialEndDate);
-  const [budget, setBudget] = useState('');
-  const [description, setDescription] = useState('');
+  const [budget, setBudget] = useState(source?.budget_amount ?? '');
+  const [description, setDescription] = useState(source?.description ?? '');
   const [destination, setDestination] = useState('');
   const [destinations, setDestinations] = useState<string[]>(() =>
     initialDestinations.slice(0, MAX_DESTINATIONS),
   );
-  const [cover, setCover] = useState<File | null>(null);
+  const [pickedCover, setCover] = useState<File | null>();
+  const sourceCover = useTripCover(source?.id ?? '', Boolean(source?.cover_image_available)).data;
+  // The old trip's cover until another one, or none, is chosen.
+  const cover = useMemo(
+    () =>
+      pickedCover !== undefined
+        ? pickedCover
+        : sourceCover
+          ? new File([sourceCover], 'cover', { type: sourceCover.type })
+          : null,
+    [pickedCover, sourceCover],
+  );
   const [email, setEmail] = useState('');
   const [emails, setEmails] = useState<string[]>([]);
   const [emailError, setEmailError] = useState<string | null>(null);
@@ -146,6 +170,7 @@ export function CreateTripDialog({
   const requestId = useRef(newIdempotencyKey());
   const submitting = useRef(false);
   const coverInput = useRef<HTMLInputElement>(null);
+  const templates = useId();
   const coverUrl = useMemo(() => (cover ? URL.createObjectURL(cover) : null), [cover]);
   useEffect(
     () => () => {
@@ -164,12 +189,23 @@ export function CreateTripDialog({
     setDescription('');
     setDestination('');
     setDestinations([]);
-    setCover(null);
+    setCover(undefined);
+    setTemplate(sampleId ?? null);
     setEmail('');
     setEmails([]);
     setEmailError(null);
     setErrors({});
     requestId.current = newIdempotencyKey();
+  }
+
+  /** A template brings its days and, while the trip has no name of its own, its name. */
+  function pickTemplate(id: (typeof sampleIds)[number] | null) {
+    const next = sampleItinerary(id, i18n.language);
+    const old = sample && t(`landing.trips.items.${sample.id}.title`);
+    setTemplate(id);
+    if (!name.trim() || name === old) setName(id ? t(`landing.trips.items.${id}.title`) : '');
+    if (next && startDate && (days === null || days < next.days.length))
+      setEndDate(addDays(startDate, next.days.length - 1));
   }
 
   function changeOpen(next: boolean) {
@@ -225,13 +261,14 @@ export function CreateTripDialog({
     setOpen(false);
     reset();
     onClosed?.();
-    navigate(`/app/trips/${state.tripId}/overview`, { state, replace: Boolean(sample) });
+    navigate(`/app/trips/${state.tripId}/overview`, { state, replace: Boolean(sampleId) });
   }
 
   async function finishCopy(copy: PendingCopy) {
     setBusy(true);
     try {
-      await copySample(plan, copy.trip.id, copy.firstDay, copy.sample);
+      if ('plan' in copy.from) await copyTrip(plan, copy.trip, copy.firstDay, copy.from);
+      else await copySample(plan, copy.trip.id, copy.firstDay, copy.from);
     } catch {
       // Keep the created trip and its follow-ups. Retry must never create a second trip or invite.
       setPendingCopy(copy);
@@ -242,7 +279,12 @@ export function CreateTripDialog({
       void queryClient.invalidateQueries({ queryKey: tripKeys.detail(copy.trip.id) });
       void queryClient.invalidateQueries({ queryKey: tripKeys.list() });
     }
-    toast({ title: t('landing.trips.copied', { name: copy.trip.name }), tone: 'success' });
+    toast({
+      title: t('plan' in copy.from ? 'tripAccount.copy.done' : 'landing.trips.copied', {
+        name: copy.trip.name,
+      }),
+      tone: 'success',
+    });
     openCreatedTrip(copy.state);
   }
 
@@ -255,8 +297,10 @@ export function CreateTripDialog({
       found.startDate = t('validation.required', { field: t('trips.form.startDate') });
     if (!endDate) found.endDate = t('validation.required', { field: t('trips.form.endDate') });
     else if (startDate && endDate < startDate) found.endDate = t('validation.endAfterStart');
-    else if (sample && days !== null && days < sample.days.length)
-      found.endDate = t('landing.trips.tooShort', { count: sample.days.length });
+    else if (days !== null && days < planned)
+      found.endDate = t(source ? 'tripAccount.copy.tooShort' : 'landing.trips.tooShort', {
+        count: planned,
+      });
     const digits = budget.replace(/\D/g, '');
     if (budget && !/^[1-9]\d{0,11}$/.test(digits)) found.budget = t('auth.errors.invalidInput');
     setErrors(found);
@@ -281,12 +325,15 @@ export function CreateTripDialog({
     submitting.current = true;
     setBusy(true);
     try {
+      // Read what will be copied first: if that fails, no empty trip is left behind.
+      const from = source ? { trip: source, plan: await plan.get(source.id) } : sample;
       const trip = await create.mutateAsync({
         name,
         startDate,
         endDate,
         description,
         requestId: requestId.current,
+        ...(source ? { timezone: source.timezone } : {}),
         ...(places.length ? { pendingDestinations: places } : {}),
         ...(digits ? { budgetAmount: digits } : {}),
       });
@@ -296,8 +343,8 @@ export function CreateTripDialog({
         userId: trip.current_membership.user_id,
         created: result,
       };
-      if (sample) {
-        await finishCopy({ trip, state, sample, firstDay: startDate });
+      if (from) {
+        await finishCopy({ trip, state, from, firstDay: startDate });
         return;
       }
       toast({ title: t('trips.form.created', { name: trip.name }), tone: 'success' });
@@ -439,9 +486,11 @@ export function CreateTripDialog({
     <Dialog open={open} onOpenChange={changeOpen}>
       {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent
-        title={t('trips.form.title')}
+        title={t(source ? 'tripAccount.copy.title' : 'trips.form.title')}
         closeDisabled={busy}
-        description={t('trips.form.description')}
+        description={
+          source ? t('tripAccount.copy.from', { name: source.name }) : t('trips.form.description')
+        }
         className="sm:max-h-[96dvh] sm:w-[min(94vw,62rem)]"
       >
         <form noValidate onSubmit={submit}>
@@ -457,6 +506,33 @@ export function CreateTripDialog({
                 >
                   {errors.form}
                 </p>
+              )}
+              {source && (
+                <div className="rounded-xl bg-primary-soft px-4 py-3 text-sm text-primary-soft-foreground">
+                  <p className="font-bold">{t('tripAccount.copy.what')}</p>
+                  <p className="mt-1">{t('tripAccount.copy.not')}</p>
+                  <p className="mt-1">{t('tripAccount.copy.dateHint', { count: planned })}</p>
+                </div>
+              )}
+              {!source && (
+                <div role="group" aria-labelledby={templates} className="grid gap-2">
+                  <span id={templates} className="text-sm font-semibold">
+                    {t('tripAccount.copy.templates')}
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[null, ...sampleIds].map((id) => (
+                      <button
+                        key={id ?? 'none'}
+                        type="button"
+                        aria-pressed={(sample?.id ?? null) === id}
+                        onClick={() => pickTemplate(id)}
+                        className="min-h-9 rounded-full border border-border bg-surface px-3.5 text-sm font-semibold text-muted-foreground transition-colors hover:border-primary hover:text-primary aria-pressed:border-primary aria-pressed:bg-primary-soft aria-pressed:text-primary-soft-foreground"
+                      >
+                        {id ? t(`landing.trips.items.${id}.title`) : t('tripAccount.copy.blank')}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               )}
               {sample && (
                 <div className="rounded-xl bg-primary-soft px-4 py-3 text-sm text-primary-soft-foreground">
@@ -542,7 +618,7 @@ export function CreateTripDialog({
                         onChange={(day) => {
                           setStartDate(day);
                           // A start after the end leaves the end to be picked again.
-                          if (sample) setEndDate(day ? addDays(day, sample.days.length - 1) : '');
+                          if (planned) setEndDate(day ? addDays(day, planned - 1) : '');
                           else if (day && endDate && endDate < day) setEndDate('');
                         }}
                       />
@@ -559,8 +635,8 @@ export function CreateTripDialog({
                         label={t('trips.form.endDate')}
                         value={endDate}
                         min={
-                          sample && startDate
-                            ? addDays(startDate, sample.days.length - 1)
+                          planned && startDate
+                            ? addDays(startDate, planned - 1)
                             : startDate || undefined
                         }
                         rangeStart={startDate}
@@ -574,7 +650,11 @@ export function CreateTripDialog({
                     {t('trips.form.days', { count: days })}
                   </p>
                 )}
-                <TripOverlapNotice startDate={startDate} endDate={endDate} />
+                <TripOverlapNotice
+                  startDate={startDate}
+                  endDate={endDate}
+                  {...(source ? { timeZone: source.timezone } : {})}
+                />
               </div>
 
               <div className="grid gap-4 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -607,7 +687,7 @@ export function CreateTripDialog({
               {t('common.cancel')}
             </Button>
             <Button type="submit" loading={busy}>
-              {busy && sample ? t('landing.trips.copying') : t('trips.form.submit')}
+              {busy && (source || sample) ? t('landing.trips.copying') : t('trips.form.submit')}
             </Button>
           </div>
         </form>

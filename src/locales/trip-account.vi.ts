@@ -112,6 +112,20 @@ export const tripAccountVi = {
         'Chưa rõ thao tác đã xong chưa. Bấm lại để thử: Wolfari gửi đúng yêu cầu cũ, không làm hai lần.',
     },
   },
+  copy: {
+    menu: 'Nhân bản chuyến đi',
+    name: '{{name}} (bản sao)',
+    title: 'Nhân bản chuyến đi',
+    from: 'Chép từ “{{name}}”.',
+    what: 'Chép lịch trình, địa điểm, hành lý và trang phục sang chuyến mới.',
+    not: 'Thành viên, quỹ chung, mục đã đánh dấu xong, lời nhắc và cuộc bình chọn không được chép.',
+    dateHint:
+      'Chọn ngày đi mới, mọi ngày trong lịch trình tự dời theo. Chuyến mới cần ít nhất {{count}} ngày.',
+    tooShort: 'Cần ít nhất {{count}} ngày để chép đủ lịch trình.',
+    done: 'Đã nhân bản thành “{{name}}”.',
+    templates: 'Bắt đầu từ mẫu',
+    blank: 'Chuyến trống',
+  },
   pdf: {
     section: 'Xuất file',
     title: 'Tải kế hoạch',

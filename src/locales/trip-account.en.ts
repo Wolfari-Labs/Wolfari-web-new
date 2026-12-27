@@ -117,6 +117,20 @@ export const tripAccountEn: Widen<typeof tripAccountVi> = {
         'We could not tell whether it went through. Press again: Wolfari resends the same request, it never runs twice.',
     },
   },
+  copy: {
+    menu: 'Duplicate trip',
+    name: '{{name}} (copy)',
+    title: 'Duplicate trip',
+    from: 'Copied from “{{name}}”.',
+    what: 'Copies the itinerary, places, packing list and outfits to a new trip.',
+    not: 'Members, the shared fund, ticked-off items, reminders and polls are not copied.',
+    dateHint:
+      'Choose the new start date and every planned day moves with it. The new trip needs at least {{count}} days.',
+    tooShort: 'At least {{count}} days are needed to copy the whole itinerary.',
+    done: 'Duplicated as “{{name}}”.',
+    templates: 'Start from a template',
+    blank: 'Blank trip',
+  },
   pdf: {
     section: 'Export',
     title: 'Download the plan',
