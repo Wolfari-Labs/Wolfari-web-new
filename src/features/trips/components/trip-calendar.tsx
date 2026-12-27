@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, MousePointerClick, X } from 'lucide-react';
 import { CalendarPlus } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { turnLeaves } from '@/lib/scene';
 import { cn } from '@/lib/utils';
 import type { Trip } from '../trips-repository';
 import {
@@ -94,16 +95,20 @@ export function TripCalendar({ trips }: { trips: Trip[] }) {
         : { first: anchor, last: hover ?? anchor };
 
   function changeYear(next: number) {
-    setYear(next);
-    setHover(null);
-    setMonth(next === thisYear ? Number(today.slice(5, 7)) - 1 : 0);
+    turnLeaves(next > year ? 'next' : 'back', 12, () => {
+      setYear(next);
+      setHover(null);
+      setMonth(next === thisYear ? Number(today.slice(5, 7)) - 1 : 0);
+    });
   }
 
   function changeMonth(step: number) {
     const next = new Date(Date.UTC(year, month + step, 1));
-    setYear(next.getUTCFullYear());
-    setMonth(next.getUTCMonth());
-    setHover(null);
+    turnLeaves(step > 0 ? 'next' : 'back', 1, () => {
+      setYear(next.getUTCFullYear());
+      setMonth(next.getUTCMonth());
+      setHover(null);
+    });
   }
 
   function planRange(first: Day, last: Day) {
@@ -374,6 +379,8 @@ export function TripCalendar({ trips }: { trips: Trip[] }) {
               <section
                 key={index}
                 aria-label={`${name} ${year}`}
+                data-leaf=""
+                style={{ '--leaf': `leaf-${index}` } as CSSProperties}
                 className={cn(
                   'rounded-[22px] border border-border bg-surface p-4',
                   index !== month && 'hidden sm:block',
@@ -453,7 +460,7 @@ export function TripCalendar({ trips }: { trips: Trip[] }) {
                             </button>
                             {covering.length > 1 && (
                               <span
-                                className="pointer-events-none absolute -top-1 right-0 grid min-w-4 place-items-center rounded-full bg-ink px-1 text-[10px] font-bold text-surface ring-1 ring-surface"
+                                className="pointer-events-none absolute -top-1 right-0 grid min-w-4 place-items-center rounded-full bg-ink px-1 text-[11px] font-bold text-surface ring-1 ring-surface"
                                 aria-hidden="true"
                               >
                                 {covering.length}

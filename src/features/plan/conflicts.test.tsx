@@ -10,6 +10,7 @@ import { createMockCrewRepository } from '@/features/crew/crew-repository.mock';
 import { createMockFundRepository } from '@/features/fund/fund-repository.mock';
 import { createMockTripsRepository, MOCK_TRIPS } from '@/features/trips/trips-repository.mock';
 import { typeDate } from '@/test/dates';
+import { openActivity } from '@/test/itinerary';
 import { detectConflicts, overlapsWith } from './conflict-model';
 import { createMockPlanRepository } from './plan-repository.mock';
 import type { Activity } from './plan-repository';
@@ -93,7 +94,7 @@ describe('schedule conflicts in the itinerary', () => {
     const read = vi
       .spyOn(plan, 'conflicts')
       .mockRejectedValue(new ApiError({ status, code: 'UNAVAILABLE' }));
-    renderAt(`/app/trips/${trip.id}/itinerary?view=days`, plan);
+    renderAt(`/app/trips/${trip.id}/itinerary`, plan);
     expect(await screen.findByText(/Chưa kiểm tra được xung đột lịch trình/)).toBeInTheDocument();
     expect(read).toHaveBeenCalledTimes(1);
     expect(screen.getAllByRole('button', { name: 'Thêm hoạt động' })[0]).toBeEnabled();
@@ -105,9 +106,9 @@ describe('schedule conflicts in the itinerary', () => {
     const read = vi
       .spyOn(plan, 'conflicts')
       .mockResolvedValue({ ...prior, plan_version: prior.plan_version - 1 });
-    renderAt(`/app/trips/${trip.id}/itinerary?view=days`, plan);
+    renderAt(`/app/trips/${trip.id}/itinerary`, plan);
     expect(await screen.findByText(/Chưa kiểm tra được xung đột lịch trình/)).toBeInTheDocument();
-    expect(screen.queryByText(/chỗ trong lịch trình cần xem lại/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /chưa khớp giờ/ })).toBeNull();
     expect(read).toHaveBeenCalledTimes(1);
   });
 
@@ -117,28 +118,33 @@ describe('schedule conflicts in the itinerary', () => {
     const read = vi
       .spyOn(plan, 'conflicts')
       .mockResolvedValue({ plan_version, travel_checked: false, items: [] });
-    renderAt(`/app/trips/${trip.id}/itinerary?view=days`, plan);
+    renderAt(`/app/trips/${trip.id}/itinerary`, plan);
     expect(await screen.findByText(/Chưa kiểm tra được thời gian di chuyển/)).toBeInTheDocument();
     expect(read).toHaveBeenCalledTimes(1);
   });
 
   it('warns about a clash and a tight transfer on the day they happen', async () => {
-    renderAt(`/app/trips/${trip.id}/itinerary?view=days`);
-    expect(await screen.findByText('2 chỗ trong lịch trình cần xem lại')).toBeInTheDocument();
+    const user = renderAt(`/app/trips/${trip.id}/itinerary`);
+    const days = await screen.findByRole('group', { name: 'Chọn ngày' });
+    const busy = await within(days).findByRole('button', {
+      name: 'Thứ Hai, 21/12, 2 chỗ chưa khớp giờ',
+    });
+    // The first day has nothing to flag.
+    expect(screen.getByRole('heading', { name: 'Chủ Nhật, 20/12' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Xem cách sửa/ })).not.toBeInTheDocument();
+    await user.click(busy);
+    expect(
+      await screen.findByRole('button', { name: /^2 chỗ chưa khớp giờ.*Xem cách sửa/ }),
+    ).toBeInTheDocument();
 
-    const day = await screen.findByRole('listitem', { name: /21 tháng 12/i });
-    expect(within(day).getByText('2 cảnh báo')).toBeInTheDocument();
-    const lunch = within(day).getByText('Ăn trưa hải sản').closest('li') as HTMLElement;
+    const lunch = await openActivity(user, 'Ăn trưa hải sản');
     expect(
       within(lunch).getByText('Trùng giờ với “Cáp treo lên Bà Nà” (13:00–15:00)'),
     ).toBeInTheDocument();
-    const breakfast = within(day).getByText('Ăn sáng trên đỉnh Bà Nà').closest('li') as HTMLElement;
+    const breakfast = await openActivity(user, 'Ăn sáng trên đỉnh Bà Nà');
     expect(
       within(breakfast).getByText(/^Chỉ còn 20 phút để đi từ “Tắm biển sớm”, đi xe mất khoảng/),
     ).toBeInTheDocument();
-    // The day before has nothing to flag.
-    const first = screen.getByRole('listitem', { name: /20 tháng 12/i });
-    expect(within(first).queryByText(/cảnh báo/)).not.toBeInTheDocument();
 
     const nav = screen.getByRole('navigation', { name: 'Mọi thứ trong chuyến đi' });
     expect(
@@ -146,22 +152,61 @@ describe('schedule conflicts in the itinerary', () => {
     ).toBeInTheDocument();
   });
 
-  it('warns before saving an activity at a busy time, but still saves it', async () => {
-    const user = renderAt(`/app/trips/${trip.id}/itinerary?view=days`);
-    const day = await screen.findByRole('listitem', { name: /21 tháng 12/i });
-    await user.click(within(day).getByRole('button', { name: 'Thêm hoạt động' }));
-    await user.type(within(day).getByRole('textbox', { name: 'Tên hoạt động' }), 'Mua vé');
-    fireEvent.change(within(day).getByLabelText('Giờ bắt đầu (không bắt buộc)'), {
-      target: { value: '13:30' },
-    });
+  it('fixes the clashes of a day one by one, each with a single tap', async () => {
+    const plan = createMockPlanRepository();
+    const user = renderAt(`/app/trips/${trip.id}/itinerary?day=2026-12-21`, plan);
+    await user.click(await screen.findByRole('button', { name: /Xem cách sửa/ }));
+    const card = () => screen.getByRole('region', { name: 'Sửa giờ chưa khớp' });
+    // The swim ends at 8:00, the journey takes about an hour and breakfast starts at 8:20.
     expect(
-      within(day).getByText(
+      within(card()).getByRole('heading', { name: 'Không kịp giờ “Ăn sáng trên đỉnh Bà Nà”' }),
+    ).toHaveFocus();
+    expect(within(card()).getByText('Chỗ 1 trong 2')).toBeInTheDocument();
+    await user.click(
+      within(card()).getByRole('button', { name: 'Dời “Ăn sáng trên đỉnh Bà Nà” sang 09:00' }),
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: 'Hai hoạt động trùng giờ' }),
+    ).toBeInTheDocument();
+    expect(within(card()).getByText('Chỗ 2 trong 2')).toBeInTheDocument();
+    await user.click(within(card()).getByRole('button', { name: /^Dời “.+” sang \d\d:\d\d$/ }));
+
+    expect(await screen.findByText('Giờ trong ngày đã khớp.')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Sửa giờ chưa khớp' })).not.toBeInTheDocument();
+    expect(
+      (await plan.conflicts(trip.id)).items.filter((item) => item.kind !== 'LONG_DAY'),
+    ).toEqual([]);
+  });
+
+  it('closes back to its notice, and offers to pick another time by hand', async () => {
+    const user = renderAt(`/app/trips/${trip.id}/itinerary?day=2026-12-21`);
+    await user.click(await screen.findByRole('button', { name: /Xem cách sửa/ }));
+    await user.click(screen.getByRole('button', { name: 'Đóng phần sửa giờ' }));
+    expect(await screen.findByRole('button', { name: /Xem cách sửa/ })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: /Xem cách sửa/ }));
+    await user.click(screen.getByRole('button', { name: 'Tự chọn giờ khác' }));
+    expect(
+      await screen.findByRole('form', { name: 'Sửa hoạt động Ăn sáng trên đỉnh Bà Nà' }),
+    ).toBeInTheDocument();
+  });
+
+  it('warns before saving an activity at a busy time, but still saves it', async () => {
+    const user = renderAt(`/app/trips/${trip.id}/itinerary?day=2026-12-21`);
+    await user.click(await screen.findByRole('button', { name: 'Thêm hoạt động' }));
+    const form = screen.getByRole('form', { name: 'Thêm hoạt động cho ngày 2026-12-21' });
+    await user.type(within(form).getByRole('textbox', { name: 'Cả nhóm làm gì?' }), 'Mua vé');
+    fireEvent.change(within(form).getByLabelText('Từ'), { target: { value: '13:30' } });
+    expect(
+      within(form).getByText(
         'Giờ này trùng với “Cáp treo lên Bà Nà” (13:00–15:00). Bạn vẫn lưu được.',
       ),
     ).toBeInTheDocument();
-    await user.click(within(day).getByRole('button', { name: 'Thêm' }));
-    expect(await within(day).findByText('Mua vé')).toBeInTheDocument();
-    expect(await screen.findByText('4 chỗ trong lịch trình cần xem lại')).toBeInTheDocument();
+    await user.click(within(form).getByRole('button', { name: 'Lưu hoạt động' }));
+    expect(await screen.findByText('Mua vé')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: 'Thứ Hai, 21/12, 4 chỗ chưa khớp giờ' }),
+    ).toBeInTheDocument();
   });
 });
 

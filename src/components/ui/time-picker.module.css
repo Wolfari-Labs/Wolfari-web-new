@@ -1,0 +1,110 @@
+/*
+ * The time picker: two wheels of numbers over a sky that follows the hour being chosen.
+ * A row is 44 px; time-picker.tsx moves the wheels by the same measure.
+ */
+.pop {
+  /* Five numbers high; fewer when there is little room above and below the box (154 px is the rest). */
+  --reel: clamp(132px, calc(var(--radix-popover-content-available-height, 400px) - 154px), 220px);
+  transform-origin: var(--radix-popover-content-transform-origin);
+}
+.pop[data-state='open'] {
+  animation: unfold 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pop[data-state='closed'] {
+  animation: unfold 0.13s ease-in reverse;
+}
+@keyframes unfold {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+}
+
+/* The sky stays light in both themes, so the numbers on it keep one dark colour. */
+.sky {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(var(--reel) + 44px);
+  padding-top: 44px;
+  overflow: hidden;
+  border-radius: 16px;
+  color: #172e32;
+}
+:global([data-theme='dark']) .sky {
+  filter: brightness(0.86) saturate(0.85);
+}
+.stars,
+.orb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+.stars {
+  width: 100%;
+  height: 100%;
+}
+.sky:not([data-night]) .moon,
+.sky[data-night] .sun {
+  display: none;
+}
+.band {
+  position: absolute;
+  top: calc(var(--reel) / 2 + 18px);
+  right: 10px;
+  left: 10px;
+  height: 52px;
+  border-radius: 26px;
+  background: rgb(255 255 255 / 0.62);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.8),
+    0 6px 16px -8px rgb(23 46 50 / 0.35);
+}
+.colon {
+  position: relative;
+  margin-top: -6px;
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.reel {
+  position: relative;
+  width: 84px;
+  height: var(--reel);
+  padding: calc(var(--reel) / 2 - 22px) 0;
+  overflow-y: scroll;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  outline: none;
+  cursor: grab;
+  touch-action: pan-y;
+  mask-image: linear-gradient(transparent, #000 26%, #000 74%, transparent);
+}
+.reel::-webkit-scrollbar {
+  display: none;
+}
+/* While held or gliding, the wheel stops exactly where it is put. */
+.reel[data-free] {
+  scroll-snap-type: none;
+}
+.reel:active {
+  cursor: grabbing;
+}
+.row {
+  display: grid;
+  place-items: center;
+  height: 44px;
+  scroll-snap-align: center;
+  font-size: 30px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.reel:focus-visible .row[aria-selected='true'] {
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 5px;
+}

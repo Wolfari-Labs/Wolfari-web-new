@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { LANGUAGES, setLanguage, type Language } from '@/i18n';
+import { sweep } from '@/lib/scene';
 
 type Theme = 'light' | 'dark';
 const THEME_KEY = 'wolfari.theme';
@@ -28,6 +29,10 @@ export function setTheme(theme: Theme) {
     // Not persisted (private mode); still applied for this tab.
   }
   themeListeners.forEach((listener) => listener());
+}
+/** Changes to light or dark, spreading from the button that was pressed. */
+export function sweepTheme(theme: Theme, from: Element | null) {
+  sweep(from, () => setTheme(theme));
 }
 export function useTheme(): Theme {
   return useSyncExternalStore(
@@ -50,7 +55,7 @@ export function ThemeToggle() {
     <Button
       variant="ghost"
       size="icon"
-      onClick={() => setTheme(next)}
+      onClick={(event) => sweepTheme(next, event.currentTarget)}
       aria-label={t('theme.toggle')}
       title={t(next === 'dark' ? 'theme.dark' : 'theme.light')}
     >

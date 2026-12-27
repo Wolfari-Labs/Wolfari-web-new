@@ -1,6 +1,7 @@
-import type { ComponentProps } from 'react';
+import { useId, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 import { DropdownMenu as Menu } from 'radix-ui';
 import { cn } from '@/lib/utils';
+import { Glide } from './glide';
 
 export const DropdownMenu = Menu.Root;
 export const DropdownMenuTrigger = Menu.Trigger;
@@ -45,6 +46,63 @@ export function DropdownMenuRadioItem({
       {children}
       <Menu.ItemIndicator className="ml-auto text-primary">●</Menu.ItemIndicator>
     </Menu.RadioItem>
+  );
+}
+
+/** Left and right go along the switch; up and down go through the whole menu as usual. */
+function walk(event: KeyboardEvent<HTMLElement>) {
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+  event.preventDefault();
+  const choices = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+  const at = choices.findIndex((choice) => choice === document.activeElement);
+  choices[at + (event.key === 'ArrowRight' ? 1 : -1)]?.focus();
+}
+
+/** A row of the menu with a small sliding switch at its end. Choosing keeps the menu open. */
+export function DropdownMenuSwitch<Value extends string>({
+  label,
+  value,
+  choices,
+  onChange,
+  className,
+  ...props
+}: Omit<ComponentProps<'div'>, 'onChange'> & {
+  label: string;
+  value: Value;
+  choices: { value: Value; name: string; face: ReactNode }[];
+  onChange: (value: Value, button: HTMLElement) => void;
+}) {
+  const id = useId();
+  return (
+    <div className={cn('flex min-h-11 items-center justify-between', className)} {...props}>
+      <span id={id}>{label}</span>
+      <Menu.RadioGroup
+        value={value}
+        aria-labelledby={id}
+        onKeyDown={walk}
+        className="relative isolate flex rounded-full bg-surface-muted p-[3px]"
+      >
+        <Glide className="rounded-full bg-surface shadow-sm dark:bg-primary-soft" />
+        {choices.map((choice) => (
+          <Menu.RadioItem
+            key={choice.value}
+            value={choice.value}
+            aria-label={choice.name}
+            title={choice.name}
+            onSelect={(event) => {
+              event.preventDefault();
+              if (choice.value !== value) {
+                onChange(choice.value, event.currentTarget as HTMLElement);
+              }
+            }}
+            // The pressable part is as tall as the row, the pill itself is not.
+            className="relative grid h-[30px] w-10 cursor-pointer place-items-center rounded-full text-[13px] font-semibold text-muted-foreground transition-colors duration-200 outline-none select-none before:absolute before:inset-x-0 before:-inset-y-[7px] before:content-[''] focus-visible:ring-2 focus-visible:ring-primary data-[highlighted]:text-foreground data-[state=checked]:text-primary-soft-foreground [&_svg]:size-[17px]"
+          >
+            {choice.face}
+          </Menu.RadioItem>
+        ))}
+      </Menu.RadioGroup>
+    </div>
   );
 }
 

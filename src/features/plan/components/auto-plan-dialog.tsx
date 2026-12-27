@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Wand2 } from 'lucide-react';
 import { Clock3, MapPin } from '@/components/brand/icons';
 import { useRepositories } from '@/app/repositories';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { errorMessageKey } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
 import { isApiError } from '@/lib/api/client';
@@ -29,12 +28,16 @@ const PACES: Pace[] = ['relaxed', 'balanced', 'packed'];
  * Shown to Plan editors when the `aiPlanner` flag is on. Each visit is its own Plan write,
  * chained on the version the previous one returned.
  */
-export function AutoPlanButton({
+export function AutoPlanDialog({
+  open,
+  onOpenChange,
   tripId,
   plan,
   dates,
   timeZone,
 }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   tripId: string;
   plan: Plan;
   dates: string[];
@@ -43,11 +46,14 @@ export function AutoPlanButton({
   const { t, i18n } = useTranslation();
   const { plan: repository } = useRepositories();
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState(false);
   const [pace, setPace] = useState<Pace>('balanced');
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
   const draft = draftPlan(plan, dates, timeZone, pace);
   const chosen = draft.filter((stop) => !skipped.has(stop.key));
+  function close() {
+    setSkipped(new Set());
+    onOpenChange(false);
+  }
 
   const add = useMutation({
     mutationFn: async (stops: DraftStop[]) => {
@@ -65,7 +71,7 @@ export function AutoPlanButton({
     },
     onSuccess: (count) => {
       toast({ title: t('autoPlan.added', { count }), tone: 'success' });
-      setOpen(false);
+      close();
     },
     onError: (error) => {
       if (isApiError(error) && error.status === 409)
@@ -79,22 +85,7 @@ export function AutoPlanButton({
   for (const stop of draft) byDay.set(stop.date, [...(byDay.get(stop.date) ?? []), stop]);
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (next) setSkipped(new Set());
-      }}
-    >
-      <DialogTrigger asChild>
-        <button
-          type="button"
-          className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-ink hover:bg-surface-muted"
-        >
-          <Wand2 className="size-4 text-primary" aria-hidden="true" />
-          {t('autoPlan.open')}
-        </button>
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
       <DialogContent
         title={t('autoPlan.title')}
         description={t('autoPlan.description')}
@@ -177,7 +168,7 @@ export function AutoPlanButton({
           <p className="text-xs text-muted-foreground">{t('autoPlan.note')}</p>
           {add.isPending && <PlaneProgress className="mx-auto max-w-xs" />}
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setOpen(false)}>
+            <Button variant="ghost" onClick={close}>
               {draft.length ? t('common.cancel') : t('common.close')}
             </Button>
             {/* Nothing to add: closing is the only thing left to do. */}

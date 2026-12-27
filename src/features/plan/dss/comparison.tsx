@@ -154,7 +154,7 @@ export function useComparison({ comparison, plan, stops, timeZone, enabled }: In
       <p role="status" className="text-xs leading-relaxed text-muted-foreground">
         {detail}
       </p>
-      <RouteCredits results={results.map((r) => r.data)} />
+      <RouteCredits results={results.map((r) => r.data)} estimate />
     </div>
   );
   return {

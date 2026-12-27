@@ -1,3 +1,4 @@
+import { clockOf, minutesBetween, minutesOf } from '@/lib/clock';
 import { activityDate, hasLocalTime, localTime, zonedInstant } from './itinerary-model';
 import type { Activity, ActivityChange } from './plan-repository';
 
@@ -37,6 +38,21 @@ export function beginEdit(activity: Activity, version: number, dates: string[], 
 
 export type ActivityDraft = ReturnType<typeof beginEdit>;
 
+/** Carries an open draft over to a newer Plan, unless this activity itself was changed meanwhile. */
+export function advanceEdit(
+  draft: ActivityDraft,
+  activity: Activity,
+  version: number,
+  dates: string[],
+  timeZone: string,
+): ActivityDraft {
+  const content = (item: Activity) =>
+    JSON.stringify({ ...beginEdit(item, version, dates, timeZone), original: null });
+  return content(draft.original) === content(activity)
+    ? { ...draft, original: activity, version }
+    : draft;
+}
+
 const nextDay = (date: string) =>
   new Date(Date.parse(date) + 86_400_000).toISOString().slice(0, 10);
 const HOUR = 3_600_000;
@@ -64,6 +80,25 @@ export function slot(fields: ScheduleFields, timeZone: string, tripEndsAt: strin
   }
   const capped = Math.min(start + HOUR, Date.parse(tripEndsAt));
   return { startsAt, endsAt: new Date(capped > start ? capped : start + HOUR).toISOString() };
+}
+
+type Times = Omit<ScheduleFields, 'day'>;
+
+/** Moves the start and keeps the length, like dragging an appointment on a calendar. */
+export function moveStart<T extends Times>(fields: T, start: string): T {
+  if (!start) return { ...fields, start: '', end: '', duration: undefined };
+  if (!fields.start || !fields.end || fields.duration !== undefined) return { ...fields, start };
+  return {
+    ...fields,
+    start,
+    end: clockOf(minutesOf(start) + minutesBetween(fields.start, fields.end)),
+  };
+}
+
+/** Writes out the hour an activity gets when only its start was chosen, ready to be changed. */
+export function fillEnd(fields: ScheduleFields, timeZone: string, tripEndsAt: string) {
+  const timed = !fields.end && fields.duration === undefined && slot(fields, timeZone, tripEndsAt);
+  return timed ? { ...fields, end: localTime(timed.endsAt, timeZone) } : fields;
 }
 
 /** A skipped local clock must never be shifted to another time silently. */

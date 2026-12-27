@@ -128,6 +128,16 @@ export function dayOrder(list: Activity[]) {
     .map((activity) => (activity.starts_at ? (timed[next++] ?? activity) : activity));
 }
 
+/** What today's card is about: the activity going on now, else the next one that is not done. */
+export function upNext(list: Activity[], now: number) {
+  const open = list.filter((item) => item.starts_at && item.ends_at && item.status !== 'COMPLETED');
+  return (
+    open.find(
+      (item) => Date.parse(item.starts_at ?? '') <= now && Date.parse(item.ends_at ?? '') > now,
+    ) ?? open.find((item) => Date.parse(item.starts_at ?? '') > now)
+  );
+}
+
 export function coordinate(location: Location): Coordinate | null {
   const latitude = Number(location.latitude);
   const longitude = Number(location.longitude);
@@ -174,18 +184,6 @@ export function buildStops(plan: Plan, timeZone: string): Stop[] {
     ].sort();
     return { location, number: index + 1, coordinate: coordinate(location), dates, activities };
   });
-}
-
-/** Use the same numbering in an activity row and its pin. A filtered map restarts at one. */
-export function dayVisitNumbers(days: Map<string, Activity[]>, selectedDay: string | null) {
-  const numbers = new Map<string, number>();
-  if (!config.travelDss.optimize) return numbers;
-  let offset = 0;
-  for (const visits of days.values()) {
-    visits.forEach((item, index) => numbers.set(item.id, offset + index + 1));
-    if (!selectedDay) offset += visits.length;
-  }
-  return numbers;
 }
 
 /** Accept days already ordered by groupByDay. An unknown place breaks the route.

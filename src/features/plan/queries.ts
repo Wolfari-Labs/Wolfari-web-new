@@ -12,6 +12,7 @@ import { tripKeys } from '@/features/trips/queries';
 import { EXPLORE_LIMIT, serializedFrame } from './plan-repository';
 import { isApiError } from '@/lib/api/client';
 import type { Stop } from './itinerary-model';
+import type { Shift } from './schedule-model';
 import type {
   ActivityChange,
   BBox,
@@ -192,9 +193,18 @@ export function useReorderActivities(tripId: string, baseVersion?: number) {
   );
 }
 
-// PATCH accepts position and date together, keeping a cross-day move atomic.
-export function useMoveActivityToDay(tripId: string) {
-  return useUpdateActivity(tripId);
+/**
+ * Saves new times for one or more activities: the one that was moved, then those it pushed back.
+ * Each PATCH runs on the version the one before it produced; the first carries the day, the times
+ * and the position together, so a move to another day is atomic.
+ */
+export function useShiftActivities(tripId: string) {
+  const { plan } = useRepositories();
+  return usePlanWrite(tripId, async (version, shifts: Shift[]) => {
+    let current = version;
+    for (const { id, change } of shifts)
+      current = (await plan.updateActivity(tripId, current, id, change)).plan_version;
+  });
 }
 
 export function useDeleteActivity(tripId: string) {
@@ -358,6 +368,9 @@ export function useExplorePlaces(
 
 const pointKey = (point: Coordinate) =>
   `${point.latitude.toFixed(6)},${point.longitude.toFixed(6)}`;
+/** The cache key of one leg, to read a route that was already fetched. */
+export const legKey = (mode: RouteMode, from: Coordinate, to: Coordinate) =>
+  planKeys.route(mode, [pointKey(from), pointKey(to)].join('|'));
 
 /**
  * Legs between consecutive stops for one way of travelling; a leg is undefined while loading or

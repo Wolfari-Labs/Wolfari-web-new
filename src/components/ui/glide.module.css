@@ -1,0 +1,19 @@
+/* The background behind the chosen button of a row; glide.tsx keeps it on that button. */
+.glide {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+.glide[data-on] {
+  opacity: 1;
+}
+.glide[data-moving] {
+  transition:
+    transform 240ms cubic-bezier(0.23, 1, 0.32, 1),
+    width 240ms cubic-bezier(0.23, 1, 0.32, 1),
+    height 240ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 120ms;
+}

@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CalendarDays, Clock3, LockKeyhole, MapPinPlus, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { TimePicker } from '@/components/ui/time-picker';
 import { newIdempotencyKey } from '@/lib/api/client';
+import { clockOf, minutesOf } from '@/lib/clock';
 import { cn } from '@/lib/utils';
 import { ModeIcon } from '../components/route-mode';
 import { formatPlanDay } from '../format';
@@ -74,6 +76,7 @@ function DayEditor({
   const { i18n } = useTranslation(),
     s = words(i18n.language);
   const [place, setPlace] = useState('');
+  const ends = useRef<(HTMLInputElement | null)[]>([]);
   const date = formatPlanDay(day.date, i18n.language);
   const timed = form.applyMode === 'ORDER_AND_TIME';
   const otherDays = new Set(
@@ -180,18 +183,31 @@ function DayEditor({
               <label key={key} className="grid min-w-0 flex-1 gap-1 text-xs font-medium">
                 {key === 'from' ? s('Từ', 'From') : s('Đến', 'To')}
                 <span className="sr-only">{i + 1}</span>
-                <input
-                  className={cn(control, 'tabular-nums')}
-                  type="time"
+                <TimePicker
+                  className={control}
                   required
+                  clearable={false}
+                  ref={(box) => {
+                    if (key === 'to') ends.current[i] = box;
+                  }}
                   value={w[key]}
-                  onChange={(e) =>
+                  suggest={
+                    key === 'from'
+                      ? day.windows[i - 1]?.to || '08:00'
+                      : w.from < '18:00'
+                        ? '18:00'
+                        : clockOf(minutesOf(w.from) + 60)
+                  }
+                  onChange={(clock) =>
                     edit({
                       ...day,
-                      windows: day.windows.map((x, n) =>
-                        n === i ? { ...x, [key]: e.target.value } : x,
-                      ),
+                      windows: day.windows.map((x, n) => (n === i ? { ...x, [key]: clock } : x)),
                     })
+                  }
+                  onDone={
+                    key === 'from'
+                      ? () => requestAnimationFrame(() => ends.current[i]?.focus())
+                      : undefined
                   }
                 />
               </label>

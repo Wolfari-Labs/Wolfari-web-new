@@ -253,7 +253,7 @@ export function TasksPage() {
                           <Avatar
                             name={owner.display_name ?? '?'}
                             size="sm"
-                            className="size-5 text-[8px]"
+                            className="size-6 text-[11px]"
                           />
                         ) : (
                           <UserRound className="size-3.5" aria-hidden="true" />

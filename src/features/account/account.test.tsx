@@ -70,6 +70,41 @@ describe('notifications', () => {
   });
 });
 
+describe('account menu', () => {
+  it('leads to the profile from the name at the top', async () => {
+    const user = renderAt('/app');
+    await user.click(await screen.findByRole('button', { name: 'Tài khoản' }));
+    const menu = await screen.findByRole('menu');
+    // The bell beside the menu already has these.
+    expect(within(menu).queryByRole('menuitem', { name: 'Thông báo' })).not.toBeInTheDocument();
+    await user.click(
+      within(menu).getByRole('menuitem', { name: /^Hồ sơ của tôi\s*Bạn Đồng Hành/ }),
+    );
+    await waitFor(() => expect(window.location.pathname).toBe('/app/profile'));
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('switches language and light or dark without closing', async () => {
+    const user = renderAt('/app');
+    await user.click(await screen.findByRole('button', { name: 'Tài khoản' }));
+    const look = await screen.findByRole('group', { name: 'Giao diện' });
+    await user.click(within(look).getByRole('menuitemradio', { name: 'Giao diện tối' }));
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(within(look).getByRole('menuitemradio', { name: 'Giao diện tối' })).toBeChecked();
+    await user.click(within(look).getByRole('menuitemradio', { name: 'Giao diện sáng' }));
+    expect(document.documentElement.dataset.theme).toBe('light');
+
+    await user.click(screen.getByRole('menuitemradio', { name: 'English' }));
+    expect(await screen.findByRole('menuitem', { name: 'Log out' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Language' })).toBeInTheDocument();
+    // Left and right go along the switch.
+    await user.keyboard('{ArrowLeft}');
+    expect(screen.getByRole('menuitemradio', { name: 'Tiếng Việt' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByRole('menuitem', { name: 'Đăng xuất' })).toBeInTheDocument();
+  });
+});
+
 describe('profile and settings', () => {
   it('shows the profile with trip counts and filters trips', async () => {
     const user = renderAt('/app/profile');

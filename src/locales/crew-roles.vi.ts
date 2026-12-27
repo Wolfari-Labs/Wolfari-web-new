@@ -1,7 +1,6 @@
 /** Trip roles explained on the crew page, Vietnamese. */
 export const crewRolesVi = {
   title: 'Ai làm được gì',
-  intro: 'Mỗi người có thể giữ nhiều vai trò. Máy chủ kiểm tra quyền ở từng thao tác.',
   yours: 'Bạn',
   roles: {
     owner: {

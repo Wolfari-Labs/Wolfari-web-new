@@ -55,7 +55,7 @@ function TicketCell({
         className,
       )}
     >
-      <dt className="text-[10px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
+      <dt className="text-[11px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
         {label}
       </dt>
       <dd className="flex min-h-10 items-center justify-center">{children}</dd>
@@ -219,7 +219,7 @@ export function TripSpotlight({ trip, className }: { trip: Trip; className?: str
                         className="flex flex-col items-center gap-1"
                       >
                         <BigNumber>{day(date)}</BigNumber>
-                        <span className="text-[10px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+                        <span className="text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
                           {monthYear(date)}
                         </span>
                       </time>

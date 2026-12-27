@@ -11,6 +11,15 @@ export function forgetInvitation() {
   }
 }
 
+/** Keep an invitation through signing in, which can leave this page. */
+export function rememberInvitation(key: InvitationKey) {
+  try {
+    sessionStorage.setItem(stashKey, new URLSearchParams({ ...key }).toString());
+  } catch {
+    // Without storage the invitation lasts until the page is left.
+  }
+}
+
 export function invitationReturnPath() {
   try {
     return sessionStorage.getItem(stashKey) ? path : null;
@@ -41,7 +50,7 @@ export function readInvitation(): InvitationKey | null {
       if (fragment.getAll('token').length + fragment.getAll('code').length !== 1) return null;
       const key = parse(fragment);
       if (!key) return null;
-      sessionStorage.setItem(stashKey, new URLSearchParams({ ...key }).toString());
+      rememberInvitation(key);
     } else {
       if (queryCredential) return null;
       const saved = sessionStorage.getItem(stashKey);

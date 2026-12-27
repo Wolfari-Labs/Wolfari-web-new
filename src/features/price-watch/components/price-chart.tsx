@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEve
 import { Check } from 'lucide-react';
 import { BellRing } from '@/components/brand/icons';
 import { cn } from '@/lib/utils';
+import { PlaneMark } from './city-pair';
 import { CHART_COLOURS, niceTicks, smoothPath, type ChartPoint } from '../chart-model';
 
 /**
@@ -110,8 +111,8 @@ export function PriceChart({
   const endY = y(end.price);
   const tags = placeTags(endY, thresholdY, plot.top, plot.bottom);
   const lowest = points.reduce((best, point) => (point.price < best.price ? point : best));
-  // The lowest fare gets a ring, unless it is (next to) the latest one, which has its own dot.
-  const markLowest = Math.abs(x(lowest.at) - x(end.at)) > 24;
+  // The lowest fare gets a ring, unless it is (next to) the latest one, which has the plane.
+  const markLowest = Math.abs(x(lowest.at) - x(end.at)) > 36;
   const focus = active === null ? null : points[active];
 
   function nearest(event: PointerEvent<SVGRectElement>) {
@@ -278,13 +279,14 @@ export function PriceChart({
               strokeDasharray="3 3"
             />
           )}
-          <circle cx={endX} cy={endY} r={10} className="fill-(--pw-series)" fillOpacity={0.16} />
-          <circle
-            cx={endX}
-            cy={endY}
-            r={4.5}
+          <PlaneMark
+            x={endX - 26}
+            y={endY - 15}
+            width={30}
+            height={30}
             className="fill-(--pw-series) stroke-surface"
-            strokeWidth={2}
+            strokeWidth={4}
+            style={{ paintOrder: 'stroke' }}
           />
           {focus && (
             <>

@@ -63,10 +63,9 @@ describe('preparation panel', () => {
     const panel = within(
       await screen.findByRole('region', { name: 'Chuẩn bị trước chuyến' }, { timeout: 15_000 }),
     );
-    expect(panel.getByText(/^\d\/4 đã sẵn sàng$/)).toBeVisible();
-    expect(panel.getByRole('link', { name: /Lịch trình.*ngày đã có hoạt động/ })).toHaveAttribute(
+    expect(panel.getByRole('link', { name: /Hành lý của bạn/ })).toHaveAttribute(
       'href',
-      `/app/trips/${upcoming!.id}/itinerary`,
+      `/app/trips/${upcoming!.id}/packing`,
     );
     expect(panel.getByRole('link', { name: /Trang phục/ })).toHaveAttribute(
       'href',

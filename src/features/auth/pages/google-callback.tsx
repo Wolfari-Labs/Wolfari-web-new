@@ -14,7 +14,7 @@ import {
   type ReauthProof,
 } from '../google-oauth';
 import { FirstPasswordForm } from '../first-password-form';
-import { takeGoogleReturn } from '../google-return';
+import { pendingAppLink, takeGoogleReturn } from '../google-return';
 import { useSession } from '../session';
 
 type Callback = ReturnType<typeof consumeGoogleCallback>;
@@ -40,6 +40,27 @@ function loginFailure(error: unknown) {
 }
 
 export function GoogleCallbackPage() {
+  const appLink = pendingAppLink();
+  return appLink ? <ReturnToApp href={appLink} /> : <WebCallback />;
+}
+
+/** Google sign-in started in the mobile app: this browser neither signs in nor uses the code. */
+function ReturnToApp({ href }: { href: string }) {
+  const { t } = useTranslation();
+  return (
+    <main className="grid min-h-dvh place-items-center bg-cream p-4">
+      <section className="grid w-full max-w-md gap-5 rounded-[26px] border border-border bg-surface p-6 text-center shadow-card">
+        <h1 className="text-2xl font-extrabold text-ink">{t('auth.googleAppTitle')}</h1>
+        <p className="text-muted-foreground">{t('auth.googleAppHint')}</p>
+        <Button asChild>
+          <a href={href}>{t('auth.googleAppOpen')}</a>
+        </Button>
+      </section>
+    </main>
+  );
+}
+
+function WebCallback() {
   const { status, profile, loginGoogle, reauthenticate } = useSession();
   const navigate = useNavigate();
   const { t } = useTranslation();

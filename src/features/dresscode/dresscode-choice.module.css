@@ -363,3 +363,10 @@
     order: -1;
   }
 }
+
+/* Under 16px an iPhone zooms the page into the field. */
+@media (pointer: coarse) {
+  .librarySearch input {
+    font-size: 16px;
+  }
+}

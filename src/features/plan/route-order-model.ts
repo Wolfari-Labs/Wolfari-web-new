@@ -77,9 +77,9 @@ function greedy<T>(start: T, rest: T[], point: (item: T) => Coordinate) {
   return path;
 }
 
-export interface OrderSuggestion {
+export interface OrderSuggestion<Item = Activity> {
   /** The day's activities in the suggested order. */
-  order: Activity[];
+  order: Item[];
   /** Straight-line kilometres through the day's places, now and in the suggested order. */
   currentKm: number;
   suggestedKm: number;
@@ -97,10 +97,10 @@ const MIN_SAVING_SHARE = 0.1;
  * hotel or breakfast), the others are reordered to shorten the straight-line path between places.
  * Activities without a place keep their slot. Returns null when nothing worth suggesting.
  */
-export function suggestDayOrder(
-  day: Activity[],
-  pointOf: (activity: Activity) => Coordinate | null,
-): OrderSuggestion | null {
+export function suggestDayOrder<Item extends { id: string } = Activity>(
+  day: Item[],
+  pointOf: (activity: Item) => Coordinate | null,
+): OrderSuggestion<Item> | null {
   const located = day.flatMap((activity) => {
     const point = pointOf(activity);
     return point ? [{ activity, point }] : [];

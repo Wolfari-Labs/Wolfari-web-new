@@ -1,0 +1,327 @@
+/*
+ * One character per cell. The cells are a drawing; the input lies over them, see-through.
+ * --n cells, --gaps gaps between them, --at the cell in use, --past 1 once it is after the dash.
+ */
+.board {
+  position: relative;
+  container-type: inline-size;
+}
+.row {
+  --gap: 8px;
+  --dash: 0px;
+  --high: 62px;
+  --round: 14px;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  gap: var(--gap);
+  align-items: center;
+  perspective: 800px;
+}
+.row[data-split] {
+  --dash: 12px;
+}
+@container (max-width: 380px) {
+  .row {
+    --gap: 5px;
+    --high: 52px;
+    --round: 11px;
+  }
+  .row[data-split] {
+    --dash: 7px;
+  }
+  .row .cell {
+    font-size: 22px;
+  }
+}
+
+.cell {
+  position: relative;
+  display: grid;
+  grid-row: 1;
+  place-items: center;
+  height: var(--high);
+  border: 2px solid var(--input);
+  border-radius: var(--round);
+  background: var(--background);
+  color: var(--ink);
+  font-size: 28px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s,
+    color 0.15s;
+}
+.cell > b,
+.cell::after {
+  grid-area: 1 / 1;
+}
+.cell > b {
+  font-weight: inherit;
+}
+.full {
+  border-color: color-mix(in oklab, var(--primary) 45%, var(--input));
+  background: var(--surface);
+}
+.full > b {
+  animation: land 0.19s cubic-bezier(0.2, 1.5, 0.4, 1) backwards;
+}
+.row[data-pasted] .full > b {
+  animation-delay: calc(var(--i) * 35ms);
+}
+.on {
+  background: var(--surface);
+}
+.on:not(.full)::after {
+  content: '';
+  width: 2.5px;
+  height: 45%;
+  border-radius: 2px;
+  background: var(--primary);
+  animation: blink 1.1s steps(1) infinite;
+}
+.picked {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.dash {
+  grid-row: 1;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--input);
+}
+
+/* One frame that slides to the cell in use. Percentages are of its own width: one cell. */
+.ring {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc((100% - var(--gaps) * var(--gap) - var(--dash)) / var(--n));
+  height: var(--high);
+  border-radius: var(--round);
+  box-shadow:
+    inset 0 0 0 2px var(--primary),
+    0 0 0 4px color-mix(in oklab, var(--primary) 18%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(
+    calc(var(--at) * (100% + var(--gap)) + var(--past) * (var(--dash) + var(--gap)))
+  );
+  transition:
+    transform 0.14s cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 0.12s;
+}
+.seen {
+  opacity: 1;
+}
+
+/* The code from an email: a line in one of the logo's colours under each digit. */
+.tinted .cell::before {
+  content: '';
+  position: absolute;
+  right: 24%;
+  bottom: 7px;
+  left: 24%;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--tint);
+  transform: scaleX(0);
+  transition: transform 0.28s cubic-bezier(0.2, 1.2, 0.4, 1);
+}
+.tinted .full::before {
+  transform: none;
+}
+.tinted .cell:nth-child(6n + 1) {
+  --tint: #3ba5e3;
+}
+.tinted .cell:nth-child(6n + 2) {
+  --tint: #2ccfd3;
+}
+.tinted .cell:nth-child(6n + 3) {
+  --tint: #1ba6a8;
+}
+.tinted .cell:nth-child(6n + 4) {
+  --tint: #6cb33f;
+}
+.tinted .cell:nth-child(6n + 5) {
+  --tint: #f7b52c;
+}
+.tinted .cell:nth-child(6n) {
+  --tint: #f28a21;
+}
+
+.wrong .cell {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+.wrong .cell::before {
+  transform: scaleX(0);
+}
+.wrong .on:not(.full)::after {
+  background: var(--danger);
+}
+.wrong .ring {
+  box-shadow:
+    inset 0 0 0 2px var(--danger),
+    0 0 0 4px color-mix(in oklab, var(--danger) 18%, transparent);
+}
+
+/* The departures board: the same dark cells in both themes. */
+.row .spin {
+  border-color: #0f3a45;
+  background: #0f3a45;
+  color: #fff;
+  transition: none;
+}
+.row .spin::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  right: 0;
+  bottom: auto;
+  left: 0;
+  height: 1.5px;
+  border-radius: 0;
+  background: rgb(0 0 0 / 0.45);
+  transform: none;
+}
+.row .spin > b {
+  animation: flap 75ms ease-out;
+}
+
+/* The right code: the cells are a runway and light up behind the plane. */
+.right .cell {
+  border-color: var(--success);
+  background: var(--success-soft);
+  color: var(--success);
+  transition-delay: calc(var(--i) * 85ms + 50ms);
+  animation: hop 0.32s ease-out calc(var(--i) * 85ms + 50ms);
+}
+.right .cell::before {
+  transform: scaleX(0);
+}
+.plane {
+  position: absolute;
+  top: calc(50% - 18px);
+  left: 0;
+  width: 36px;
+  height: 36px;
+  fill: #1ba6a8;
+  opacity: 0;
+  pointer-events: none;
+  animation: take-off 0.95s linear both;
+}
+
+.input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  /* iPhones zoom in on anything smaller. */
+  font-size: 16px;
+  cursor: text;
+}
+.input::selection {
+  background: transparent;
+}
+.input:-webkit-autofill {
+  -webkit-text-fill-color: transparent;
+  transition: background-color 99999s;
+}
+
+/* "Paste" and "Pasted" take turns in the same place. */
+.swap {
+  display: inline-grid;
+  justify-items: end;
+}
+.swap > * {
+  display: inline-flex;
+  grid-area: 1 / 1;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  transition:
+    transform 0.2s cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 0.15s linear;
+}
+.swap > :last-child {
+  opacity: 0;
+  transform: translateY(-80%);
+}
+.swap[data-second] > :first-child {
+  opacity: 0;
+  transform: translateY(80%);
+}
+.swap[data-second] > :last-child {
+  opacity: 1;
+  transform: none;
+}
+
+@keyframes land {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.7);
+  }
+}
+@keyframes flap {
+  from {
+    filter: brightness(1.7);
+    transform: rotateX(-86deg);
+  }
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes hop {
+  45% {
+    transform: translateY(-7px);
+  }
+}
+@keyframes take-off {
+  0% {
+    left: -4%;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  50% {
+    left: 82%;
+    transform: none;
+    animation-timing-function: ease-in;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    left: calc(100% - 30px);
+    opacity: 0;
+    transform: translateY(-130px) rotate(-52deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cell,
+  .cell::before,
+  .cell::after,
+  .cell > b,
+  .ring,
+  .swap > * {
+    animation: none !important;
+    transition: none !important;
+  }
+  .plane {
+    display: none;
+  }
+}

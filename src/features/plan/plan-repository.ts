@@ -97,6 +97,7 @@ export interface Coordinate {
 export interface NewActivity {
   title: string;
   activityType: string;
+  description?: string | null;
   /** Calendar date (YYYY-MM-DD) in the trip time zone. */
   scheduledDate: string | null;
   /** Instants; both set for a timed activity, both null for a day-only one. */
@@ -112,6 +113,8 @@ export interface NewPackingItem {
   dueAt?: string | null;
   /** Decimal string, e.g. "1" or "2.5". */
   quantity: string;
+  unit?: string | null;
+  note?: string | null;
   category: string | null;
   /** Trip membership id (not user id) of who brings it. */
   assignedMemberId: string | null;
@@ -146,6 +149,12 @@ export interface PinInput {
   latitude: string;
   longitude: string;
 }
+
+/** A place written down without a spot on the map has no coordinates. */
+export type NewPin = Omit<PinInput, 'latitude' | 'longitude'> & {
+  latitude: string | null;
+  longitude: string | null;
+};
 
 export interface DressCodeInput {
   /** Exactly one scope: TRIP (no day, no activity), DAY (planDate) or ACTIVITY (activityId). */
@@ -206,7 +215,7 @@ export interface PlanRepository {
   /** Adds a search result to the trip's selected locations. */
   selectPlace(tripId: string, version: number, selectionToken: string): Promise<void>;
   /** Adds a place pinned by hand (source MANUAL). */
-  createPin(tripId: string, version: number, input: PinInput): Promise<Location>;
+  createPin(tripId: string, version: number, input: NewPin): Promise<Location>;
   updatePin(
     tripId: string,
     version: number,
@@ -274,7 +283,7 @@ function activityBody(change: ActivityChange) {
   };
 }
 
-function pinBody(change: Partial<PinInput>) {
+function pinBody(change: Partial<NewPin>) {
   return {
     ...(change.name !== undefined ? { name: change.name.trim() } : {}),
     ...(change.address !== undefined ? { address: change.address?.trim() || null } : {}),
@@ -403,12 +412,20 @@ export function createApiPlanRepository(): PlanRepository {
       return (await apiRequest<Plan>(`${tripPath(tripId)}/plan`, { signal })).data;
     },
     async conflicts(tripId, signal, mode) {
-      return (
-        await apiRequest<PlanConflicts>(`${tripPath(tripId)}/plan/conflicts`, {
-          signal,
-          query: { travel_mode: mode },
-        })
-      ).data;
+      const read = async (query?: { travel_mode: RouteMode }) =>
+        (
+          await apiRequest<PlanConflicts>(`${tripPath(tripId)}/plan/conflicts`, {
+            signal,
+            ...(query && { query }),
+          })
+        ).data;
+      // By car is what the server checks anyway, and a Gateway from before the choice of travel
+      // mode refuses the parameter: there the check goes by car instead of not at all.
+      if (!mode || mode === 'DRIVING') return read();
+      return read({ travel_mode: mode }).catch((error: unknown) => {
+        if (isApiError(error, 'VALIDATION_FAILED') && error.status === 400) return read();
+        throw error;
+      });
     },
     async createActivity(tripId, version, input) {
       const { data } = await apiRequest<Activity>(`${tripPath(tripId)}/activities`, {
@@ -418,6 +435,9 @@ export function createApiPlanRepository(): PlanRepository {
           expected_plan_version: version,
           title: input.title.trim(),
           activity_type: input.activityType,
+          ...(input.description !== undefined
+            ? { description: input.description?.trim() || null }
+            : {}),
           position: input.position,
           scheduled_date: input.scheduledDate,
           starts_at: input.startsAt,
@@ -551,13 +571,17 @@ export function createApiPlanRepository(): PlanRepository {
           idempotencyKey: newIdempotencyKey(),
           body: {
             expected_plan_version: version,
-            items: items.map(({ name, quantity, category, assignedMemberId, dueAt }) => ({
-              name: name.trim(),
-              quantity,
-              category,
-              ...(dueAt !== undefined ? { due_at: dueAt } : {}),
-              assigned_member_id: assignedMemberId,
-            })),
+            items: items.map(
+              ({ name, quantity, unit, note, category, assignedMemberId, dueAt }) => ({
+                name: name.trim(),
+                quantity,
+                ...(unit !== undefined ? { unit } : {}),
+                ...(note !== undefined ? { note } : {}),
+                category,
+                ...(dueAt !== undefined ? { due_at: dueAt } : {}),
+                assigned_member_id: assignedMemberId,
+              }),
+            ),
           },
         },
       );
@@ -571,6 +595,8 @@ export function createApiPlanRepository(): PlanRepository {
           expected_plan_version: version,
           name: input.name.trim(),
           quantity: input.quantity,
+          ...(input.unit !== undefined ? { unit: input.unit } : {}),
+          ...(input.note !== undefined ? { note: input.note } : {}),
           category: input.category,
           assigned_member_id: input.assignedMemberId,
           ...(input.dueAt !== undefined ? { due_at: input.dueAt } : {}),

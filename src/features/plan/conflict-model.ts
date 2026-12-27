@@ -128,6 +128,9 @@ export function detectConflicts(
   );
 }
 
+/** Conflicts one move can end: two activities at once, or too little time to get there. */
+export const isClash = ({ kind }: PlanConflict) => kind === 'OVERLAP' || kind === 'TIGHT_TRANSFER';
+
 /** Conflicts that name an activity (long days are shown on the day, not on each row). */
 export function conflictsByActivity(conflicts: PlanConflict[]) {
   const map = new Map<string, PlanConflict[]>();

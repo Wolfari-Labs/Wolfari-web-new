@@ -1,38 +1,44 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowDownCircle,
   BookOpen,
+  ChevronDown,
   HandCoins,
   History,
-  PiggyBank,
   Plus,
   ShieldCheck,
-  Undo2,
   UserRoundCog,
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { Clock3, Info, Receipt, Wallet } from '@/components/brand/icons';
+import { Info } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { EmptyScene } from '@/components/brand/empty-scene';
+import { Glide } from '@/components/ui/glide';
 import { ErrorState } from '@/components/ui/states';
 import { useSession } from '@/features/auth/session';
 import { useTrip, useTripMembers } from '@/features/trips/queries';
 import { cn } from '@/lib/utils';
 import { ContributionList } from '../components/contribution-list';
 import { EnableFundDialog, ExpenseDialog, RequestDialog } from '../components/fund-dialogs';
-import { Money } from '../components/fund-shared';
+import { FundOverview, MyShare } from '../components/fund-overview';
 import { makePeople } from '../fund-helpers';
-import { FundSummary } from '../components/fund-summary';
+import { HolderSummary, MemberSummary, SpendingSummary } from '../components/fund-summary';
 import { ExpenseList } from '../components/expense-list';
 import { HistoryList } from '../components/history-list';
 import { LedgerList } from '../components/ledger-list';
 import { NoteList } from '../components/note-list';
-import { isOpen, sum } from '../fund-model';
+import { isOpen, receivingAccount, sum } from '../fund-model';
 import type { Viewer } from '../advanced-model';
 import { ClosurePanel } from '../components/closure-panel';
 import { DestinationPanel, ReceivingPrompt } from '../components/destination-panel';
@@ -51,11 +57,10 @@ import {
 } from '../queries';
 
 type Tab = 'expenses' | 'contributions' | 'refunds' | 'ledger' | 'history' | 'reconcile' | 'manage';
+/** The three everyone comes for stay in sight; the rest wait in the menu beside them. */
+const MAIN_TABS = ['expenses', 'contributions', 'refunds'] as const satisfies Tab[];
 /** `managers`: only the Owner and the Holder may open it (the server refuses others). */
-const TABS: { id: Tab; icon: LucideIcon; managers?: boolean }[] = [
-  { id: 'expenses', icon: Receipt },
-  { id: 'contributions', icon: HandCoins },
-  { id: 'refunds', icon: Undo2 },
+const MORE_TABS: { id: Tab; icon: LucideIcon; managers?: boolean }[] = [
   { id: 'ledger', icon: BookOpen },
   { id: 'history', icon: History },
   { id: 'reconcile', icon: ShieldCheck, managers: true },
@@ -91,59 +96,6 @@ function PayosReturnNotice({
       >
         <X className="size-4" aria-hidden="true" />
       </button>
-    </div>
-  );
-}
-
-function Kpi({
-  icon: Icon,
-  title,
-  note,
-  value,
-  tone,
-  footer,
-}: {
-  icon: LucideIcon;
-  title: string;
-  note: string;
-  value: bigint | string | null;
-  tone: 'danger' | 'success' | 'warning' | 'primary';
-  footer: ReactNode;
-}) {
-  const tones = {
-    danger: ['bg-danger-soft/60 text-danger', 'text-danger'],
-    success: ['bg-success-soft/60 text-success', 'text-success'],
-    warning: ['bg-warning-soft/60 text-warning', 'text-warning'],
-    primary: ['bg-primary-soft/60 text-primary', 'text-ink'],
-  } as const;
-  return (
-    <div className="@container/metric min-w-0 overflow-hidden rounded-[22px] border border-border bg-surface">
-      <div className={cn('flex items-center gap-3 px-4 py-3', tones[tone][0])}>
-        <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-surface/80">
-          <Icon className="size-4" aria-hidden="true" />
-        </span>
-        <span className="min-w-0">
-          <span className="block text-sm font-bold text-ink">{title}</span>
-          <span className="block text-[11px] text-muted-foreground">{note}</span>
-        </span>
-      </div>
-      <div className="px-4 pt-4 pb-4">
-        {value === null ? (
-          <span className="block text-3xl leading-none text-muted-foreground">—</span>
-        ) : (
-          <Money
-            value={value}
-            className={cn(
-              'block leading-tight font-extrabold tracking-[-0.035em] [overflow-wrap:anywhere]',
-              String(value).length > 10
-                ? 'text-[clamp(1rem,6cqi,1.625rem)]'
-                : 'text-[clamp(1.125rem,11cqi,1.875rem)]',
-              tones[tone][1],
-            )}
-          />
-        )}
-        <div className="mt-3 min-h-5 text-xs text-muted-foreground">{footer}</div>
-      </div>
     </div>
   );
 }
@@ -188,9 +140,7 @@ export function FundPage() {
   const { t } = useTranslation();
   const { tripId = '' } = useParams();
   const [params, setParams] = useSearchParams();
-  const requested: Tab = TABS.some((item) => item.id === params.get('tab'))
-    ? (params.get('tab') as Tab)
-    : 'expenses';
+  const requested = params.get('tab');
   const queryClient = useQueryClient();
   // Read once on arrival (the Gateway return page lands here with a full page load).
   const [returned, setReturned] = useState(() => readPayosReturn(params));
@@ -219,9 +169,9 @@ export function FundPage() {
 
   if (fund.isPending || trip.isPending)
     return (
-      <div role="status" aria-label={t('common.loading')} className="grid gap-4 p-6 lg:grid-cols-4">
-        {[0, 1, 2, 3].map((index) => (
-          <Skeleton key={index} className="h-36 rounded-[22px]" />
+      <div role="status" aria-label={t('common.loading')} className="grid gap-5 p-4 sm:p-6">
+        {[0, 1, 2].map((index) => (
+          <Skeleton key={index} className="h-36 rounded-[24px]" />
         ))}
       </div>
     );
@@ -259,8 +209,11 @@ export function FundPage() {
     holderId: current.holder_user_id,
     memberCount: activeMembers.length,
   };
-  const tabs = TABS.filter((item) => !item.managers || isOwner || isHolder);
-  const tab: Tab = tabs.some((item) => item.id === requested) ? requested : 'expenses';
+  const moreTabs = MORE_TABS.filter((item) => !item.managers || isOwner || isHolder);
+  const tab: Tab =
+    [...MAIN_TABS, ...moreTabs.map((item) => item.id)].find((id) => id === requested) ?? 'expenses';
+  const inMore = moreTabs.some((item) => item.id === tab);
+  const openTab = (id: Tab) => setParams(id === 'expenses' ? {} : { tab: id }, { replace: true });
   const tabLabel = (id: Tab) =>
     id === 'history'
       ? t('fundHistory.tab')
@@ -274,7 +227,9 @@ export function FundPage() {
   );
   const totals = current.my_contributions;
   const myDue = totals ? BigInt(totals.to_transfer.amount) : sum(mine.map((item) => item.amount));
-  const awaiting = allExpenses.filter((item) => item.status === 'SUBMITTED');
+  const awaiting = sum(
+    allExpenses.filter((item) => item.status === 'SUBMITTED').map((item) => item.amount),
+  );
   const spent = sum(
     allExpenses.filter((item) => item.status === 'CONFIRMED').map((item) => item.amount),
   );
@@ -288,6 +243,8 @@ export function FundPage() {
     (item) => item.active && item.confirmed_by_holder_at,
   );
   const destination = confirmed.find((item) => item.is_default);
+  // The account only needs a look here while the holder has not confirmed it.
+  const accountReady = Boolean(receivingAccount(destinations.data ?? [])?.confirmed_by_holder_at);
   const canCreateRequest =
     (current.viewer?.can_create_contribution_request ?? Boolean(destination)) &&
     (!current.setup || current.setup.step === 'READY') &&
@@ -326,25 +283,33 @@ export function FundPage() {
       </div>
     ) : null;
 
+  const holderCard = (
+    <HolderSummary
+      tripId={tripId}
+      fund={current}
+      destinations={destinations.data ?? []}
+      destinationStatus={unavailable(destinations)}
+      people={people}
+      isHolder={isHolder && open}
+    />
+  );
+
   return (
     <div className="h-full overflow-y-auto">
-      <div className="@container/fund mx-auto grid max-w-[1500px] grid-cols-1 gap-5 p-4 sm:p-6">
-        <div className="flex flex-wrap items-center gap-3 rounded-[22px] border border-border bg-surface px-5 py-3.5">
-          <h2 className="flex items-center gap-2 text-xl font-extrabold tracking-[-0.02em] text-ink">
-            <Wallet className="size-5 text-primary" aria-hidden="true" />
+      <div className="@container/fund mx-auto grid max-w-[1160px] grid-cols-1 gap-5 p-4 pb-10 sm:p-7 sm:pb-10">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="text-[28px] leading-tight font-extrabold tracking-[-0.02em] text-ink">
             {t('fund.title')}
           </h2>
           {current.status !== 'OPEN' && (
-            <span className="rounded-full bg-surface-muted px-3 py-1 text-xs font-bold text-muted-foreground">
+            <span className="rounded-full bg-warning-soft px-3 py-1 text-[13px] font-semibold text-warning">
               {t(`fund.status.${current.status}`)}
             </span>
           )}
-          <span className="rounded-full border border-border px-3 py-1 text-xs font-semibold text-muted-foreground">
+          <span className="rounded-full bg-surface-muted px-3 py-1 text-[13px] font-semibold text-muted-foreground">
             {isHolder
               ? t('fund.role.holder')
-              : isOwner
-                ? t('fund.role.owner')
-                : t('fund.role.member')}
+              : t('fund.role.other', { name: people.name(current.holder_user_id) })}
           </span>
           <div className="ml-auto flex flex-wrap gap-2">
             {isOwner && open && (
@@ -357,7 +322,6 @@ export function FundPage() {
                 trigger={
                   <Button
                     variant="outline"
-                    size="sm"
                     disabled={!canCreateRequest}
                     title={
                       canCreateRequest
@@ -388,7 +352,6 @@ export function FundPage() {
                 timeZone={timeZone}
                 trigger={
                   <Button
-                    size="sm"
                     disabled={handoverAccepted}
                     title={handoverAccepted ? t('fund.errors.locked') : undefined}
                   >
@@ -401,70 +364,32 @@ export function FundPage() {
           </div>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <Kpi
-            icon={ArrowDownCircle}
-            tone="danger"
-            title={t('fund.kpi.owe')}
-            note={t(totals ? 'fundAdvanced.contribution.toTransfer' : 'fund.kpi.oweNote')}
-            value={totals || requests.isSuccess ? myDue : null}
-            footer={
-              totals && totals.awaiting_confirmation.count > 0 ? (
-                <>
-                  {t('fundAdvanced.contribution.awaiting')}{' '}
-                  <Money value={totals.awaiting_confirmation.amount} />
-                </>
-              ) : (
-                ((totals ? null : requestStatus) ??
-                (myDue > 0n
-                  ? t('fund.kpi.oweCount', { count: totals?.to_transfer.count ?? mine.length })
-                  : t('fund.kpi.settled')))
-              )
-            }
-          />
-          <Kpi
-            icon={PiggyBank}
-            tone="success"
-            title={t('fund.kpi.balance')}
-            note={t('fund.kpi.balanceNote')}
-            value={current.current_balance}
-            footer={
-              <>
-                {t('fund.kpi.available')}{' '}
-                <Money value={current.available_balance} className="font-bold text-ink" />
-              </>
-            }
-          />
-          <Kpi
-            icon={Clock3}
-            tone="warning"
-            title={t('fund.kpi.awaiting')}
-            note={t('fund.kpi.awaitingNote')}
-            value={expenses.isSuccess ? sum(awaiting.map((item) => item.amount)) : null}
-            footer={expenseStatus ?? t('fund.kpi.awaitingCount', { count: awaiting.length })}
-          />
-          <Kpi
-            icon={Receipt}
-            tone="primary"
-            title={t('fund.kpi.spent')}
-            note={t('fund.kpi.spentNote')}
-            value={expenses.isSuccess ? spent : null}
-            footer={
-              expenseStatus ??
-              requestStatus ?? (
-                <>
-                  {t('fund.kpi.youPaid')}{' '}
-                  <Money
-                    value={totals?.confirmed.amount ?? myPaid}
-                    className="font-bold text-ink"
-                  />
-                </>
-              )
-            }
-          />
-        </div>
+        <FundOverview
+          balance={BigInt(current.current_balance)}
+          available={BigInt(current.available_balance)}
+          budget={current.budget_amount === null ? null : BigInt(current.budget_amount)}
+          spent={spent}
+          pending={awaiting}
+          expenseStatus={expenseStatus}
+          mine={
+            (totals ? null : requestStatus) ?? (
+              <MyShare
+                due={myDue}
+                awaiting={totals ? BigInt(totals.awaiting_confirmation.amount) : 0n}
+                paid={totals ? BigInt(totals.confirmed.amount) : myPaid}
+                onOpen={() => openTab('contributions')}
+              />
+            )
+          }
+        />
 
-        <div className="grid grid-cols-1 items-start gap-5 @min-[69rem]/fund:grid-cols-[minmax(0,1fr)_22rem] @min-[80rem]/fund:grid-cols-[minmax(0,1fr)_24rem]">
+        <div
+          className={cn(
+            'grid grid-cols-1 items-start gap-5',
+            (tab === 'expenses' || tab === 'contributions') &&
+              '@min-[62rem]/fund:grid-cols-[minmax(0,1fr)_20rem]',
+          )}
+        >
           <div className="@container/ledger min-w-0">
             {returned && (
               <div className="mb-5">
@@ -472,69 +397,84 @@ export function FundPage() {
               </div>
             )}
             {open && (isOwner || isHolder) && destinations.isSuccess && (
-              <div className="mb-5">
+              <div className="mb-5 empty:hidden">
                 <ReceivingPrompt
                   tripId={tripId}
                   fund={current}
                   destinations={destinations.data}
                   viewer={viewer}
-                  onOpen={() => setParams({ tab: 'manage' }, { replace: true })}
+                  onOpen={() => openTab('manage')}
                 />
               </div>
             )}
-            <div
-              role="tablist"
-              aria-label={t('fund.tabs.label')}
-              className="mb-5 flex flex-wrap gap-1 rounded-2xl border border-border bg-surface-muted p-1"
-            >
-              {tabs.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === item.id}
-                  title={tabLabel(item.id)}
-                  onClick={() =>
-                    setParams(item.id === 'expenses' ? {} : { tab: item.id }, { replace: true })
-                  }
-                  className={cn(
-                    'inline-flex min-h-10 flex-auto items-center justify-center gap-1.5 rounded-xl px-2 py-1.5 text-xs font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:bg-surface/60 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/25 focus-visible:outline-none @min-[54rem]/ledger:text-sm',
-                    tab === item.id &&
-                      'bg-surface text-primary shadow-sm ring-1 ring-border hover:bg-surface hover:text-primary',
-                  )}
+            <div className="mb-5 flex flex-wrap items-center gap-2">
+              <div
+                role="tablist"
+                aria-label={t('fund.tabs.label')}
+                className="relative isolate flex rounded-full bg-surface-muted p-1"
+              >
+                <Glide className="rounded-full bg-surface shadow-sm dark:bg-primary-soft" />
+                {MAIN_TABS.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === id}
+                    onClick={() => openTab(id)}
+                    className={cn(
+                      'min-h-9 rounded-full px-3.5 text-[15px] font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/25 focus-visible:outline-none sm:px-4',
+                      tab === id && 'text-primary hover:text-primary',
+                    )}
+                  >
+                    {tabLabel(id)}
+                  </button>
+                ))}
+              </div>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant={inMore ? 'secondary' : 'ghost'}
+                    aria-label={inMore ? t('fund.tabs.moreAt', { name: tabLabel(tab) }) : undefined}
+                    className="min-h-10 px-4 [&[data-state=open]>svg]:rotate-180"
+                  >
+                    {inMore ? tabLabel(tab) : t('fund.tabs.more')}
+                    <ChevronDown className="transition-transform" aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="start"
+                  className="origin-top-left animate-pop-in rounded-[20px] motion-reduce:animate-none"
                 >
-                  <item.icon className="size-4 shrink-0" aria-hidden="true" />
-                  <span>{tabLabel(item.id)}</span>
-                </button>
-              ))}
+                  <DropdownMenuRadioGroup value={tab} onValueChange={(id) => openTab(id as Tab)}>
+                    {moreTabs.map((item) => (
+                      <DropdownMenuRadioItem
+                        key={item.id}
+                        value={item.id}
+                        className="rounded-[14px]"
+                      >
+                        <item.icon aria-hidden="true" />
+                        {tabLabel(item.id)}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
             <div role="tabpanel" aria-label={tabLabel(tab)}>
-              {tab === 'expenses' && (
-                <div className="grid gap-8">
-                  {part(expenses) ?? (
-                    <ExpenseList
-                      members={activeMembers}
-                      open={open}
-                      recoveryKey={recoveryKey}
-                      tripId={tripId}
-                      expenses={allExpenses}
-                      timeZone={timeZone}
-                      people={people}
-                      isHolder={isHolder && open}
-                      isOwner={isOwner && open}
-                    />
-                  )}
-                  <NoteList
-                    tripId={tripId}
-                    fundId={current.id}
-                    open={open}
-                    isOwner={isOwner}
+              {tab === 'expenses' &&
+                (part(expenses) ?? (
+                  <ExpenseList
                     members={activeMembers}
-                    people={people}
+                    open={open}
+                    recoveryKey={recoveryKey}
+                    tripId={tripId}
+                    expenses={allExpenses}
                     timeZone={timeZone}
+                    people={people}
+                    isHolder={isHolder && open}
+                    isOwner={isOwner && open}
                   />
-                </div>
-              )}
+                ))}
               {tab === 'contributions' &&
                 (part(requests) ?? (
                   <ContributionList
@@ -617,18 +557,33 @@ export function FundPage() {
               )}
             </div>
           </div>
-          <FundSummary
-            expenseStatus={expenseStatus}
-            requestStatus={requestStatus}
-            destinationStatus={unavailable(destinations)}
-            tripId={tripId}
-            fund={current}
-            expenses={allExpenses}
-            requests={allRequests}
-            destinations={destinations.data ?? []}
-            people={people}
-            isHolder={isHolder && open}
-          />
+          {tab === 'expenses' && (
+            <aside
+              className="grid min-w-0 grid-cols-1 content-start gap-5"
+              aria-label={t('fund.summary.label')}
+            >
+              {!expenseStatus && <SpendingSummary expenses={allExpenses} />}
+              {!accountReady && destinations.isSuccess && holderCard}
+              <NoteList
+                tripId={tripId}
+                fundId={current.id}
+                open={open}
+                isOwner={isOwner}
+                members={activeMembers}
+                people={people}
+                timeZone={timeZone}
+              />
+            </aside>
+          )}
+          {tab === 'contributions' && (
+            <aside
+              className="grid min-w-0 grid-cols-1 content-start gap-5"
+              aria-label={t('fund.summary.label')}
+            >
+              <MemberSummary requests={allRequests} requestStatus={requestStatus} people={people} />
+              {holderCard}
+            </aside>
+          )}
         </div>
       </div>
     </div>

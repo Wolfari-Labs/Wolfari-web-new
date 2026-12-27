@@ -1,16 +1,21 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeftRight } from 'lucide-react';
-import { Info } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/input';
+import { TimePicker } from '@/components/ui/time-picker';
 import { toast } from '@/components/ui/toaster';
 import { newIdempotencyKey } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { localDate } from '@/features/plan/itinerary-model';
+import type { Airports } from '../airports';
+import type { TripDays } from '../flight-days-model';
 import { formatMomentLong } from '../format';
+import { AirportPicker } from './airport-picker';
+import { CityPair } from './city-pair';
+import { FlightDays } from './flight-days';
 import {
   draftFromWatch,
   emptyDraft,
@@ -86,6 +91,8 @@ function Choices<T extends string>({
   const { t } = useTranslation();
   const ownReason = useId();
   const errorId = useId();
+  // The summary already describes a fixed journey or cabin.
+  if (allowed(value) && options.filter(allowed).length === 1) return null;
   const blocked = options.some((option) => !allowed(option));
   return (
     <fieldset className="grid gap-1.5" aria-describedby={error ? errorId : undefined}>
@@ -159,14 +166,20 @@ function MoneyInput({
 }
 
 function WatchForm({
+  title,
+  airports,
   tripId,
+  tripDays,
   timeZone,
   capabilities,
   watch,
   pendingRef,
   onDone,
 }: {
+  title: string;
+  airports: Airports;
   tripId: string;
+  tripDays: TripDays;
   timeZone: string;
   capabilities: Capabilities;
   watch: PriceWatch | null;
@@ -176,17 +189,23 @@ function WatchForm({
   const { t, i18n } = useTranslation();
   const form = useRef<HTMLFormElement>(null);
   const [draft, setDraft] = useState<WatchDraft>(() =>
-    watch ? draftFromWatch(watch) : emptyDraft(capabilities),
+    watch
+      ? draftFromWatch(watch)
+      : {
+          ...emptyDraft(capabilities),
+          // Most flights leave on the trip's first day, unless it is too late to watch it.
+          departureDate: tripDays.first > today() ? tripDays.first : '',
+        },
   );
-  const [errors, setErrors] = useState<DraftErrors>({});
+  const [timeOpen, setTimeOpen] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const errors = submitted ? validateDraft(draft, capabilities) : {};
   const [failure, setFailure] = useState<string | null>(null);
   const create = useCreateWatch(tripId);
   const update = useUpdateWatch(tripId);
   const busy = create.isPending || update.isPending;
   const compares = useCompares(capabilities);
   const comparesId = useId();
-  const iataId = useId();
-  const airportList = useId();
   const airportZone = (origin: string) =>
     capabilities.airports?.find((item) => item.code === origin)?.timezone;
   const passengersId = useId();
@@ -197,11 +216,6 @@ function WatchForm({
     const found = errors[key];
     return found ? t(found) : undefined;
   };
-  const code = (value: string) =>
-    value
-      .replace(/[^a-z]/gi, '')
-      .toUpperCase()
-      .slice(0, 3);
   const local =
     /^\d{4}-\d{2}-\d{2}$/.test(draft.departureDate) && /^\d{2}:\d{2}$/.test(draft.stopTime)
       ? formatMomentLong(stopInstant(draft), timeZone, i18n.language)
@@ -211,7 +225,7 @@ function WatchForm({
     event.preventDefault();
     if (busy) return;
     const found = validateDraft(draft, capabilities);
-    setErrors(found);
+    setSubmitted(true);
     setFailure(null);
     if (Object.keys(found).length > 0) {
       requestAnimationFrame(() =>
@@ -250,7 +264,7 @@ function WatchForm({
         onSuccess: (saved) => {
           pendingRef.current = null;
           toast({
-            title: t('priceWatch.form.created', { route: routeOf(saved) }),
+            title: t('priceWatch.form.created', { route: routeOf(saved, airports) }),
             tone: 'success',
           });
           onDone();
@@ -291,49 +305,49 @@ function WatchForm({
   };
 
   return (
-    <form ref={form} onSubmit={submit} noValidate className="grid gap-5">
-      <p
-        id={comparesId}
-        className="flex gap-2.5 rounded-2xl border border-border bg-surface-muted p-3 text-sm text-muted-foreground"
-      >
-        <Info className="mt-0.5 size-4 shrink-0 text-info" aria-hidden="true" />
-        <span>
-          {compares} {t('priceWatch.reference')}
-        </span>
-      </p>
+    <form
+      ref={form}
+      onSubmit={submit}
+      noValidate
+      className="grid grid-cols-[minmax(0,1fr)] gap-5 px-4 pb-5 sm:px-6"
+    >
+      <div className="relative isolate -mx-4 h-26 overflow-hidden rounded-t-[inherit] sm:-mx-6 sm:h-31">
+        <CityPair
+          origin={draft.origin}
+          destination={draft.destination}
+          className="-z-10 after:absolute after:inset-0 after:bg-linear-to-t after:from-[rgb(6_24_30/0.8)] after:via-[rgb(6_24_30/0.34)] after:to-[rgb(6_24_30/0.12)]"
+        />
+        {/* The dialog already carries this title for screen readers. */}
+        <p
+          aria-hidden="true"
+          className="absolute bottom-3 left-4 text-xl font-extrabold tracking-[-0.01em] text-white sm:bottom-4 sm:left-6 sm:text-[22px]"
+        >
+          {title}
+        </p>
+      </div>
 
       <fieldset className="grid gap-1.5" disabled={busy}>
-        <legend className="mb-1.5 text-sm font-semibold">{t('priceWatch.form.route')}</legend>
-        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2">
-          <Field label={t('priceWatch.form.origin')} error={message('origin')}>
-            {(control) => (
-              <Input
-                {...control}
-                aria-describedby={[control['aria-describedby'], iataId].filter(Boolean).join(' ')}
-                value={draft.origin}
-                list={capabilities.airports?.length ? airportList : undefined}
-                maxLength={3}
-                autoComplete="off"
-                autoCapitalize="characters"
-                spellCheck={false}
-                placeholder="SGN"
-                onChange={(event) => {
-                  const origin = code(event.target.value);
-                  setDraft((current) => ({
-                    ...current,
-                    origin,
-                    departureTimezone: airportZone(origin),
-                  }));
-                }}
-                className="font-bold tracking-[0.2em] uppercase"
-              />
-            )}
-          </Field>
+        <legend className="sr-only">{t('priceWatch.form.route')}</legend>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+          <AirportPicker
+            field="origin"
+            airports={airports}
+            value={draft.origin}
+            error={message('origin')}
+            onChange={(origin) =>
+              setDraft((current) => ({
+                ...current,
+                origin,
+                departureTimezone: airportZone(origin),
+              }))
+            }
+          />
           <Button
             type="button"
-            variant="ghost"
+            variant="outline"
             size="icon"
-            className="mt-7"
+            className="col-start-2 row-span-2 row-start-1 self-center sm:row-span-1 sm:mt-7 sm:self-start"
+            disabled={!draft.origin || !draft.destination}
             aria-label={t('priceWatch.form.swap')}
             onClick={() =>
               setDraft((current) => ({
@@ -344,38 +358,16 @@ function WatchForm({
               }))
             }
           >
-            <ArrowLeftRight aria-hidden="true" />
+            <ArrowLeftRight className="rotate-90 sm:rotate-0" aria-hidden="true" />
           </Button>
-          <Field label={t('priceWatch.form.destination')} error={message('destination')}>
-            {(control) => (
-              <Input
-                {...control}
-                aria-describedby={[control['aria-describedby'], iataId].filter(Boolean).join(' ')}
-                value={draft.destination}
-                list={capabilities.airports?.length ? airportList : undefined}
-                maxLength={3}
-                autoComplete="off"
-                autoCapitalize="characters"
-                spellCheck={false}
-                placeholder="DAD"
-                onChange={(event) => set('destination', code(event.target.value))}
-                className="font-bold tracking-[0.2em] uppercase"
-              />
-            )}
-          </Field>
+          <AirportPicker
+            field="destination"
+            airports={airports}
+            value={draft.destination}
+            error={message('destination')}
+            onChange={(code) => set('destination', code)}
+          />
         </div>
-        {capabilities.airports?.length ? (
-          <datalist id={airportList}>
-            {capabilities.airports.map((airport) => (
-              <option key={airport.code} value={airport.code}>
-                {airport.city} · {airport.name}
-              </option>
-            ))}
-          </datalist>
-        ) : null}
-        <p id={iataId} className="text-xs text-muted-foreground">
-          {t('priceWatch.form.iataHint')}
-        </p>
       </fieldset>
 
       <Choices
@@ -390,33 +382,30 @@ function WatchForm({
         reasonId={comparesId}
       />
 
-      <div className="grid items-start gap-4 sm:grid-cols-2">
-        <Field label={t('priceWatch.form.departureDate')} error={message('departureDate')}>
+      <FlightDays
+        label={t('priceWatch.form.departureDate')}
+        value={draft.departureDate}
+        min={today(draft.departureTimezone)}
+        trip={tripDays}
+        oneWay={draft.journeyType === 'ONE_WAY'}
+        error={message('departureDate')}
+        onChange={(day) => set('departureDate', day)}
+      />
+      {draft.journeyType === 'ROUND_TRIP' && (
+        <Field label={t('priceWatch.form.returnDate')} error={message('returnDate')}>
           {(control) => (
             <DatePicker
               {...control}
-              label={t('priceWatch.form.departureDate')}
-              value={draft.departureDate}
-              min={today(draft.departureTimezone)}
-              rangeEnd={draft.journeyType === 'ROUND_TRIP' ? draft.returnDate : undefined}
-              onChange={(day) => set('departureDate', day)}
+              label={t('priceWatch.form.returnDate')}
+              value={draft.returnDate}
+              min={draft.departureDate || today(draft.departureTimezone)}
+              rangeStart={draft.departureDate}
+              onChange={(day) => set('returnDate', day)}
             />
           )}
         </Field>
-        {draft.journeyType === 'ROUND_TRIP' && (
-          <Field label={t('priceWatch.form.returnDate')} error={message('returnDate')}>
-            {(control) => (
-              <DatePicker
-                {...control}
-                label={t('priceWatch.form.returnDate')}
-                value={draft.returnDate}
-                min={draft.departureDate || today(draft.departureTimezone)}
-                rangeStart={draft.departureDate}
-                onChange={(day) => set('returnDate', day)}
-              />
-            )}
-          </Field>
-        )}
+      )}
+      {timeOpen || errors.stopTime ? (
         <Field
           label={
             draft.departureTimezone
@@ -427,36 +416,45 @@ function WatchForm({
           error={message('stopTime')}
         >
           {(control) => (
-            <Input
+            <TimePicker
               {...control}
-              type="time"
-              step={60}
+              clearable={false}
               value={draft.stopTime}
-              onChange={(event) => set('stopTime', event.target.value)}
-              className="tabular-nums"
+              onChange={(clock) => set('stopTime', clock)}
             />
           )}
         </Field>
-      </div>
+      ) : (
+        <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
+          {local ? t('priceWatch.form.stopsAt', { local }) : t('priceWatch.form.stopsOnFlightDay')}
+          <Button variant="link" className="px-0 text-sm" onClick={() => setTimeOpen(true)}>
+            {t('priceWatch.form.changeStopTime')}
+          </Button>
+        </p>
+      )}
 
-      <fieldset className="grid gap-1.5">
-        <legend className="mb-1.5 text-sm font-semibold">{t('priceWatch.form.passengers')}</legend>
-        <div className="grid grid-cols-3 gap-2">
-          {passenger('adults', 1)}
-          {passenger('children', 0)}
-          {passenger('infants', 0)}
-        </div>
-        {limits.total < 9 && (
-          <p id={passengersId} className="text-xs text-muted-foreground">
-            {limits.total <= 1
-              ? t('priceWatch.form.onlyOneAdult')
-              : t('priceWatch.form.maxPassengers', { count: limits.total })}
-          </p>
-        )}
-        {errors.passengers && (
-          <p className="text-sm font-medium text-danger">{t(errors.passengers)}</p>
-        )}
-      </fieldset>
+      {(limits.total > 1 || draft.adults !== 1 || draft.children > 0 || draft.infants > 0) && (
+        <fieldset className="grid gap-1.5">
+          <legend className="mb-1.5 text-sm font-semibold">
+            {t('priceWatch.form.passengers')}
+          </legend>
+          <div className="grid grid-cols-3 gap-2">
+            {passenger('adults', 1)}
+            {passenger('children', 0)}
+            {passenger('infants', 0)}
+          </div>
+          {limits.total < 9 && (
+            <p id={passengersId} className="text-xs text-muted-foreground">
+              {limits.total <= 1
+                ? t('priceWatch.form.onlyOneAdult')
+                : t('priceWatch.form.maxPassengers', { count: limits.total })}
+            </p>
+          )}
+          {errors.passengers && (
+            <p className="text-sm font-medium text-danger">{t(errors.passengers)}</p>
+          )}
+        </fieldset>
+      )}
 
       <Choices
         legend={t('priceWatch.form.cabin')}
@@ -472,7 +470,7 @@ function WatchForm({
 
       <Field
         label={t('priceWatch.form.threshold')}
-        hint={t('priceWatch.form.thresholdHint')}
+        hint={limits.total > 1 ? t('priceWatch.form.thresholdHint') : undefined}
         error={message('threshold')}
       >
         {(control) => (
@@ -483,6 +481,10 @@ function WatchForm({
           />
         )}
       </Field>
+
+      <p id={comparesId} className="text-[13px] leading-5 text-muted-foreground">
+        {compares} {t('priceWatch.reference')}
+      </p>
 
       {failure && (
         <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
@@ -514,35 +516,44 @@ interface PendingCreate {
  * replays it instead of making a second one.
  */
 export function WatchFormDialog({
+  airports,
   open,
   onOpenChange,
   tripId,
+  tripDays,
   timeZone,
   capabilities,
   watch,
 }: {
+  airports: Airports;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   tripId: string;
+  tripDays: TripDays;
   timeZone: string;
   capabilities: Capabilities | undefined;
   watch: PriceWatch | null;
 }) {
   const { t } = useTranslation();
   const pendingRef = useRef<PendingCreate | null>(null);
+  const title = t(watch ? 'priceWatch.form.editTitle' : 'priceWatch.form.createTitle');
   return (
     <Dialog open={open && Boolean(capabilities)} onOpenChange={onOpenChange}>
       {capabilities && (
         <DialogContent
-          title={t(watch ? 'priceWatch.form.editTitle' : 'priceWatch.form.createTitle')}
+          variant="cover"
+          title={title}
           description={t(
             watch ? 'priceWatch.form.editDescription' : 'priceWatch.form.createDescription',
           )}
-          className="sm:w-[min(94vw,40rem)]"
+          className="rounded-t-[26px] sm:w-[min(94vw,38rem)] sm:rounded-[26px]"
         >
           <WatchForm
             key={watch?.id ?? 'new'}
+            title={title}
+            airports={airports}
             tripId={tripId}
+            tripDays={tripDays}
             timeZone={timeZone}
             capabilities={capabilities}
             watch={watch}

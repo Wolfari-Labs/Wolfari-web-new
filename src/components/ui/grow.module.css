@@ -1,0 +1,185 @@
+/*
+ * A popup that grows out of the round button that opened it: the button gives a small nod while a
+ * ring is drawn around it, the card spreads from that spot (wide first, then long), and the rows
+ * appear as its lower edge passes them. Closing runs back into the button. See grow-card.tsx.
+ *
+ * The four sides are animated as numbers, so the card and what it lets through always agree.
+ */
+@property --grow-top {
+  syntax: '<length-percentage>';
+  inherits: true;
+  initial-value: 0px;
+}
+@property --grow-right {
+  syntax: '<length-percentage>';
+  inherits: true;
+  initial-value: 0px;
+}
+@property --grow-bottom {
+  syntax: '<length-percentage>';
+  inherits: true;
+  initial-value: 0px;
+}
+@property --grow-left {
+  syntax: '<length-percentage>';
+  inherits: true;
+  initial-value: 0px;
+}
+@property --grow-icon {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+
+.frame {
+  /* Where the button is, from the card's top right corner; grow-card.tsx measures the real spot. */
+  --button-top: -44px;
+  --button-right: 4px;
+  --button: 32px;
+  --out: cubic-bezier(0.165, 0.84, 0.44, 1);
+  isolation: isolate;
+  padding: 0;
+  border: 0;
+  border-radius: var(--corner);
+  background: none;
+  box-shadow: none;
+}
+.frame[data-state='open'] {
+  animation:
+    wide 270ms var(--out),
+    long 370ms var(--out) 30ms backwards,
+    down 300ms cubic-bezier(0.215, 0.61, 0.355, 1),
+    appear 60ms linear 30ms backwards;
+}
+.frame[data-state='closed'] {
+  pointer-events: none;
+  animation: shrink 210ms cubic-bezier(0.6, 0.04, 0.8, 0.3) forwards;
+}
+.skin {
+  position: absolute;
+  z-index: -1;
+  inset: var(--grow-top) var(--grow-right) var(--grow-bottom) var(--grow-left);
+  border: 1px solid var(--border);
+  border-radius: var(--corner);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+.card {
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  border: 1px solid transparent;
+  border-radius: var(--corner);
+  clip-path: inset(
+    var(--grow-top) var(--grow-right) var(--grow-bottom) var(--grow-left) round var(--corner)
+  );
+}
+/* What is in the card comes along with its left edge, so words appear from their first letter. */
+.card > * {
+  translate: var(--grow-left);
+}
+.frame[data-state='open'] [data-row] {
+  animation:
+    row 180ms ease-out var(--wait, 0ms) backwards,
+    icon 260ms cubic-bezier(0.34, 1.56, 0.64, 1) var(--wait, 0ms) backwards;
+}
+.frame [data-row] svg {
+  scale: var(--grow-icon);
+}
+
+/* The button: `face` goes on the trigger, `nod` on what is in it. */
+.face {
+  position: relative;
+}
+.face[data-state='open'] .nod {
+  animation: nod 330ms ease-in-out;
+}
+.ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  opacity: 0;
+  transform: rotate(-90deg);
+  transition:
+    stroke-dashoffset 210ms ease-in,
+    opacity 0ms 210ms;
+}
+.face[data-state='open'] .ring {
+  stroke-dashoffset: 0;
+  opacity: 1;
+  transition:
+    stroke-dashoffset 340ms ease-in-out,
+    opacity 0ms;
+}
+
+@keyframes wide {
+  from {
+    --grow-right: var(--button-right);
+    --grow-left: calc(100% - var(--button-right) - var(--button));
+  }
+}
+@keyframes long {
+  from {
+    --grow-bottom: calc(100% - var(--button-top) - var(--button));
+  }
+}
+@keyframes down {
+  from {
+    --grow-top: var(--button-top);
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes shrink {
+  80% {
+    opacity: 1;
+  }
+  to {
+    --grow-top: var(--button-top);
+    --grow-right: var(--button-right);
+    --grow-bottom: calc(100% - var(--button-top) - var(--button));
+    --grow-left: calc(100% - var(--button-right) - var(--button));
+    opacity: 0;
+  }
+}
+@keyframes row {
+  from {
+    opacity: 0;
+    transform: translateY(-9px);
+  }
+}
+@keyframes icon {
+  from {
+    --grow-icon: 0.5;
+  }
+}
+@keyframes nod {
+  26% {
+    transform: scale(0.88);
+  }
+  74% {
+    transform: scale(1.05);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame,
+  .frame [data-row],
+  .face .nod {
+    animation: none !important;
+  }
+  .face .ring {
+    transition: none !important;
+  }
+}

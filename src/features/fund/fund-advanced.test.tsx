@@ -32,8 +32,7 @@ function renderFund(tripIndex: number, search = '') {
 
 const vnd = (amount: string) => new RegExp(`${amount.replaceAll('.', '\\.')}\\s₫`);
 /** The KPI card that shows the Fund balance. */
-const balanceCard = async () =>
-  (await screen.findByText('Số dư quỹ')).closest('div.overflow-hidden') as HTMLElement;
+const balanceCard = async () => screen.findByRole('region', { name: 'Số dư và ngân sách' });
 async function confirmIn(name: string, user: ReturnType<typeof userEvent.setup>) {
   const dialog = await screen.findByRole('dialog');
   await user.click(within(dialog).getByRole('button', { name }));
@@ -157,7 +156,7 @@ describe('shared fund: refunds', () => {
     expect(
       await within(list).findByText('Người nhận tự xác nhận: Bạn Đồng Hành'),
     ).toBeInTheDocument();
-    expect(await within(await balanceCard()).findAllByText(vnd('2.950.000'))).toHaveLength(2);
+    expect(await within(await balanceCard()).findByText(vnd('2.950.000'))).toBeInTheDocument();
   });
 
   it('as Owner and Holder: creates a refund, which reserves money, then reports it paid', async () => {

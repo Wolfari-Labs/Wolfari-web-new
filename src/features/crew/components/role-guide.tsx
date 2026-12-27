@@ -1,72 +1,64 @@
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, Crown, type LucideIcon } from 'lucide-react';
+import { Check, ChevronDown, Crown, type LucideIcon } from 'lucide-react';
 import { PencilLine, UserRound, Wallet } from '@/components/brand/icons';
 import { cn } from '@/lib/utils';
+import styles from './role-guide.module.css';
 
 export type CrewRole = 'owner' | 'holder' | 'editor' | 'member';
 
 const ROLES: { id: CrewRole; icon: LucideIcon; tone: string }[] = [
-  { id: 'owner', icon: Crown, tone: 'bg-sun-soft text-sun-soft-foreground' },
-  { id: 'holder', icon: Wallet, tone: 'bg-success-soft text-success' },
-  { id: 'editor', icon: PencilLine, tone: 'bg-primary-soft text-primary-soft-foreground' },
-  { id: 'member', icon: UserRound, tone: 'bg-surface-muted text-muted-foreground' },
+  { id: 'owner', icon: Crown, tone: 'text-sun-soft-foreground' },
+  { id: 'holder', icon: Wallet, tone: 'text-success' },
+  { id: 'editor', icon: PencilLine, tone: 'text-primary' },
+  { id: 'member', icon: UserRound, tone: 'text-info' },
 ];
 
 /**
- * What each role on a trip may do, as the server enforces it. The roles the reader holds are
- * marked and open; the others fold away.
+ * What each role on a trip may do, as the server enforces it. All folded, one open at a time; the
+ * roles the reader holds are marked.
  */
 export function RoleGuide({ mine }: { mine: CrewRole[] }) {
   const { t } = useTranslation();
   return (
     <section
       aria-labelledby="crew-roles-title"
-      className="rounded-[22px] border border-border bg-surface p-5"
+      className="rounded-[24px] border border-border bg-surface px-3 pt-5 pb-3"
     >
-      <h2 id="crew-roles-title" className="text-[15px] font-bold text-ink">
+      <h3 id="crew-roles-title" className="px-2 pb-2 text-lg font-bold text-ink">
         {t('crewRoles.title')}
-      </h2>
-      <p className="mt-1 text-xs text-muted-foreground">{t('crewRoles.intro')}</p>
-      <ul className="mt-3 grid gap-2">
+      </h3>
+      <ul>
         {ROLES.map((role) => {
-          const yours = mine.includes(role.id);
           const abilities = t(`crewRoles.roles.${role.id}.can`, { returnObjects: true });
           return (
             <li key={role.id}>
-              <details
-                open={yours}
-                className={cn(
-                  'group rounded-2xl border border-border',
-                  yours && 'border-primary/40 bg-primary-soft/30',
-                )}
-              >
-                <summary className="flex cursor-pointer list-none items-center gap-3 px-3.5 py-3 [&::-webkit-details-marker]:hidden">
-                  <span
-                    className={cn('grid size-8 shrink-0 place-items-center rounded-xl', role.tone)}
-                  >
-                    <role.icon className="size-4" aria-hidden="true" />
-                  </span>
+              <details name="crew-roles" className={cn('group', styles.fold)}>
+                <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-[14px] px-2 py-1.5 transition-colors hover:bg-surface-muted focus-visible:ring-3 focus-visible:ring-ring/25 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+                  <role.icon className={cn('size-5.5 shrink-0', role.tone)} aria-hidden="true" />
                   <span className="grid min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5 text-sm font-bold text-ink">
+                    <span className="text-[15px] font-semibold text-ink">
                       {t(`crewRoles.roles.${role.id}.name`)}
-                      {yours && (
-                        <span className="rounded-full bg-info-soft px-2 py-0.5 text-[11px] font-bold text-info">
-                          {t('crewRoles.yours')}
-                        </span>
-                      )}
                     </span>
-                    <span className="text-xs text-muted-foreground">
+                    <span className="text-[13px] text-muted-foreground">
                       {t(`crewRoles.roles.${role.id}.summary`)}
                     </span>
                   </span>
+                  {mine.includes(role.id) && (
+                    <span className="rounded-full bg-surface-muted px-2.5 py-1 text-[13px] font-semibold text-muted-foreground">
+                      {t('crewRoles.yours')}
+                    </span>
+                  )}
                   <ChevronDown
-                    className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+                    className="size-4.5 shrink-0 text-muted-foreground transition-transform duration-300 group-open:rotate-180"
                     aria-hidden="true"
                   />
                 </summary>
-                <ul className="grid list-disc gap-1 pr-4 pb-3.5 pl-[3.75rem] text-xs text-ink marker:text-muted-foreground">
+                <ul className="grid gap-2 pt-1 pr-2 pb-3 pl-2.5 text-sm">
                   {(Array.isArray(abilities) ? abilities : []).map((line: string) => (
-                    <li key={line}>{line}</li>
+                    <li key={line} className="flex gap-3">
+                      <Check className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+                      {line}
+                    </li>
                   ))}
                 </ul>
               </details>

@@ -142,7 +142,7 @@ function ItemRow({
           >
             {ownerName ? (
               <span aria-hidden="true">
-                <Avatar name={ownerName} size="sm" className="size-6 text-[9px] ring-0" />
+                <Avatar name={ownerName} size="sm" className="size-6 text-[11px] ring-0" />
               </span>
             ) : (
               <MoreHorizontal
@@ -210,7 +210,7 @@ function ItemRow({
       ) : (
         ownerName && (
           <span title={ownerName}>
-            <Avatar name={ownerName} size="sm" className="size-6 text-[9px] ring-0" />
+            <Avatar name={ownerName} size="sm" className="size-6 text-[11px] ring-0" />
           </span>
         )
       )}

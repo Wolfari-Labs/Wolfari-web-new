@@ -1,12 +1,12 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, NotebookPen, Plus } from 'lucide-react';
+import { ChevronDown, Plus } from 'lucide-react';
 import { Pencil, Trash2 } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { Dialog, DialogActions, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { Field, Textarea } from '@/components/ui/input';
-import { EmptyRow, ErrorState } from '@/components/ui/states';
+import { ErrorState } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
 import type { Membership } from '@/features/trips/trips-repository';
 import { formatWhen } from '../advanced-model';
@@ -214,32 +214,35 @@ export function NoteList({
   const total = sum(list.flatMap((note) => (note.amount ? [note.amount] : [])));
 
   return (
-    <section aria-labelledby="fund-notes-title" className="grid gap-4">
-      <div className="flex flex-wrap items-start gap-3">
+    <section
+      aria-labelledby="fund-notes-title"
+      className="rounded-[24px] border border-border bg-surface p-5"
+    >
+      <div className="mb-3 flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <h3
-            id="fund-notes-title"
-            className="flex items-center gap-2 text-base font-extrabold text-ink"
-          >
-            <NotebookPen className="size-4 text-primary" aria-hidden="true" />
+          <h3 id="fund-notes-title" className="text-lg font-bold text-ink">
             {t('fundAdvanced.notes.title')}
           </h3>
-          <p className="mt-1 text-sm text-muted-foreground">{t('fundAdvanced.notes.intro')}</p>
+          {total > 0n && (
+            <p className="text-[13px] text-muted-foreground">
+              {t('fundAdvanced.notes.total')} <Money value={total} />
+            </p>
+          )}
         </div>
-        {total > 0n && (
-          <span className="rounded-full bg-surface-muted px-3 py-1 text-xs font-bold text-ink">
-            {t('fundAdvanced.notes.total')} <Money value={total} />
-          </span>
-        )}
         {open && (
           <NoteDialog
             tripId={tripId}
             members={members}
             people={people}
             trigger={
-              <Button size="sm" variant="outline">
+              <Button
+                size="icon"
+                variant="outline"
+                className="-mt-1 size-10"
+                aria-label={t('fundAdvanced.notes.add')}
+                title={t('fundAdvanced.notes.add')}
+              >
                 <Plus aria-hidden="true" />
-                {t('fundAdvanced.notes.add')}
               </Button>
             }
           />
@@ -251,18 +254,18 @@ export function NoteList({
       ) : notes.isPending ? (
         <Skeleton className="h-20 rounded-[20px]" />
       ) : list.length === 0 ? (
-        <EmptyRow icon="edit" title={t('fundAdvanced.notes.empty')} />
+        <p className="text-sm text-muted-foreground">{t('fundAdvanced.notes.empty')}</p>
       ) : (
-        <ul className="grid gap-3">
+        <ul className="divide-y divide-border">
           {list.map((note) => {
             const editable = open && (note.created_by_user_id === people.me || isOwner);
             return (
               <li
                 key={note.id}
-                className="flex flex-wrap items-start gap-3 rounded-[20px] border border-border bg-surface p-4 sm:flex-nowrap"
+                className="flex flex-wrap items-center gap-x-2 py-3 first:pt-0 last:pb-0"
               >
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold break-words whitespace-pre-line text-ink">
+                <div className="min-w-0 basis-full">
+                  <p className="text-[15px] font-semibold break-words whitespace-pre-line text-ink">
                     {note.description}
                   </p>
                   <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
@@ -281,15 +284,12 @@ export function NoteList({
                     </span>
                   </p>
                 </div>
-                <div className="flex items-center gap-1 sm:ml-auto">
+                <div className="flex min-w-0 flex-1 items-center gap-1 empty:hidden">
                   {note.amount && (
-                    <Money
-                      value={note.amount}
-                      className="mr-1 rounded-full border border-border px-3 py-1 text-sm font-extrabold text-ink"
-                    />
+                    <Money value={note.amount} className="mr-auto text-[15px] font-bold text-ink" />
                   )}
                   {editable && (
-                    <>
+                    <span className="-mr-2 ml-auto flex">
                       <NoteDialog
                         tripId={tripId}
                         note={note}
@@ -308,7 +308,7 @@ export function NoteList({
                         }
                       />
                       <DeleteNote tripId={tripId} note={note} />
-                    </>
+                    </span>
                   )}
                 </div>
               </li>

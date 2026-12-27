@@ -7,6 +7,7 @@ import { useRepositories } from '@/app/repositories';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
+import { Glide } from '@/components/ui/glide';
 import { Field, Input } from '@/components/ui/input';
 import { EmptyScene } from '@/components/brand/empty-scene';
 import { EmptyState, ErrorState, errorMessageKey } from '@/components/ui/states';
@@ -257,8 +258,9 @@ export function PackingPage() {
                 <div
                   role="tablist"
                   aria-label={t('packing.scope.label')}
-                  className="flex gap-1 rounded-full border border-border bg-surface p-1"
+                  className="relative isolate flex gap-1 rounded-full border border-border bg-surface p-1"
                 >
+                  <Glide className="rounded-full bg-primary-soft" />
                   {scopes.map((item) => (
                     <button
                       key={item.id}
@@ -273,7 +275,7 @@ export function PackingPage() {
                       className={cn(
                         'inline-flex h-9 items-center gap-2 rounded-full px-3.5 text-sm font-semibold text-muted-foreground hover:text-foreground',
                         scope === item.id &&
-                          'bg-primary-soft text-primary-soft-foreground hover:text-primary-soft-foreground',
+                          'text-primary-soft-foreground hover:text-primary-soft-foreground',
                       )}
                     >
                       <item.icon className="size-4" aria-hidden="true" />
@@ -331,7 +333,7 @@ export function PackingPage() {
               ) : (
                 <div
                   className={cn(
-                    'grid items-start gap-5',
+                    'trail grid items-start gap-5',
                     lists.length > ONE_COLUMN_MAX && '2xl:grid-cols-2',
                   )}
                 >

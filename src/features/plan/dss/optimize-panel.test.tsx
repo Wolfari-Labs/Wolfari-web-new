@@ -141,7 +141,7 @@ function mount(overrides: Partial<OptimizeProps> = {}) {
 }
 const button = (name: RegExp) => screen.getByRole('button', { name });
 function clocks(from = '08:00', to = '18:00') {
-  const inputs = document.querySelectorAll('input[type="time"]');
+  const inputs = screen.getAllByPlaceholderText('--:--');
   fireEvent.change(inputs[0]!, { target: { value: from } });
   fireEvent.change(inputs[1]!, { target: { value: to } });
 }
@@ -224,6 +224,30 @@ describe('route order scope', () => {
   });
 });
 describe('OptimizePanel', () => {
+  it('picks the free hours on the wheels, going from the start to the end of the same window', async () => {
+    const api = vi
+      .spyOn(dssApi, 'preview')
+      .mockImplementation(async (_, request) => receipt(request));
+    const { user } = mount();
+    await user.click(button(/Thêm khung giờ/));
+    const box = (index: number) => screen.getAllByPlaceholderText('--:--')[index]!;
+    const pick = async (index: number, clock: string) => {
+      fireEvent.change(box(index), { target: { value: clock } });
+      await user.click(button(/^Xong$/));
+    };
+    await pick(0, '08:00');
+    await waitFor(() => expect(box(1)).toHaveFocus());
+    await pick(1, '12:00');
+    await pick(2, '13:30');
+    await waitFor(() => expect(box(3)).toHaveFocus());
+    await pick(3, '00:00');
+
+    await user.click(button(/Xem trước đề xuất/));
+    expect(api.mock.calls[0]![1].days[0]!.available_windows).toEqual([
+      { starts_at: date + 'T01:00:00.000Z', ends_at: date + 'T05:00:00.000Z' },
+      { starts_at: date + 'T06:30:00.000Z', ends_at: date + 'T17:00:00.000Z' },
+    ]);
+  });
   it('only previews on demand, compares whole groups and preserves the form on refresh', async () => {
     const api = vi
       .spyOn(dssApi, 'preview')

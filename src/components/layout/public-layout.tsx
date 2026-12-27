@@ -52,7 +52,7 @@ function SiteFooter() {
   const authLink = useAuthLink();
   const columns: {
     title: string;
-    links: { label: string; href?: string; to?: ReturnType<typeof authLink> }[];
+    links: { label: string; href?: string; to?: ReturnType<typeof authLink> | string }[];
   }[] = [
     {
       title: t('landing.footer.product'),
@@ -77,6 +77,7 @@ function SiteFooter() {
         { href: '/#faq', label: t('landing.nav.faq') },
         { to: authLink('login'), label: t('nav.login') },
         { to: authLink('register'), label: t('nav.register') },
+        { to: '/invitations', label: t('invitation.enter.title') },
       ],
     },
   ];
@@ -89,7 +90,7 @@ function SiteFooter() {
         )}
       >
         <div>
-          <Logo />
+          <Logo onDark />
           <p className="mt-4 max-w-xs font-semibold text-white/90">{t('landing.footer.tagline')}</p>
           <p className="mt-2 text-sm text-white/70">{t('common.tagline')}</p>
         </div>
@@ -105,7 +106,12 @@ function SiteFooter() {
                 return (
                   <li key={link.label}>
                     {link.to ? (
-                      <Link to={link.to} preventScrollReset className={className}>
+                      <Link
+                        to={link.to}
+                        // The dialog opens over this page; another page starts at its top.
+                        preventScrollReset={typeof link.to !== 'string'}
+                        className={className}
+                      >
                         {link.label}
                       </Link>
                     ) : (

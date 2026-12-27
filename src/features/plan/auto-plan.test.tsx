@@ -98,7 +98,7 @@ describe('auto plan draft', () => {
 
 describe('auto plan dialog', () => {
   it('adds the kept visits to the itinerary', async () => {
-    window.history.pushState({}, '', `/app/trips/${trip.id}/itinerary?view=days`);
+    window.history.pushState({}, '', `/app/trips/${trip.id}/itinerary?view=all`);
     const trips = createMockTripsRepository();
     const plan = await planWithNewPlaces();
     render(
@@ -116,8 +116,9 @@ describe('auto plan dialog', () => {
     );
     const user = userEvent.setup();
     await user.click(
-      await screen.findByRole('button', { name: 'Tự xếp lịch' }, { timeout: 15_000 }),
+      await screen.findByRole('button', { name: 'Tuỳ chọn lịch trình' }, { timeout: 15_000 }),
     );
+    await user.click(await screen.findByRole('menuitem', { name: 'Xếp lịch giúp tôi' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Tự xếp lịch trình' }));
     await user.click(dialog.getByRole('radio', { name: /Thong thả/ }));
     const boxes = dialog.getAllByRole('checkbox');

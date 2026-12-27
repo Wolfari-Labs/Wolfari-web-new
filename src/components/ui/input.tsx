@@ -1,12 +1,10 @@
 import { useId, type ComponentProps, type ReactNode } from 'react';
 import { Label as LabelPrimitive } from 'radix-ui';
 import { cn } from '@/lib/utils';
-
-const fieldBase =
-  'w-full rounded-md border border-input bg-surface px-3.5 text-base text-foreground placeholder:text-muted-foreground/80 transition-colors focus-visible:border-primary focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-danger aria-invalid:ring-danger/20';
+import { fieldBase, inputClass } from './input-class';
 
 export function Input({ className, ...props }: ComponentProps<'input'>) {
-  return <input className={cn(fieldBase, 'min-h-11 py-2', className)} {...props} />;
+  return <input className={cn(inputClass, className)} {...props} />;
 }
 
 export function Textarea({ className, ...props }: ComponentProps<'textarea'>) {

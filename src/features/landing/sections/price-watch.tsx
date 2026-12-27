@@ -148,9 +148,9 @@ function FareBoard() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="flex items-center gap-2 text-2xl font-black tracking-tight text-ink">
-              HAN
-              <Plane className="size-5 text-primary" />
-              PQC
+              {t('landing.prices.mock.origin')}
+              <Plane className="size-5 shrink-0 text-primary" />
+              {t('landing.prices.mock.destination')}
             </p>
             <p className="mt-1 text-sm text-muted-foreground">{t('landing.prices.mock.meta')}</p>
           </div>

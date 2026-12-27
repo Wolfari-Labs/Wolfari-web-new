@@ -308,6 +308,8 @@ const templates = {
 } satisfies Record<string, Visit[][]>;
 
 export type SampleId = keyof typeof templates;
+export const sampleIds = Object.keys(templates) as SampleId[];
+
 export function sampleItinerary(id: string | null | undefined, language: string) {
   if (!id || !Object.hasOwn(templates, id)) return null;
   const sampleId = id as SampleId;

@@ -87,6 +87,7 @@ export const Route = brand('map', Lucide.Route);
 export const Search = brand('search', Lucide.Search);
 export const Share2 = brand('share', Lucide.Share2);
 export const Shirt = brand('shirt', Lucide.Shirt);
+export const Ticket = brand('ticket', Lucide.Ticket);
 export const Trash2 = brand('trash', Lucide.Trash2);
 export const TriangleAlert = brand('warning', Lucide.TriangleAlert);
 export const UserRound = brand('user', Lucide.UserRound);

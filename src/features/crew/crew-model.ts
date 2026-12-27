@@ -1,7 +1,19 @@
 import { errorMessageKey } from '@/components/ui/states';
 import { isApiError } from '@/lib/api/client';
 import { foldText } from '@/features/trips/dashboard-model';
-import type { Invitation } from './crew-repository';
+import type { Membership } from '@/features/trips/trips-repository';
+import type { EditPolicy, Invitation } from './crew-repository';
+
+/** Who may edit the plan: the rule, and the memberships picked when it is a chosen few. */
+export interface EditRights {
+  policy: EditPolicy;
+  editors: string[];
+}
+
+export const mayEditPlan = (rights: EditRights, member: Membership) =>
+  member.role === 'OWNER' ||
+  rights.policy === 'ALL_MEMBERS' ||
+  (rights.policy === 'SELECTED_MEMBERS' && rights.editors.includes(member.id));
 
 /** A readable message for crew failures; Finance blocks and conflicts get their own. */
 export function crewError(error: unknown) {

@@ -17,6 +17,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { Glide } from '@/components/ui/glide';
 import { Field, Input, Textarea } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/card';
 import { errorMessageKey } from '@/components/ui/states';
@@ -34,11 +35,14 @@ import { cn } from '@/lib/utils';
 import { useTripMembers, useTripSettings } from '../queries';
 import { settingsSections, type TripSettingsSection } from '../trip-settings-sections';
 import type { Trip, TripChange } from '../trips-repository';
+import { useCoverPick } from '../use-cover-pick';
 import { BudgetInput } from './budget-input';
-import { PlanPdfExport } from './plan-pdf-export';
+import { PlanExport } from './plan-export';
 import { Cover as CoverImage } from './trip-card';
 import { TripManagement } from './trip-lifecycle';
 import { TripReminders } from './trip-reminders';
+import { leave, type Way } from './trip-settings-motion';
+import motion from './trip-settings-motion.module.css';
 import { TripOverlapNotice } from './trip-overlap-notice';
 
 const ShareSettings = __WOLFARI_DEMO__
@@ -55,7 +59,6 @@ const ICONS: Record<TripSettingsSection, LucideIcon> = {
   reminders: BellRing,
   manage: FolderCog,
 };
-const MAX_COVER = 5 * 1024 * 1024;
 const eyebrow = 'text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase';
 
 /** A readable reason for a rejected trip change; moved dates get their own explanation. */
@@ -81,21 +84,9 @@ function SectionHeading({ title, hint }: { title: string; hint: string }) {
 /** The cover on the left of the details: changes save at once, apart from the form. */
 function CoverTile({ trip }: { trip: Trip }) {
   const { t } = useTranslation();
-  const { cover } = useTripSettings(trip.id);
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
-
-  function pick(file: File | undefined) {
-    if (!file) return;
-    if (!['image/jpeg', 'image/png'].includes(file.type))
-      return setError(t('workspace.settings.coverType'));
-    if (file.size > MAX_COVER) return setError(t('workspace.settings.coverSize'));
-    setError(null);
-    cover.mutate(file, {
-      onSuccess: () => toast({ title: t('workspace.settings.coverSaved'), tone: 'success' }),
-      onError: (failure) => setError(t(errorMessageKey(failure))),
-    });
-  }
+  const { cover, pick } = useCoverPick(trip, setError);
 
   return (
     <div className="grid content-start gap-2">
@@ -529,7 +520,9 @@ function Members({ trip }: { trip: Trip }) {
 
 /** The scrolling content of one section. */
 function Body({ children }: { children: ReactNode }) {
-  return <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-7">{children}</div>;
+  return (
+    <div className={cn(motion.body, 'min-h-0 flex-1 overflow-y-auto p-5 sm:p-7')}>{children}</div>
+  );
 }
 
 /**
@@ -549,7 +542,20 @@ export function TripSettingsDialog({
   const { t } = useTranslation();
   const sections = settingsSections(trip);
   const section = requested && sections.includes(requested) ? requested : sections[0];
-  const close = () => onSectionChange(null);
+  // How the shown section was reached; null right after opening, when the window itself moves.
+  const [way, setWay] = useState<Way | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const close = () => {
+    setWay(null);
+    onSectionChange(null);
+  };
+  const choose = (item: TripSettingsSection) => {
+    if (!section || item === section) return;
+    const next = sections.indexOf(item) > sections.indexOf(section) ? 'on' : 'back';
+    leave(stage.current, next);
+    setWay(next);
+    onSectionChange(item);
+  };
   const label = (item: TripSettingsSection) =>
     item === 'manage'
       ? t('tripAccount.lifecycle.section')
@@ -566,8 +572,9 @@ export function TripSettingsDialog({
       role="tablist"
       aria-label={t('workspace.settings.title')}
       aria-orientation="vertical"
-      className="flex gap-1.5 overflow-x-auto border-b border-border p-3 sm:flex-col sm:overflow-visible sm:border-r sm:border-b-0 sm:bg-surface-muted/50 sm:p-4"
+      className="relative isolate flex gap-1.5 overflow-x-auto border-b border-border p-3 sm:flex-col sm:overflow-visible sm:border-r sm:border-b-0 sm:bg-surface-muted/50 sm:p-4"
     >
+      <Glide className="rounded-2xl bg-surface shadow-sm ring-1 ring-border" />
       {sections.map((item) => {
         const active = section === item;
         const Icon = ICONS[item];
@@ -577,15 +584,15 @@ export function TripSettingsDialog({
             type="button"
             role="tab"
             aria-selected={active}
-            onClick={() => onSectionChange(item)}
+            onClick={() => choose(item)}
             className={cn(
-              'flex h-14 shrink-0 items-center gap-3 rounded-2xl px-2.5 pr-4 text-[15px] font-semibold text-muted-foreground transition-colors hover:text-foreground',
-              active && 'bg-surface text-ink shadow-sm ring-1 ring-border',
+              'flex h-14 shrink-0 items-center gap-3 rounded-2xl px-2.5 pr-4 text-[15px] font-semibold text-muted-foreground transition-colors duration-200 hover:text-foreground',
+              active && 'text-ink',
             )}
           >
             <span
               className={cn(
-                'grid size-9 place-items-center rounded-xl border border-border bg-surface-muted',
+                'grid size-9 place-items-center rounded-xl border border-border bg-surface-muted transition-colors duration-200',
                 active && 'border-ink bg-ink text-surface',
               )}
             >
@@ -613,46 +620,54 @@ export function TripSettingsDialog({
         <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] sm:grid-cols-[14rem_minmax(0,1fr)] sm:grid-rows-1">
           {nav}
           <div
+            ref={stage}
             role="tabpanel"
             aria-label={label(section ?? 'export')}
-            className="flex min-h-0 flex-col"
+            className={cn(motion.stage, 'relative flex min-h-0 min-w-0 flex-col overflow-hidden')}
           >
-            {section === 'details' ? (
-              <Details trip={trip} onDone={close} />
-            ) : section === 'members' ? (
-              <Members trip={trip} />
-            ) : section === 'export' ? (
-              <Body>
-                <SectionHeading
-                  title={t('tripAccount.pdf.title')}
-                  hint={t('tripAccount.pdf.hint')}
-                />
-                <PlanPdfExport trip={trip} />
-              </Body>
-            ) : ShareSettings && section === 'share' ? (
-              <Body>
-                <SectionHeading title={t('share.title')} hint={t('share.hint')} />
-                <Suspense>
-                  <ShareSettings trip={trip} />
-                </Suspense>
-              </Body>
-            ) : section === 'reminders' ? (
-              <Body>
-                <SectionHeading
-                  title={t('tripAccount.reminders.title')}
-                  hint={t('tripAccount.reminders.hint')}
-                />
-                <TripReminders trip={trip} />
-              </Body>
-            ) : section === 'manage' ? (
-              <Body>
-                <SectionHeading
-                  title={t('tripAccount.lifecycle.title')}
-                  hint={t('tripAccount.lifecycle.hint')}
-                />
-                <TripManagement trip={trip} onDone={close} />
-              </Body>
-            ) : null}
+            <div
+              key={section}
+              data-part=""
+              data-way={way ?? undefined}
+              className={cn(motion.part, 'flex min-h-0 flex-1 flex-col')}
+            >
+              {section === 'details' ? (
+                <Details trip={trip} onDone={close} />
+              ) : section === 'members' ? (
+                <Members trip={trip} />
+              ) : section === 'export' ? (
+                <Body>
+                  <SectionHeading
+                    title={t('tripAccount.pdf.title')}
+                    hint={t('tripAccount.pdf.hint')}
+                  />
+                  <PlanExport trip={trip} />
+                </Body>
+              ) : ShareSettings && section === 'share' ? (
+                <Body>
+                  <SectionHeading title={t('share.title')} hint={t('share.hint')} />
+                  <Suspense>
+                    <ShareSettings trip={trip} />
+                  </Suspense>
+                </Body>
+              ) : section === 'reminders' ? (
+                <Body>
+                  <SectionHeading
+                    title={t('tripAccount.reminders.title')}
+                    hint={t('tripAccount.reminders.hint')}
+                  />
+                  <TripReminders trip={trip} />
+                </Body>
+              ) : section === 'manage' ? (
+                <Body>
+                  <SectionHeading
+                    title={t('tripAccount.lifecycle.title')}
+                    hint={t('tripAccount.lifecycle.hint')}
+                  />
+                  <TripManagement trip={trip} onDone={close} />
+                </Body>
+              ) : null}
+            </div>
           </div>
         </div>
       </DialogContent>

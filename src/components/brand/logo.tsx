@@ -75,8 +75,20 @@ function useLogoHover() {
   return { ref, hot, playing };
 }
 
-/** Mark plus wordmark; the wordmark switches to its light version in dark mode. */
-export function Logo({ className, compact = false }: { className?: string; compact?: boolean }) {
+/**
+ * Mark plus wordmark; the wordmark switches to its light version in dark mode, or always with
+ * `onDark`, for a panel that is dark in both themes.
+ */
+export function Logo({
+  className,
+  folded = false,
+  onDark = false,
+}: {
+  className?: string;
+  /** Only the mark shows; the name fades in or out when this changes. */
+  folded?: boolean;
+  onDark?: boolean;
+}) {
   const { ref, hot, playing } = useLogoHover();
   return (
     <span
@@ -87,6 +99,7 @@ export function Logo({ className, compact = false }: { className?: string; compa
         'logo-hover relative inline-flex shrink-0 items-center gap-2',
         hot && 'is-hot',
         playing && 'is-playing',
+        folded && 'is-folded pointer-events-none',
         className,
       )}
     >
@@ -95,52 +108,50 @@ export function Logo({ className, compact = false }: { className?: string; compa
         className="logo-halo pointer-events-none absolute -top-2.5 -left-2.5 size-15 rounded-full"
       />
       <WolfMark className="logo-mark relative size-10" />
-      {!compact && (
-        <>
-          <span aria-hidden="true" className="logo-word relative inline-flex h-6 items-center">
-            <img
-              src="/brand/wolfari-wordmark.png"
-              alt=""
-              draggable={false}
-              className="h-full w-auto dark:hidden"
-            />
-            <img
-              src="/brand/wolfari-wordmark-dark.png"
-              alt=""
-              draggable={false}
-              className="hidden h-full w-auto dark:block"
-            />
-          </span>
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 160 70"
-            className="pointer-events-none absolute -top-7.5 left-0 h-[70px] w-40 overflow-visible"
-          >
-            <path
-              className="logo-trail"
-              d="M36 36 C 66 24, 122 24, 156 34"
-              pathLength={1}
-              fill="none"
-              stroke="#F7B52C"
-              strokeWidth={1.5}
-              strokeLinecap="round"
-            />
-          </svg>
-          <span aria-hidden="true" className="logo-plane pointer-events-none absolute top-0 left-0">
-            <svg viewBox="0 0 48 48" className="size-3.5">
-              <path d={PLANE} fill="#1BA6A8" />
-            </svg>
-          </span>
-          {DOTS.map((dot, index) => (
-            <span
-              key={dot.color}
-              aria-hidden="true"
-              className="logo-dot pointer-events-none absolute top-9 size-[5px] rounded-full"
-              style={{ left: dot.x - 2.5, background: dot.color, ['--i' as string]: index }}
-            />
-          ))}
-        </>
-      )}
+      <span aria-hidden="true" className="logo-word relative inline-flex h-6 items-center">
+        {!onDark && (
+          <img
+            src="/brand/wolfari-wordmark.png"
+            alt=""
+            draggable={false}
+            className="h-full w-auto dark:hidden"
+          />
+        )}
+        <img
+          src="/brand/wolfari-wordmark-dark.png"
+          alt=""
+          draggable={false}
+          className={cn('h-full w-auto', !onDark && 'hidden dark:block')}
+        />
+      </span>
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 160 70"
+        className="pointer-events-none absolute -top-7.5 left-0 h-[70px] w-40 overflow-visible"
+      >
+        <path
+          className="logo-trail"
+          d="M36 36 C 66 24, 122 24, 156 34"
+          pathLength={1}
+          fill="none"
+          stroke="#F7B52C"
+          strokeWidth={1.5}
+          strokeLinecap="round"
+        />
+      </svg>
+      <span aria-hidden="true" className="logo-plane pointer-events-none absolute top-0 left-0">
+        <svg viewBox="0 0 48 48" className="size-3.5">
+          <path d={PLANE} fill="#1BA6A8" />
+        </svg>
+      </span>
+      {DOTS.map((dot, index) => (
+        <span
+          key={dot.color}
+          aria-hidden="true"
+          className="logo-dot pointer-events-none absolute top-9 size-[5px] rounded-full"
+          style={{ left: dot.x - 2.5, background: dot.color, ['--i' as string]: index }}
+        />
+      ))}
     </span>
   );
 }

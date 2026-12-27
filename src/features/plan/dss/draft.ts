@@ -1,10 +1,13 @@
-import { activityDate, byPosition, localDate } from '../itinerary-model';
+import { activityDate, byPosition, dayOrder, localDate } from '../itinerary-model';
 import type { Activity, ActivityChange, NewActivity, Plan, RouteMode } from '../plan-repository';
+import { applyShifts, type Shift } from '../schedule-model';
 import type { Operation, Preview, ValidationRequest } from './api';
 
 export type Draft =
   | { kind: 'edit'; activity: Activity; change: ActivityChange }
   | { kind: 'create'; input: NewActivity }
+  /** One activity moved to `day` and the ones it pushed back, saved one after another. */
+  | { kind: 'shift'; shifts: Shift[]; day: string }
   | { kind: 'order'; order: string[]; day: string | null }
   | { kind: 'apply'; preview: Preview; itemIds: string[] };
 type Check = Extract<ValidationRequest, { dates: string[] }>;
@@ -87,6 +90,36 @@ export function draftReview(
           },
           ...order,
         ],
+      );
+    }
+    case 'shift': {
+      const byId = new Map(plan.activities.map((a) => [a.id, a]));
+      const times: Operation[] = [];
+      for (const { id, change } of draft.shifts) {
+        if (change.startsAt === undefined) continue;
+        if (!change.startsAt || !change.endsAt)
+          return { unsupported: byId.get(id)?.starts_at ? 'time' : 'day' };
+        times.push({
+          type: 'SET_TIME',
+          activity_id: id,
+          starts_at: change.startsAt,
+          ends_at: change.endsAt,
+        });
+      }
+      const after = applyShifts(plan.activities, draft.shifts).filter(
+        (a) => activityDate(a, timeZone) === draft.day,
+      );
+      return request(
+        [
+          draft.day,
+          ...draft.shifts.map(({ id }) => {
+            const activity = byId.get(id);
+            return activity ? activityDate(activity, timeZone) : null;
+          }),
+        ],
+        draft.shifts.some(({ change }) => change.position !== undefined)
+          ? [...times, { type: 'REORDER', activity_ids: dayOrder(after).map((a) => a.id) }]
+          : times,
       );
     }
     case 'create': {

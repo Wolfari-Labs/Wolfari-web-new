@@ -3,7 +3,6 @@ import type { crewRolesVi } from './crew-roles.vi';
 /** Trip roles explained on the crew page, English. */
 export const crewRolesEn: typeof crewRolesVi = {
   title: 'Who can do what',
-  intro: 'One person can hold several roles. The server checks the right for every action.',
   yours: 'You',
   roles: {
     owner: {

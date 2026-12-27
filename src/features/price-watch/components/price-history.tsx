@@ -1,18 +1,20 @@
-import { useState, type Ref } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChartLine, Minus, Table2, TrendingDown, TrendingUp } from 'lucide-react';
+import { BellRing } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
+import { Glide } from '@/components/ui/glide';
 import { EmptyRow, ErrorState } from '@/components/ui/states';
 import { intlLocale } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { compactMoney, formatMoment, money } from '../format';
+import type { Airports } from '../airports';
 import { isBelow, routeOf } from '../price-watch-model';
 import type { PriceWatch } from '../price-watch-repository';
 import { useObservations } from '../queries';
 import { summarize, type ChartPoint } from '../chart-model';
 import { PriceChart } from './price-chart';
-import { Route, WatchFacts } from './watch-card';
 
 type View = 'chart' | 'table';
 const DAY = 86_400_000;
@@ -22,15 +24,13 @@ const DAY = 86_400_000;
  * price, or the same data as a table. Older pages load on demand.
  */
 export function PriceHistory({
+  airports,
   watch,
   timeZone,
-  id,
-  headingRef,
 }: {
+  airports: Airports;
   watch: PriceWatch;
   timeZone: string;
-  id: string;
-  headingRef?: Ref<HTMLHeadingElement>;
 }) {
   const { t, i18n } = useTranslation();
   const observations = useObservations(watch);
@@ -40,7 +40,7 @@ export function PriceHistory({
     ...new Map(pages.flatMap((page) => page.items).map((item) => [item.id, item])).values(),
   ];
   const check = pages[0]?.check;
-  const route = routeOf(watch);
+  const route = routeOf(watch, airports);
   const language = i18n.language;
   const when = (value: string | number) => formatMoment(value, timeZone, language);
   const compare = (below: boolean) => t(below ? 'priceWatch.card.below' : 'priceWatch.card.above');
@@ -72,33 +72,66 @@ export function PriceHistory({
     timeZone,
   });
 
+  const figures = [
+    ...(summary
+      ? ([
+          ['low', t('priceWatch.history.low'), summary.low.priceLabel, null],
+          ['high', t('priceWatch.history.high'), summary.high.priceLabel, null],
+          [
+            'change',
+            t('priceWatch.history.since', { date: short.format(summary.first.at) }),
+            percent.format(summary.change),
+            summary.change < 0 ? TrendingDown : summary.change > 0 ? TrendingUp : Minus,
+          ],
+        ] as const)
+      : []),
+  ];
+
   return (
     <section
-      id={id}
-      aria-labelledby={`${id}-eyebrow ${id}-title`}
-      className="grid gap-4 rounded-[22px] border border-border bg-surface p-4 sm:p-5"
+      aria-label={`${t('priceWatch.history.title')} ${routeOf(watch, airports, t('priceWatch.to'))}`}
+      className="grid min-w-0 gap-4"
     >
-      <header className="flex items-start justify-between gap-3">
-        <div className="grid min-w-0 gap-1">
-          <p id={`${id}-eyebrow`} className="sr-only">
-            {t('priceWatch.history.title')}
-          </p>
-          <h2
-            id={`${id}-title`}
-            ref={headingRef}
-            tabIndex={-1}
-            className="text-xl font-extrabold tracking-[-0.02em] text-ink outline-none"
-          >
-            <Route watch={watch} />
-          </h2>
-          <WatchFacts watch={watch} />
-        </div>
+      <div className="flex items-start justify-between gap-3">
+        <dl className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-1.5 text-sm sm:flex sm:min-h-9 sm:flex-wrap sm:items-center">
+          <div className="flex items-center gap-1.5">
+            <dt className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+              <BellRing className="size-4 text-accent" aria-hidden="true" />
+              {t('priceWatch.card.threshold')}
+            </dt>
+            <dd className="font-bold whitespace-nowrap text-ink tabular-nums">
+              {money(watch.threshold_price, language)}
+            </dd>
+          </div>
+          {figures.map(([key, name, value, Icon]) => (
+            <div key={key} className="flex items-center gap-1.5">
+              <dt className="text-[13px] text-muted-foreground">{name}</dt>
+              <dd className="flex items-center gap-1 font-bold whitespace-nowrap text-ink tabular-nums">
+                {Icon && (
+                  <Icon
+                    className={cn(
+                      'size-4 shrink-0',
+                      Icon === TrendingDown
+                        ? 'text-success'
+                        : Icon === TrendingUp
+                          ? 'text-danger'
+                          : 'text-muted-foreground',
+                    )}
+                    aria-hidden="true"
+                  />
+                )}
+                {value}
+              </dd>
+            </div>
+          ))}
+        </dl>
         {items.length > 0 && (
           <div
             role="group"
             aria-label={t('priceWatch.history.views')}
-            className="inline-flex shrink-0 gap-0.5 rounded-xl bg-surface-muted p-0.5"
+            className="relative isolate inline-flex shrink-0 gap-0.5 rounded-xl bg-surface-muted p-0.5"
           >
+            <Glide className="rounded-[10px] bg-surface shadow-sm" />
             {(
               [
                 ['chart', ChartLine],
@@ -113,7 +146,7 @@ export function PriceHistory({
                 onClick={() => setView(option)}
                 className={cn(
                   'grid size-8 place-items-center rounded-[10px] text-muted-foreground transition-colors hover:text-foreground',
-                  view === option && 'bg-surface text-foreground shadow-sm',
+                  view === option && 'text-foreground',
                 )}
               >
                 <Icon className="size-4" aria-hidden="true" />
@@ -122,7 +155,7 @@ export function PriceHistory({
             ))}
           </div>
         )}
-      </header>
+      </div>
 
       {observations.isPending ? (
         <Skeleton className="h-60 rounded-xl" />
@@ -140,43 +173,6 @@ export function PriceHistory({
         />
       ) : (
         <>
-          {summary && (
-            <dl className="grid grid-cols-3 divide-x divide-border rounded-2xl bg-surface-muted py-2.5">
-              {(
-                [
-                  ['low', t('priceWatch.history.low'), summary.low.priceLabel, null],
-                  ['high', t('priceWatch.history.high'), summary.high.priceLabel, null],
-                  [
-                    'change',
-                    t('priceWatch.history.since', { date: short.format(summary.first.at) }),
-                    percent.format(summary.change),
-                    summary.change < 0 ? TrendingDown : summary.change > 0 ? TrendingUp : Minus,
-                  ],
-                ] as const
-              ).map(([key, name, value, Icon]) => (
-                <div key={key} className="grid min-w-0 gap-0.5 px-2.5 sm:px-4">
-                  <dt className="truncate text-xs text-muted-foreground">{name}</dt>
-                  <dd className="flex items-center gap-1 text-sm font-extrabold whitespace-nowrap text-foreground sm:text-base">
-                    {Icon && (
-                      <Icon
-                        className={cn(
-                          'size-4 shrink-0',
-                          summary.change < 0
-                            ? 'text-success'
-                            : summary.change > 0
-                              ? 'text-danger'
-                              : 'text-muted-foreground',
-                        )}
-                        aria-hidden="true"
-                      />
-                    )}
-                    {value}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          )}
-
           {view === 'chart' ? (
             <PriceChart
               points={points}

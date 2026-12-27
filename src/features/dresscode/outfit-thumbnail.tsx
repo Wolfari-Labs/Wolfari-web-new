@@ -206,7 +206,7 @@ export function OutfitThumbnail({
           ) : (
             <ImageOff className="size-6 shrink-0" aria-hidden="true" />
           )}
-          <span className="grid gap-0.5 text-[10px] leading-snug">
+          <span className="grid gap-0.5 text-[11px] leading-snug">
             {free ? (
               <>
                 <strong>

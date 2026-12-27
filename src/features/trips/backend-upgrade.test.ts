@@ -41,6 +41,22 @@ describe('Gateway workflows', () => {
     await expect(plan.getPlace('abc', 'vn-1')).resolves.toEqual({ id: 'vn-1' });
     expect(request(1).path).toBe('/api/v1/trips/abc/places/vn-1');
   });
+  it('checks conflicts by car where the Gateway does not know travel modes yet', async () => {
+    const refused = () =>
+      Response.json({ error: { code: 'VALIDATION_FAILED', message: 'x' } }, { status: 400 });
+    http
+      .mockResolvedValueOnce(refused())
+      .mockResolvedValueOnce(ok({ items: [], plan_version: 3 }))
+      .mockResolvedValueOnce(ok({ items: [], plan_version: 4 }));
+    await expect(plan.conflicts('abc', undefined, 'CYCLING')).resolves.toMatchObject({
+      plan_version: 3,
+    });
+    expect(request().path).toBe('/api/v1/trips/abc/plan/conflicts?travel_mode=CYCLING');
+    expect(request(1).path).toBe('/api/v1/trips/abc/plan/conflicts');
+    // By car the parameter is left out, so nothing is refused in the first place.
+    await plan.conflicts('abc', undefined, 'DRIVING');
+    expect(request(2).path).toBe('/api/v1/trips/abc/plan/conflicts');
+  });
   it('partitions map results by saved IDs, cursor and category without silently switching scope', async () => {
     http.mockResolvedValueOnce(
       ok([], {

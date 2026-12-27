@@ -31,7 +31,7 @@ import { Skeleton } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/input';
 import { ErrorState, errorMessageKey } from '@/components/ui/states';
 import { retryAction, toast } from '@/components/ui/toaster';
-import { setTheme, useTheme } from '@/components/layout/preferences';
+import { sweepTheme, useTheme } from '@/components/layout/preferences';
 import { authPath } from '@/features/auth/auth-links';
 import { beginGoogleOAuth, googleOAuthEnabled, securityPath } from '@/features/auth/google-oauth';
 import { EmailVerificationDemo, EmailVerificationPanel } from '@/features/auth/email-verification';
@@ -153,7 +153,7 @@ function Choice<T extends string>({
   label: string;
   value: T;
   options: { value: T; label: string; icon?: LucideIcon }[];
-  onChange: (value: T) => void;
+  onChange: (value: T, button: HTMLElement) => void;
 }) {
   return (
     <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
@@ -165,7 +165,7 @@ function Choice<T extends string>({
             type="button"
             role="radio"
             aria-checked={checked}
-            onClick={() => onChange(option.value)}
+            onClick={(event) => onChange(option.value, event.currentTarget)}
             className={cn(
               'inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors',
               checked
@@ -566,7 +566,7 @@ function AppearanceTab() {
           <Choice
             label={t('settings.appearance.theme')}
             value={theme}
-            onChange={setTheme}
+            onChange={(next, button) => next !== theme && sweepTheme(next, button)}
             options={[
               { value: 'light', label: t('settings.appearance.light'), icon: Sun },
               { value: 'dark', label: t('settings.appearance.dark'), icon: Moon },

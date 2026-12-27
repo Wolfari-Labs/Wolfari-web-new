@@ -1,8 +1,8 @@
-import { useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Plane, Plus, RotateCw } from 'lucide-react';
+import { Plus, RotateCw } from 'lucide-react';
 import { Info } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
@@ -11,14 +11,13 @@ import { EmptyState, ErrorState } from '@/components/ui/states';
 import { retryAction, toast, undoAction } from '@/components/ui/toaster';
 import { useSession } from '@/features/auth/session';
 import { useTrip } from '@/features/trips/queries';
-import { PriceHistory } from '../components/price-history';
+import { tripSpan } from '@/features/trips/trip-calendar-model';
+import { airportDirectory } from '../airports';
 import { WatchCard } from '../components/watch-card';
 import { WatchFormDialog } from '../components/watch-form-dialog';
 import { abilities, isLive, routeOf, watchErrorKey } from '../price-watch-model';
 import type { PriceWatch, WatchCommand } from '../price-watch-repository';
 import { priceWatchKeys, useCapabilities, useWatchCommand, useWatches } from '../queries';
-
-const HISTORY_ID = 'price-history';
 
 export function PriceWatchPage() {
   const { t } = useTranslation();
@@ -26,23 +25,30 @@ export function PriceWatchPage() {
   const { profile } = useSession();
   const trip = useTrip(tripId);
   const capabilities = useCapabilities();
+  const airports = useMemo(
+    () => airportDirectory(capabilities.data?.airports),
+    [capabilities.data?.airports],
+  );
   const watches = useWatches(tripId);
   const command = useWatchCommand(tripId);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** The open ticket: the first one until the member opens another (or closes it: null). */
+  const [openId, setOpenId] = useState<string | null>();
   // Ids, so the dialogs always act on the version the list shows now.
   const [form, setForm] = useState<{ watchId: string | null } | null>(null);
   const [stoppingId, setStoppingId] = useState<string | null>(null);
   const queryClient = useQueryClient();
-  const historyHeading = useRef<HTMLHeadingElement>(null);
 
   if (trip.isPending || watches.isPending)
     return (
-      <div role="status" aria-label={t('common.loading')} className="grid gap-4 p-4 sm:p-6">
-        <Skeleton className="h-16 rounded-[22px]" />
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Skeleton className="h-64 rounded-[22px]" />
-          <Skeleton className="h-64 rounded-[22px]" />
-        </div>
+      <div
+        role="status"
+        aria-label={t('common.loading')}
+        className="mx-auto grid max-w-[1160px] gap-4 p-4 sm:p-7"
+      >
+        <Skeleton className="mb-1 h-11 w-40 rounded-full" />
+        <Skeleton className="h-96 rounded-[22px]" />
+        <Skeleton className="h-32 rounded-[22px]" />
+        <Skeleton className="h-32 rounded-[22px]" />
       </div>
     );
   if (trip.isError || watches.isError)
@@ -77,14 +83,9 @@ export function PriceWatchPage() {
   ];
   // Running watches first; the API's newest-first order is kept inside each group.
   const items = [...all.filter(isLive), ...all.filter((item) => !isLive(item))];
-  const selected = items.find((item) => item.id === selectedId) ?? items[0] ?? null;
+  const shownId = openId === undefined ? items[0]?.id : openId;
   const editing = form?.watchId ? (all.find((item) => item.id === form.watchId) ?? null) : null;
   const stopping = all.find((item) => item.id === stoppingId) ?? null;
-
-  function select(watch: PriceWatch) {
-    setSelectedId(watch.id);
-    requestAnimationFrame(() => historyHeading.current?.focus());
-  }
 
   function run(watch: PriceWatch, action: WatchCommand) {
     if (action === 'stop' && stoppingId !== watch.id) {
@@ -95,13 +96,15 @@ export function PriceWatchPage() {
   }
 
   function send(watch: PriceWatch, action: WatchCommand) {
+    // A stopped watch moves to the end of the list; its ticket stays the open one.
+    setOpenId(watch.id);
     command.mutate(
       { watch, command: action },
       {
         onSuccess: (saved) => {
           setStoppingId(null);
           toast({
-            title: t(`priceWatch.done.${action}`, { route: routeOf(saved) }),
+            title: t(`priceWatch.done.${action}`, { route: routeOf(saved, airports) }),
             tone: 'success',
             // Pausing and resuming undo each other; stopping is final.
             action:
@@ -124,17 +127,15 @@ export function PriceWatchPage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto grid max-w-[1500px] gap-5 p-4 sm:p-6">
-        <div className="flex flex-wrap items-center gap-3 rounded-[22px] border border-border bg-surface px-5 py-3.5">
-          <h2 className="flex min-w-0 items-center gap-2 text-xl font-extrabold tracking-[-0.02em] text-ink">
-            <Plane className="size-5 text-primary" aria-hidden="true" />
+      <div className="@container/prices mx-auto grid max-w-[1160px] grid-cols-1 gap-5 p-4 pb-10 sm:p-7 sm:pb-10">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="text-[28px] leading-tight font-extrabold tracking-[-0.02em] text-ink">
             {t('priceWatch.title')}
           </h2>
-          <div className="ml-auto flex flex-wrap items-center gap-2">
+          <div className="ml-auto flex items-center gap-2">
             <Button
-              variant="ghost"
+              variant="outline"
               size="icon"
-              className="size-10"
               aria-label={t('priceWatch.refresh')}
               title={t('priceWatch.refresh')}
               onClick={() => void queryClient.invalidateQueries({ queryKey: priceWatchKeys.all })}
@@ -144,7 +145,7 @@ export function PriceWatchPage() {
             </Button>
             {writable && (
               <Button
-                size="sm"
+                className="px-4 sm:px-5"
                 disabled={!canCreate}
                 aria-describedby={createBlocked ? 'price-watch-blocked' : undefined}
                 onClick={() => setForm({ watchId: null })}
@@ -192,63 +193,43 @@ export function PriceWatchPage() {
             }
           />
         ) : (
-          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-            <div className="grid gap-3">
-              <ul aria-label={t('priceWatch.listLabel')} className="grid gap-3">
-                {items.map((watch) => {
-                  const allowed = abilities(watch, {
-                    me,
-                    isOwner,
-                    writable,
-                    capabilities: source,
-                  });
-                  return (
-                    <WatchCard
-                      key={watch.id}
-                      watch={watch}
-                      allowed={allowed}
-                      selected={selected?.id === watch.id}
-                      busy={command.isPending}
-                      historyId={HISTORY_ID}
-                      onHistory={() => select(watch)}
-                      onEdit={() => setForm({ watchId: watch.id })}
-                      onCommand={(action) => run(watch, action)}
-                    />
-                  );
-                })}
-              </ul>
-              {watches.hasNextPage && (
-                <Button
-                  variant="outline"
-                  className="justify-self-start"
-                  loading={watches.isFetchingNextPage}
-                  onClick={() => void watches.fetchNextPage()}
-                >
-                  {t('priceWatch.loadMore')}
-                </Button>
-              )}
-            </div>
-            <div className="lg:sticky lg:top-6">
-              {selected ? (
-                <PriceHistory
-                  key={selected.id}
-                  id={HISTORY_ID}
-                  watch={selected}
+          <>
+            <ul aria-label={t('priceWatch.listLabel')} className="trail grid gap-4">
+              {items.map((watch) => (
+                <WatchCard
+                  key={watch.id}
+                  airports={airports}
+                  watch={watch}
                   timeZone={timeZone}
-                  headingRef={historyHeading}
+                  allowed={abilities(watch, { me, isOwner, writable, capabilities: source })}
+                  open={shownId === watch.id}
+                  busy={command.isPending}
+                  onToggle={() => setOpenId(shownId === watch.id ? null : watch.id)}
+                  onEdit={() => setForm({ watchId: watch.id })}
+                  onCommand={(action) => run(watch, action)}
                 />
-              ) : (
-                <p className="text-sm text-muted-foreground">{t('priceWatch.history.pick')}</p>
-              )}
-            </div>
-          </div>
+              ))}
+            </ul>
+            {watches.hasNextPage && (
+              <Button
+                variant="outline"
+                className="justify-self-start"
+                loading={watches.isFetchingNextPage}
+                onClick={() => void watches.fetchNextPage()}
+              >
+                {t('priceWatch.loadMore')}
+              </Button>
+            )}
+          </>
         )}
       </div>
 
       <WatchFormDialog
+        airports={airports}
         open={form !== null && (form.watchId === null || editing !== null)}
         onOpenChange={(open) => !open && setForm(null)}
         tripId={tripId}
+        tripDays={tripSpan(current)}
         timeZone={timeZone}
         capabilities={source}
         watch={editing}
@@ -257,7 +238,7 @@ export function PriceWatchPage() {
       <Dialog open={stopping !== null} onOpenChange={(open) => !open && setStoppingId(null)}>
         {stopping && (
           <DialogContent
-            title={t('priceWatch.stop.title', { route: routeOf(stopping) })}
+            title={t('priceWatch.stop.title', { route: routeOf(stopping, airports) })}
             description={t('priceWatch.stop.body')}
 
             badge={{ icon: 'price', tone: 'danger' }}

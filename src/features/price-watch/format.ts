@@ -10,6 +10,19 @@ export function formatDay(day: string, language: string) {
   }).format(new Date(`${day}T00:00:00Z`));
 }
 
+/** A flight day with its weekday, e.g. "Thứ Ba, 5 thg 1"; the year only when it is far away. */
+export function formatFlightDay(day: string, language: string, now = Date.now()) {
+  const at = Date.parse(`${day}T00:00:00Z`);
+  const text = new Intl.DateTimeFormat(intlLocale(language), {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+    ...(Math.abs(at - now) > 300 * 86_400_000 ? { year: 'numeric' as const } : {}),
+    timeZone: 'UTC',
+  }).format(at);
+  return text.charAt(0).toLocaleUpperCase(intlLocale(language)) + text.slice(1);
+}
+
 /** An instant in the trip's time zone, e.g. "14:05 3 thg 12". */
 export function formatMoment(value: string | number, timeZone: string, language: string) {
   return new Intl.DateTimeFormat(intlLocale(language), {

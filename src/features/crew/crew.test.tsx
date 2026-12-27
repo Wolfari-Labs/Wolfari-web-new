@@ -8,6 +8,7 @@ import { createMockPlanRepository } from '@/features/plan/plan-repository.mock';
 import { createMockTripsRepository, MOCK_TRIPS } from '@/features/trips/trips-repository.mock';
 import { createMockAccountRepository } from '@/features/account/account-repository.mock';
 import { createMockWeatherRepository } from '@/features/weather/weather-repository.mock';
+import { ApiError } from '@/lib/api/client';
 import { createMockCrewRepository, MOCK_INVITE } from './crew-repository.mock';
 
 function renderAt(
@@ -49,7 +50,8 @@ describe('crew page', () => {
     }));
     const remove = vi.spyOn(crew, 'remove');
     const user = renderAt(`/app/trips/${tripId}/crew`, trips, crew);
-    await user.click(await screen.findByRole('button', { name: 'Mời Bảo An ra khỏi chuyến' }));
+    await user.click(await screen.findByRole('button', { name: 'Tuỳ chọn cho Bảo An' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Mời Bảo An ra khỏi chuyến' }));
     const dialog = within(
       await screen.findByRole('dialog', { name: 'Mời Bảo An ra khỏi chuyến?' }),
     );
@@ -60,50 +62,77 @@ describe('crew page', () => {
     await user.click(confirm);
     expect(remove).not.toHaveBeenCalled();
   });
-  it('explains what each role may do and opens the roles you hold', async () => {
-    renderAt(`/app/trips/${tripId}/crew`);
+  it('explains what each role may do, folded, and marks the roles you hold', async () => {
+    const user = renderAt(`/app/trips/${tripId}/crew`);
     const guide = within(await screen.findByRole('region', { name: 'Ai làm được gì' }));
     const role = (name: string) =>
       guide.getByText(name, { selector: 'summary *' }).closest('details') as HTMLElement;
-    // Trip 1: the demo user owns it and holds its fund.
+    // Trip 1: the demo user owns it and holds its fund; an owner is not listed as a plan editor.
     expect(await within(role('Thủ quỹ')).findByText('Bạn')).toBeInTheDocument();
+    expect(within(role('Chủ chuyến')).getByText('Bạn')).toBeInTheDocument();
+    expect(within(role('Người sửa kế hoạch')).queryByText('Bạn')).toBeNull();
+    expect(role('Chủ chuyến')).not.toHaveAttribute('open');
+    await user.click(guide.getByText('Chủ chuyến', { selector: 'summary *' }));
     expect(role('Chủ chuyến')).toHaveAttribute('open');
     expect(within(role('Chủ chuyến')).getByText('Chọn ai được sửa kế hoạch')).toBeVisible();
-    expect(role('Thành viên')).toHaveAttribute('open');
-    // An owner is not listed as a plan editor; that role stays folded.
-    expect(role('Người sửa kế hoạch')).not.toHaveAttribute('open');
   });
 
   it('as owner: shows roles and invitations, invites, removes someone and limits plan editing', async () => {
     const user = renderAt(`/app/trips/${tripId}/crew`);
     const list = await screen.findByRole('list', { name: 'Thành viên và lời mời' });
     const me = within(list).getByText('Bạn Đồng Hành', named).closest('li') as HTMLElement;
-    expect(within(me).getByText('bạn')).toBeInTheDocument();
+    expect(within(me).getByText('(bạn)')).toBeInTheDocument();
     expect(within(me).getByText('Chủ chuyến')).toBeInTheDocument();
     expect(await within(me).findByText('Thủ quỹ')).toBeInTheDocument();
-    expect(within(list).getByText('lan.chi@example.com')).toBeInTheDocument();
+    const people = () => within(screen.getByRole('list', { name: 'Thành viên và lời mời' }));
 
-    const summary = screen.getByRole('complementary', { name: 'Tổng quan thành viên' });
-    const pending = within(summary).getByText('Đang chờ').closest('div') as HTMLElement;
-    expect(within(pending).getByText('2')).toBeInTheDocument();
-
+    await user.click(await screen.findByRole('tab', { name: 'Đang chờ 2' }));
+    expect(people().getByText('lan.chi@example.com')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Mời thành viên' }));
     const dialog = await screen.findByRole('dialog', { name: 'Mời thêm bạn đồng hành' });
     await user.type(within(dialog).getByLabelText('Email người được mời'), 'mai@example.com');
     await user.click(within(dialog).getByRole('button', { name: 'Gửi lời mời' }));
-    expect(await within(list).findByText('mai@example.com')).toBeInTheDocument();
-    expect(within(pending).getByText('3')).toBeInTheDocument();
+    expect(await people().findByText('mai@example.com')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Đang chờ 3' })).toBeInTheDocument();
 
-    await user.click(within(list).getByRole('button', { name: 'Mời Bảo An ra khỏi chuyến' }));
+    // Someone who said no can be asked once more, but not twice.
+    await user.click(screen.getByRole('tab', { name: 'Lời mời cũ 1' }));
+    await user.click(screen.getByRole('button', { name: 'Mời lại tuan.kiet@example.com' }));
+    expect(await screen.findByRole('tab', { name: 'Đang chờ 4' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Mời lại/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'Trong chuyến 4' }));
+    await user.click(screen.getByRole('button', { name: 'Tuỳ chọn cho Bảo An' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Mời Bảo An ra khỏi chuyến' }));
     const confirm = await screen.findByRole('dialog', { name: 'Mời Bảo An ra khỏi chuyến?' });
     await user.click(within(confirm).getByRole('button', { name: 'Mời ra khỏi chuyến' }));
-    await waitFor(() => expect(within(list).queryByText('Bảo An', named)).not.toBeInTheDocument());
+    await waitFor(() => expect(people().queryByText('Bảo An', named)).not.toBeInTheDocument());
+  });
 
-    await user.click(within(summary).getByLabelText('Một số người'));
-    await user.click(within(summary).getByRole('checkbox', { name: 'Thu Hà' }));
-    await user.click(within(summary).getByRole('button', { name: 'Lưu' }));
-    const thuHa = (await within(list).findByText('Thu Hà', named)).closest('li') as HTMLElement;
-    expect(await within(thuHa).findByText('Sửa kế hoạch')).toBeInTheDocument();
+  it('shows who a change of editing rights would mean before it is saved', async () => {
+    const trips = createMockTripsRepository();
+    const crew = createMockCrewRepository(trips);
+    const save = vi.spyOn(crew, 'setPolicy');
+    const user = renderAt(`/app/trips/${tripId}/crew`, trips, crew);
+    const list = await screen.findByRole('list', { name: 'Thành viên và lời mời' });
+    const row = (name: string) =>
+      within(within(list).getByText(name, named).closest('li') as HTMLElement);
+    expect(await row('Thu Hà').findByText('Sửa kế hoạch')).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Một số người' }));
+    expect(row('Thu Hà').queryByText('Sửa kế hoạch')).toBeNull();
+    expect(row('Bạn Đồng Hành').getByText('Sửa kế hoạch')).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Thu Hà' }));
+    expect(row('Thu Hà').getByText('Sửa kế hoạch')).toBeInTheDocument();
+    expect(row('Minh Quân').queryByText('Sửa kế hoạch')).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Huỷ' }));
+    expect(row('Minh Quân').getByText('Sửa kế hoạch')).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Chỉ chủ chuyến' }));
+    await user.click(screen.getByRole('button', { name: 'Lưu' }));
+    expect(await screen.findByText('Đã lưu quyền sửa kế hoạch.')).toBeInTheDocument();
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(row('Thu Hà').queryByText('Sửa kế hoạch')).toBeNull();
   });
 
   it('accepts an invitation link, then the new member can leave the trip', async () => {
@@ -139,9 +168,67 @@ describe('crew page', () => {
 
   it('opens an invitation by its join code when there is no link', async () => {
     const user = renderAt('/invitations/local');
-    await user.type(await screen.findByLabelText('Mã mời'), 'hano imua');
+    await user.type(await screen.findByLabelText('Mã mời'), 'hano m2th');
     await user.click(screen.getByRole('button', { name: 'Xem lời mời' }));
     expect(await screen.findByText('Ngọc Anh mời bạn tham gia')).toBeInTheDocument();
+    // The ticket has turned over: the keyboard is on the main button.
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Tham gia chuyến đi' })).toHaveFocus(),
+    );
+
+    // Back to an empty front for another code.
+    await user.click(screen.getByRole('button', { name: 'Nhập mã khác' }));
+    expect(screen.getByLabelText('Mã mời')).toHaveValue('');
+    expect(screen.getByLabelText('Mã mời')).toHaveFocus();
+  });
+
+  it('opens the join code page from the account menu', async () => {
+    const user = renderAt('/app');
+    await user.click(await screen.findByRole('button', { name: 'Tài khoản' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Nhập mã mời' }));
+    expect(await screen.findByLabelText('Mã mời')).toHaveValue('');
+    expect(window.location.pathname).toBe('/invitations');
+  });
+
+  it('says what is wrong with a join code and lets it be corrected', async () => {
+    const crew = createMockCrewRepository(createMockTripsRepository());
+    const preview = vi.spyOn(crew, 'preview');
+    const user = renderAt('/invitations', undefined, crew);
+    const code = await screen.findByLabelText('Mã mời');
+    const open = screen.getByRole('button', { name: 'Xem lời mời' });
+    await user.click(open);
+    expect(screen.getByRole('alert')).toHaveTextContent('Bạn chưa nhập mã.');
+    await user.type(code, 'HAN0-M');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await user.click(open);
+    expect(screen.getByRole('alert')).toHaveTextContent('Còn thiếu 3 ký tự.');
+    expect(preview).not.toHaveBeenCalled();
+
+    await user.type(code, '2TT');
+    await user.click(open);
+    expect(await screen.findByRole('alert')).toHaveTextContent('mã chưa đúng');
+    expect(preview).toHaveBeenLastCalledWith({ code: 'HAN0-M2TT' });
+
+    // The server is out of reach: the code is fine, and the same one can be tried again.
+    preview.mockRejectedValueOnce(new ApiError({ status: 0, code: 'NETWORK_ERROR' }));
+    await user.type(code, '{End}{Backspace}H');
+    await user.click(open);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Không kết nối được máy chủ.');
+    await user.click(open);
+    expect(await screen.findByText('Ngọc Anh mời bạn tham gia')).toBeInTheDocument();
+    expect(preview).toHaveBeenCalledTimes(3);
+  });
+
+  it('shows a closed invitation without buttons to answer it', async () => {
+    const crew = createMockCrewRepository(createMockTripsRepository());
+    const found = await crew.preview({ code: MOCK_INVITE.code });
+    vi.spyOn(crew, 'preview').mockResolvedValue({ ...found, status: 'EXPIRED' });
+    renderAt(`/invitations#code=${MOCK_INVITE.code}`, undefined, crew);
+    expect(await screen.findByText('Lời mời đã hết hạn. Hãy xin một lời mời mới.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Từ chối' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Nhập mã khác' })).toBeEnabled();
+    // The next visit starts with an empty form.
+    expect(sessionStorage.getItem('wolfari.invitation')).toBeNull();
   });
 
   it('lists email invitations waiting for me on the dashboard and joins from there', async () => {

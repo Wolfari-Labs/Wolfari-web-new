@@ -31,3 +31,6 @@ export interface ValidationProps extends PanelProps {
   onActivity: (id: string, edit: boolean, mode?: RouteMode) => void;
   onOptimize?: (date: string, mode?: RouteMode) => void;
 }
+
+/** The two DSS panels that open in place of the itinerary. */
+export type Tool = 'optimize' | 'validate';

@@ -4,6 +4,7 @@ import { CheckCheck } from 'lucide-react';
 import { Bell } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
+import { Glide } from '@/components/ui/glide';
 import { EmptyState, ErrorState } from '@/components/ui/states';
 import { cn } from '@/lib/utils';
 import { NotificationItem } from '../components/notification-bell';
@@ -60,8 +61,9 @@ export function NotificationsPage() {
       <div
         role="tablist"
         aria-label={t('notifications.filter')}
-        className="flex gap-1 self-start rounded-full border border-border bg-surface p-1"
+        className="relative isolate flex gap-1 self-start rounded-full border border-border bg-surface p-1"
       >
+        <Glide className="rounded-full bg-primary-soft" />
         {(['all', 'unread'] as const).map((value) => (
           <button
             key={value}
@@ -71,8 +73,7 @@ export function NotificationsPage() {
             onClick={() => setParams(value === 'all' ? {} : { filter: value }, { replace: true })}
             className={cn(
               'h-9 rounded-full px-4 text-sm font-semibold text-muted-foreground hover:text-foreground',
-              filter === value &&
-                'bg-primary-soft text-primary-soft-foreground hover:text-primary-soft-foreground',
+              filter === value && 'text-primary-soft-foreground hover:text-primary-soft-foreground',
             )}
           >
             {t(`notifications.tabs.${value}`)}
@@ -102,7 +103,7 @@ export function NotificationsPage() {
               <h2 className="mb-2 text-xs font-extrabold tracking-[0.1em] text-muted-foreground uppercase">
                 {dayLabel.format(new Date(day))}
               </h2>
-              <ul className="overflow-hidden rounded-[22px] border border-border bg-surface">
+              <ul className="trail overflow-hidden rounded-[22px] border border-border bg-surface">
                 {entries.map((item) => (
                   <NotificationItem
                     key={item.id}

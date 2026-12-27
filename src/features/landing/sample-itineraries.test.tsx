@@ -13,7 +13,7 @@ import { sampleItinerary } from '@/features/trips/sample-itineraries';
 import { createMockTripsRepository } from '@/features/trips/trips-repository.mock';
 import { createMockWeatherRepository } from '@/features/weather/weather-repository.mock';
 import { typeDate } from '@/test/dates';
-import { draftPath } from './ask-bar';
+import { draftPath } from './trip-name-bar';
 
 function mount(path: string, signedIn = true) {
   const trips = createMockTripsRepository();
@@ -50,7 +50,7 @@ describe('sample itineraries', () => {
     expect(panel.getByText('Ngày 3')).toBeVisible();
     expect(panel.getByText('Đón sáng ở đồi chè Cầu Đất')).toBeVisible();
     await user.click(panel.getByRole('link', { name: 'Dùng lịch trình này' }));
-    const signup = within(await screen.findByRole('dialog', { name: /Tạo tài khoản miễn phí/ }));
+    const signup = within(await screen.findByRole('dialog', { name: 'Tạo tài khoản' }));
     await user.click(signup.getByRole('button', { name: 'Đăng nhập' }));
     const login = within(await screen.findByRole('dialog', { name: /Chào mừng trở lại/ }));
     await user.type(login.getByLabelText('Email'), MOCK_LOGIN.email);

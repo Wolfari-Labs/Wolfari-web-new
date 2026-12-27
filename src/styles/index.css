@@ -173,6 +173,33 @@
   }
 }
 
+/*
+ * An iPhone zooms the whole page into a field whose text is under 16px, and does not zoom back out.
+ * So on touch screens the small fields grow to 16px; with a mouse they keep their size. Fields sized
+ * in a CSS module carry the same rule there.
+ */
+@layer base {
+  @media (pointer: coarse) {
+    input,
+    select,
+    textarea {
+      font-size: 16px;
+    }
+  }
+}
+@media (pointer: coarse) {
+  :is(input, select, textarea):is(
+    .text-xs,
+    .text-sm,
+    .text-\[13px\],
+    .text-\[15px\],
+    .sm\:text-\[15px\],
+    .lg\:text-sm
+  ) {
+    font-size: 16px;
+  }
+}
+
 /* Entrance animations for dialogs (skipped with reduced motion via motion-safe:). */
 @theme {
   --animate-fade-in: fade-in 180ms ease-out;
@@ -276,6 +303,86 @@
     }
   }
 }
+/*
+ * Quiet page effects. `trail`: the children of a list arrive one after another. `fill-in`: a bar
+ * runs up to its value. `ring-in`: the same for a part of a ring. Scenes: see lib/scene.ts.
+ */
+.trail > * {
+  animation: trail 280ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--at, 0) * 45ms) backwards;
+}
+.trail > :nth-child(2) {
+  --at: 1;
+}
+.trail > :nth-child(3) {
+  --at: 2;
+}
+.trail > :nth-child(4) {
+  --at: 3;
+}
+.trail > :nth-child(5) {
+  --at: 4;
+}
+.trail > :nth-child(n + 6) {
+  --at: 5;
+}
+.fill-in {
+  animation: fill-in 700ms cubic-bezier(0.2, 0.7, 0.2, 1) 120ms backwards;
+}
+.ring-in {
+  animation: ring-in 800ms cubic-bezier(0.3, 0.7, 0.2, 1) 120ms backwards;
+}
+@keyframes trail {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes fill-in {
+  from {
+    clip-path: inset(0 100% 0 0 round 99px);
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 99px);
+  }
+}
+@keyframes ring-in {
+  from {
+    stroke-dasharray: 0 400;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trail > *,
+  .fill-in,
+  .ring-in {
+    animation: none;
+  }
+}
+[data-scene]::view-transition-group(*),
+[data-scene]::view-transition-old(*),
+[data-scene]::view-transition-new(*) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+[data-scene^='leaf'] [data-leaf] {
+  view-transition-name: var(--leaf);
+}
+/* A phone shows one month at a time, so there it is always the same leaf. */
+@media (width < 40rem) {
+  [data-scene^='leaf'] [data-leaf] {
+    view-transition-name: leaf-0;
+  }
+}
+/* The header stays above the leaves that turn under it. */
+[data-scene^='leaf'] [data-app-header] {
+  view-transition-name: app-header;
+}
+[data-scene^='leaf']::view-transition-old(root) {
+  display: none;
+}
+[data-scene='leaf-next']::view-transition-old(*) {
+  z-index: 1;
+}
+
 @keyframes brand-dot {
   0%,
   80%,
@@ -692,6 +799,16 @@ svg[data-icon] {
    .is-hot: pointer over the logo's link or keyboard focus on it. .is-playing: the 700 ms story,
    at most once a second: the compass seeks north, a plane takes off over the wordmark leaving a
    sun-yellow trail, then four companion dots pop up under the word. Leaving undoes it in 200 ms. */
+/* In a folded sidebar only the mark shows. */
+.logo-hover > :not(.logo-mark, .logo-halo) {
+  transition:
+    opacity 0.16s,
+    visibility 0.16s;
+}
+.logo-hover.is-folded > :not(.logo-mark, .logo-halo) {
+  visibility: hidden;
+  opacity: 0 !important;
+}
 .logo-halo {
   opacity: 0;
   transform: scale(0.3);
@@ -934,6 +1051,10 @@ svg[data-icon] {
 .dialog-badged[data-state='open'] {
   animation: dialog-badge-in 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
 }
+/* A large window rises into place; it isn't scaled, since what is in it measures itself on opening. */
+.dialog-panel[data-state='open'] {
+  animation: dialog-panel-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
 .dialog-badged .dialog-actions {
   margin-top: 0.5rem;
 }
@@ -960,7 +1081,19 @@ svg[data-icon] {
     scale: 0.92;
   }
 }
+@keyframes dialog-panel-in {
+  from {
+    opacity: 0;
+    translate: -50% calc(-50% + 20px);
+  }
+}
 @media (max-width: 39.99rem) {
+  @keyframes dialog-panel-in {
+    from {
+      opacity: 0;
+      translate: 0 48px;
+    }
+  }
   @keyframes dialog-badge-in {
     from {
       opacity: 0;
@@ -990,6 +1123,7 @@ svg[data-icon] {
 }
 @media (prefers-reduced-motion: reduce) {
   .dialog-badged[data-state='open'],
+  .dialog-panel[data-state='open'],
   .compass-badge-arc,
   .compass-badge-dot,
   .compass-badge-icon {

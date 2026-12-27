@@ -1,6 +1,6 @@
 import { Bus, MoreHorizontal, ShoppingBag } from 'lucide-react';
 import { BedDouble, Camera, UtensilsCrossed } from '@/components/brand/icons';
-import type { Contribution, ContributionRequest, Expense } from './fund-repository';
+import type { Contribution, ContributionRequest, Destination, Expense } from './fund-repository';
 
 /** Expense categories the web offers; the server stores any short label. */
 export const CATEGORIES = [
@@ -35,6 +35,10 @@ export function categoryOf(expense: Pick<Expense, 'category'>) {
 /** Money arrives as whole-VND decimal strings; sum exactly with BigInt. */
 export const sum = (values: string[]) => values.reduce((total, value) => total + BigInt(value), 0n);
 
+/** A share of the whole from 0 to 1, exact to four digits. */
+export const ratio = (part: bigint, whole: bigint) =>
+  whole > 0n ? Number((part * 10_000n) / whole) / 10_000 : 0;
+
 export function spentByCategory(expenses: Expense[]) {
   const confirmed = expenses.filter((expense) => expense.status === 'CONFIRMED');
   return CATEGORIES.map((category) => ({
@@ -55,19 +59,13 @@ export function expenseDay(expense: Expense, timeZone: string) {
   }).format(new Date(expense.paid_at ?? expense.created_at));
 }
 
-export function groupExpensesByDay(expenses: Expense[], timeZone: string) {
-  const groups = new Map<string, Expense[]>();
-  const ordered = [...expenses].sort(
+/** Newest first: by when it was paid, else when it was written. */
+export const newestFirst = (expenses: Expense[]) =>
+  [...expenses].sort(
     (first, second) =>
       Date.parse(second.paid_at ?? second.created_at) -
       Date.parse(first.paid_at ?? first.created_at),
   );
-  for (const expense of ordered) {
-    const day = expenseDay(expense, timeZone);
-    groups.set(day, [...(groups.get(day) ?? []), expense]);
-  }
-  return [...groups];
-}
 
 export interface MemberTotals {
   userId: string;
@@ -96,3 +94,8 @@ export function memberTotals(requests: ContributionRequest[]) {
 
 export const isOpen = (contribution: Contribution) =>
   contribution.status === 'PENDING' || contribution.status === 'TRANSFER_REPORTED';
+
+/** Only an active account can receive money or be confirmed; inactive ones are history. */
+export const receivingAccount = (destinations: Destination[]) =>
+  destinations.find((item) => item.is_default && item.active) ??
+  destinations.find((item) => item.active);

@@ -1,17 +1,17 @@
 import { useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Send, X } from 'lucide-react';
+import { Check, Send } from 'lucide-react';
 import { Trash2 } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { EmptyRow } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
 import { cn } from '@/lib/utils';
 import { formatPlanDay } from '@/features/plan/format';
-import { categoryOf, groupExpensesByDay, sum } from '../fund-model';
+import { categoryOf, expenseDay, newestFirst } from '../fund-model';
 import type { Expense } from '../fund-repository';
 import { expenseReference, subscribeToExpenseReferences } from '../expense-attempt';
 import { useFundWrite } from '../queries';
-import { Money, Person, ReasonDialog, StatusChip } from './fund-shared';
+import { Money, ReasonDialog, StatusChip } from './fund-shared';
 import { useFailureToast, type People } from '../fund-helpers';
 import { AttachReceipt, ReceiptViewer } from './receipts';
 import { ActionButton } from './advanced-shared';
@@ -35,6 +35,8 @@ function ExpenseCard({
   people,
   isHolder,
   isOwner,
+  timeZone,
+  last,
 }: {
   tripId: string;
   members: Membership[];
@@ -44,8 +46,11 @@ function ExpenseCard({
   people: People;
   isHolder: boolean;
   isOwner: boolean;
+  timeZone: string;
+  /** The last row of its group closes the card. */
+  last: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const failed = useFailureToast();
   const [rejecting, setRejecting] = useState(false);
   const [advancedBy, setAdvancedBy] = useState(expense.advanced_by_user_id ?? '');
@@ -71,26 +76,27 @@ function ExpenseCard({
     );
 
   return (
-    <li className="relative flex min-w-0 flex-wrap items-center gap-3 rounded-[20px] border border-border bg-surface p-4 pt-6 shadow-[0_1px_2px_rgb(var(--shadow-color)/0.04)] @min-[44rem]/ledger:gap-4 @min-[44rem]/ledger:pt-4 @min-[44rem]/ledger:pl-5">
-      <span
-        className={cn(
-          'absolute -top-2.5 left-4 rounded-md px-2 py-0.5 text-[10px] font-extrabold tracking-[0.08em] uppercase',
-          category.tone,
-        )}
-      >
-        {t(`fund.categories.${category.id}`)}
-      </span>
-      <span className={cn('grid size-12 shrink-0 place-items-center rounded-2xl', category.tone)}>
+    <li
+      className={cn(
+        'relative flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-2 border-x border-border bg-surface px-4 py-3 @min-[34rem]/ledger:px-6',
+        "before:absolute before:inset-x-3 before:top-0 before:h-px before:bg-border before:content-['']",
+        last && 'mb-5 rounded-b-[24px] border-b pb-4',
+      )}
+    >
+      <span className={cn('grid size-10 shrink-0 place-items-center rounded-full', category.tone)}>
         <Icon className="size-5" aria-hidden="true" />
       </span>
-      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-        <p className="text-[15px] font-bold text-ink">{expense.title}</p>
-        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-          <Person userId={expense.created_by_user_id} people={people} size="xs" />
-          <span aria-hidden="true">·</span>
-          <StatusChip tone={STATUS_TONE[expense.status]}>
-            {t(`fund.expenses.status.${expense.status}`)}
-          </StatusChip>
+      <div className="min-w-0 flex-[1_1_9rem] [overflow-wrap:anywhere]">
+        <p className="text-[15px] font-semibold text-ink">{expense.title}</p>
+        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
+          <span>
+            {mine ? t('fund.expenses.byYou') : people.name(expense.created_by_user_id)},{' '}
+            {formatPlanDay(expenseDay(expense, timeZone), i18n.language, {
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric',
+            })}
+          </span>
           {expense.receipt_available && <ReceiptViewer expense={expense} />}
         </p>
         {expense.rejected_reason && (
@@ -119,14 +125,19 @@ function ExpenseCard({
           </p>
         )}
       </div>
-      <div className="ml-auto flex min-w-0 basis-full flex-wrap items-center justify-end gap-2 @min-[44rem]/ledger:max-w-[55%] @min-[44rem]/ledger:basis-auto [&_button]:max-w-full [&_button]:py-1.5 [&_button]:whitespace-normal">
+      <span className="flex max-w-full min-w-0 items-center justify-end gap-x-4 gap-y-1 @max-[34rem]/ledger:basis-full @max-[34rem]/ledger:flex-row-reverse @max-[34rem]/ledger:justify-between @max-[34rem]/ledger:pl-[3.375rem]">
+        <StatusChip tone={STATUS_TONE[expense.status]}>
+          {t(`fund.expenses.status.${expense.status}`)}
+        </StatusChip>
         <Money
           value={expense.amount}
           className={cn(
-            'max-w-full rounded-full border border-border px-3.5 py-1.5 text-[15px] font-extrabold [overflow-wrap:anywhere] text-ink @max-[28rem]/ledger:mr-auto',
+            'min-w-28 text-right text-[15px] font-bold [overflow-wrap:anywhere] text-ink @max-[34rem]/ledger:min-w-0 @max-[34rem]/ledger:text-left',
             expense.status === 'REJECTED' && 'text-muted-foreground line-through',
           )}
         />
+      </span>
+      <div className="flex min-w-0 basis-full flex-wrap items-center justify-end gap-2 empty:hidden [&_button]:max-w-full [&_button]:whitespace-normal">
         {expense.status === 'DRAFT' && pendingSubmit && (
           <span role="status" className="max-w-44 text-xs text-muted-foreground">
             {t('fund.expenseForm.lockedDraft')}
@@ -135,36 +146,6 @@ function ExpenseCard({
         {draft && (actions?.includes('UPDATE') ?? (mine || isOwner)) && (
           <AttachReceipt tripId={tripId} expense={expense} />
         )}
-        <div className="contents @max-[28rem]/ledger:order-last @max-[28rem]/ledger:flex @max-[28rem]/ledger:basis-full @max-[28rem]/ledger:flex-wrap @max-[28rem]/ledger:justify-end @max-[28rem]/ledger:gap-2 @max-[28rem]/ledger:empty:hidden">
-          {draft && members.length > 0 && (actions?.includes('UPDATE') ?? (mine || isOwner)) && (
-            <ActionButton
-              tripId={tripId}
-              label={t('fundAdvanced.expense.editAdvance')}
-              title={t('fundAdvanced.expense.editAdvance')}
-              description={expense.title}
-              done={t('fundAdvanced.expense.advanceSaved')}
-              ready={
-                advancedBy !== (expense.advanced_by_user_id ?? '') &&
-                (!advancedBy || members.some((member) => member.user_id === advancedBy))
-              }
-              onOpenChange={() => setAdvancedBy(expense.advanced_by_user_id ?? '')}
-              run={(repo, fund) => repo.setExpenseAdvancer(fund, expense, advancedBy || null)}
-            >
-              <AdvancerField members={members} value={advancedBy} onChange={setAdvancedBy} />
-            </ActionButton>
-          )}
-          {draft && (actions?.includes('SUBMIT') ?? (mine || isOwner)) && (
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => run('submit')}
-              disabled={act.isPending}
-            >
-              <Send aria-hidden="true" />
-              {t('fund.expenses.submit')}
-            </Button>
-          )}
-        </div>
         {draft && (actions?.includes('DELETE') ?? (mine || isOwner)) && (
           <button
             type="button"
@@ -175,6 +156,34 @@ function ExpenseCard({
           >
             <Trash2 className="size-4" aria-hidden="true" />
           </button>
+        )}
+        {draft && members.length > 0 && (actions?.includes('UPDATE') ?? (mine || isOwner)) && (
+          <ActionButton
+            tripId={tripId}
+            label={t('fundAdvanced.expense.editAdvance')}
+            title={t('fundAdvanced.expense.editAdvance')}
+            description={expense.title}
+            done={t('fundAdvanced.expense.advanceSaved')}
+            ready={
+              advancedBy !== (expense.advanced_by_user_id ?? '') &&
+              (!advancedBy || members.some((member) => member.user_id === advancedBy))
+            }
+            onOpenChange={() => setAdvancedBy(expense.advanced_by_user_id ?? '')}
+            run={(repo, fund) => repo.setExpenseAdvancer(fund, expense, advancedBy || null)}
+          >
+            <AdvancerField members={members} value={advancedBy} onChange={setAdvancedBy} />
+          </ActionButton>
+        )}
+        {draft && (actions?.includes('SUBMIT') ?? (mine || isOwner)) && (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => run('submit')}
+            disabled={act.isPending}
+          >
+            <Send aria-hidden="true" />
+            {t('fund.expenses.submit')}
+          </Button>
         )}
         {submitted && actions?.includes('WITHDRAW') && (
           <ActionButton
@@ -198,25 +207,22 @@ function ExpenseCard({
             run={(repo, fund, reason) => repo.expenseAction(fund, expense, 'reverse', reason)}
           />
         )}
-        <div className="contents @max-[28rem]/ledger:flex @max-[28rem]/ledger:basis-full @max-[28rem]/ledger:flex-wrap @max-[28rem]/ledger:justify-end @max-[28rem]/ledger:gap-2 @max-[28rem]/ledger:empty:hidden">
-          {submitted && !short && (actions?.includes('CONFIRM') ?? isHolder) && (
-            <Button size="sm" onClick={() => run('confirm')} loading={act.isPending}>
-              <Check aria-hidden="true" />
-              {t('fund.expenses.confirm')}
-            </Button>
-          )}
-          {submitted && (actions?.includes('REJECT') ?? isHolder) && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setRejecting(true)}
-              disabled={act.isPending}
-            >
-              <X aria-hidden="true" />
-              {t('fund.expenses.reject')}
-            </Button>
-          )}
-        </div>
+        {submitted && (actions?.includes('REJECT') ?? isHolder) && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setRejecting(true)}
+            disabled={act.isPending}
+          >
+            {t('fund.expenses.reject')}
+          </Button>
+        )}
+        {submitted && !short && (actions?.includes('CONFIRM') ?? isHolder) && (
+          <Button size="sm" onClick={() => run('confirm')} loading={act.isPending}>
+            <Check aria-hidden="true" />
+            {t('fund.expenses.confirm')}
+          </Button>
+        )}
       </div>
       <ReasonDialog
         open={rejecting && submitted && (actions?.includes('REJECT') ?? isHolder)}
@@ -233,6 +239,8 @@ function ExpenseCard({
     </li>
   );
 }
+
+const GROUPS = ['todo', 'waiting', 'paid', 'closed'] as const;
 
 export function ExpenseList({
   tripId,
@@ -255,7 +263,7 @@ export function ExpenseList({
   isHolder: boolean;
   isOwner: boolean;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const pendingDraft = useSyncExternalStore(
     subscribeToExpenseReferences,
     () => expenseReference(recoveryKey)?.draftId ?? null,
@@ -268,53 +276,49 @@ export function ExpenseList({
         body={t('fund.expenses.emptyBody')}
       />
     );
+  const groupOf = (item: Expense): (typeof GROUPS)[number] => {
+    if (item.status === 'CONFIRMED') return 'paid';
+    if (item.status === 'REJECTED' || item.status === 'REVERSED') return 'closed';
+    const actions = item.available_actions;
+    const canAct =
+      item.status === 'DRAFT'
+        ? (actions?.includes('SUBMIT') ?? (item.created_by_user_id === people.me || isOwner))
+        : actions
+          ? actions.includes('CONFIRM') || actions.includes('REJECT')
+          : isHolder;
+    return open && canAct ? 'todo' : 'waiting';
+  };
+  const ordered = newestFirst(expenses);
   return (
-    <div className="grid gap-7">
-      {groupExpensesByDay(expenses, timeZone).map(([day, list]) => {
-        const spent = sum(
-          list.filter((item) => item.status === 'CONFIRMED').map((item) => item.amount),
-        );
-        return (
-          <section key={day} aria-labelledby={`expenses-${day}`}>
-            <div className="mb-4 flex items-center gap-2">
-              <h3
-                id={`expenses-${day}`}
-                className="text-[11px] font-extrabold tracking-[0.12em] text-muted-foreground uppercase"
-              >
-                {formatPlanDay(day, i18n.language, {
-                  weekday: 'short',
-                  day: 'numeric',
-                  month: 'short',
-                  year: 'numeric',
-                })}
-              </h3>
-              <span className="grid h-5 min-w-5 place-items-center rounded-full bg-surface-muted px-1.5 text-[10px] font-bold text-muted-foreground">
-                {list.length}
-              </span>
-              {spent > 0n && (
-                <span className="ml-auto rounded-full bg-surface-muted px-2.5 py-1 text-[11px] font-bold text-ink">
-                  {t('fund.expenses.spent')} <Money value={spent} />
-                </span>
-              )}
-            </div>
-            <ul className="grid gap-4">
-              {list.map((expense) => (
-                <ExpenseCard
-                  members={members}
-                  open={open}
-                  key={expense.id}
-                  pendingSubmit={expense.id === pendingDraft}
-                  tripId={tripId}
-                  expense={expense}
-                  people={people}
-                  isHolder={isHolder}
-                  isOwner={isOwner}
-                />
-              ))}
-            </ul>
-          </section>
-        );
+    // One list for every group: a row that changes group keeps its open dialog and running write.
+    <ul className="-mb-5">
+      {GROUPS.flatMap((group) => {
+        const list = ordered.filter((item) => groupOf(item) === group);
+        if (list.length === 0) return [];
+        return [
+          <li
+            key={group}
+            className="rounded-t-[24px] border border-b-0 border-border bg-surface px-4 pt-4 pb-1 @min-[34rem]/ledger:px-6 [&+li]:before:hidden"
+          >
+            <h3 className="text-lg font-bold text-ink">{t(`fund.expenses.groups.${group}`)}</h3>
+          </li>,
+          ...list.map((expense, index) => (
+            <ExpenseCard
+              key={expense.id}
+              members={members}
+              open={open}
+              pendingSubmit={expense.id === pendingDraft}
+              tripId={tripId}
+              expense={expense}
+              people={people}
+              isHolder={isHolder}
+              isOwner={isOwner}
+              timeZone={timeZone}
+              last={index === list.length - 1}
+            />
+          )),
+        ];
       })}
-    </div>
+    </ul>
   );
 }

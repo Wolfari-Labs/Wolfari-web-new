@@ -1,6 +1,19 @@
 import { activityDate, dayOrder, type Stop } from './itinerary-model';
 import { isApiError } from '@/lib/api/client';
-import { MAX_BBOX_SPAN, type BBox, type Coordinate, type RouteResult } from './plan-repository';
+import {
+  MAX_BBOX_SPAN,
+  type BBox,
+  type Coordinate,
+  type RouteCredit,
+  type RouteResult,
+} from './plan-repository';
+
+/** Everyone the route service credits in its answers, each once. */
+export const routeCredits = (results: (RouteResult | null | undefined)[]): RouteCredit[] => [
+  ...new Map(
+    results.flatMap((result) => result?.credits ?? []).map((credit) => [credit.text, credit]),
+  ).values(),
+];
 
 /** Browsing without a name is limited to two degrees per side. */
 export const tooWide = ([west, south, east, north]: BBox) =>

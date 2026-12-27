@@ -12,6 +12,7 @@ import { createMockWeatherRepository } from '@/features/weather/weather-reposito
 import { createMockCrewRepository } from '@/features/crew/crew-repository.mock';
 import { createMockDresscodeRepository } from '@/features/dresscode/dresscode-repository.mock';
 import type { DresscodeRepository, Proposal, Workflow } from '@/features/dresscode/dresscode-types';
+import { openActivity } from '@/test/itinerary';
 import { tripDates, zonedInstant } from './itinerary-model';
 
 const trip = MOCK_TRIPS[0]!;
@@ -106,8 +107,9 @@ describe('itinerary page', () => {
         resolveWorkflow = resolve;
       }),
     );
-    const user = renderItinerary('?view=days', plan, dresscode);
-    await user.click(await screen.findByRole('button', { name: 'Xoá ' + target.title }));
+    const user = renderItinerary('', plan, dresscode);
+    await openActivity(user, target.title);
+    await user.click(screen.getByRole('button', { name: 'Xoá ' + target.title }));
     const dialog = await screen.findByRole('alertdialog');
     const confirm = within(dialog).getByRole('button', { name: 'Xoá hoạt động' });
     expect(confirm).toBeDisabled();
@@ -122,8 +124,9 @@ describe('itinerary page', () => {
     const plan = createMockPlanRepository();
     const dresscode = createMockDresscodeRepository(createMockTripsRepository(), plan);
     vi.spyOn(dresscode, 'get').mockRejectedValue(new Error('offline'));
-    const user = renderItinerary('?view=days', plan, dresscode);
-    await user.click(await screen.findByRole('button', { name: 'Xoá Ăn sáng mì Quảng gần chợ' }));
+    const user = renderItinerary('', plan, dresscode);
+    await openActivity(user, 'Ăn sáng mì Quảng gần chợ');
+    await user.click(screen.getByRole('button', { name: 'Xoá Ăn sáng mì Quảng gần chợ' }));
     const dialog = await screen.findByRole('alertdialog');
     await within(dialog).findByText(/Chưa kiểm tra được trang phục/);
     expect(within(dialog).getByRole('button', { name: 'Xoá hoạt động' })).toBeEnabled();
@@ -141,8 +144,9 @@ describe('itinerary page', () => {
       { scope_type: 'DAY', activity_id: null, label: 'Màu của ngày' },
     ] as DressCode[];
     vi.spyOn(plan, 'get').mockImplementation(async (id) => ({ ...(await read(id)), dress_codes }));
-    const user = renderItinerary('?view=days', plan);
-    const open = await screen.findByRole('button', { name: 'Xoá ' + target.title });
+    const user = renderItinerary('', plan);
+    await openActivity(user, target.title);
+    const open = screen.getByRole('button', { name: 'Xoá ' + target.title });
     await user.click(open);
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog).toHaveTextContent('Đồng phục của nhóm');
@@ -161,10 +165,11 @@ describe('itinerary page', () => {
 
   it('reports a concurrent change instead of deleting an activity whose confirmation is stale', async () => {
     const plan = createMockPlanRepository();
-    const user = renderItinerary('?view=days', plan);
+    const user = renderItinerary('', plan);
     const current = await plan.get(trip.id);
     const target = current.activities[0]!;
-    await user.click(await screen.findByRole('button', { name: 'Xoá ' + target.title }));
+    await openActivity(user, target.title);
+    await user.click(screen.getByRole('button', { name: 'Xoá ' + target.title }));
     const dialog = await screen.findByRole('alertdialog');
     await plan.updateActivity(trip.id, current.plan_version, target.id, { title: 'Nội dung mới' });
     await user.click(within(dialog).getByRole('button', { name: 'Xoá hoạt động' }));
@@ -175,7 +180,7 @@ describe('itinerary page', () => {
   });
 
   it('shows the route in order with legs, and adds a destination from search', async () => {
-    const user = renderItinerary();
+    const user = renderItinerary('?view=route');
     const route = await screen.findByRole('list', { name: 'Các điểm đến theo thứ tự' });
     const stops = within(route).getAllByRole('listitem');
     expect(stops).toHaveLength(6);
@@ -183,7 +188,6 @@ describe('itinerary page', () => {
     expect(stops[0]).toHaveTextContent('1 hoạt động');
     // Driving legs between consecutive stops.
     expect(await within(stops[1]!).findByText(/km$/)).toBeInTheDocument();
-    expect(screen.getByText('4/4 ngày đã lên kế hoạch')).toBeInTheDocument();
 
     // Suggestions appear while typing; no search button.
     await user.type(screen.getByRole('combobox', { name: 'Tìm điểm đến' }), 'hang mua');
@@ -194,7 +198,7 @@ describe('itinerary page', () => {
   });
 
   it('schedules a place without days straight from the route list', async () => {
-    const user = renderItinerary();
+    const user = renderItinerary('?view=route');
     const route = await screen.findByRole('list', { name: 'Các điểm đến theo thứ tự' });
     await user.type(screen.getByRole('combobox', { name: 'Tìm điểm đến' }), 'hang mua');
     await user.click(await screen.findByRole('option', { name: 'Thêm Hang Múa vào lộ trình' }));
@@ -202,17 +206,18 @@ describe('itinerary page', () => {
     await user.click(await within(route).findByRole('button', { name: 'Xếp Hang Múa vào ngày' }));
     await user.click(await screen.findByRole('menuitem', { name: /^Ngày 2/ }));
 
-    // The day view opens that day's form with the place already picked.
+    // The day view opens on that day, with its form open and the place already picked.
     const form = await screen.findByRole('form', { name: 'Thêm hoạt động cho ngày 2026-12-21' });
-    const place = within(form).getByRole('combobox', { name: 'Địa điểm' });
+    expect(await screen.findByRole('heading', { name: 'Thứ Hai, 21/12' })).toBeInTheDocument();
+    const place = within(form).getByRole('combobox', { name: 'Ở đâu?' });
     expect((place as HTMLSelectElement).selectedOptions[0]).toHaveTextContent('Hang Múa');
     await user.type(within(form).getByRole('textbox'), 'Leo Hang Múa');
-    await user.click(within(form).getByRole('button', { name: 'Thêm' }));
+    await user.click(within(form).getByRole('button', { name: 'Lưu hoạt động' }));
     expect(await screen.findByText('Leo Hang Múa')).toBeInTheDocument();
   });
 
   it('reorders the route: drag handles for editors, and move up or down from the menu', async () => {
-    const user = renderItinerary();
+    const user = renderItinerary('?view=route');
     const route = await screen.findByRole('list', { name: 'Các điểm đến theo thứ tự' });
     const names = () =>
       within(route)
@@ -231,38 +236,76 @@ describe('itinerary page', () => {
     expect(names().slice(0, 2)).toEqual([second, first]);
   });
 
-  it('plans day by day: adds, completes and deletes an activity', async () => {
-    const user = renderItinerary('?view=days');
-    const day = await screen.findByRole('listitem', { name: /20 tháng 12/i });
-    expect(within(day).getByText('Ăn sáng mì Quảng gần chợ')).toBeInTheDocument();
-    // Editors can drag an activity by its handle (to reorder, or onto another day).
+  it('plans a day: adds, completes and deletes an activity', async () => {
+    const user = renderItinerary();
+    // Without a day in the address, a trip that is not running opens on its first day.
+    expect(await screen.findByRole('heading', { name: 'Chủ Nhật, 20/12' })).toBeInTheDocument();
+    const list = screen.getByRole('list', { name: 'Hoạt động trong ngày' });
+    expect(within(list).getByText('Ăn sáng mì Quảng gần chợ')).toBeInTheDocument();
+    // Editors can drag an activity by its handle, to another time or onto another day.
     expect(
-      within(day).getByRole('button', { name: 'Kéo để sắp xếp Ăn sáng mì Quảng gần chợ' }),
+      within(list).getByRole('button', {
+        name: 'Kéo để đổi giờ hoặc đổi ngày: Ăn sáng mì Quảng gần chợ',
+      }),
     ).toBeEnabled();
 
-    await user.click(within(day).getByRole('button', { name: 'Thêm hoạt động' }));
-    await user.type(within(day).getByRole('textbox', { name: 'Tên hoạt động' }), 'Cà phê muối');
-    await user.click(within(day).getByRole('button', { name: 'Thêm' }));
-    expect(await within(day).findByText('Cà phê muối')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Thêm hoạt động' }));
+    await user.type(screen.getByRole('textbox', { name: 'Cả nhóm làm gì?' }), 'Cà phê muối');
+    await user.click(screen.getByRole('button', { name: 'Lưu hoạt động' }));
+    const row = await openActivity(user, 'Cà phê muối');
+    expect(within(row).getByText('Lúc rảnh')).toBeInTheDocument();
 
-    const done = within(day).getByRole('checkbox', { name: 'Đánh dấu xong: Cà phê muối' });
-    await user.click(done);
+    await user.click(within(row).getByRole('checkbox', { name: 'Đánh dấu xong: Cà phê muối' }));
     expect(
-      await within(day).findByRole('checkbox', {
+      await within(row).findByRole('checkbox', {
         name: 'Đánh dấu xong: Cà phê muối',
         checked: true,
       }),
     ).toBeInTheDocument();
 
-    await user.click(within(day).getByRole('button', { name: 'Xoá Cà phê muối' }));
+    await user.click(within(row).getByRole('button', { name: 'Xoá Cà phê muối' }));
     const dialog = await screen.findByRole('alertdialog', { name: /Xoá hoạt động “Cà phê muối”/ });
     expect(dialog).toHaveTextContent('2026-12-20');
     await user.keyboard('{Escape}');
-    expect(within(day).getByText('Cà phê muối')).toBeInTheDocument();
-    await user.click(within(day).getByRole('button', { name: 'Xoá Cà phê muối' }));
+    expect(within(list).getByText('Cà phê muối')).toBeInTheDocument();
+    await user.click(within(row).getByRole('button', { name: 'Xoá Cà phê muối' }));
     await user.click(
       within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Xoá hoạt động' }),
     );
-    await expect.poll(() => within(day).queryByText('Cà phê muối')).toBeNull();
+    await expect.poll(() => within(list).queryByText('Cà phê muối')).toBeNull();
+  });
+
+  it('moves between one day, the whole trip and the list of places, and keeps it in the address', async () => {
+    const user = renderItinerary();
+    const days = await screen.findByRole('group', { name: 'Chọn ngày' });
+    await user.click(within(days).getByRole('button', { name: 'Thứ Ba, 22/12' }));
+    expect(await screen.findByRole('heading', { name: 'Thứ Ba, 22/12' })).toBeInTheDocument();
+    expect(window.location.search).toBe('?day=2026-12-22');
+    expect(within(days).getByRole('button', { name: 'Thứ Ba, 22/12' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Cả chuyến' }));
+    expect(await screen.findByRole('heading', { name: 'Cả chuyến' })).toBeInTheDocument();
+    const monday = screen.getByRole('listitem', { name: 'Thứ Hai, 21/12' });
+    expect(within(monday).getByText('Tắm biển sớm')).toBeInTheDocument();
+    // Any day can take a new activity from here.
+    await user.click(screen.getByRole('button', { name: 'Thêm hoạt động' }));
+    await user.type(screen.getByRole('textbox', { name: 'Cả nhóm làm gì?' }), 'Mua mắm nêm');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Ngày nào?' }), '2026-12-21');
+    await user.click(screen.getByRole('button', { name: 'Lưu hoạt động' }));
+    expect(await within(monday).findByText('Mua mắm nêm')).toBeInTheDocument();
+    // An activity opens in its own day.
+    await user.click(within(monday).getByText('Tắm biển sớm'));
+    expect(await screen.findByRole('heading', { name: 'Thứ Hai, 21/12' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Sửa Tắm biển sớm' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Tuỳ chọn lịch trình' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Danh sách các nơi' }));
+    expect(
+      await screen.findByRole('list', { name: 'Các điểm đến theo thứ tự' }),
+    ).toBeInTheDocument();
+    expect(window.location.search).toContain('view=route');
   });
 });
