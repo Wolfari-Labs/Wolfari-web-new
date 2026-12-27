@@ -275,7 +275,7 @@ function ItemIdentity({
           </span>
         )}
         {eyebrow && !activityTitle && (
-          <span className="text-[10px] leading-snug font-semibold tracking-wide text-primary uppercase">
+          <span className="text-[11px] leading-snug font-semibold tracking-wide text-primary uppercase">
             {eyebrow}
           </span>
         )}

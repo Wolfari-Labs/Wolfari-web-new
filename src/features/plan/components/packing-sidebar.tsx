@@ -15,7 +15,7 @@ function Bar({ share, className }: { share: number; className?: string }) {
   return (
     <span className="block h-1.5 overflow-hidden rounded-full bg-surface-sunken">
       <span
-        className={cn('block h-full rounded-full transition-[width]', className)}
+        className={cn('fill-in block h-full rounded-full transition-[width]', className)}
         style={{ width: `${Math.round(share * 100)}%` }}
       />
     </span>
@@ -126,7 +126,7 @@ export function PackingSidebar({
             return (
               <li key={member.id} className="flex items-center gap-3 text-[15px]">
                 <span aria-hidden="true">
-                  <Avatar name={name} size="sm" className="size-7 text-[10px] ring-0" />
+                  <Avatar name={name} size="sm" className="size-7 text-[11px] ring-0" />
                 </span>
                 <span className="min-w-0 flex-1 truncate font-medium text-ink">
                   {me ? t('packing.summary.you') : name}
