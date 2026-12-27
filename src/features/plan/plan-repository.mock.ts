@@ -19,7 +19,7 @@ import type {
   DressCodeInput,
   Location,
   PackingItem,
-  PinInput,
+  NewPin,
   Plan,
   PlaceResult,
   PlanRepository,
@@ -552,7 +552,14 @@ export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanReposi
   function newPacking(
     tripId: string,
     next: number,
-    fields: { name: string; quantity: string; category: string | null; dueAt?: string | null },
+    fields: {
+      name: string;
+      quantity: string;
+      unit?: string | null;
+      note?: string | null;
+      category: string | null;
+      dueAt?: string | null;
+    },
     source: PackingItem['source'],
     assignedMemberId: string | null = null,
   ): PackingItem {
@@ -561,8 +568,8 @@ export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanReposi
       trip_id: tripId,
       name: fields.name.trim(),
       quantity: fields.quantity,
-      unit: null,
-      note: null,
+      unit: fields.unit ?? null,
+      note: fields.note ?? null,
       category: fields.category,
       due_at: fields.dueAt ?? null,
       assigned_member_id: assignedMemberId,
@@ -692,11 +699,13 @@ export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanReposi
       };
     },
     async createActivity(tripId, version, input) {
+      // As on the server: a timed activity takes its day from its start.
+      if (input.startsAt && input.scheduledDate) throw invalid();
       const created: Activity = {
         id: nextId('60000000'),
         trip_id: tripId,
         title: input.title.trim(),
-        description: null,
+        description: input.description?.trim() || null,
         public_description: null,
         activity_type: input.activityType,
         scheduled_date: input.scheduledDate,
@@ -876,9 +885,14 @@ export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanReposi
         ],
       }));
     },
-    async createPin(tripId, version, input: PinInput) {
+    async createPin(tripId, version, input: NewPin) {
       requireEditor(tripId);
-      if (!input.name.trim() || !LATITUDE.test(input.latitude) || !LONGITUDE.test(input.longitude))
+      const located = input.latitude !== null || input.longitude !== null;
+      if (
+        !input.name.trim() ||
+        (located &&
+          (!LATITUDE.test(input.latitude ?? '') || !LONGITUDE.test(input.longitude ?? '')))
+      )
         throw invalid();
       let created: Location | undefined;
       write(tripId, version, (plan, next) => {
@@ -1047,6 +1061,7 @@ export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanReposi
             text: 'OpenStreetMap (dữ liệu mô phỏng)',
             url: 'https://www.openstreetmap.org/copyright',
           },
+          { text: 'Góp ý sửa bản đồ', url: 'https://www.openstreetmap.org/fixthemap' },
         ],
         stale: false,
         carEstimate: mode === 'DRIVING',
