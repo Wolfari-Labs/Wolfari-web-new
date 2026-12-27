@@ -1,9 +1,9 @@
 import { useEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRepositories } from '@/app/repositories';
-import { Button } from '@/components/ui/button';
 import { requireVerifiedEmail } from '@/lib/config';
-import { EmailVerificationPanel } from './email-verification';
+import { TextAction } from './auth-fields';
+import { EmailVerificationCard } from './email-verification';
 import { useSession } from './session';
 
 /** Keep the requested URL mounted while the person verifies. No business queries run yet. */
@@ -35,16 +35,17 @@ export function VerificationGate({ children }: { children: ReactNode }) {
 
   if (!waiting) return children;
   return (
-    <div className="mx-auto grid min-h-[75dvh] max-w-2xl content-center gap-4 px-4 py-8">
-      <EmailVerificationPanel />
-      <div className="flex justify-end gap-3">
-        <Button variant="outline" onClick={() => window.location.reload()}>
-          {t('common.retry')}
-        </Button>
-        <Button variant="ghost" onClick={() => void logout().catch(() => undefined)}>
-          {t('nav.logout')}
-        </Button>
-      </div>
+    <div className="mx-auto grid min-h-[75dvh] max-w-[35rem] content-center px-4 py-8">
+      <EmailVerificationCard
+        footer={
+          <>
+            <TextAction onClick={() => window.location.reload()}>{t('common.retry')}</TextAction>
+            <TextAction onClick={() => void logout().catch(() => undefined)}>
+              {t('nav.logout')}
+            </TextAction>
+          </>
+        }
+      />
     </div>
   );
 }

@@ -1,10 +1,9 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
-import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { useState, type FormEvent, type ReactNode, type Ref } from 'react';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Dialog as DialogPrimitive } from 'radix-ui';
-import { Plane, type LucideIcon } from 'lucide-react';
-import { Mail, Route, UserRound, Wallet } from '@/components/brand/icons';
-import { WolfMark } from '@/components/brand/logo';
+import { ChevronRight, Plane, type LucideIcon } from 'lucide-react';
+import { Mail, Route, Ticket, UserRound, Wallet } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { errorMessageKey } from '@/components/ui/states';
 import { Photo, type ImageName } from '@/features/landing/media';
@@ -18,6 +17,7 @@ import { RegistrationCodeStep, VerifyEmailContent } from './email-verification';
 import { PasswordResetContent } from './password-reset';
 import { safeNext, useSession } from './session';
 import { beginGoogleOAuth, googleOAuthEnabled } from './google-oauth';
+import { useGlide } from './use-glide';
 
 /**
  * Log in / sign up / password reset / email verification dialog over the current public page,
@@ -30,7 +30,11 @@ export function AuthDialog() {
   const { state } = useLocation();
   const resetToken = readResetToken(state);
   const verifyToken = readVerifyToken(state);
-  const mode = authMode(params.get('auth'));
+  const urlMode = authMode(params.get('auth'));
+  // The router updates the page behind first, which is a visible wait: show the new step at once.
+  const [switching, setSwitching] = useState<{ from: AuthMode; to: AuthMode } | null>(null);
+  if (switching && urlMode !== switching.from) setSwitching(null);
+  const mode = switching && urlMode === switching.from ? switching.to : urlMode;
   const { profile } = useSession();
   const [email, setEmail] = useState(() => (mode === 'forgot' ? (profile?.email ?? '') : ''));
   const update = (change: (next: URLSearchParams) => void) => {
@@ -43,41 +47,49 @@ export function AuthDialog() {
       next.delete('auth');
       next.delete('next');
     });
-  const switchTo = (target: AuthMode) => update((next) => next.set('auth', target));
+  const switchTo = (target: AuthMode) => {
+    if (urlMode && urlMode !== target) setSwitching({ from: urlMode, to: target });
+    update((next) => next.set('auth', target));
+  };
   return (
     <DialogPrimitive.Root open={mode !== null} onOpenChange={(open) => !open && close()}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[#0f3a45]/50 backdrop-blur-sm motion-safe:animate-fade-in" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[#0f3a45]/50 motion-safe:animate-fade-in" />
         <DialogPrimitive.Content
           aria-describedby={undefined}
           className="fixed inset-x-0 bottom-0 z-50 max-h-[94dvh] overflow-y-auto rounded-t-[2rem] bg-surface shadow-pop outline-none motion-safe:animate-pop-in sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-[min(calc(100vw-2rem),64rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[2rem] md:grid md:grid-cols-[0.9fr_1.1fr]"
         >
-          {(mode === 'forgot' || mode === 'reset') && (
-            <AuthPanel mode={mode}>
-              <PasswordResetContent
-                key={mode}
-                mode={mode}
-                token={resetToken}
-                email={email}
-                onEmailChange={setEmail}
-                onSwitch={switchTo}
-              />
-            </AuthPanel>
-          )}
-          {mode === 'verify' && (
-            <AuthPanel mode={mode}>
-              <VerifyEmailContent token={verifyToken} onSwitch={switchTo} />
-            </AuthPanel>
-          )}
-          {(mode === 'login' || mode === 'register') && (
-            <AuthContent
-              key={mode}
-              mode={mode}
-              next={safeNext(params.get('next'))}
-              email={email}
-              onEmailChange={setEmail}
-              onSwitch={switchTo}
-            />
+          {mode && (
+            <>
+              {/* One showcase for every step, so its photo can cross-fade. */}
+              <Showcase mode={mode} />
+              {(mode === 'forgot' || mode === 'reset') && (
+                <AuthPanel>
+                  <PasswordResetContent
+                    key={mode}
+                    mode={mode}
+                    token={resetToken}
+                    email={email}
+                    onEmailChange={setEmail}
+                    onSwitch={switchTo}
+                  />
+                </AuthPanel>
+              )}
+              {mode === 'verify' && (
+                <AuthPanel>
+                  <VerifyEmailContent token={verifyToken} onSwitch={switchTo} />
+                </AuthPanel>
+              )}
+              {(mode === 'login' || mode === 'register') && (
+                <AuthContent
+                  mode={mode}
+                  next={safeNext(params.get('next'))}
+                  email={email}
+                  onEmailChange={setEmail}
+                  onSwitch={switchTo}
+                />
+              )}
+            </>
           )}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
@@ -85,13 +97,23 @@ export function AuthDialog() {
   );
 }
 
-/** Destination photo on the left (larger screens), the step's content on the right. */
-function AuthPanel({ mode, children }: { mode: AuthMode; children: ReactNode }) {
+/** The step's content, centred beside the showcase on larger screens. */
+function AuthPanel({
+  panelRef,
+  className,
+  children,
+}: {
+  panelRef?: Ref<HTMLDivElement>;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
-    <>
-      <Showcase mode={mode} />
-      <div className="relative px-5 pt-7 pb-6 sm:px-11 sm:pt-9 sm:pb-8">{children}</div>
-    </>
+    <div
+      ref={panelRef}
+      className={cn('relative px-5 pt-7 pb-6 sm:px-11 sm:pt-9 sm:pb-8', className)}
+    >
+      <div>{children}</div>
+    </div>
   );
 }
 
@@ -108,6 +130,13 @@ function readVerifyToken(state: unknown): string | null {
   const { verifyToken } = state;
   return typeof verifyToken === 'string' && verifyToken ? verifyToken : null;
 }
+
+/**
+ * Log in has one field less than sign up but a "forgot password" line: these gaps make up the
+ * difference, so the dialog keeps its height when the two swap.
+ */
+const LOGIN_GAPS = { heading: 'mb-3.5', swap: 'mt-5', code: 'mt-7' };
+const REGISTER_GAPS = { heading: '', swap: 'mt-2.5', code: 'mt-3.5' };
 
 type Errors = { fullName?: string; email?: string; password?: string; form?: string };
 
@@ -126,7 +155,7 @@ function AuthContent({
 }) {
   const { t } = useTranslation();
   const { login, register, status } = useSession();
-  const { state } = useLocation();
+  const { pathname, state } = useLocation();
   const demoLogin = useRepositories().auth.demo?.login;
   const navigate = useNavigate();
   const [fullName, setFullName] = useState('');
@@ -154,6 +183,17 @@ function AuthContent({
   // Registration (or logging in to an unverified account) continues with the emailed code.
   const [verifying, setVerifying] = useState(false);
   const isLogin = mode === 'login';
+  const gaps = isLogin ? LOGIN_GAPS : REGISTER_GAPS;
+  const panel = useGlide<HTMLDivElement>(mode);
+  // Both forms stay mounted as one so the shared fields can slide; everything but the email resets.
+  const [shownMode, setShownMode] = useState(mode);
+  if (shownMode !== mode) {
+    setShownMode(mode);
+    setPassword('');
+    setErrors({});
+    setPending(false);
+    setVerifying(false);
+  }
 
   if (status === 'authenticated' && !pending) return <Navigate to={next} replace />;
 
@@ -201,17 +241,18 @@ function AuthContent({
 
   if (verifying)
     return (
-      <AuthPanel mode={mode}>
+      <AuthPanel>
         <RegistrationCodeStep email={email.trim()} password={password} onSwitch={onSwitch} />
       </AuthPanel>
     );
 
   return (
-    <AuthPanel mode={mode}>
+    <AuthPanel panelRef={panel} className="md:grid md:min-h-[39rem] md:content-center">
       <AuthHeading
         title={t(isLogin ? 'auth.loginTitle' : 'auth.registerTitle')}
-        accent={t(isLogin ? 'auth.loginAccent' : 'auth.registerAccent')}
+        body={t(isLogin ? 'auth.loginBody' : 'auth.free')}
       />
+      <div className={gaps.heading} />
       {googleOAuthEnabled() && !demoLogin && (
         <GoogleSignIn
           disabled={pending || status === 'loading'}
@@ -233,53 +274,61 @@ function AuthContent({
       >
         {errors.form && <FormAlert>{errors.form}</FormAlert>}
         {!isLogin && (
-          <AuthField
-            icon={UserRound}
-            label={t('auth.fullName')}
-            error={errors.fullName}
-            autoComplete="name"
-            maxLength={150}
-            value={fullName}
-            onChange={(event) => setFullName(event.target.value)}
-          />
+          <div data-glide>
+            <AuthField
+              icon={UserRound}
+              label={t('auth.fullName')}
+              error={errors.fullName}
+              autoComplete="name"
+              maxLength={150}
+              value={fullName}
+              onChange={(event) => setFullName(event.target.value)}
+            />
+          </div>
         )}
-        <AuthField
-          icon={Mail}
-          label={t('auth.email')}
-          error={errors.email}
-          type="email"
-          autoComplete="email"
-          value={email}
-          onChange={(event) => onEmailChange(event.target.value)}
-        />
-        <PasswordField
-          error={errors.password}
-          hint={isLogin ? undefined : t('auth.passwordHint')}
-          autoComplete={isLogin ? 'current-password' : 'new-password'}
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-        />
+        <div data-glide>
+          <AuthField
+            icon={Mail}
+            label={t('auth.email')}
+            error={errors.email}
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(event) => onEmailChange(event.target.value)}
+          />
+        </div>
+        <div data-glide>
+          <PasswordField
+            error={errors.password}
+            suffix={isLogin ? undefined : t('auth.passwordHint')}
+            autoComplete={isLogin ? 'current-password' : 'new-password'}
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </div>
         {isLogin && (
           <TextAction
+            data-glide
             onClick={() => onSwitch('forgot')}
-            className="min-h-9 justify-self-end px-2 text-sm"
+            className={cn(QUIET_ACTION, '-my-1 min-h-9 justify-self-end text-sm')}
           >
             {t('auth.forgotLink')}
           </TextAction>
         )}
-        <Button
-          type="submit"
-          size="lg"
-          disabled={status === 'loading'}
-          loading={pending}
-          className="mt-2 min-h-14 w-full rounded-full text-base"
-        >
-          {t(isLogin ? 'auth.submitLogin' : 'auth.submitRegister')}
-        </Button>
+        <div data-glide className="mt-1">
+          <Button
+            type="submit"
+            size="lg"
+            disabled={status === 'loading'}
+            loading={pending}
+            className="min-h-14 w-full rounded-full text-base"
+          >
+            <span key={mode} className="motion-safe:animate-fade-in">
+              {t(isLogin ? 'auth.submitLogin' : 'auth.submitRegister')}
+            </span>
+          </Button>
+        </div>
       </form>
-      {!isLogin && (
-        <p className="mt-3 text-center text-sm text-muted-foreground">{t('auth.free')}</p>
-      )}
       {__WOLFARI_DEMO__ && isLogin && config.dataMode === 'mock' && demoLogin && (
         <p className="mt-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-2xl bg-sun-soft px-4 py-2.5 text-center text-sm text-sun-soft-foreground">
           {t('auth.demoHint', demoLogin)}
@@ -296,16 +345,54 @@ function AuthContent({
           </button>
         </p>
       )}
-      <p className="mt-5 text-center text-muted-foreground">
-        {t(isLogin ? 'auth.noAccount' : 'auth.haveAccount')}{' '}
-        <TextAction onClick={() => onSwitch(isLogin ? 'register' : 'login')}>
-          {t(isLogin ? 'nav.register' : 'nav.login')}
+      <p
+        data-glide
+        className={cn(
+          'flex flex-wrap items-center justify-center text-muted-foreground',
+          gaps.swap,
+        )}
+      >
+        <span key={mode} className="motion-safe:animate-fade-in">
+          {t(isLogin ? 'auth.noAccount' : 'auth.haveAccount')}
+        </span>
+        <TextAction
+          disabled={pending}
+          onClick={() => onSwitch(isLogin ? 'register' : 'login')}
+          className={QUIET_ACTION}
+        >
+          <span key={mode} className="motion-safe:animate-fade-in">
+            {t(isLogin ? 'auth.submitRegister' : 'nav.login')}
+          </span>
         </TextAction>
       </p>
-      <AppTeaser />
+      {!pathname.startsWith('/invitations') && (
+        <Link
+          to="/invitations"
+          data-glide
+          className={cn(
+            'group flex items-center gap-3.5 rounded-[1.25rem] bg-primary-soft py-3 pr-4 pl-3 transition-shadow hover:ring-[1.5px] hover:ring-primary',
+            gaps.code,
+          )}
+        >
+          <span className="grid size-12 shrink-0 place-items-center rounded-[0.875rem] bg-surface text-primary">
+            <Ticket className="size-6.5" aria-hidden="true" />
+          </span>
+          <span className="grid min-w-0 flex-1">
+            <span className="font-bold text-ink">{t('auth.haveCode')}</span>
+            <span className="text-sm text-muted-foreground">{t('auth.codeHint')}</span>
+          </span>
+          <ChevronRight
+            className="size-5 shrink-0 text-primary transition-transform group-hover:translate-x-0.5"
+            aria-hidden="true"
+          />
+        </Link>
+      )}
     </AuthPanel>
   );
 }
+
+/** Text actions in log in and sign up: green words, no underline. */
+const QUIET_ACTION = 'rounded-lg px-2 text-primary no-underline hover:bg-primary-soft';
 
 function GoogleSignIn({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
   const { t } = useTranslation();
@@ -353,18 +440,20 @@ function GoogleMark({ className }: { className?: string }) {
   );
 }
 
-const SHOWCASE: Record<AuthMode, { image: ImageName; place: 'hoian' | 'halong' }> = {
-  register: { image: 'hoian', place: 'hoian' },
-  login: { image: 'halong', place: 'halong' },
-  forgot: { image: 'halong', place: 'halong' },
-  reset: { image: 'halong', place: 'halong' },
-  verify: { image: 'hoian', place: 'hoian' },
+const PLACES = ['hoian', 'halong'] as const satisfies readonly ImageName[];
+
+const SHOWCASE: Record<AuthMode, (typeof PLACES)[number]> = {
+  register: 'hoian',
+  login: 'halong',
+  forgot: 'halong',
+  reset: 'halong',
+  verify: 'hoian',
 };
 
 /** Left half on larger screens: a destination photo in an organic frame with floating feature tiles. */
 function Showcase({ mode }: { mode: AuthMode }) {
   const { t } = useTranslation();
-  const { image, place } = SHOWCASE[mode];
+  const shown = SHOWCASE[mode];
   return (
     <div
       aria-hidden="true"
@@ -378,22 +467,42 @@ function Showcase({ mode }: { mode: AuthMode }) {
       </span>
       <div className="relative">
         <div
-          className="aspect-[0.88] w-[17rem] overflow-hidden shadow-pop"
+          className="relative aspect-[0.88] w-[17rem] overflow-hidden shadow-pop"
           style={{ borderRadius: '58% 42% 52% 48% / 50% 46% 54% 50%' }}
         >
-          <Photo name={image} sizes="272px" eager className="size-full" />
+          {PLACES.map((place) => (
+            <Photo
+              key={place}
+              name={place}
+              sizes="272px"
+              className={cn(
+                'absolute inset-0 size-full transition-opacity duration-500 ease-out motion-reduce:transition-none',
+                place !== shown && 'opacity-0',
+              )}
+            />
+          ))}
         </div>
         <FloatingTile icon={Route} className="top-10 -left-9 -rotate-6" />
         <FloatingTile icon={Plane} className="-top-3 right-2 rotate-6" />
         <FloatingTile icon={Wallet} className="-right-8 bottom-10 rotate-3" />
       </div>
-      <p className="flex items-center gap-3">
-        <VietnamFlag className="size-9 rounded-full shadow-card ring-2 ring-surface" />
-        <span className="text-xl font-extrabold text-ink">
-          {t(`landing.destinations.items.${place}.name`)}
-        </span>
-        <span className="text-muted-foreground">{t('auth.country')}</span>
-      </p>
+      <div className="grid justify-items-center">
+        {PLACES.map((place) => (
+          <p
+            key={place}
+            className={cn(
+              'col-start-1 row-start-1 flex items-center gap-3 transition-opacity duration-300 motion-reduce:transition-none',
+              place !== shown && 'opacity-0',
+            )}
+          >
+            <VietnamFlag className="size-9 rounded-full shadow-card ring-2 ring-surface" />
+            <span className="text-xl font-extrabold text-ink">
+              {t(`landing.destinations.items.${place}.name`)}
+            </span>
+            <span className="text-muted-foreground">{t('auth.country')}</span>
+          </p>
+        ))}
+      </div>
     </div>
   );
 }
@@ -408,29 +517,6 @@ function FloatingTile({ icon: Icon, className }: { icon: LucideIcon; className?:
     >
       <Icon className="size-7" />
     </span>
-  );
-}
-
-function AppTeaser() {
-  const { t } = useTranslation();
-  return (
-    <div className="mt-5 flex items-center gap-4 rounded-3xl bg-primary-soft px-5 py-4">
-      <WolfMark className="size-12 shrink-0 rounded-2xl" />
-      <div className="min-w-0">
-        <p className="font-extrabold text-ink">{t('auth.appTitle')}</p>
-        <p className="font-serif text-lg leading-snug text-primary italic">{t('auth.appAccent')}</p>
-      </div>
-      <span className="ml-auto hidden shrink-0 gap-1.5 sm:flex">
-        {['iOS', 'Android'].map((platform) => (
-          <span
-            key={platform}
-            className="rounded-full bg-surface px-2.5 py-1 text-xs font-bold text-ink"
-          >
-            {platform}
-          </span>
-        ))}
-      </span>
-    </div>
   );
 }
 

@@ -50,7 +50,7 @@ describe('sample itineraries', () => {
     expect(panel.getByText('Ngày 3')).toBeVisible();
     expect(panel.getByText('Đón sáng ở đồi chè Cầu Đất')).toBeVisible();
     await user.click(panel.getByRole('link', { name: 'Dùng lịch trình này' }));
-    const signup = within(await screen.findByRole('dialog', { name: /Tạo tài khoản miễn phí/ }));
+    const signup = within(await screen.findByRole('dialog', { name: 'Tạo tài khoản' }));
     await user.click(signup.getByRole('button', { name: 'Đăng nhập' }));
     const login = within(await screen.findByRole('dialog', { name: /Chào mừng trở lại/ }));
     await user.type(login.getByLabelText('Email'), MOCK_LOGIN.email);

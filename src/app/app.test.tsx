@@ -76,7 +76,7 @@ describe('app shell', () => {
     );
     if (!start) throw new Error('Missing sign-up link');
     await user.click(start);
-    const dialog = await screen.findByRole('dialog', { name: /Tạo tài khoản miễn phí/ });
+    const dialog = await screen.findByRole('dialog', { name: 'Tạo tài khoản' });
     expect(window.location.pathname).toBe('/');
     expect(within(dialog).queryByRole('button', { name: 'Tiếp tục với Google' })).toBeNull();
 

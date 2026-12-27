@@ -1,15 +1,16 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useMutation } from '@tanstack/react-query';
-import { FlaskConical, KeyRound, MailCheck, MailWarning, ShieldCheck, X } from 'lucide-react';
+import { Check, FlaskConical, MailCheck, MailWarning, ShieldCheck, X } from 'lucide-react';
 import { TriangleAlert } from '@/components/brand/icons';
 import { useRepositories } from '@/app/repositories';
 import { Button } from '@/components/ui/button';
-import { Field, Input } from '@/components/ui/input';
+import { CodeField, type CodeFault } from '@/components/ui/code-field';
 import { errorMessageKey } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
 import { isApiError } from '@/lib/api/client';
+import { EMAIL_CODE } from '@/lib/code-entry';
 import { config } from '@/lib/config';
 import { cn } from '@/lib/utils';
 import type { EmailConfirmation } from './auth-repository';
@@ -20,8 +21,9 @@ import { invitationReturnPath } from '@/features/crew/invitation-link';
 
 /** The Gateway sends five verification emails per hour; a pause between resends keeps clear of it. */
 const RESEND_COOLDOWN_SECONDS = 60;
-const CODE_PATTERN = /^\d{6}$/;
 const HIDDEN_KEY = 'wolfari.verifyBanner.hidden';
+/** Logging in closes the dialog at once; the cells need a moment to turn green first. */
+const RUNWAY_MS = 500;
 
 /**
  * Sends a new verification email, then counts down before it can be sent again. With `email`
@@ -64,9 +66,12 @@ function resendError(error: unknown) {
 
 function ResendButton({
   resend,
+  onSent,
   className,
 }: {
   resend: ReturnType<typeof useResendVerification>;
+  /** The code typed so far belongs to the older email. */
+  onSent?: () => void;
   className?: string;
 }) {
   const { t } = useTranslation();
@@ -77,13 +82,26 @@ function ResendButton({
       className={className}
       loading={resend.isPending}
       disabled={resend.cooldown > 0}
-      onClick={() => resend.mutate()}
+      onClick={() => resend.mutate(undefined, { onSuccess: onSent })}
     >
       {resend.cooldown > 0
         ? t('tripAccount.verify.resendIn', { seconds: resend.cooldown })
         : t('tripAccount.verify.resend')}
     </Button>
   );
+}
+
+/** What went wrong with a code: something to fix in the cells, or a message for the whole form. */
+function codeProblem(error: unknown) {
+  if (isApiError(error) && error.status === 400)
+    return { inCells: true, message: 'tripAccount.verify.badCode' as const };
+  return {
+    inCells: false,
+    message:
+      isApiError(error) && error.status === 429
+        ? ('tripAccount.verify.waitCode' as const)
+        : errorMessageKey(error),
+  };
 }
 
 function ResendStatus({
@@ -217,6 +235,71 @@ export function EmailVerificationDemo() {
   return profile?.email_verified_at ? <DemoVerificationToggle verified /> : null;
 }
 
+/** The code form for someone signed in, in account settings and at the door of the app. */
+function VerificationForm({ email, wide = false }: { email: string; wide?: boolean }) {
+  const { t } = useTranslation();
+  const resend = useResendVerification();
+  const confirm = useConfirmEmail();
+  const [code, setCode] = useState('');
+  const [fault, setFault] = useState<CodeFault | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  function edit(next: string) {
+    setCode(next);
+    setFault(null);
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    setProblem(null);
+    if (code.length < EMAIL_CODE.length)
+      return setFault({ text: t('tripAccount.verify.codeFormat'), at: code.length });
+    setFault(null);
+    confirm.mutate(
+      { email, code },
+      {
+        onSuccess: () => {
+          edit('');
+          toast({ title: t('tripAccount.verify.done'), tone: 'success' });
+        },
+        onError: (failure) => {
+          const { inCells, message } = codeProblem(failure);
+          if (inCells) setFault({ text: t(message) });
+          else setProblem(t(message));
+        },
+      },
+    );
+  }
+
+  return (
+    <>
+      <form noValidate onSubmit={submit} className={cn('grid gap-4', !wide && 'max-w-md')}>
+        {problem && <FormAlert>{problem}</FormAlert>}
+        <CodeField
+          label={t('tripAccount.verify.code')}
+          kind={EMAIL_CODE}
+          value={code}
+          onChange={edit}
+          fault={fault}
+        />
+        <Button
+          type="submit"
+          loading={confirm.isPending}
+          className={cn(wide ? 'min-h-14 w-full text-base' : 'justify-self-start')}
+        >
+          {t('tripAccount.verify.submit')}
+        </Button>
+      </form>
+      <p className="text-sm text-muted-foreground">{t('tripAccount.verify.codeValidity')}</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <ResendButton resend={resend} onSent={() => edit('')} />
+        <ResendStatus resend={resend} email={email} />
+      </div>
+      <DemoVerificationToggle verified={false} />
+    </>
+  );
+}
+
 /**
  * Settings → Profile: type the 6-digit code from the verification email, or send a new email.
  * Renders nothing once verified.
@@ -224,38 +307,7 @@ export function EmailVerificationDemo() {
 export function EmailVerificationPanel() {
   const { t } = useTranslation();
   const { profile } = useSession();
-  const resend = useResendVerification();
-  const confirm = useConfirmEmail();
-  const [code, setCode] = useState('');
-  const [error, setError] = useState<string | null>(null);
   if (!profile || profile.email_verified_at) return null;
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!profile) return;
-    if (!CODE_PATTERN.test(code)) return setError(t('tripAccount.verify.codeFormat'));
-    setError(null);
-    confirm.mutate(
-      { email: profile.email, code },
-      {
-        onSuccess: () => {
-          setCode('');
-          toast({ title: t('tripAccount.verify.done'), tone: 'success' });
-        },
-        onError: (failure) =>
-          setError(
-            t(
-              isApiError(failure) && failure.status === 400
-                ? 'tripAccount.verify.badCode'
-                : isApiError(failure) && failure.status === 429
-                  ? 'tripAccount.verify.waitCode'
-                  : errorMessageKey(failure),
-            ),
-          ),
-      },
-    );
-  }
-
   return (
     <section
       id="verify-email"
@@ -276,35 +328,39 @@ export function EmailVerificationPanel() {
         </div>
       </header>
       <div className="grid gap-4 p-5 sm:p-6">
-        <form noValidate onSubmit={submit} className="flex flex-wrap items-start gap-x-3 gap-y-2">
-          <Field
-            label={t('tripAccount.verify.code')}
-            error={error ?? undefined}
-            className="w-full max-w-56"
-          >
-            {(control) => (
-              <Input
-                {...control}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                value={code}
-                onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
-                className="font-semibold tracking-[0.3em] tabular-nums"
-              />
-            )}
-          </Field>
-          <Button type="submit" loading={confirm.isPending} className="sm:mt-7">
-            <KeyRound aria-hidden="true" />
-            {t('tripAccount.verify.submit')}
-          </Button>
-        </form>
-        <p className="text-sm text-muted-foreground">{t('tripAccount.verify.codeValidity')}</p>
-        <div className="flex flex-wrap items-center gap-3">
-          <ResendButton resend={resend} />
-          <ResendStatus resend={resend} email={profile.email} />
-        </div>
-        <DemoVerificationToggle verified={false} />
+        <VerificationForm email={profile.email} />
+      </div>
+    </section>
+  );
+}
+
+/** The whole page while a signed-in account waits for its code (see VerificationGate). */
+export function EmailVerificationCard({ footer }: { footer: ReactNode }) {
+  const { t } = useTranslation();
+  const { profile } = useSession();
+  if (!profile) return null;
+  return (
+    <section
+      aria-label={t('tripAccount.verify.panelTitle')}
+      className="rounded-[1.75rem] border border-border bg-surface px-5 pt-8 pb-5 shadow-pop sm:rounded-[2rem] sm:px-10 sm:pt-10"
+    >
+      <span className="mx-auto mb-4 grid size-14 place-items-center rounded-full bg-primary-soft text-primary">
+        <MailCheck className="size-6" aria-hidden="true" />
+      </span>
+      <h1 className="text-center text-[clamp(1.9rem,3.6vw,2.6rem)] leading-[1.06] font-extrabold tracking-[-0.035em] text-ink">
+        {t('auth.verifyStep.title')}
+        <span className="mt-1 block font-serif text-[0.72em] font-normal tracking-[-0.01em] text-primary italic">
+          {t('auth.verifyStep.gateAccent')}
+        </span>
+      </h1>
+      <p className="mt-4 mb-6 text-center text-balance text-muted-foreground">
+        {t('tripAccount.verify.panelHint', { email: profile.email })}
+      </p>
+      <div className="grid gap-4">
+        <VerificationForm email={profile.email} wide />
+      </div>
+      <div className="mt-4 flex flex-wrap items-center justify-center gap-x-6 border-t border-border pt-3">
+        {footer}
       </div>
     </section>
   );
@@ -329,76 +385,101 @@ export function RegistrationCodeStep({
   const { login } = useSession();
   const resend = useResendVerification(email);
   const [code, setCode] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [fault, setFault] = useState<CodeFault | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [verified, setVerified] = useState(false);
+  // "right": the code was accepted and the login is under way. "login": only that login failed.
+  const [step, setStep] = useState<'code' | 'right' | 'login'>('code');
+
+  function edit(next: string) {
+    setCode(next);
+    setFault(null);
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!verified && !CODE_PATTERN.test(code)) return setError(t('tripAccount.verify.codeFormat'));
-    setError(null);
+    if (pending) return;
+    setProblem(null);
+    if (step === 'code' && code.length < EMAIL_CODE.length)
+      return setFault({ text: t('tripAccount.verify.codeFormat'), at: code.length });
+    setFault(null);
     setPending(true);
-    try {
-      if (!verified) {
+    if (step === 'code') {
+      try {
         await auth.confirmEmail({ email, code });
-        setVerified(true);
+      } catch (failure) {
+        const { inCells, message } = codeProblem(failure);
+        if (inCells) setFault({ text: t(message) });
+        else setProblem(t(message));
+        setPending(false);
+        return;
       }
+      setStep('right');
+      if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+        await new Promise((resolve) => window.setTimeout(resolve, RUNWAY_MS));
+    }
+    try {
       // The session turns authenticated and the dialog moves on to the requested page.
       await login(email, password);
     } catch (failure) {
+      setStep('login');
       setPending(false);
-      setError(
+      setProblem(
         t(
-          !verified && isApiError(failure) && failure.status === 400
-            ? 'tripAccount.verify.badCode'
+          isApiError(failure) && failure.status === 401
+            ? 'auth.verifyStep.loginFailed'
             : isApiError(failure) && failure.status === 429
               ? 'tripAccount.verify.waitCode'
-              : isApiError(failure) && failure.status === 401
-                ? 'auth.verifyStep.loginFailed'
-                : errorMessageKey(failure),
+              : errorMessageKey(failure),
         ),
       );
     }
   }
 
+  const right = step === 'right';
   return (
     <>
       <AuthHeading title={t('auth.verifyStep.title')} accent={t('auth.verifyStep.accent')} />
       <div className="mt-6 flex items-start gap-3 rounded-2xl bg-primary-soft p-4 text-primary-soft-foreground">
         <MailCheck className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-        <p>{t(verified ? 'auth.verifyStep.verifiedBody' : 'auth.verifyStep.body', { email })}</p>
+        <p className="min-w-0 [overflow-wrap:anywhere]">
+          {t(step === 'login' ? 'auth.verifyStep.verifiedBody' : 'auth.verifyStep.body', { email })}
+        </p>
       </div>
-      <form noValidate onSubmit={submit} className="mt-6 grid gap-3">
-        {error && <FormAlert>{error}</FormAlert>}
-        {!verified && (
-          <Field label={t('tripAccount.verify.code')}>
-            {(control) => (
-              <Input
-                {...control}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                value={code}
-                onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
-                className="h-12 text-center text-lg font-semibold tracking-[0.4em] tabular-nums"
-              />
-            )}
-          </Field>
+      <form noValidate onSubmit={(event) => void submit(event)} className="mt-5 grid gap-4">
+        {problem && <FormAlert>{problem}</FormAlert>}
+        {step !== 'login' && (
+          <CodeField
+            label={t('tripAccount.verify.code')}
+            kind={EMAIL_CODE}
+            value={code}
+            onChange={edit}
+            fault={fault}
+            done={right}
+            ready
+          />
         )}
         <Button
           type="submit"
           size="lg"
-          loading={pending}
-          className="mt-2 min-h-14 w-full rounded-full text-base"
+          loading={pending && !right}
+          className="min-h-14 w-full rounded-full text-base"
         >
-          {t(verified ? 'auth.submitLogin' : 'auth.verifyStep.submit')}
+          {right && <Check strokeWidth={2.6} aria-hidden="true" />}
+          {t(
+            right
+              ? 'auth.verifyStep.right'
+              : step === 'login'
+                ? 'auth.submitLogin'
+                : 'auth.verifyStep.submit',
+          )}
         </Button>
       </form>
-      {!verified && (
+      {step !== 'login' && (
         <div className="mt-4 grid gap-2">
           <p className="text-sm text-muted-foreground">{t('tripAccount.verify.codeValidity')}</p>
           <div className="flex flex-wrap items-center gap-3">
-            <ResendButton resend={resend} />
+            <ResendButton resend={resend} onSent={() => edit('')} />
             <ResendStatus resend={resend} email={email} />
           </div>
         </div>

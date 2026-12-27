@@ -1,11 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { KeyRound, MailCheck, ShieldCheck } from 'lucide-react';
+import { MailCheck, ShieldCheck } from 'lucide-react';
 import { Mail, TriangleAlert } from '@/components/brand/icons';
 import { useRepositories } from '@/app/repositories';
 import { Button } from '@/components/ui/button';
+import { CodeField, type CodeFault } from '@/components/ui/code-field';
 import { errorMessageKey } from '@/components/ui/states';
 import { isApiError } from '@/lib/api/client';
+import { EMAIL_CODE } from '@/lib/code-entry';
 import { config } from '@/lib/config';
 import { AuthField, AuthHeading, FormAlert, PasswordField, TextAction } from './auth-fields';
 import { EMAIL_PATTERN, type AuthMode } from './auth-links';
@@ -13,10 +15,15 @@ import { useSession } from './session';
 
 /** The Gateway allows a few reset emails per hour; a pause between resends keeps clear of it. */
 const RESEND_COOLDOWN_SECONDS = 60;
-const CODE_PATTERN = /^\d{6}$/;
 
 type Step = 'request' | 'code' | 'link' | 'invalid' | 'done';
-type Errors = { email?: string; code?: string; password?: string; confirm?: string; form?: string };
+type Errors = {
+  email?: string;
+  code?: CodeFault;
+  password?: string;
+  confirm?: string;
+  form?: string;
+};
 
 /**
  * Forgot password (`?auth=forgot`): email → 6-digit code + new password → done.
@@ -70,6 +77,8 @@ export function PasswordResetContent({
       setCooldown(RESEND_COOLDOWN_SECONDS);
       setResent(again);
       setErrors({});
+      // A new email makes the older code useless.
+      setCode('');
       if (!again) setStep('code');
     } catch (error) {
       setErrors({ form: failure(error) });
@@ -87,7 +96,8 @@ export function PasswordResetContent({
   async function reset(event: FormEvent) {
     event.preventDefault();
     const found: Errors = {};
-    if (step === 'code' && !CODE_PATTERN.test(code)) found.code = t('auth.reset.errors.code');
+    if (step === 'code' && code.length < EMAIL_CODE.length)
+      found.code = { text: t('auth.reset.errors.code'), at: code.length };
     if ([...password].length < 8)
       found.password = t('validation.minLength', { field: t('auth.password'), count: 8 });
     else if (confirm !== password) found.confirm = t('auth.reset.errors.mismatch');
@@ -106,7 +116,7 @@ export function PasswordResetContent({
     } catch (error) {
       if (isApiError(error) && error.status === 400) {
         if (step === 'link') setStep('invalid');
-        else setErrors({ code: t('auth.reset.errors.badCode') });
+        else setErrors({ code: { text: t('auth.reset.errors.badCode') } });
       } else setErrors({ form: failure(error) });
     } finally {
       setPending(false);
@@ -230,15 +240,17 @@ export function PasswordResetContent({
       <form noValidate onSubmit={reset} className="mt-6 grid gap-3">
         {errors.form && <FormAlert>{errors.form}</FormAlert>}
         {step === 'code' && (
-          <AuthField
-            icon={KeyRound}
+          <CodeField
             label={t('auth.reset.code')}
-            error={errors.code}
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={6}
+            kind={EMAIL_CODE}
             value={code}
-            onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+            onChange={(next) => {
+              setCode(next);
+              setErrors((found) => ({ ...found, code: undefined }));
+            }}
+            fault={errors.code}
+            ready
+            className="mb-1"
           />
         )}
         {newPasswordFields}
