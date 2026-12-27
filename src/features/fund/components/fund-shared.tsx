@@ -41,7 +41,11 @@ export function Person({
     <span className="inline-flex min-w-0 items-center gap-2">
       {/* The name is written next to it; the avatar would only repeat it to screen readers. */}
       <span aria-hidden="true" className="contents">
-        <Avatar name={name} size="sm" className={cn(size === 'xs' && 'size-5 text-[8px] ring-1')} />
+        <Avatar
+          name={name}
+          size="sm"
+          className={cn(size === 'xs' && 'size-6 text-[11px] ring-1')}
+        />
       </span>
       <span className="truncate">
         {name}

@@ -132,10 +132,10 @@ describe('group fund page', () => {
   });
   it('as holder: blocks an expense the balance cannot cover, then confirms money in and pays it', async () => {
     const user = renderFund(0);
-    const balance = await screen.findByText('Số dư quỹ');
-    const card = balance.closest('div.overflow-hidden') as HTMLElement;
-    // Balance and available balance are equal here.
-    expect(within(card).getAllByText(vnd('2.200.000'))).toHaveLength(2);
+    const card = await screen.findByRole('region', { name: 'Số dư và ngân sách' });
+    // Everything in the fund is free to use, so the amount is written once.
+    expect(within(card).getByText(vnd('2.200.000'))).toBeInTheDocument();
+    expect(await within(card).findByText(vnd('3.600.000'))).toBeInTheDocument();
 
     const cableCar = (await screen.findByText('Vé cáp treo Bà Nà (4 người)')).closest(
       'li',
@@ -150,17 +150,20 @@ describe('group fund page', () => {
       await within(screen.getByRole('tabpanel')).findByText('Bảo An', { selector: '.truncate' })
     ).closest('li') as HTMLElement;
     await user.click(within(reported).getByRole('button', { name: 'Đã nhận' }));
-    expect(await within(card).findAllByText(vnd('5.200.000'))).toHaveLength(2);
+    expect(await within(card).findByText(vnd('5.200.000'))).toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: 'Chi tiêu' }));
     const again = (await screen.findByText('Vé cáp treo Bà Nà (4 người)')).closest(
       'li',
     ) as HTMLElement;
     await user.click(within(again).getByRole('button', { name: 'Duyệt chi' }));
-    expect(await within(card).findAllByText(vnd('1.600.000'))).toHaveLength(2);
+    expect(await within(card).findByText(vnd('1.600.000'))).toBeInTheDocument();
+    // The row moved to the paid group and is still the same row.
     expect(within(again).getByText('Đã chi')).toBeInTheDocument();
+    expect(await screen.findByText('Đã duyệt và trừ tiền quỹ.')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('tab', { name: 'Sổ quỹ' }));
+    await user.click(screen.getByRole('button', { name: 'Mục khác' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: /Sổ quỹ/ }));
     const ledger = await screen.findByRole('list', { name: 'Sổ quỹ' });
     expect(within(ledger).getAllByRole('listitem')[0]).toHaveTextContent('Vé cáp treo');
   });
@@ -193,7 +196,7 @@ describe('group fund page', () => {
     await user.type(within(dialog).getByLabelText('Số tài khoản'), '0123456789');
     await user.type(within(dialog).getByLabelText('Tên chủ tài khoản'), 'nguyen van a');
     await user.click(within(dialog).getByRole('button', { name: 'Lập quỹ' }));
-    expect(await screen.findByText('Số dư quỹ')).toBeInTheDocument();
+    expect(await screen.findByText('Quỹ đang còn')).toBeInTheDocument();
     expect(screen.getByText('Thủ quỹ chưa xác nhận tài khoản nhận tiền')).toBeInTheDocument();
   });
 });

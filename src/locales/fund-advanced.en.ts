@@ -489,8 +489,6 @@ export const fundAdvancedEn: Widen<typeof fundAdvancedVi> = {
   },
   notes: {
     title: 'Spent outside the fund',
-    intro:
-      'Keep a record of what the group paid for without the fund, so everyone sees the full picture. Notes never change the balance or create a debt or refund.',
     total: 'Recorded',
     add: 'Add note',
     empty: 'Nothing spent outside the fund yet.',

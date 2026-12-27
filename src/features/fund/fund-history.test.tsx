@@ -97,7 +97,8 @@ describe('fund history tab', () => {
       await within(screen.getByRole('tabpanel')).findByText('Bảo An', { selector: '.truncate' })
     ).closest('li') as HTMLElement;
     await user.click(within(reported).getByRole('button', { name: 'Đã nhận' }));
-    await user.click(screen.getByRole('tab', { name: 'Lịch sử' }));
+    await user.click(screen.getByRole('button', { name: 'Mục khác' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: /Lịch sử/ }));
     const history = within(await screen.findByRole('region', { name: 'Lịch sử thay đổi của quỹ' }));
     await waitFor(() =>
       expect(

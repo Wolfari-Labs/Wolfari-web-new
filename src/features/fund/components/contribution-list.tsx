@@ -355,7 +355,7 @@ export function ContributionList({
             >
               <span
                 className={cn(
-                  'block h-full rounded-full bg-primary transition-[width]',
+                  'fill-in block h-full rounded-full bg-primary transition-[width]',
                   share >= 100 && 'bg-success',
                 )}
                 style={{ width: `${Math.min(100, share)}%` }}

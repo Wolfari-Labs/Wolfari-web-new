@@ -484,8 +484,6 @@ export const fundAdvancedVi = {
   },
   notes: {
     title: 'Chi ngoài quỹ',
-    intro:
-      'Ghi lại những khoản cả nhóm đã trả mà không đi qua quỹ, để ai cũng nắm được. Ghi chú không trừ số dư, không tạo công nợ hay yêu cầu hoàn tiền.',
     total: 'Đã ghi',
     add: 'Thêm ghi chú',
     empty: 'Chưa có khoản chi ngoài quỹ nào.',
