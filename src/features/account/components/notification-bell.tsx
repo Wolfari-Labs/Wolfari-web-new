@@ -6,6 +6,8 @@ import { ArrowRight, CheckCheck } from 'lucide-react';
 import { Bell } from '@/components/brand/icons';
 import { BrandIcon } from '@/components/brand/brand-icon';
 import { useRepositories } from '@/app/repositories';
+import { GrowCard, GrowRing } from '@/components/ui/grow-card';
+import grow from '@/components/ui/grow.module.css';
 import { toast } from '@/components/ui/toaster';
 import { cn } from '@/lib/utils';
 import type { AppNotification } from '../account-repository';
@@ -28,6 +30,7 @@ export function NotificationItem({
   const unread = !notification.read_at;
   return (
     <li
+      data-row=""
       className={cn(
         'relative flex gap-3.5 border-b border-border px-5 py-4 last:border-b-0',
         unread && 'bg-primary-soft/25',
@@ -142,6 +145,7 @@ export function NotificationBell() {
   // Ring the bell (and pop the badge) each time the unread count goes up.
   const [seen, setSeen] = useState(count);
   const [rings, setRings] = useState(0);
+  const button = useRef<HTMLButtonElement>(null);
   if (count !== seen) {
     if (count > seen) setRings(rings + 1);
     setSeen(count);
@@ -150,17 +154,24 @@ export function NotificationBell() {
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger
+        ref={button}
         aria-label={count ? t('notifications.bellUnread', { count }) : t('notifications.title')}
-        className="relative grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-surface-muted hover:text-foreground"
+        className={cn(
+          grow.face,
+          'grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-surface-muted hover:text-foreground',
+        )}
       >
-        <span key={rings} className={rings ? 'icon-ring-once grid' : 'grid'}>
-          <Bell className="size-5" aria-hidden="true" />
+        <GrowRing />
+        <span className={cn(grow.nod, 'grid')}>
+          <span key={rings} className={rings ? 'icon-ring-once grid' : 'grid'}>
+            <Bell className="size-5" aria-hidden="true" />
+          </span>
         </span>
         {count > 0 && (
           <span
             key={`badge-${rings}`}
             aria-hidden="true"
-            className="absolute -top-0.5 -right-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-danger px-1 text-[10px] font-extrabold text-white ring-2 ring-surface motion-safe:animate-[icon-pop_420ms_ease-out]"
+            className="absolute -top-0.5 -right-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-danger px-1 text-[11px] font-extrabold text-white ring-2 ring-surface motion-safe:animate-[icon-pop_420ms_ease-out]"
           >
             {label}
           </span>
@@ -170,71 +181,76 @@ export function NotificationBell() {
         <Popover.Content
           align="end"
           sideOffset={10}
+          collisionPadding={8}
           aria-label={t('notifications.title')}
-          className="z-50 flex max-h-[min(80dvh,40rem)] w-[min(94vw,26rem)] flex-col overflow-hidden rounded-[24px] border border-border bg-surface shadow-pop"
+          className={cn(grow.frame, 'z-50 w-[min(94vw,26rem)] [--corner:24px]')}
         >
-          <div className="flex items-center gap-3 border-b border-border px-5 py-4">
-            <span className="grid size-10 place-items-center rounded-2xl bg-surface-muted">
-              <Bell className="size-5 text-ink" aria-hidden="true" />
-            </span>
-            <h2 className="flex-1 text-lg font-extrabold text-ink">
-              {t('notifications.title')}
-              {count > 0 && (
-                <span className="ml-2 rounded-full bg-ink px-2 py-0.5 align-middle text-xs text-surface">
-                  {label}
-                </span>
+          <GrowCard button={button} className="flex max-h-[min(80dvh,40rem)] flex-col">
+            <div data-row="" className="flex items-center gap-3 border-b border-border px-5 py-4">
+              <span className="grid size-10 place-items-center rounded-2xl bg-surface-muted">
+                <Bell className="size-5 text-ink" aria-hidden="true" />
+              </span>
+              <h2 className="flex-1 text-lg font-extrabold text-ink">
+                {t('notifications.title')}
+                {count > 0 && (
+                  <span className="ml-2 rounded-full bg-ink px-2 py-0.5 align-middle text-xs text-surface">
+                    {label}
+                  </span>
+                )}
+              </h2>
+              <button
+                type="button"
+                disabled={count === 0 || !items.length || markRead.isPending}
+                onClick={() => items[0] && markRead.mutate({ newestId: items[0].id })}
+                aria-label={t('notifications.markAll')}
+                title={t('notifications.markAll')}
+                className="grid size-9 place-items-center rounded-xl border border-border text-muted-foreground hover:bg-surface-muted hover:text-foreground disabled:opacity-40"
+              >
+                <CheckCheck className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {latest.isPending ? (
+                <p className="px-5 py-10 text-center text-sm text-muted-foreground">
+                  {t('common.loading')}
+                </p>
+              ) : items.length === 0 ? (
+                <div className="px-5 py-12 text-center">
+                  <Bell className="mx-auto size-8 text-muted-foreground" aria-hidden="true" />
+                  <p className="mt-3 font-bold text-ink">{t('notifications.emptyTitle')}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {t('notifications.emptyBody')}
+                  </p>
+                </div>
+              ) : (
+                <ul aria-label={t('notifications.latest')}>
+                  {items.map((item) => (
+                    <NotificationItem
+                      key={item.id}
+                      notification={item}
+                      compact
+                      onOpen={(target) => {
+                        markRead.mutate(target);
+                        setOpen(false);
+                      }}
+                    />
+                  ))}
+                </ul>
               )}
-            </h2>
-            <button
-              type="button"
-              disabled={count === 0 || !items.length || markRead.isPending}
-              onClick={() => items[0] && markRead.mutate({ newestId: items[0].id })}
-              aria-label={t('notifications.markAll')}
-              title={t('notifications.markAll')}
-              className="grid size-9 place-items-center rounded-xl border border-border text-muted-foreground hover:bg-surface-muted hover:text-foreground disabled:opacity-40"
-            >
-              <CheckCheck className="size-4" aria-hidden="true" />
-            </button>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            {latest.isPending ? (
-              <p className="px-5 py-10 text-center text-sm text-muted-foreground">
-                {t('common.loading')}
-              </p>
-            ) : items.length === 0 ? (
-              <div className="px-5 py-12 text-center">
-                <Bell className="mx-auto size-8 text-muted-foreground" aria-hidden="true" />
-                <p className="mt-3 font-bold text-ink">{t('notifications.emptyTitle')}</p>
-                <p className="mt-1 text-sm text-muted-foreground">{t('notifications.emptyBody')}</p>
-              </div>
-            ) : (
-              <ul aria-label={t('notifications.latest')}>
-                {items.map((item) => (
-                  <NotificationItem
-                    key={item.id}
-                    notification={item}
-                    compact
-                    onOpen={(target) => {
-                      markRead.mutate(target);
-                      setOpen(false);
-                    }}
-                  />
-                ))}
-              </ul>
-            )}
-          </div>
-          <div className="border-t border-border p-3">
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                navigate('/app/notifications');
-              }}
-              className="h-11 w-full rounded-2xl bg-surface-muted text-sm font-bold text-ink hover:bg-surface-sunken"
-            >
-              {t('notifications.showAll')}
-            </button>
-          </div>
+            </div>
+            <div data-row="" className="border-t border-border p-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  navigate('/app/notifications');
+                }}
+                className="h-11 w-full rounded-2xl bg-surface-muted text-sm font-bold text-ink hover:bg-surface-sunken"
+              >
+                {t('notifications.showAll')}
+              </button>
+            </div>
+          </GrowCard>
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

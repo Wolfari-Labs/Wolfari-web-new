@@ -35,6 +35,7 @@ export default tseslint.config(
             'useRepositories',
             'createQueryClient',
             'setTheme',
+            'sweepTheme',
             'useTheme',
             'draftPath',
             'IMAGES',

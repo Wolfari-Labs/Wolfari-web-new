@@ -4,6 +4,7 @@ import { FlaskConical } from 'lucide-react';
 import { CalendarDays, Compass, Trips } from '@/components/brand/icons';
 import { Logo } from '@/components/brand/logo';
 import { NavigationProgress, PageTransition } from '@/components/brand/motion';
+import { Glide } from '@/components/ui/glide';
 import { config } from '@/lib/config';
 import { cn } from '@/lib/utils';
 import { NotificationBell } from '@/features/account/components/notification-bell';
@@ -34,12 +35,19 @@ export function AppLayout() {
       <NavigationProgress />
       <MockModeBanner />
       {!inTrip && (
-        <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur">
+        <header
+          data-app-header=""
+          className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur"
+        >
           <div className="mx-auto flex h-16 max-w-[1680px] items-center gap-2 px-4 sm:px-6 lg:px-10">
             <Link to="/app" aria-label={t('nav.myTrips')} className="mr-4 rounded-lg">
               <Logo />
             </Link>
-            <nav aria-label={t('nav.mainMenu')} className="hidden sm:flex sm:items-center sm:gap-1">
+            <nav
+              aria-label={t('nav.mainMenu')}
+              className="relative isolate hidden sm:flex sm:items-center sm:gap-1"
+            >
+              <Glide className="rounded-full bg-primary-soft" />
               {[
                 { to: '/app', label: t('nav.myTrips'), icon: Trips },
                 { to: '/app/calendar', label: t('nav.calendar'), icon: CalendarDays },
@@ -55,8 +63,7 @@ export function AppLayout() {
                     cn(
                       'inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-sm font-semibold text-muted-foreground hover:text-foreground',
                       !isActive && 'brand-quiet',
-                      isActive &&
-                        'bg-primary-soft text-primary-soft-foreground hover:text-primary-soft-foreground',
+                      isActive && 'text-primary-soft-foreground hover:text-primary-soft-foreground',
                     )
                   }
                 >
