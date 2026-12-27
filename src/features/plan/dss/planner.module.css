@@ -1,0 +1,64 @@
+/* The suggested day, on the same ribbon of sky as the itinerary (day-view.module.css). */
+.visit {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--ribbon) minmax(0, 1fr) 64px;
+  column-gap: var(--gap);
+  align-items: center;
+  min-height: 88px;
+}
+.what {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 0;
+}
+.photo {
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+}
+.pause {
+  grid-template-columns: var(--ribbon) minmax(0, 1fr) 64px;
+  min-height: 64px;
+}
+@container (max-width: 26rem) {
+  .timeline {
+    --gap: 14px;
+    --ribbon: 72px;
+  }
+}
+
+/* One row after another, once, when a day is shown. */
+.arrive {
+  animation: arrive 0.32s cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation-delay: calc(var(--row-index) * 35ms);
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* Waiting: the picked photos drift by, without promising how far along the work is. */
+.drift {
+  display: flex;
+  gap: 12px;
+  width: max-content;
+  animation: drift calc(var(--photos) * 3s) linear infinite;
+}
+@keyframes drift {
+  to {
+    transform: translateX(-50%);
+  }
+}
+.edges {
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .drift {
+    animation: none;
+  }
+}

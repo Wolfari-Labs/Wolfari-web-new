@@ -16,8 +16,6 @@ export const dayViewEn: typeof dayViewVi = {
     shorterBody: 'Reorder to avoid detours, about {{distance}} shorter',
     places: 'List of places',
     placesBody: 'Add, remove and reorder the places',
-    optimizeBody: 'Reorder and retime around the travel',
-    validateBody: 'Find clashes and journeys that are too tight',
     hideMapBody: 'Give the list more room',
     showMapBody: 'See the places on the map',
   },
