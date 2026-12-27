@@ -84,6 +84,10 @@ describe('past days', () => {
         temperature_min_c: 24,
         rain_probability: 0.7,
         uv_index: 9,
+        hours: [
+          { hour: 0, temperature_c: 24.2, rain_probability: 0, weather_code: 0, is_day: false },
+          { hour: 9, temperature_c: 27, rain_probability: 0.7, weather_code: null, is_day: null },
+        ],
       }),
     );
     const result = await createApiWeatherRepository().forecast(
@@ -91,6 +95,10 @@ describe('past days', () => {
       '2026-12-03',
     );
     expect(result.forecast?.observed).toBeUndefined();
+    expect(result.forecast?.hours).toEqual([
+      { hour: 0, temperatureC: 24.2, rain: 0, code: 0, day: false },
+      { hour: 9, temperatureC: 27, rain: 0.7, code: null, day: null },
+    ]);
     expect(weatherKind(result.forecast!)).toBe('rain');
   });
 

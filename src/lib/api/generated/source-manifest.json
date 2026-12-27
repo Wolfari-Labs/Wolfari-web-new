@@ -131,8 +131,8 @@
   },
   "travel-weather": {
     "source": "Wolfari-backend/docs/api/travel-weather.openapi.json",
-    "sha256": "597cd3395e697c3783a588ce477558963b82417d61cdf19f63bae6e00a8bbe5f",
-    "ref_label": "2e056314cb87d9be3c079179408cb0956e97c87d"
+    "sha256": "417afbb6700c2ac2d9f0a55de6ab4bf9bd89a92d8e48c1158d3702974db80ee3",
+    "ref_label": "working-tree-1cd4857168365ab3"
   },
   "trip-core": {
     "source": "Wolfari-backend/docs/api/trip-core.openapi.yaml",

@@ -6,6 +6,19 @@ export const FORECAST_DAYS = 16;
 
 type Response = operations['getTravelWeather']['responses'][200]['content']['application/json'];
 
+/** One hour of a forecast day, in Vietnam time. */
+export interface HourlyForecast {
+  /** 0..23 */
+  hour: number;
+  temperatureC: number;
+  /** 0..1 */
+  rain: number;
+  /** WMO weather code; null when the provider gave none. */
+  code: number | null;
+  /** Between sunrise and sunset; null when the provider did not say. */
+  day: boolean | null;
+}
+
 export interface DailyForecast {
   /** Calendar date (YYYY-MM-DD). */
   date: string;
@@ -14,6 +27,8 @@ export interface DailyForecast {
   /** 0..1. For an observed day: 1 when it rained (at least 1 mm), 0 when it stayed dry. */
   rain: number | null;
   uv: number | null;
+  /** The day by the hour, earliest first; absent for a past day or from an older server. */
+  hours?: HourlyForecast[];
   /** A past day: measured weather from the provider's archive, not a forecast. */
   observed?: boolean;
 }
@@ -63,6 +78,17 @@ export function createApiWeatherRepository(): WeatherRepository {
               minC: data.temperature_min_c ?? null,
               rain: data.rain_probability ?? null,
               uv: data.uv_index ?? null,
+              ...(data.hours?.length
+                ? {
+                    hours: data.hours.map((item) => ({
+                      hour: item.hour,
+                      temperatureC: item.temperature_c,
+                      rain: item.rain_probability,
+                      code: item.weather_code,
+                      day: item.is_day,
+                    })),
+                  }
+                : {}),
               ...(observed ? { observed } : {}),
             }
           : null,
