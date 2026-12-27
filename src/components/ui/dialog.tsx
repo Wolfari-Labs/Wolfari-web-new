@@ -70,7 +70,7 @@ export function DialogContent({
   if (variant === 'cover')
     return (
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px]" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/45" />
         <DialogPrimitive.Content
           className={cn(base, 'overflow-y-auto sm:rounded-2xl', className)}
           {...describe}
@@ -97,9 +97,13 @@ export function DialogContent({
   if (variant === 'panel')
     return (
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px]" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/45 motion-safe:animate-fade-in" />
         <DialogPrimitive.Content
-          className={cn(base, 'flex flex-col overflow-hidden sm:rounded-[28px]', className)}
+          className={cn(
+            base,
+            'dialog-panel flex flex-col overflow-hidden sm:rounded-[28px]',
+            className,
+          )}
           {...describe}
           {...props}
         >
@@ -135,7 +139,7 @@ export function DialogContent({
   if (badge)
     return (
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] motion-safe:animate-fade-in" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/45 motion-safe:animate-fade-in" />
         <DialogPrimitive.Content
           className={cn(
             base,
@@ -179,7 +183,7 @@ export function DialogContent({
 
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px]" />
+      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/45" />
       <DialogPrimitive.Content
         className={cn(base, 'overflow-y-auto p-5 sm:rounded-2xl sm:p-7', className)}
         {...describe}
