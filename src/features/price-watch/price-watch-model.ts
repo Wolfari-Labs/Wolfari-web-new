@@ -2,6 +2,7 @@ import { hasLocalTime, localTime, zonedInstant } from '@/features/plan/itinerary
 import { isApiError } from '@/lib/api/client';
 import { errorMessageKey } from '@/components/ui/states';
 import type { priceWatchVi } from '@/locales/price-watch.vi';
+import { airportLabel, defaultAirports } from './airports';
 import {
   CABIN_CLASSES,
   JOURNEY_TYPES,
@@ -321,5 +322,7 @@ export const providerError = (code: string): ProviderError =>
     ? (code as ProviderError)
     : 'PROVIDER_UNAVAILABLE';
 
-export const routeOf = (watch: PriceWatch) =>
-  `${watch.normalized_query.origin} → ${watch.normalized_query.destination}`;
+export function routeOf(watch: PriceWatch, airports = defaultAirports, separator = '→') {
+  const { origin, destination } = watch.normalized_query;
+  return `${airportLabel(airports, origin)} ${separator} ${airportLabel(airports, destination)}`;
+}
