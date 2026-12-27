@@ -15,15 +15,19 @@ const tripPath = (trip: Trip) => `/app/trips/${trip.id}`;
 export function Cover({
   trip,
   large = false,
+  wait = false,
   className,
 }: {
   trip: Trip;
   large?: boolean;
+  /** Leaves the place empty until the trip's own photo is here, not the default one first. */
+  wait?: boolean;
   className?: string;
 }) {
   const image = useRef<HTMLImageElement>(null);
   const cover = useTripCover(trip.id, trip.cover_image_available);
   const fallback = `/media/img/${fallbackPhoto(trip)}-${large ? 1280 : 640}.webp`;
+  const awaited = wait && trip.cover_image_available && (cover.isPending || Boolean(cover.data));
   useEffect(() => {
     const element = image.current;
     if (!element || !cover.data || !trip.cover_image_available) return;
@@ -38,7 +42,7 @@ export function Cover({
     <img
       ref={image}
       alt=""
-      src={fallback}
+      src={awaited ? undefined : fallback}
       loading={large ? 'eager' : 'lazy'}
       fetchPriority={large ? 'high' : 'auto'}
       onError={(event) => {
@@ -82,8 +86,8 @@ function PhotoPill({ trip, large = false }: { trip: Trip; large?: boolean }) {
       className={cn(
         'inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/40 font-bold text-white uppercase backdrop-blur-sm',
         large
-          ? 'px-3 py-1.5 text-[10px] tracking-[0.1em]'
-          : 'px-2 py-[3px] text-[9px] tracking-[0.06em]',
+          ? 'px-3 py-1.5 text-[11px] tracking-[0.1em]'
+          : 'px-2 py-[3px] text-[11px] tracking-[0.06em]',
       )}
     >
       {countdown.kind === 'ongoing' ? (
@@ -102,7 +106,7 @@ export function SharedPill({ trip }: { trip: Trip }) {
   const { t } = useTranslation();
   if (trip.current_membership.role === 'OWNER') return null;
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/15 px-2 py-[3px] text-[9px] font-semibold tracking-[0.06em] text-white uppercase backdrop-blur-sm">
+    <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/15 px-2 py-[3px] text-[11px] font-semibold tracking-[0.06em] text-white uppercase backdrop-blur-sm">
       <Users className="size-3" aria-hidden="true" />
       {t('dashboard.shared')}
     </span>
@@ -120,7 +124,7 @@ function StatusBadge({ trip }: { trip: Trip }) {
         ? 'neutral'
         : 'primary';
   return (
-    <Badge tone={tone} className="px-2 py-px text-[10px] font-bold">
+    <Badge tone={tone} className="px-2 py-px text-[11px] font-bold">
       {countdown.kind === 'ongoing' && <LiveDot />}
       {label(countdown)}
     </Badge>
@@ -142,7 +146,7 @@ function Stat({
     <div className="flex min-w-0 flex-col items-start gap-1.5 px-3 first:pl-0 last:pr-0">
       <Icon className="size-5" aria-hidden="true" />
       <div className="flex min-w-0 flex-col-reverse">
-        <dt className="truncate text-[10px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">
+        <dt className="truncate text-[11px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">
           {label}
         </dt>
         <dd

@@ -442,8 +442,8 @@ export const en: Messages = {
     owner: 'You own this trip',
     lifecycle: {
       UPCOMING: 'Upcoming',
-      ONGOING: 'On the road',
-      COMPLETED: 'Done',
+      ONGOING: 'Under way',
+      COMPLETED: 'Ended',
       ARCHIVED: 'Archived',
     },
     welcome: {

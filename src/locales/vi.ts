@@ -439,9 +439,9 @@ export const vi = {
     members_other: '{{count}} thành viên',
     owner: 'Bạn là chủ chuyến đi',
     lifecycle: {
-      UPCOMING: 'Sắp đi',
-      ONGOING: 'Đang đi',
-      COMPLETED: 'Đã xong',
+      UPCOMING: 'Sắp diễn ra',
+      ONGOING: 'Đang diễn ra',
+      COMPLETED: 'Đã kết thúc',
       ARCHIVED: 'Đã lưu trữ',
     },
     welcome: {
