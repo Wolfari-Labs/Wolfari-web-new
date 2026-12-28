@@ -1,5 +1,5 @@
 // Generated from Wolfari-backend/apps/trip-workspace-service/src/dresscode/dresscode-v13-recommendation.ts.
-// Normalized source SHA-256: 751fb2c1a461cf77acdf950090384cb207b4abd358b29b05ac7ce87397fbb367. Do not edit; run node scripts/sync-dresscode-concepts.mjs.
+// Normalized source SHA-256: ce7b0174e07804c6e63423a04dd3e3937af24197df5ad9ddd642328c478c1739. Do not edit; run node scripts/sync-dresscode-concepts.mjs.
 import type {
   ConceptRecommendationResult,
   ConceptSuggestion,
@@ -9,6 +9,7 @@ import type {
 import { calculateConceptRankingScore } from './concept-ranking';
 import {
   DRESSCODE_V13_CATALOG_VERSION,
+  EXCLUDED_DESTINATION_STYLES,
   DRESSCODE_V13_CATEGORY_BY_ID,
   DRESSCODE_V13_DESTINATION_BY_ID,
   DRESSCODE_V13_MAPPINGS,
@@ -26,7 +27,7 @@ import {
   v13WeatherFit,
 } from './dresscode-v13-policy';
 
-export const DRESSCODE_V13_MODEL_VERSION = `dresscode-v13-${DRESSCODE_V13_POLICY_VERSION}-top3-scope2-casual1-activity-special1`;
+export const DRESSCODE_V13_MODEL_VERSION = `dresscode-v13-${DRESSCODE_V13_POLICY_VERSION}-top3-scope3-casual1-activity-special1`;
 const CASUAL_STYLE_ID = 'casual_nang_dong';
 const EPSILON = 1e-12;
 const compareId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -40,6 +41,13 @@ type Visit = {
   mappings: readonly DresscodeV13Mapping[];
   hours: number | null;
 };
+/** What a visit still needs before it can be judged; a day only matters beyond one activity. */
+function missingFields(visit: Visit, scope: RecommendationScopeType): string[] {
+  return [
+    ...(!visit.destination_id && !visit.categories.length ? ['place_type_tags'] : []),
+    ...(scope !== 'ACTIVITY' && !visit.activity.plan_date ? ['plan_date'] : []),
+  ];
+}
 type Evaluation = {
   visit: Visit;
   mapping: DresscodeV13Mapping | undefined;
@@ -69,7 +77,9 @@ export function v13MappingsForActivity(
   const categories = v13Categories(activity);
   const mappings = DRESSCODE_V13_MAPPINGS.filter((mapping) =>
     destination
-      ? mapping.scope === 'Destination' && mapping.scope_id === destination
+      ? mapping.scope === 'Destination' &&
+        mapping.scope_id === destination &&
+        !EXCLUDED_DESTINATION_STYLES.has(mapping.style_id)
       : mapping.scope === 'Category' && categories.includes(mapping.scope_id),
   );
   if (mappings.some((mapping) => mapping.style_id === CASUAL_STYLE_ID)) return mappings;
@@ -146,7 +156,11 @@ function suggestion(
 ): ConceptSuggestion | null {
   const style = v13StyleById(outfitId);
   if (!style || rows.some((row) => row.blocked)) return null;
-  const matched = rows.filter((row) => row.mapping && row.score !== null);
+  // An incomplete visit stays in the total as uncovered; it neither disappears nor vetoes the rest.
+  const incomplete = rows.filter((row) => missingFields(row.visit, scope).length > 0);
+  const matched = rows.filter(
+    (row) => row.mapping && row.score !== null && !incomplete.includes(row),
+  );
   if (!matched.length) return null;
   const special = matched.some((row) => row.special);
   const weight = (row: Evaluation) => row.visit.hours ?? 1;
@@ -158,15 +172,6 @@ function suggestion(
   if (scope !== 'ACTIVITY') {
     // A local distinctive outfit must fit every selected visit before spanning a wider scope.
     if (special && coverage + EPSILON < 1) return null;
-    // A missing occurrence remains part of coverage; it cannot silently disappear from the scope.
-    if (
-      rows.some(
-        (row) =>
-          !row.visit.activity.plan_date ||
-          (!row.visit.mappings.length && !row.visit.categories.length),
-      )
-    )
-      return null;
     if (coverage + EPSILON < (scope === 'TRIP' ? 0.7 : 0.6)) return null;
     if (scope === 'TRIP') {
       const days = new Map<string, { total: number; covered: number }>();
@@ -203,7 +208,10 @@ function suggestion(
             'Thiếu thời lượng lượt ghé: dùng 60 phút để tổng hợp; thời lượng không phải tiêu chí cộng điểm.',
           ]
         : []),
-      ...(coverage < 1
+      ...(incomplete.length
+        ? ['Một số lượt ghé thiếu ngày hoặc loại địa điểm nên chưa được xét; hãy bổ sung.']
+        : []),
+      ...(matched.length + incomplete.length < rows.length
         ? ['Một số lượt ghé không phù hợp; xem danh sách trước khi áp dụng cả phạm vi.']
         : []),
     ]),
@@ -218,9 +226,16 @@ function suggestion(
     coverage: special && scope === 'ACTIVITY' ? null : coverage,
     matched_activity_ids: matched.map((row) => row.visit.activity.id).sort(compareId),
     not_recommended_activity_ids: rows
-      .filter((row) => !matched.includes(row))
+      .filter((row) => !matched.includes(row) && !incomplete.includes(row))
       .map((row) => row.visit.activity.id)
       .sort(compareId),
+    ...(incomplete.length
+      ? {
+          missing_context_activity_ids: incomplete
+            .map((row) => row.visit.activity.id)
+            .sort(compareId),
+        }
+      : {}),
     reason: special
       ? scope === 'ACTIVITY'
         ? 'Phương án đặc trưng tại đúng điểm đến; chọn cho lượt ghé này và kiểm tra điều kiện trải nghiệm.'
@@ -262,10 +277,7 @@ export function recommendOutfits(
       hours: visitHours(activity),
     }));
   const missing = visits.flatMap((visit) => {
-    const fields = [
-      ...(!visit.destination_id && !visit.categories.length ? ['place_type_tags'] : []),
-      ...(scopeType !== 'ACTIVITY' && !visit.activity.plan_date ? ['plan_date'] : []),
-    ];
+    const fields = missingFields(visit, scopeType);
     return fields.length ? [{ activity_id: visit.activity.id, fields }] : [];
   });
   const ids = [...new Set(visits.flatMap((visit) => visit.mappings.map((row) => row.outfit_id)))];
@@ -281,14 +293,38 @@ export function recommendOutfits(
       if (result) (result.kind === 'special' ? special : normal).push(result);
     }
   }
-  const candidates = [...normal, ...special];
+  // Both previews share the cap, even when no ordinary outfit is eligible.
+  const maxSpecial = 2;
+  const destination = visits[0]?.destination_id;
+  const distinctive =
+    destination && visits.every((visit) => visit.destination_id === destination)
+      ? (DRESSCODE_V13_DESTINATION_BY_ID.get(destination)?.distinctive_ids ?? [])
+      : [];
+  const heritage = distinctive
+    .filter((id) => special.some((item) => item.id === id))
+    .slice(0, destination === 'hue_dai_noi' ? maxSpecial : 1);
+  const priority = (item: ConceptSuggestion) => {
+    const index = heritage.findIndex((id) => id === item.id);
+    return index < 0 ? heritage.length : index;
+  };
+  const limitedSpecial = special
+    .sort((a, b) => priority(a) - priority(b) || sortScore(a, b))
+    .slice(0, maxSpecial);
+  const candidates = [...normal, ...limitedSpecial];
   const topScoredOutfits = candidates
     .filter((outfit) => Number.isFinite(outfit.score))
-    .sort((a, b) => b.score - a.score || compareId(a.id, b.id))
-    .slice(0, 3);
+    .sort((a, b) => priority(a) - priority(b) || b.score - a.score || compareId(a.id, b.id))
+    .slice(0, 3)
+    .sort(
+      (a, b) =>
+        Number(b.kind === 'special') - Number(a.kind === 'special') ||
+        b.score - a.score ||
+        compareId(a.id, b.id),
+    );
   const selectedOutfits = [...candidates]
     .sort(
       (a, b) =>
+        priority(a) - priority(b) ||
         (scopeType === 'ACTIVITY'
           ? Number(b.kind === 'special') - Number(a.kind === 'special')
           : 0) ||
