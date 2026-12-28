@@ -12,12 +12,13 @@ import { config } from '@/lib/config';
 import { cn } from '@/lib/utils';
 import { useRepositories } from '@/app/repositories';
 import { AuthField, AuthHeading, FormAlert, PasswordField, TextAction } from './auth-fields';
-import { EMAIL_PATTERN, authMode, type AuthMode } from './auth-links';
+import { EMAIL_PATTERN, authMode, withoutTrip, type AuthMode } from './auth-links';
 import { RegistrationCodeStep, VerifyEmailContent } from './email-verification';
 import { PasswordResetContent } from './password-reset';
 import { safeNext, useSession } from './session';
 import { beginGoogleOAuth, googleOAuthEnabled } from './google-oauth';
 import { useGlide } from './use-glide';
+import { usePageRestored } from './use-page-restored';
 
 /**
  * Log in / sign up / password reset / email verification dialog over the current public page,
@@ -180,6 +181,7 @@ function AuthContent({
     }
   });
   const [pending, setPending] = useState(false);
+  usePageRestored(() => setPending(false));
   // Registration (or logging in to an unverified account) continues with the emailed code.
   const [verifying, setVerifying] = useState(false);
   const isLogin = mode === 'login';
@@ -195,7 +197,9 @@ function AuthContent({
     setVerifying(false);
   }
 
-  if (status === 'authenticated' && !pending) return <Navigate to={next} replace />;
+  // An account that has only just confirmed its email is not in any trip yet.
+  if (status === 'authenticated' && !pending)
+    return <Navigate to={verifying ? withoutTrip(next) : next} replace />;
 
   async function submit(event: FormEvent) {
     event.preventDefault();

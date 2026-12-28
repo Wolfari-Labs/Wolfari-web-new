@@ -36,6 +36,7 @@ import { authPath } from '@/features/auth/auth-links';
 import { beginGoogleOAuth, googleOAuthEnabled, securityPath } from '@/features/auth/google-oauth';
 import { EmailVerificationDemo, EmailVerificationPanel } from '@/features/auth/email-verification';
 import { useSession } from '@/features/auth/session';
+import { usePageRestored } from '@/features/auth/use-page-restored';
 import { LANGUAGES, setLanguage, type Language } from '@/i18n';
 import { isApiError, session as tokens } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
@@ -580,6 +581,7 @@ function FirstPasswordOptions() {
   const { t } = useTranslation();
   const { profile } = useSession();
   const [pending, setPending] = useState(false);
+  usePageRestored(() => setPending(false));
   const google = googleOAuthEnabled() && profile?.google_linked;
 
   async function verify() {
