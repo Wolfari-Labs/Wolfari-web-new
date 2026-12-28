@@ -76,41 +76,47 @@ export function DeadlineField({
   );
 }
 
+export function DeadlineLabel({ at, trip }: { at: string | null; trip: Trip }) {
+  const { t, i18n } = useTranslation();
+  if (!at) return t('planTools.deadline.add');
+  return new Intl.DateTimeFormat(intlLocale(i18n.language), {
+    timeZone: trip.timezone,
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(new Date(at));
+}
+
 export function ItemDeadline({
   trip,
   now,
   item,
+  label = item.name,
   editable,
   onFailed,
 }: {
   trip: Trip;
   now: number;
   item: PackingItem;
+  label?: string;
   editable: boolean;
   onFailed: (error: unknown) => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { plan } = useRepositories();
   const steps = usePlanSteps(trip.id);
   const [open, setOpen] = useState<'edit' | 'remind' | null>(null);
   const [draft, setDraft] = useState('');
   const dueAt = deadlineInstant(draft, trip.timezone);
-  const title = t('planTools.deadline.edit', { name: item.name });
+  const title = t('planTools.deadline.edit', { name: label });
   const future = item.due_at && Date.parse(item.due_at) > now;
   const reminder =
     !trip.archived_at && item.status === 'TODO' && item.due_at && future
       ? { type: 'PACKING' as const, id: item.id, label: item.name, at: item.due_at }
       : null;
-  const value = item.due_at
-    ? new Intl.DateTimeFormat(intlLocale(i18n.language), {
-        timeZone: trip.timezone,
-        day: 'numeric',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-        hourCycle: 'h23',
-      }).format(new Date(item.due_at))
-    : null;
+  const value = <DeadlineLabel at={item.due_at} trip={trip} />;
 
   function save(event: FormEvent) {
     event.preventDefault();
@@ -121,7 +127,7 @@ export function ItemDeadline({
       onError: onFailed,
     });
   }
-  if (!editable && !value) return null;
+  if (!editable && !item.due_at) return null;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
       {editable ? (
@@ -135,11 +141,11 @@ export function ItemDeadline({
           }}
           className={cn(
             'inline-flex items-center gap-1 py-1 text-muted-foreground hover:text-primary',
-            value && !future && item.status === 'TODO' && 'text-warning',
+            item.due_at && !future && item.status === 'TODO' && 'text-warning',
           )}
         >
           <CalendarClock className="size-3.5" aria-hidden="true" />
-          {value ?? t('planTools.deadline.add')}
+          {value}
         </button>
       ) : (
         <span className="text-muted-foreground">{value}</span>
@@ -147,7 +153,7 @@ export function ItemDeadline({
       {reminder && (
         <button
           type="button"
-          aria-label={t('planTools.deadline.remindName', { name: item.name })}
+          aria-label={t('planTools.deadline.remindName', { name: label })}
           onClick={() => setOpen('remind')}
           className="inline-flex items-center gap-1 py-1 font-semibold text-primary hover:underline"
         >

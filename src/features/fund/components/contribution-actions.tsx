@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, RefreshCw } from 'lucide-react';
+import { MoreHorizontal } from 'lucide-react';
 import { Field } from '@/components/ui/input';
 import { formatVnd } from '@/lib/format';
 import type { Contribution } from '../fund-repository';
@@ -11,14 +11,19 @@ import { MoneyInput } from './fund-dialogs';
 type Props = { tripId: string; contribution: Contribution; people: People };
 
 /** The current Holder must attest to receiving this exact payment from the old Holder. */
-export function PreviousHolderConfirmation({ tripId, contribution, people }: Props) {
+export function PreviousHolderConfirmation({
+  tripId,
+  contribution,
+  people,
+  onStart,
+  onFail,
+}: Props & { onStart?: () => void; onFail?: () => void }) {
   const { t, i18n } = useTranslation();
   const [verified, setVerified] = useState(false);
   return (
     <ActionButton
       tripId={tripId}
       variant="primary"
-      icon={Check}
       label={t('fund.contributions.confirm')}
       title={t('fundAdvanced.contribution.handover')}
       description={t('fundAdvanced.contribution.handoverBody', {
@@ -29,6 +34,8 @@ export function PreviousHolderConfirmation({ tripId, contribution, people }: Pro
       ready={verified}
       done={t('fund.contributions.done.confirm')}
       onOpenChange={() => setVerified(false)}
+      onStart={onStart}
+      onFail={onFail}
       run={(repo, fund) =>
         repo.contributionAction(fund, contribution, {
           action: 'confirm',
@@ -62,7 +69,6 @@ export function ContributionManagement({ tripId, contribution, people }: Props) 
   const reasonAction = (action: 'reissue' | 'waive' | 'cancel' | 'reverse') => (
     <ActionButton
       tripId={tripId}
-      icon={action === 'reissue' ? RefreshCw : undefined}
       label={t(`fundAdvanced.contribution.${action}.label`)}
       title={t(`fundAdvanced.contribution.${action}.label`)}
       description={t(`fundAdvanced.contribution.${action}.body`, context)}
@@ -76,11 +82,15 @@ export function ContributionManagement({ tripId, contribution, people }: Props) 
   return (
     <>
       {actions.includes('REISSUE') && reasonAction('reissue')}
-      {actions.includes('REVERSE') && reasonAction('reverse')}
-      {(canEdit || actions.includes('WAIVE') || actions.includes('CANCEL')) && (
+      {(canEdit ||
+        ['WAIVE', 'CANCEL', 'REVERSE'].some((name) => actions.includes(name as never))) && (
         <details className="text-right text-sm">
-          <summary className="cursor-pointer rounded-xl px-3 py-2 font-semibold text-primary hover:bg-surface-muted">
-            {t('fundAdvanced.contribution.manage')}
+          <summary
+            aria-label={t('fundAdvanced.contribution.manage')}
+            title={t('fundAdvanced.contribution.manage')}
+            className="ml-auto grid size-9 cursor-pointer list-none place-items-center rounded-full text-muted-foreground hover:bg-surface-muted [&::-webkit-details-marker]:hidden"
+          >
+            <MoreHorizontal className="size-4.5" aria-hidden="true" />
           </summary>
           <div className="mt-1 flex flex-wrap justify-end gap-2">
             {canEdit && (
@@ -103,6 +113,7 @@ export function ContributionManagement({ tripId, contribution, people }: Props) 
             )}
             {actions.includes('WAIVE') && reasonAction('waive')}
             {actions.includes('CANCEL') && reasonAction('cancel')}
+            {actions.includes('REVERSE') && reasonAction('reverse')}
           </div>
         </details>
       )}

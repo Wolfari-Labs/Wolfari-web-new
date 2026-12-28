@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, HandCoins, Landmark, QrCode, Send, X } from 'lucide-react';
-import { BadgeCheck, CalendarClock } from '@/components/brand/icons';
+import { Check, ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmptyRow } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
@@ -9,20 +8,16 @@ import { isApiError } from '@/lib/api/client';
 import { formatShortDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { PAYMENT_TONE, paymentInFlight } from '../advanced-model';
-import { sum } from '../fund-model';
-import type {
-  Contribution,
-  ContributionAction,
-  ContributionRequest,
-  Destination,
-} from '../fund-repository';
+import { useFailureToast, useWho, type People } from '../fund-helpers';
+import { ratio, sum } from '../fund-model';
+import { useFundMotion, useHeld } from '../fund-motion';
+import type { Contribution, ContributionAction, ContributionRequest } from '../fund-repository';
 import { usePaymentTracker } from '../payment-tracker';
 import { useFundWrite, usePaymentAttempt } from '../queries';
-import { Money, Person, ReasonDialog, StatusChip } from './fund-shared';
-import { useFailureToast, type People } from '../fund-helpers';
-import { PaymentDialog } from './payment-dialog';
 import { ContributionManagement, PreviousHolderConfirmation } from './contribution-actions';
-import { celebrate } from '@/components/brand/confetti';
+import { Face, Money, ReasonDialog, StatusChip } from './fund-shared';
+import styles from './fund.module.css';
+import { PaymentDialog } from './payment-dialog';
 
 type Tracker = ReturnType<typeof usePaymentTracker>;
 
@@ -54,20 +49,24 @@ function ContributionRow({
   timeZone: string;
 }) {
   const { t } = useTranslation();
+  const motion = useFundMotion();
+  const who = useWho(people);
   const failed = useFailureToast();
   const [rejecting, setRejecting] = useState(false);
+  const row = useRef<HTMLLIElement>(null);
   const act = useFundWrite(tripId, (repo, fund, input: ContributionAction) =>
     repo.contributionAction(fund, contribution, input),
   );
+  const { id, status } = contribution;
   const mine = contribution.member_user_id === people.me;
   const actions = contribution.available_actions;
-  const pending = mine && canPay && contribution.status === 'PENDING';
-  const review = isHolder && canPay && contribution.status === 'TRANSFER_REPORTED';
+  const pending = mine && canPay && status === 'PENDING';
+  const review = isHolder && canPay && status === 'TRANSFER_REPORTED';
   const canReport = pending && (actions?.includes('REPORT_TRANSFER') ?? true);
   const canConfirm = review && (actions?.includes('CONFIRM_RECEIVED') ?? true);
   const canReject = review && (actions?.includes('REJECT_TRANSFER') ?? true);
   const attemptId = mine
-    ? (contribution.latest_payment_attempt_id ?? tracker.attemptFor(contribution.id))
+    ? (contribution.latest_payment_attempt_id ?? tracker.attemptFor(id))
     : null;
   const attempt = usePaymentAttempt(tripId, attemptId);
   const missing = isApiError(attempt.error) && attempt.error.status === 404;
@@ -86,52 +85,115 @@ function ContributionRow({
       (contribution.instruction_invalid_reason === 'PAYMENT_IN_PROGRESS' && Boolean(attemptId)));
   const { forget } = tracker;
   useEffect(() => {
-    if (missing) forget(contribution.id);
-  }, [missing, forget, contribution.id]);
-  const done = (action: 'report' | 'confirm') =>
+    if (missing) forget(id);
+  }, [missing, forget, id]);
+
+  // The label turns over when the status changes; money received also closes the ring.
+  const last = useRef(status);
+  useLayoutEffect(() => {
+    if (last.current === status) return;
+    last.current = status;
+    const part = (mark: string) => row.current?.querySelector(`[data-${mark}]`);
+    motion.go(
+      part('chip'),
+      [{ transform: 'perspective(200px) rotateX(-90deg)' }, { transform: 'none' }],
+      { duration: 300 },
+    );
+    if (status !== 'CONFIRMED') return;
+    motion.go(part('ring'), [{ strokeDashoffset: 120 }, { strokeDashoffset: 0 }], {
+      duration: 460,
+      easing: 'ease-out',
+    });
+    motion.go(
+      part('tick'),
+      [{ transform: 'scale(0)' }, { transform: 'scale(1.25)', offset: 0.7 }, { transform: 'none' }],
+      { duration: 300, delay: 330 },
+    );
+  }, [status, motion]);
+
+  const pouring = {
+    onStart: () => motion.expect(`[data-face="${id}"]`),
+    onFail: () => motion.forget(),
+  };
+  const report = async () => {
+    // The line keeps its old label until the paper plane has landed on it.
+    motion.hold('requests');
+    try {
+      await act.mutateAsync({ action: 'report' });
+      toast({ title: t('fund.contributions.done.report'), tone: 'success' });
+      return true;
+    } catch (error) {
+      motion.release('requests');
+      failed(error);
+      return false;
+    }
+  };
+  const confirm = () => {
+    pouring.onStart();
     act.mutate(
-      { action },
+      { action: 'confirm' },
       {
-        onSuccess: () => {
-          toast({ title: t(`fund.contributions.done.${action}`), tone: 'success' });
-          if (action === 'confirm') celebrate();
+        onSuccess: () => toast({ title: t('fund.contributions.done.confirm'), tone: 'success' }),
+        onError: (error) => {
+          pouring.onFail();
+          failed(error);
         },
-        onError: failed,
       },
     );
+  };
+  const notes = [
+    status === 'PENDING' &&
+      (contribution.instruction_valid === false || changedHolder) &&
+      t(
+        changedHolder
+          ? 'fundAdvanced.contribution.changedHolder'
+          : inFlight
+            ? 'fundAdvanced.pay.busy'
+            : 'fundAdvanced.contribution.unavailable',
+      ),
+    status === 'PENDING' &&
+      contribution.rejected_reason &&
+      t('fund.contributions.rejectedBecause', { reason: contribution.rejected_reason }),
+  ].filter(Boolean);
 
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-      <span className="min-w-0 flex-1 text-sm font-semibold text-ink">
-        <Person userId={contribution.member_user_id} people={people} />
-        {contribution.status === 'PENDING' &&
-          (contribution.instruction_valid === false || changedHolder) && (
-            <span className="mt-1 block pl-10 text-xs font-normal text-warning">
-              {t(
-                changedHolder
-                  ? 'fundAdvanced.contribution.changedHolder'
-                  : inFlight
-                    ? 'fundAdvanced.pay.busy'
-                    : 'fundAdvanced.contribution.unavailable',
-              )}
-            </span>
-          )}
+    <li ref={row} className={styles.row}>
+      <span className={styles.glow} data-glow={id} aria-hidden="true" />
+      <Face userId={contribution.member_user_id} people={people} data-face={id}>
+        {status === 'CONFIRMED' && (
+          <>
+            <svg width="42" height="42" viewBox="0 0 42 42">
+              <circle data-ring="" cx="21" cy="21" r="19" transform="rotate(-90 21 21)" />
+            </svg>
+            <em data-tick="">
+              <Check className="size-2.25" strokeWidth={5} />
+            </em>
+          </>
+        )}
+      </Face>
+      <div className={styles.tx}>
+        <b className="truncate">{who(contribution.member_user_id)}</b>
+        {notes.map((note) => (
+          <p key={String(note)} className={styles.need}>
+            {note}
+          </p>
+        ))}
         {(contribution.replaces_contribution_id || contribution.replaced_by_contribution_id) && (
-          <span className="mt-1 block pl-10 text-xs text-muted-foreground">
+          <p className={cn(styles.need, styles.full)}>
             {t(
               contribution.replaces_contribution_id
                 ? 'fundAdvanced.contribution.reissued'
                 : 'fundAdvanced.contribution.replaced',
             )}
-          </span>
+          </p>
         )}
         {review && contribution.transfer_reference && (
-          <code className="mt-1 block pl-10 text-xs break-all text-muted-foreground">
+          <code className="block text-xs break-all text-muted-foreground">
             {contribution.transfer_reference}
           </code>
         )}
         {attempt.data && (
-          <span className="mt-1 block pl-10">
+          <span className="mt-1 block">
             <StatusChip tone={PAYMENT_TONE[attempt.data.status]}>
               {t('fundAdvanced.attempt.chip', {
                 provider: t(`fundAdvanced.attempt.provider.${attempt.data.provider}`),
@@ -142,20 +204,16 @@ function ContributionRow({
             </StatusChip>
           </span>
         )}
-        {contribution.rejected_reason && contribution.status === 'PENDING' && (
-          <span className="mt-1 block pl-10 text-xs font-normal text-danger">
-            {t('fund.contributions.rejectedBecause', { reason: contribution.rejected_reason })}
-          </span>
+      </div>
+      <span className={styles.end}>
+        {canPay && (
+          <ContributionManagement
+            key={`manage-${contribution.finance_version}`}
+            tripId={tripId}
+            contribution={contribution}
+            people={people}
+          />
         )}
-      </span>
-      <StatusChip tone={STATUS_TONE[contribution.status]}>
-        {t(`fund.contributions.status.${contribution.status}`)}
-      </StatusChip>
-      <Money
-        value={contribution.amount}
-        className="w-28 text-right text-sm font-extrabold text-ink"
-      />
-      <div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto">
         {canOpenPayment && (
           <PaymentDialog
             tripId={tripId}
@@ -164,27 +222,36 @@ function ContributionRow({
             inFlight={inFlight}
             isHolder={isHolder}
             timeZone={timeZone}
-            onStarted={(id) => tracker.save(contribution.id, id)}
-            onReport={canReport ? () => done('report') : undefined}
-            reporting={act.isPending}
+            onStarted={(started) => tracker.save(id, started)}
+            onReport={canReport ? report : undefined}
             trigger={
-              <Button size="sm" variant="secondary">
-                <QrCode aria-hidden="true" />
+              <Button size="sm" variant="secondary" data-pay={id}>
                 {t('fundAdvanced.pay.open')}
               </Button>
             }
           />
         )}
-        {canReport && (
+        {/* With no payment to open, someone who already sent the money still says so here. */}
+        {canReport && !canOpenPayment && (
           <Button
             size="sm"
-            onClick={() => done('report')}
+            variant="secondary"
+            onClick={() => void report().then(() => motion.release('requests'))}
             loading={act.isPending}
             disabled={inFlight}
             title={inFlight ? t('fundAdvanced.pay.reportBlocked') : undefined}
           >
-            <Send aria-hidden="true" />
             {t('fund.contributions.report')}
+          </Button>
+        )}
+        {canReject && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setRejecting(true)}
+            disabled={act.isPending}
+          >
+            {t('fund.contributions.reject')}
           </Button>
         )}
         {canConfirm &&
@@ -194,33 +261,22 @@ function ContributionRow({
               tripId={tripId}
               contribution={contribution}
               people={people}
+              {...pouring}
             />
           ) : (
-            <Button size="sm" onClick={() => done('confirm')} loading={act.isPending}>
-              <Check aria-hidden="true" />
+            <Button size="sm" onClick={confirm} loading={act.isPending}>
               {t('fund.contributions.confirm')}
             </Button>
           ))}
-        {canReject && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setRejecting(true)}
-            disabled={act.isPending}
-          >
-            <X aria-hidden="true" />
-            {t('fund.contributions.reject')}
-          </Button>
-        )}
-        {canPay && (
-          <ContributionManagement
-            key={`manage-${contribution.finance_version}`}
-            tripId={tripId}
-            contribution={contribution}
-            people={people}
-          />
-        )}
-      </div>
+        <span data-chip={id}>
+          <StatusChip tone={STATUS_TONE[status]}>
+            {t(`fund.contributions.status.${status}`)}
+          </StatusChip>
+        </span>
+        <b className={styles.amt} data-amt={id}>
+          <Money value={contribution.amount} />
+        </b>
+      </span>
       <ReasonDialog
         open={rejecting && canReject}
         onOpenChange={setRejecting}
@@ -239,10 +295,160 @@ function ContributionRow({
   );
 }
 
+/** One round: how much of it is in, and everyone in it. A round already complete starts folded. */
+function RequestCard({
+  request,
+  timeZone,
+  ...row
+}: {
+  request: ContributionRequest;
+  tripId: string;
+  people: People;
+  isHolder: boolean;
+  canPay: boolean;
+  tracker: Tracker;
+  timeZone: string;
+}) {
+  const { t, i18n } = useTranslation();
+  const motion = useFundMotion();
+  const card = useRef<HTMLElement>(null);
+  const live = request.contributions.filter(
+    (item) => item.status !== 'CANCELLED' && item.status !== 'WAIVED',
+  );
+  const total = sum(live.map((item) => item.amount));
+  const received = sum(
+    live.filter((item) => item.status === 'CONFIRMED').map((item) => item.amount),
+  );
+  const complete = total > 0n && received >= total;
+  const [foldable] = useState(complete);
+  const [open, setOpen] = useState(!complete);
+
+  // The last one paid: the line says so and everyone hops, one after another.
+  const last = useRef(complete);
+  useLayoutEffect(() => {
+    if (last.current === complete) return;
+    last.current = complete;
+    if (!complete) return;
+    motion.go(
+      card.current?.querySelector('[data-full]'),
+      [
+        { opacity: 0, transform: 'translateY(8px)' },
+        { opacity: 1, transform: 'none' },
+      ],
+      { duration: 320 },
+    );
+    card.current
+      ?.querySelectorAll('[data-face]')
+      .forEach((face, index) =>
+        motion.go(
+          face,
+          [
+            { transform: 'none' },
+            { transform: 'translateY(-10px) scale(1.08)' },
+            { transform: 'none' },
+          ],
+          { duration: 420, delay: 500 + index * 80, easing: 'ease-in-out' },
+        ),
+      );
+  }, [complete, motion]);
+
+  const headingId = `request-${request.id}`;
+  const done = (
+    <>
+      <Check className="size-4" strokeWidth={2.6} aria-hidden="true" />
+      {t('fund.contributions.complete')}
+    </>
+  );
+  return (
+    <section
+      ref={card}
+      aria-labelledby={headingId}
+      className={cn(styles.card, styles.box)}
+      data-slide=""
+    >
+      <div className={cn(styles.req, foldable && !open && 'pb-2.5!')}>
+        <div>
+          <h3 id={headingId}>{request.title}</h3>
+          {foldable && complete ? (
+            <span className={styles.full}>{t('fund.contributions.complete')}</span>
+          ) : (
+            <small>
+              {[
+                request.due_at &&
+                  t('fund.contributions.due', {
+                    date: formatShortDate(request.due_at, timeZone, i18n.language),
+                  }),
+                request.note,
+                request.status !== 'OPEN' &&
+                  t(`fund.contributions.requestStatus.${request.status}`),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </small>
+          )}
+        </div>
+        <p className="tabular-nums">
+          <b>
+            <Money value={received} />
+          </b>{' '}
+          <span className="font-medium text-muted-foreground">
+            / <Money value={total} />
+          </span>
+        </p>
+        {foldable && (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={t('fund.contributions.everyone', { title: request.title })}
+            onClick={() => setOpen(!open)}
+            className={styles.bin}
+          >
+            <ChevronDown
+              className={cn('size-4 transition-transform', open && 'rotate-180')}
+              aria-hidden="true"
+            />
+          </button>
+        )}
+      </div>
+      {open && (
+        <>
+          <div className={styles.collected}>
+            <span
+              role="progressbar"
+              aria-label={t('fund.contributions.progress')}
+              aria-valuenow={Math.round(ratio(received, total) * 100)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className={styles.cb}
+            >
+              <i style={{ transform: `scaleX(${ratio(received, total)})` }} />
+            </span>
+          </div>
+          <ul>
+            {request.contributions.map((contribution) => (
+              <ContributionRow
+                key={contribution.id}
+                {...row}
+                timeZone={timeZone}
+                canPay={row.canPay && request.status === 'OPEN'}
+                contribution={contribution}
+              />
+            ))}
+          </ul>
+          {complete && !foldable && (
+            <p className={cn(styles.full, 'px-6 pt-1 pb-3')} data-full="">
+              {done}
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 export function ContributionList({
   tripId,
-  requests,
-  destination,
+  requests: latest,
   people,
   isHolder,
   canPay,
@@ -250,134 +456,30 @@ export function ContributionList({
 }: {
   tripId: string;
   requests: ContributionRequest[];
-  destination: Destination | undefined;
   people: People;
   isHolder: boolean;
   canPay: boolean;
   timeZone: string;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const tracker = usePaymentTracker(people.me, tripId);
+  const requests = useHeld('requests', latest);
   if (requests.length === 0)
     return <EmptyRow icon="fund" title={t('fund.contributions.emptyTitle')} />;
-
-  const owed = requests
-    .filter((request) => request.status === 'OPEN')
-    .flatMap((request) =>
-      request.contributions.filter(
-        (item) => item.member_user_id === people.me && item.status === 'PENDING',
-      ),
-    );
-  // A current default might differ from a contribution's immutable receiving account.
-  const showLegacyDestination =
-    canPay && owed.length > 0 && owed.every((item) => item.instruction_valid === undefined);
-
   return (
-    <div className="grid gap-4">
-      {showLegacyDestination && destination?.account_number && (
-        <div className="flex items-start gap-3 rounded-[20px] border border-primary/25 bg-primary-soft/50 p-4">
-          <Landmark className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
-          <div className="text-sm">
-            <p className="font-bold text-ink">{t('fund.contributions.transferTo')}</p>
-            <p className="mt-1 text-muted-foreground">
-              <span className="font-semibold text-ink">{destination.account_name}</span> ·{' '}
-              {destination.bank_code} ·{' '}
-              <span className="font-mono font-semibold text-ink">{destination.account_number}</span>
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {t('fund.contributions.transferHint')}
-            </p>
-          </div>
-        </div>
-      )}
-      {requests.map((request) => {
-        const live = request.contributions.filter(
-          (item) => item.status !== 'CANCELLED' && item.status !== 'WAIVED',
-        );
-        const total = sum(live.map((item) => item.amount));
-        const received = sum(
-          live.filter((item) => item.status === 'CONFIRMED').map((item) => item.amount),
-        );
-        const share = total > 0n ? Number((received * 1000n) / total) / 10 : 0;
-        return (
-          <section
-            key={request.id}
-            aria-labelledby={`request-${request.id}`}
-            className="rounded-[20px] border border-border bg-surface p-5 shadow-[0_1px_2px_rgb(var(--shadow-color)/0.04)]"
-          >
-            <div className="flex flex-wrap items-start gap-3">
-              <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-primary-soft text-primary">
-                <HandCoins className="size-5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <h3 id={`request-${request.id}`} className="text-[15px] font-bold text-ink">
-                  {request.title}
-                </h3>
-                <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                  {request.due_at && (
-                    <span className="inline-flex items-center gap-1">
-                      <CalendarClock className="size-3.5" aria-hidden="true" />
-                      {t('fund.contributions.due', {
-                        date: formatShortDate(request.due_at, timeZone, i18n.language),
-                      })}
-                    </span>
-                  )}
-                  {request.note && <span>{request.note}</span>}
-                </p>
-              </div>
-              <div className="text-right">
-                <p className="text-sm font-extrabold text-ink">
-                  <Money value={received} />{' '}
-                  <span className="font-semibold text-muted-foreground">
-                    / <Money value={total} />
-                  </span>
-                </p>
-                {request.status !== 'OPEN' && (
-                  <StatusChip tone="neutral">
-                    {t(`fund.contributions.requestStatus.${request.status}`)}
-                  </StatusChip>
-                )}
-              </div>
-            </div>
-            <div
-              role="progressbar"
-              aria-label={t('fund.contributions.progress')}
-              aria-valuenow={Math.round(share)}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              className="mt-4 h-2 overflow-hidden rounded-full bg-surface-sunken"
-            >
-              <span
-                className={cn(
-                  'fill-in block h-full rounded-full bg-primary transition-[width]',
-                  share >= 100 && 'bg-success',
-                )}
-                style={{ width: `${Math.min(100, share)}%` }}
-              />
-            </div>
-            <ul className="mt-2 divide-y divide-border">
-              {request.contributions.map((contribution) => (
-                <ContributionRow
-                  key={contribution.id}
-                  tripId={tripId}
-                  contribution={contribution}
-                  people={people}
-                  isHolder={isHolder}
-                  canPay={canPay && request.status === 'OPEN'}
-                  tracker={tracker}
-                  timeZone={timeZone}
-                />
-              ))}
-            </ul>
-            {share >= 100 && (
-              <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-success">
-                <BadgeCheck className="size-4" aria-hidden="true" />
-                {t('fund.contributions.complete')}
-              </p>
-            )}
-          </section>
-        );
-      })}
-    </div>
+    <>
+      {requests.map((request) => (
+        <RequestCard
+          key={request.id}
+          request={request}
+          tripId={tripId}
+          people={people}
+          isHolder={isHolder}
+          canPay={canPay}
+          tracker={tracker}
+          timeZone={timeZone}
+        />
+      ))}
+    </>
   );
 }

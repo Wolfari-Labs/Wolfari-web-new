@@ -75,6 +75,13 @@ export const BRAND_ICONS = {
     '<rect x="6" y="9" width="36" height="30" rx="7" fill="#2CCFD3"></rect><path d="M6 33l10-10 9 9 5-5 12 12a6 6 0 0 1-6 6H12a6 6 0 0 1-6-6z" fill="#6CB33F"></path><circle cx="32" cy="18" r="4" fill="#F7B52C"></circle>',
   shirt:
     '<path d="M17 7l7 4 7-4 11 7-4 8-5-2v21H15V20l-5 2-4-8z" fill="#3BA5E3"></path><path d="M17 7l7 6 7-6" fill="none" stroke="#FFFFFF" stroke-width="2.4"></path><circle cx="24" cy="27" r="2" fill="#F7B52C"></circle>',
+  key: '<path d="M23 24h20M36 24v8M42 24v6" fill="none" stroke="#F28A21" stroke-width="5"/><circle cx="15" cy="24" r="8.5" fill="#FFFFFF" stroke="#F7B52C" stroke-width="6.5"/>',
+  padlock:
+    '<path d="M15 22v-6a9 9 0 0 1 18 0v6" fill="none" stroke="#0B6763" stroke-width="4"/><rect x="8" y="21" width="32" height="22" rx="7" fill="#F7B52C"/><circle cx="24" cy="31" r="3" fill="#0B6763"/><path d="M24 32v5" fill="none" stroke="#0B6763" stroke-width="3"/>',
+  shopping:
+    '<path d="M17 17v-3a7 7 0 0 1 14 0v3" fill="none" stroke="#0B6763" stroke-width="3.2"/><path d="M9 16h30l2.5 22a4 4 0 0 1-4 4.5h-27a4 4 0 0 1-4-4.5z" fill="#8A4FBF"/><path d="M17 23a7 7 0 0 0 14 0" fill="none" stroke="#FFFFFF" stroke-width="2.8"/>',
+  others:
+    '<circle cx="11" cy="24" r="4.5" fill="#3BA5E3"/><circle cx="24" cy="24" r="4.5" fill="#F7B52C"/><circle cx="37" cy="24" r="4.5" fill="#6CB33F"/>',
   receipt:
     '<path d="M11 6h26v36l-4.3-3-4.4 3-4.3-3-4.3 3-4.4-3-4.3 3z" fill="#FFFFFF" stroke="#0B6763" stroke-width="3"></path><path d="M17 15h14M17 21h14M17 27h8" fill="none" stroke="#3BA5E3" stroke-width="2.8"></path><circle cx="31" cy="30" r="3" fill="#F28A21"></circle>',
 } as const;

@@ -1,17 +1,19 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, UserRoundCog } from 'lucide-react';
-import { Field } from '@/components/ui/input';
-import { formatVnd } from '@/lib/format';
+import { Check } from 'lucide-react';
+import { BrandIcon } from '@/components/brand/brand-icon';
 import type { Membership } from '@/features/trips/trips-repository';
-import { HANDOVER_TONE, formatWhen, type Viewer } from '../advanced-model';
+import { formatVnd } from '@/lib/format';
+import { cn } from '@/lib/utils';
+import { HANDOVER_TONE, type Viewer } from '../advanced-model';
 import type { Handover } from '../advanced-repository';
+import { useWho, type People } from '../fund-helpers';
+import { useFundMotion } from '../fund-motion';
 import type { Fund } from '../fund-repository';
-import type { People } from '../fund-helpers';
 import { useHandovers } from '../queries';
-import { ActionButton, ListState, Panel } from './advanced-shared';
-import { Money, Person, StatusChip } from './fund-shared';
-import { MemberSelect } from './refund-panel';
+import { ActionButton, ListState } from './advanced-shared';
+import { Face, FacePicker, Money, StatusChip } from './fund-shared';
+import styles from './fund.module.css';
 
 function Nominate({
   tripId,
@@ -27,230 +29,131 @@ function Nominate({
   return (
     <ActionButton
       tripId={tripId}
-      icon={UserRoundCog}
-      variant="primary"
       label={t('fundAdvanced.handover.nominate')}
       title={t('fundAdvanced.handover.nominateTitle')}
-      description={t('fundAdvanced.handover.nominateBody')}
       ready={Boolean(nominee)}
       done={t('fundAdvanced.handover.nominated')}
-      onOpenChange={(open) => {
-        if (!open) setNominee('');
-      }}
+      onOpenChange={() => setNominee('')}
       run={(repository, fund) => repository.createHandover(fund, nominee)}
     >
-      <Field label={t('fundAdvanced.handover.candidate')}>
-        {(control) => (
-          <MemberSelect
-            control={control}
-            value={nominee}
-            onChange={setNominee}
-            placeholder={t('fundAdvanced.refunds.pickMember')}
-            members={candidates.map((item) => ({
-              id: item.user_id,
-              name: people.name(item.user_id),
-            }))}
-          />
-        )}
-      </Field>
+      <FacePicker
+        label={t('fundAdvanced.handover.candidate')}
+        userIds={candidates.map((item) => item.user_id)}
+        people={people}
+        value={nominee}
+        onChange={setNominee}
+      />
     </ActionButton>
   );
 }
 
-function HandoverItem({
+/** How far the key is between the two Holders, in percent. */
+const keyAt = (handover: Handover | undefined) =>
+  !handover || handover.status === 'NOMINATED'
+    ? 0
+    : handover.status === 'COMPLETED'
+      ? 100
+      : handover.old_holder_confirmed_at || handover.new_holder_confirmed_at
+        ? 67
+        : 34;
+
+function Actions({
   tripId,
   handover,
   people,
   viewer,
-  timeZone,
   open,
 }: {
   tripId: string;
   handover: Handover;
   people: People;
   viewer: Viewer;
-  timeZone: string;
   open: boolean;
 }) {
   const { t, i18n } = useTranslation();
-  const when = (value: string) => formatWhen(value, timeZone, i18n.language);
   const old = viewer.me === handover.old_holder_user_id;
   const next = viewer.me === handover.new_holder_user_id;
   const party = viewer.isOwner || old || next;
-  const active = handover.status === 'NOMINATED' || handover.status === 'ACCEPTED';
   const accepted = handover.status === 'ACCEPTED';
-  const snapshot = handover.snapshot;
-  const amount = formatVnd(snapshot?.current_balance ?? '0', i18n.language);
+  const fresh = accepted && !handover.snapshot_stale;
+  const amount = formatVnd(handover.snapshot?.current_balance ?? '0', i18n.language);
   const action = (key: 'accept' | 'refresh' | 'confirmOld' | 'confirmNew' | 'cancel') =>
     `fundAdvanced.handover.actions.${key}` as const;
-
   return (
-    <li className="grid gap-3 py-4 first:pt-0 last:pb-0">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-sm font-semibold text-ink">
-          <Person userId={handover.old_holder_user_id} people={people} />
-          <ArrowRight
-            className="size-4 shrink-0 text-muted-foreground"
-            aria-label={t('fundAdvanced.handover.to')}
-          />
-          <Person userId={handover.new_holder_user_id} people={people} />
-        </span>
-        <StatusChip tone={HANDOVER_TONE[handover.status]}>
-          {t(`fundAdvanced.handover.status.${handover.status}`)}
-        </StatusChip>
-      </div>
-      <p className="text-xs text-muted-foreground">
-        {t('fundAdvanced.handover.nominatedBy', {
-          name: people.name(handover.nominated_by_user_id),
-          time: when(handover.created_at),
-        })}
-      </p>
-      {snapshot && (
-        <div className="rounded-2xl bg-surface-muted p-3 text-sm">
-          <p className="mb-2 text-[11px] font-extrabold tracking-[0.12em] text-muted-foreground uppercase">
-            {t('fundAdvanced.handover.snapshot')}
-          </p>
-          <dl className="grid grid-cols-3 gap-2">
-            {(
-              [
-                ['balance', snapshot.current_balance],
-                ['reserved', snapshot.reserved_refund],
-                ['available', snapshot.available_balance],
-              ] as const
-            ).map(([key, value]) => (
-              <div key={key}>
-                <dt className="text-xs text-muted-foreground">
-                  {t(`fundAdvanced.handover.${key}`)}
-                </dt>
-                <dd className="font-bold text-ink">
-                  <Money value={value} />
-                </dd>
-              </div>
-            ))}
-          </dl>
-          <p className="mt-2 text-xs text-muted-foreground">
-            {t('fundAdvanced.handover.pending', {
-              contributions: snapshot.pending_contribution_ids.length,
-              expenses: snapshot.pending_expense_ids.length,
-              refunds: snapshot.pending_refund_ids.length,
-              payments:
-                snapshot.pending_payment_ids.length + snapshot.pending_payment_exception_ids.length,
-            })}
-          </p>
-        </div>
+    <div className={cn(styles.acts, 'empty:hidden')}>
+      {party && (
+        <ActionButton
+          tripId={tripId}
+          variant="ghost"
+          tone="danger"
+          label={t(`${action('cancel')}.label`)}
+          title={t(`${action('cancel')}.title`)}
+          description={t(`${action('cancel')}.body`)}
+          reason={{ label: t('fundAdvanced.common.reason') }}
+          done={t(`${action('cancel')}.done`)}
+          run={(repository, fund, reason) =>
+            repository.handoverAction(fund, handover, 'cancel', reason)
+          }
+        />
       )}
-      {accepted && handover.snapshot_stale && (
-        <p className="text-sm font-semibold text-warning">{t('fundAdvanced.handover.stale')}</p>
+      {open && handover.status === 'NOMINATED' && next && (
+        <ActionButton
+          tripId={tripId}
+          variant="primary"
+          label={t(`${action('accept')}.label`)}
+          title={t(`${action('accept')}.title`)}
+          description={t(`${action('accept')}.body`)}
+          done={t(`${action('accept')}.done`)}
+          run={(repository, fund) => repository.handoverAction(fund, handover, 'accept')}
+        />
       )}
-      {accepted && !handover.snapshot_stale && (
-        <ul className="grid gap-1 text-sm">
-          <li
-            className={handover.old_holder_confirmed_at ? 'text-success' : 'text-muted-foreground'}
-          >
-            {t(
-              handover.old_holder_confirmed_at
-                ? 'fundAdvanced.handover.oldConfirmed'
-                : 'fundAdvanced.handover.oldWaiting',
-            )}
-          </li>
-          <li
-            className={handover.new_holder_confirmed_at ? 'text-success' : 'text-muted-foreground'}
-          >
-            {t(
-              handover.new_holder_confirmed_at
-                ? 'fundAdvanced.handover.newConfirmed'
-                : 'fundAdvanced.handover.newWaiting',
-            )}
-          </li>
-        </ul>
+      {accepted && handover.snapshot_stale && party && (
+        <ActionButton
+          tripId={tripId}
+          variant="primary"
+          label={t(`${action('refresh')}.label`)}
+          title={t(`${action('refresh')}.title`)}
+          description={t(`${action('refresh')}.body`)}
+          done={t(`${action('refresh')}.done`)}
+          run={(repository, fund) => repository.handoverAction(fund, handover, 'refresh-snapshot')}
+        />
       )}
-      {handover.status === 'COMPLETED' && handover.completed_at && (
-        <p className="text-sm text-success">
-          {t('fundAdvanced.handover.completedAt', { time: when(handover.completed_at) })}
-        </p>
+      {fresh && old && !handover.old_holder_confirmed_at && (
+        <ActionButton
+          tripId={tripId}
+          variant="primary"
+          label={t(`${action('confirmOld')}.label`)}
+          title={t(`${action('confirmOld')}.title`)}
+          description={t(`${action('confirmOld')}.body`, {
+            amount,
+            name: people.name(handover.new_holder_user_id),
+          })}
+          done={t(`${action('confirmOld')}.done`)}
+          run={(repository, fund) => repository.handoverAction(fund, handover, 'confirm')}
+        />
       )}
-      {handover.status === 'CANCELLED' && handover.cancellation_reason && (
-        <p className="text-sm text-muted-foreground">
-          {t('fundAdvanced.handover.cancelledBecause', { reason: handover.cancellation_reason })}
-        </p>
+      {fresh && next && !handover.new_holder_confirmed_at && (
+        <ActionButton
+          tripId={tripId}
+          variant="primary"
+          label={t(`${action('confirmNew')}.label`)}
+          title={t(`${action('confirmNew')}.title`)}
+          description={t(`${action('confirmNew')}.body`, {
+            amount,
+            name: people.name(handover.old_holder_user_id),
+          })}
+          done={t(`${action('confirmNew')}.done`)}
+          run={(repository, fund) => repository.handoverAction(fund, handover, 'confirm')}
+        />
       )}
-      {active && !viewer.archived && (
-        <div className="flex flex-wrap justify-end gap-2">
-          {open && handover.status === 'NOMINATED' && next && (
-            <ActionButton
-              tripId={tripId}
-              variant="primary"
-              label={t(`${action('accept')}.label`)}
-              title={t(`${action('accept')}.title`)}
-              description={t(`${action('accept')}.body`)}
-              done={t(`${action('accept')}.done`)}
-              run={(repository, fund) => repository.handoverAction(fund, handover, 'accept')}
-            />
-          )}
-          {accepted && handover.snapshot_stale && party && (
-            <ActionButton
-              tripId={tripId}
-              variant="primary"
-              label={t(`${action('refresh')}.label`)}
-              title={t(`${action('refresh')}.title`)}
-              description={t(`${action('refresh')}.body`)}
-              done={t(`${action('refresh')}.done`)}
-              run={(repository, fund) =>
-                repository.handoverAction(fund, handover, 'refresh-snapshot')
-              }
-            />
-          )}
-          {accepted && !handover.snapshot_stale && old && !handover.old_holder_confirmed_at && (
-            <ActionButton
-              tripId={tripId}
-              variant="primary"
-              label={t(`${action('confirmOld')}.label`)}
-              title={t(`${action('confirmOld')}.title`)}
-              description={t(`${action('confirmOld')}.body`, {
-                amount,
-                name: people.name(handover.new_holder_user_id),
-              })}
-              done={t(`${action('confirmOld')}.done`)}
-              run={(repository, fund) => repository.handoverAction(fund, handover, 'confirm')}
-            />
-          )}
-          {accepted && !handover.snapshot_stale && next && !handover.new_holder_confirmed_at && (
-            <ActionButton
-              tripId={tripId}
-              variant="primary"
-              label={t(`${action('confirmNew')}.label`)}
-              title={t(`${action('confirmNew')}.title`)}
-              description={t(`${action('confirmNew')}.body`, {
-                amount,
-                name: people.name(handover.old_holder_user_id),
-              })}
-              done={t(`${action('confirmNew')}.done`)}
-              run={(repository, fund) => repository.handoverAction(fund, handover, 'confirm')}
-            />
-          )}
-          {party && (
-            <ActionButton
-              tripId={tripId}
-              tone="danger"
-              label={t(`${action('cancel')}.label`)}
-              title={t(`${action('cancel')}.title`)}
-              description={t(`${action('cancel')}.body`)}
-              reason={{ label: t('fundAdvanced.common.reason') }}
-              done={t(`${action('cancel')}.done`)}
-              run={(repository, fund, reason) =>
-                repository.handoverAction(fund, handover, 'cancel', reason)
-              }
-            />
-          )}
-        </div>
-      )}
-    </li>
+    </div>
   );
 }
 
 /**
  * Holder hand-over: the Owner nominates, the nominee accepts (the balance is frozen in a snapshot),
- * then the old and new Holder both confirm that same snapshot. Money moves outside the app.
+ * then the old and new Holder both confirm that same snapshot. The key travels from one to the
+ * other with every step. Money moves outside the app.
  */
 export function HandoverPanel({
   tripId,
@@ -258,62 +161,142 @@ export function HandoverPanel({
   members,
   people,
   viewer,
-  timeZone,
+  wide,
 }: {
   tripId: string;
   fund: Fund;
   members: Membership[];
   people: People;
   viewer: Viewer;
-  timeZone: string;
+  /** Alone on its line, for those who do not see the receiving accounts beside it. */
+  wide: boolean;
 }) {
   const { t } = useTranslation();
+  const motion = useFundMotion();
+  const who = useWho(people);
   const handovers = useHandovers(tripId, fund.id);
   const open = fund.status === 'OPEN' && !viewer.archived;
   const rows = handovers.data ?? [];
-  const active = rows.some((row) => row.status === 'NOMINATED' || row.status === 'ACCEPTED');
+  const active = rows.find((row) => row.status === 'NOMINATED' || row.status === 'ACCEPTED');
+
+  // The key is seen arriving for a moment before the new Holder takes the old one's place.
+  const [watched, setWatched] = useState<string | null>(null);
+  if (active && active.id !== watched) setWatched(active.id);
+  const landed = active
+    ? undefined
+    : rows.find((row) => row.id === watched && row.status === 'COMPLETED');
+  if (!active && watched && !landed) setWatched(null);
+  const shown = active ?? landed;
+  const settle = (key: HTMLElement | null) => {
+    if (key && landed) motion.later(1000, () => setWatched(null));
+  };
+
   const candidates = members.filter((member) => member.user_id !== fund.holder_user_id);
-  const canNominate = viewer.isOwner && open && handovers.isSuccess && !active;
+  const canNominate = viewer.isOwner && open && handovers.isSuccess && !shown;
+  const at = keyAt(shown);
+  const snapshot = shown?.snapshot;
+  const from = shown?.old_holder_user_id ?? fund.holder_user_id;
   return (
-    <Panel
-      headingId="fund-handover"
-      icon={UserRoundCog}
-      title={t('fundAdvanced.handover.title')}
-      actions={
-        canNominate && candidates.length > 0 ? (
-          <Nominate tripId={tripId} candidates={candidates} people={people} />
-        ) : null
-      }
+    <section
+      aria-labelledby="fund-handover"
+      className={cn(styles.card, wide && styles.wide)}
+      data-slide=""
     >
-      <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-muted-foreground">{t('fundAdvanced.handover.current')}:</span>
-        <span className="font-semibold text-ink">
-          <Person userId={fund.holder_user_id} people={people} />
-        </span>
+      <div className={styles.sh}>
+        <h3 id="fund-handover">{t('fundAdvanced.handover.title')}</h3>
+        {canNominate && candidates.length > 0 && (
+          <Nominate tripId={tripId} candidates={candidates} people={people} />
+        )}
+        {shown && (
+          <StatusChip tone={HANDOVER_TONE[shown.status]}>
+            {t(`fundAdvanced.handover.status.${shown.status}`)}
+          </StatusChip>
+        )}
       </div>
-      {viewer.isOwner && !open && (
-        <p className="mb-3 text-sm text-muted-foreground">{t('fundAdvanced.handover.onlyOpen')}</p>
-      )}
-      <h4 className="mb-2 text-[11px] font-extrabold tracking-[0.12em] text-muted-foreground uppercase">
-        {t('fundAdvanced.handover.history')}
-      </h4>
-      {rows.length === 0 ? (
-        <ListState query={handovers} icon="crew" empty={t('fundAdvanced.handover.empty')} />
+      {handovers.isError ? (
+        <ListState query={handovers} icon="crew" empty="" />
       ) : (
-        <ul aria-label={t('fundAdvanced.handover.history')} className="divide-y divide-border">
-          {rows.map((handover) => (
-            <HandoverItem
-              key={handover.id}
-              tripId={tripId}
-              handover={handover}
-              people={people}
-              viewer={viewer}
-              timeZone={timeZone}
-              open={open}
-            />
-          ))}
-        </ul>
+        <div className={styles.hand}>
+          <i className={styles.ln} />
+          <i className={cn(styles.ln, styles.go)} style={{ transform: `scaleX(${at / 100})` }} />
+          <div className={styles.p}>
+            <Face userId={from} people={people} />
+            <span>{who(from)}</span>
+          </div>
+          <div className={styles.lane} aria-hidden="true">
+            <span
+              key={landed ? 'landed' : 'moving'}
+              ref={settle}
+              className={styles.env}
+              style={{ left: `${at}%` }}
+            >
+              <BrandIcon name="key" className={styles.icon} />
+            </span>
+          </div>
+          <div className={cn(styles.p, !shown && styles.none)}>
+            {shown ? (
+              <>
+                <Face userId={shown.new_holder_user_id} people={people} />
+                <span>{who(shown.new_holder_user_id)}</span>
+              </>
+            ) : (
+              <span className={styles.face} aria-hidden="true">
+                ?
+              </span>
+            )}
+          </div>
+        </div>
       )}
-    </Panel>
+      {snapshot && shown?.status === 'ACCEPTED' && (
+        <dl
+          aria-label={t('fundAdvanced.handover.snapshot')}
+          className={cn(styles.snap, 'tabular-nums')}
+        >
+          {(
+            [
+              ['balance', snapshot.current_balance],
+              ['reserved', snapshot.reserved_refund],
+              ['available', snapshot.available_balance],
+            ] as const
+          ).map(([key, value]) => (
+            <div key={key}>
+              <dt>{t(`fundAdvanced.handover.${key}`)}</dt>
+              <dd>
+                <Money value={value} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {active?.status === 'ACCEPTED' &&
+        (active.snapshot_stale ? (
+          <p className={styles.warnp}>{t('fundAdvanced.handover.stale')}</p>
+        ) : (
+          (active.old_holder_confirmed_at || active.new_holder_confirmed_at) && (
+            <p className={cn(styles.full, 'mt-2.5')}>
+              <Check className="size-4" strokeWidth={2.6} aria-hidden="true" />
+              {t(
+                active.old_holder_confirmed_at
+                  ? 'fundAdvanced.handover.oldConfirmed'
+                  : 'fundAdvanced.handover.newConfirmed',
+              )}
+            </p>
+          )
+        ))}
+      {active && !viewer.archived && (
+        <Actions tripId={tripId} handover={active} people={people} viewer={viewer} open={open} />
+      )}
+      {rows
+        .filter((row) => row.status === 'COMPLETED' && row !== landed)
+        .map((row) => (
+          <p key={row.id} className={cn(styles.full, 'mt-2.5 flex!')}>
+            <Check className="size-4" strokeWidth={2.6} aria-hidden="true" />
+            {t('fundAdvanced.handover.past', {
+              from: who(row.old_holder_user_id),
+              to: who(row.new_holder_user_id),
+            })}
+          </p>
+        ))}
+    </section>
   );
 }

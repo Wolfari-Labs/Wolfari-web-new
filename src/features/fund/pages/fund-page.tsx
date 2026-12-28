@@ -1,18 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  BookOpen,
-  ChevronDown,
-  HandCoins,
-  History,
-  Plus,
-  ShieldCheck,
-  UserRoundCog,
-  X,
-  type LucideIcon,
-} from 'lucide-react';
+import { ChevronDown, Plus, X } from 'lucide-react';
+import { BrandIcon } from '@/components/brand/brand-icon';
+import { EmptyScene } from '@/components/brand/empty-scene';
 import { Info } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
@@ -23,28 +15,37 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { EmptyScene } from '@/components/brand/empty-scene';
 import { Glide } from '@/components/ui/glide';
 import { ErrorState } from '@/components/ui/states';
 import { useSession } from '@/features/auth/session';
 import { useTrip, useTripMembers } from '@/features/trips/queries';
+import { formatVnd } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import type { Viewer } from '../advanced-model';
+import { ClosurePanel, type ClosureTarget } from '../components/closure-panel';
 import { ContributionList } from '../components/contribution-list';
-import { EnableFundDialog, ExpenseDialog, RequestDialog } from '../components/fund-dialogs';
-import { FundOverview, MyShare } from '../components/fund-overview';
-import { makePeople } from '../fund-helpers';
-import { HolderSummary, MemberSummary, SpendingSummary } from '../components/fund-summary';
+import { DestinationPanel, ReceivingPrompt } from '../components/destination-panel';
 import { ExpenseList } from '../components/expense-list';
+import { FundCards, Stage, type Look } from '../components/fund-cards';
+import {
+  EnableFundDialog,
+  ExpenseDialog,
+  RequestDialog,
+  type ExpenseDialogHandle,
+} from '../components/fund-dialogs';
+import { HolderSummary, MemberSummary } from '../components/fund-summary';
+import styles from '../components/fund.module.css';
+import { HandoverPanel } from '../components/handover-panel';
 import { HistoryList } from '../components/history-list';
 import { LedgerList } from '../components/ledger-list';
 import { NoteList } from '../components/note-list';
-import { isOpen, receivingAccount, sum } from '../fund-model';
-import type { Viewer } from '../advanced-model';
-import { ClosurePanel } from '../components/closure-panel';
-import { DestinationPanel, ReceivingPrompt } from '../components/destination-panel';
-import { HandoverPanel } from '../components/handover-panel';
 import { ReconcilePanel } from '../components/reconcile-panel';
-import { RefundPanel } from '../components/refund-panel';
+import { JarSummary, RefundPanel } from '../components/refund-panel';
+import { SpendingRing } from '../components/spending-ring';
+import { makePeople, useWho } from '../fund-helpers';
+import { CATEGORIES, isOpen, receivingAccount, sum } from '../fund-model';
+import { FundMotion, FundMotionProvider, useHeld } from '../fund-motion';
+import type { Expense } from '../fund-repository';
 import { PAYOS_RETURN_KEYS, readPayosReturn, type PayosReturnStatus } from '../payos-return';
 import {
   fundKeys,
@@ -53,6 +54,7 @@ import {
   useFund,
   useHandovers,
   useLedger,
+  useRefunds,
   useRequests,
 } from '../queries';
 
@@ -60,12 +62,24 @@ type Tab = 'expenses' | 'contributions' | 'refunds' | 'ledger' | 'history' | 're
 /** The three everyone comes for stay in sight; the rest wait in the menu beside them. */
 const MAIN_TABS = ['expenses', 'contributions', 'refunds'] as const satisfies Tab[];
 /** `managers`: only the Owner and the Holder may open it (the server refuses others). */
-const MORE_TABS: { id: Tab; icon: LucideIcon; managers?: boolean }[] = [
-  { id: 'ledger', icon: BookOpen },
-  { id: 'history', icon: History },
-  { id: 'reconcile', icon: ShieldCheck, managers: true },
-  { id: 'manage', icon: UserRoundCog },
+const MORE_TABS: { id: Tab; managers?: boolean }[] = [
+  { id: 'ledger' },
+  { id: 'history' },
+  { id: 'reconcile', managers: true },
+  { id: 'manage' },
 ];
+/** Which side a tab's content comes in from depends on where the tabs stand to each other. */
+const PLACE: Tab[] = [
+  'expenses',
+  'contributions',
+  'refunds',
+  'ledger',
+  'history',
+  'reconcile',
+  'manage',
+];
+/** These have a column beside them. */
+const ASIDE = new Set<Tab>(['expenses', 'contributions', 'refunds']);
 const ADVANCED_TABS = new Set<Tab>(['refunds', 'reconcile', 'manage']);
 
 /** The payer came back from payOS. The hint proves nothing; the page reads the server again. */
@@ -136,8 +150,23 @@ function NoFund({ tripId, canEnable }: { tripId: string; canEnable: boolean }) {
   );
 }
 
+/** Totals of one kind of expense, as they were while money is still on its way between cards. */
+const totalOf = (expenses: Expense[], status: Expense['status']) => {
+  const items = expenses.filter((item) => item.status === status);
+  return { total: sum(items.map((item) => item.amount)), count: items.length };
+};
+
 export function FundPage() {
-  const { t } = useTranslation();
+  const [motion] = useState(() => new FundMotion());
+  return (
+    <FundMotionProvider value={motion}>
+      <FundContent motion={motion} />
+    </FundMotionProvider>
+  );
+}
+
+function FundContent({ motion }: { motion: FundMotion }) {
+  const { t, i18n } = useTranslation();
   const { tripId = '' } = useParams();
   const [params, setParams] = useSearchParams();
   const requested = params.get('tab');
@@ -154,6 +183,39 @@ export function FundPage() {
   const ledger = useLedger(tripId, fundId);
   const destinations = useDestinations(tripId, fundId);
   const handovers = useHandovers(tripId, fundId);
+  const refunds = useRefunds(tripId, fundId);
+  const counted = useHeld('spending', expenses.data);
+  const adding = useRef<ExpenseDialogHandle>(null);
+  const [look, setLook] = useState<Look | null>(null);
+
+  const isOwner = fund.data?.viewer?.is_owner ?? trip.data?.current_membership.role === 'OWNER';
+  const me = profile?.id ?? trip.data?.current_membership.user_id ?? null;
+  const isHolder =
+    fund.data?.viewer?.is_holder ?? (me !== null && fund.data?.holder_user_id === me);
+  const moreTabs = MORE_TABS.filter((item) => !item.managers || isOwner || isHolder);
+  const tab: Tab =
+    [...MAIN_TABS, ...moreTabs.map((item) => item.id)].find((id) => id === requested) ?? 'expenses';
+
+  // Content slides in from the side of the tab it belongs to, then does what it was opened for.
+  const shown = useRef(tab);
+  const next = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    const from = shown.current;
+    if (from === tab) return;
+    shown.current = tab;
+    motion.arrive(PLACE.indexOf(tab) > PLACE.indexOf(from) ? 1 : -1);
+    next.current?.();
+    next.current = null;
+  }, [tab, motion]);
+  const openTab = (id: Tab, then?: () => void) => {
+    if (id === tab) return then?.();
+    next.current = then ?? null;
+    motion.leave(PLACE.indexOf(id) > PLACE.indexOf(tab) ? 1 : -1, () =>
+      setParams(id === 'expenses' ? {} : { tab: id }, { replace: true }),
+    );
+  };
+  const people = makePeople(members.data ?? [], me, t('fund.member'));
+  const who = useWho(people);
 
   // Drop the payOS hint from the address bar so a reload or a shared link does not repeat it,
   // and read the Fund again: only the server says whether the money arrived.
@@ -188,18 +250,15 @@ export function FundPage() {
       </div>
     );
 
-  const isOwner = fund.data?.viewer?.is_owner ?? trip.data.current_membership.role === 'OWNER';
   if (!fund.data)
     return <NoFund tripId={tripId} canEnable={isOwner && trip.data.lifecycle !== 'ARCHIVED'} />;
 
   const current = fund.data;
-  const me = profile?.id ?? trip.data.current_membership.user_id;
   const recoveryKey = ['wolfari.expense', me, tripId, current.id].join(':');
-  const people = makePeople(members.data ?? [], me, t('fund.member'));
-  const isHolder = current.viewer?.is_holder ?? current.holder_user_id === me;
   const timeZone = trip.data.timezone;
   const open = current.status === 'OPEN' && trip.data.lifecycle !== 'ARCHIVED';
-  const handoverAccepted = handovers.data?.some((row) => row.status === 'ACCEPTED');
+  // While the Fund changes hands or is being closed, nobody can add an expense.
+  const frozen = !open || Boolean(handovers.data?.some((row) => row.status === 'ACCEPTED'));
   const activeMembers = (members.data ?? []).filter((member) => member.left_at === null);
   const viewer: Viewer = {
     archived: trip.data.lifecycle === 'ARCHIVED',
@@ -209,11 +268,7 @@ export function FundPage() {
     holderId: current.holder_user_id,
     memberCount: activeMembers.length,
   };
-  const moreTabs = MORE_TABS.filter((item) => !item.managers || isOwner || isHolder);
-  const tab: Tab =
-    [...MAIN_TABS, ...moreTabs.map((item) => item.id)].find((id) => id === requested) ?? 'expenses';
   const inMore = moreTabs.some((item) => item.id === tab);
-  const openTab = (id: Tab) => setParams(id === 'expenses' ? {} : { tab: id }, { replace: true });
   const tabLabel = (id: Tab) =>
     id === 'history'
       ? t('fundHistory.tab')
@@ -227,12 +282,10 @@ export function FundPage() {
   );
   const totals = current.my_contributions;
   const myDue = totals ? BigInt(totals.to_transfer.amount) : sum(mine.map((item) => item.amount));
-  const awaiting = sum(
-    allExpenses.filter((item) => item.status === 'SUBMITTED').map((item) => item.amount),
-  );
-  const spent = sum(
-    allExpenses.filter((item) => item.status === 'CONFIRMED').map((item) => item.amount),
-  );
+  const waiting = totalOf(counted ?? [], 'SUBMITTED');
+  const paid = totalOf(counted ?? [], 'CONFIRMED');
+  const available = BigInt(current.available_balance);
+  const budget = current.budget_amount === null ? null : BigInt(current.budget_amount);
   const myPaid = sum(
     allRequests
       .flatMap((request) => request.contributions)
@@ -283,6 +336,23 @@ export function FundPage() {
       </div>
     ) : null;
 
+  const see = (kind: Look) => {
+    const chosen = look === kind;
+    setLook(chosen && tab === 'expenses' ? null : kind);
+    openTab('expenses');
+  };
+  /** The amount owed flies from its card down to the line where it is paid. */
+  const guide = () => {
+    const [first] = mine.filter((item) => item.status === 'PENDING');
+    const card = motion.one('[data-num="owe"]');
+    const from = card && motion.box(card);
+    openTab('contributions', () => {
+      if (first) motion.guide(formatVnd(myDue, i18n.language), from, first.id);
+    });
+  };
+  const openCondition = (target: ClosureTarget) =>
+    target === 'reconcile' && !isOwner && !isHolder ? undefined : () => openTab(target);
+
   const holderCard = (
     <HolderSummary
       tripId={tripId}
@@ -295,54 +365,27 @@ export function FundPage() {
   );
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="@container/fund mx-auto grid max-w-[1160px] grid-cols-1 gap-5 p-4 pb-10 sm:p-7 sm:pb-10">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-[28px] leading-tight font-extrabold tracking-[-0.02em] text-ink">
-            {t('fund.title')}
-          </h2>
-          {current.status !== 'OPEN' && (
-            <span className="rounded-full bg-warning-soft px-3 py-1 text-[13px] font-semibold text-warning">
-              {t(`fund.status.${current.status}`)}
+    <div className={styles.page}>
+      <Stage>
+        <div className={styles.wrap}>
+          <div className={styles.hd}>
+            <BrandIcon name="fund" className="size-8.5" />
+            <h2>{t('fund.title')}</h2>
+            <span className="rounded-full bg-surface-muted px-3 py-1 text-[13px] leading-5 font-semibold text-muted-foreground">
+              {isHolder
+                ? t('fund.role.holder')
+                : t('fund.role.other', { name: who(current.holder_user_id) })}
             </span>
-          )}
-          <span className="rounded-full bg-surface-muted px-3 py-1 text-[13px] font-semibold text-muted-foreground">
-            {isHolder
-              ? t('fund.role.holder')
-              : t('fund.role.other', { name: people.name(current.holder_user_id) })}
-          </span>
-          <div className="ml-auto flex flex-wrap gap-2">
-            {isOwner && open && (
-              <RequestDialog
-                tripId={tripId}
-                timeZone={timeZone}
-                members={activeMembers}
-                destinations={confirmed}
-                allowed={canCreateRequest}
-                trigger={
-                  <Button
-                    variant="outline"
-                    disabled={!canCreateRequest}
-                    title={
-                      canCreateRequest
-                        ? undefined
-                        : t(
-                            confirmed.length === 0
-                              ? 'fund.requestForm.needsDestination'
-                              : 'fund.errors.locked',
-                          )
-                    }
-                  >
-                    <HandCoins aria-hidden="true" />
-                    {t('fund.requestForm.open')}
-                  </Button>
-                }
-              />
+            {current.status !== 'OPEN' && (
+              <span className="rounded-full bg-warning-soft px-3 py-1 text-[13px] leading-5 font-bold text-warning">
+                {t(`fund.status.${current.status}`)}
+              </span>
             )}
-            {open && (
+            {!viewer.archived && (
               <ExpenseDialog
+                key={`${me}:${current.id}`}
+                ref={adding}
                 members={activeMembers}
-                key={me + ':' + current.id}
                 reviewExpenses={async () => {
                   setParams({}, { replace: true });
                   return (await expenses.refetch()).isSuccess;
@@ -350,10 +393,16 @@ export function FundPage() {
                 recoveryKey={recoveryKey}
                 tripId={tripId}
                 timeZone={timeZone}
+                outlook={{ budget, paid: paid.total, waiting: waiting.total, available }}
+                onSaved={() => {
+                  setLook(null);
+                  openTab('expenses');
+                }}
                 trigger={
                   <Button
-                    disabled={handoverAccepted}
-                    title={handoverAccepted ? t('fund.errors.locked') : undefined}
+                    className={styles.new}
+                    disabled={frozen}
+                    title={frozen ? t('fund.errors.locked') : undefined}
                   >
                     <Plus aria-hidden="true" />
                     {t('fund.expenseForm.open')}
@@ -362,131 +411,183 @@ export function FundPage() {
               />
             )}
           </div>
-        </div>
 
-        <FundOverview
-          balance={BigInt(current.current_balance)}
-          available={BigInt(current.available_balance)}
-          budget={current.budget_amount === null ? null : BigInt(current.budget_amount)}
-          spent={spent}
-          pending={awaiting}
-          expenseStatus={expenseStatus}
-          mine={
-            (totals ? null : requestStatus) ?? (
-              <MyShare
-                due={myDue}
-                awaiting={totals ? BigInt(totals.awaiting_confirmation.amount) : 0n}
-                paid={totals ? BigInt(totals.confirmed.amount) : myPaid}
-                onOpen={() => openTab('contributions')}
+          <FundCards
+            balance={BigInt(current.current_balance)}
+            reserved={BigInt(current.reserved_refund)}
+            mine={{
+              due: myDue,
+              awaiting: totals ? BigInt(totals.awaiting_confirmation.amount) : 0n,
+              paid: totals ? BigInt(totals.confirmed.amount) : myPaid,
+            }}
+            mineStatus={totals ? null : requestStatus}
+            waiting={waiting}
+            paid={paid}
+            expenseStatus={expenseStatus}
+            look={look}
+            onLook={see}
+            onGuide={guide}
+          />
+
+          {returned && <PayosReturnNotice status={returned} onDismiss={() => setReturned(null)} />}
+          {open && (isOwner || isHolder) && destinations.isSuccess && (
+            <div className="empty:hidden">
+              <ReceivingPrompt
+                tripId={tripId}
+                fund={current}
+                destinations={destinations.data}
+                viewer={viewer}
+                onOpen={() => openTab('manage')}
               />
-            )
-          }
-        />
-
-        <div
-          className={cn(
-            'grid grid-cols-1 items-start gap-5',
-            (tab === 'expenses' || tab === 'contributions') &&
-              '@min-[62rem]/fund:grid-cols-[minmax(0,1fr)_20rem]',
-          )}
-        >
-          <div className="@container/ledger min-w-0">
-            {returned && (
-              <div className="mb-5">
-                <PayosReturnNotice status={returned} onDismiss={() => setReturned(null)} />
-              </div>
-            )}
-            {open && (isOwner || isHolder) && destinations.isSuccess && (
-              <div className="mb-5 empty:hidden">
-                <ReceivingPrompt
-                  tripId={tripId}
-                  fund={current}
-                  destinations={destinations.data}
-                  viewer={viewer}
-                  onOpen={() => openTab('manage')}
-                />
-              </div>
-            )}
-            <div className="mb-5 flex flex-wrap items-center gap-2">
-              <div
-                role="tablist"
-                aria-label={t('fund.tabs.label')}
-                className="relative isolate flex rounded-full bg-surface-muted p-1"
-              >
-                <Glide className="rounded-full bg-surface shadow-sm dark:bg-primary-soft" />
-                {MAIN_TABS.map((id) => (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === id}
-                    onClick={() => openTab(id)}
-                    className={cn(
-                      'min-h-9 rounded-full px-3.5 text-[15px] font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/25 focus-visible:outline-none sm:px-4',
-                      tab === id && 'text-primary hover:text-primary',
-                    )}
-                  >
-                    {tabLabel(id)}
-                  </button>
-                ))}
-              </div>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant={inMore ? 'secondary' : 'ghost'}
-                    aria-label={inMore ? t('fund.tabs.moreAt', { name: tabLabel(tab) }) : undefined}
-                    className="min-h-10 px-4 [&[data-state=open]>svg]:rotate-180"
-                  >
-                    {inMore ? tabLabel(tab) : t('fund.tabs.more')}
-                    <ChevronDown className="transition-transform" aria-hidden="true" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="start"
-                  className="origin-top-left animate-pop-in rounded-[20px] motion-reduce:animate-none"
-                >
-                  <DropdownMenuRadioGroup value={tab} onValueChange={(id) => openTab(id as Tab)}>
-                    {moreTabs.map((item) => (
-                      <DropdownMenuRadioItem
-                        key={item.id}
-                        value={item.id}
-                        className="rounded-[14px]"
-                      >
-                        <item.icon aria-hidden="true" />
-                        {tabLabel(item.id)}
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
             </div>
-            <div role="tabpanel" aria-label={tabLabel(tab)}>
-              {tab === 'expenses' &&
-                (part(expenses) ?? (
-                  <ExpenseList
-                    members={activeMembers}
-                    open={open}
-                    recoveryKey={recoveryKey}
-                    tripId={tripId}
-                    expenses={allExpenses}
-                    timeZone={timeZone}
-                    people={people}
-                    isHolder={isHolder && open}
-                    isOwner={isOwner && open}
-                  />
-                ))}
-              {tab === 'contributions' &&
-                (part(requests) ?? (
-                  <ContributionList
-                    tripId={tripId}
-                    requests={allRequests}
-                    destination={destination}
-                    people={people}
-                    isHolder={isHolder && open}
-                    canPay={open}
-                    timeZone={timeZone}
-                  />
-                ))}
+          )}
+
+          <div className={styles.tabs}>
+            <div
+              role="tablist"
+              aria-label={t('fund.tabs.label')}
+              className="relative isolate flex rounded-full bg-surface-muted p-1"
+            >
+              <Glide className="rounded-full bg-surface shadow-[0_1px_3px_rgb(31_27_20/0.14)] data-moving:duration-320! dark:bg-primary-soft" />
+              {MAIN_TABS.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === id}
+                  onClick={() => openTab(id)}
+                  className={cn(
+                    'min-h-9 rounded-full px-3 font-semibold whitespace-nowrap text-muted-foreground sm:px-4',
+                    tab === id && 'text-primary',
+                  )}
+                >
+                  {tabLabel(id)}
+                </button>
+              ))}
+            </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant={inMore ? 'secondary' : 'ghost'}
+                  aria-label={inMore ? t('fund.tabs.moreAt', { name: tabLabel(tab) }) : undefined}
+                  className="text-[15px] [&[data-state=open]>svg]:rotate-180"
+                >
+                  {inMore ? tabLabel(tab) : t('fund.tabs.more')}
+                  <ChevronDown className="transition-transform" aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="start"
+                className={cn(
+                  styles.menu,
+                  'animate-pop-in rounded-[20px] motion-reduce:animate-none',
+                )}
+              >
+                <DropdownMenuRadioGroup value={tab} onValueChange={(id) => openTab(id as Tab)}>
+                  {moreTabs.map((item, index) => (
+                    <DropdownMenuRadioItem
+                      key={item.id}
+                      value={item.id}
+                      style={{ '--i': index } as CSSProperties}
+                    >
+                      {tabLabel(item.id)}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+
+          <div className={cn(styles.two, !ASIDE.has(tab) && styles.one)} data-panel="">
+            <div role="tabpanel" aria-label={tabLabel(tab)} className={styles.stack}>
+              {tab === 'expenses' && (
+                <>
+                  {!viewer.archived && (
+                    <section
+                      aria-label={t('fund.quick.title')}
+                      className={styles.quick}
+                      data-slide=""
+                    >
+                      <p aria-hidden="true">{t('fund.quick.title')}</p>
+                      <ul>
+                        {CATEGORIES.map((category) => (
+                          <li key={category.id}>
+                            <button
+                              type="button"
+                              disabled={frozen}
+                              aria-label={t('fund.quick.add', {
+                                category: t(`fund.categories.${category.id}`),
+                              })}
+                              onClick={() => adding.current?.open(category.id)}
+                            >
+                              <BrandIcon name={category.icon} className={styles.icon} />
+                              {t(`fund.categories.${category.id}`)}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                  {part(expenses) ?? (
+                    <ExpenseList
+                      members={activeMembers}
+                      open={open}
+                      recoveryKey={recoveryKey}
+                      tripId={tripId}
+                      expenses={allExpenses}
+                      timeZone={timeZone}
+                      people={people}
+                      isHolder={isHolder && open}
+                      isOwner={isOwner && open}
+                      available={available}
+                      look={look}
+                    />
+                  )}
+                </>
+              )}
+              {tab === 'contributions' && (
+                <>
+                  {isOwner && open && (
+                    <div className={styles.sh} data-slide="">
+                      <h3>{tabLabel('contributions')}</h3>
+                      <RequestDialog
+                        tripId={tripId}
+                        timeZone={timeZone}
+                        members={activeMembers}
+                        destinations={confirmed}
+                        allowed={canCreateRequest}
+                        trigger={
+                          <Button
+                            disabled={!canCreateRequest}
+                            title={
+                              canCreateRequest
+                                ? undefined
+                                : t(
+                                    confirmed.length === 0
+                                      ? 'fund.requestForm.needsDestination'
+                                      : 'fund.errors.locked',
+                                  )
+                            }
+                          >
+                            <Plus aria-hidden="true" />
+                            {t('fund.requestForm.open')}
+                          </Button>
+                        }
+                      />
+                    </div>
+                  )}
+                  {part(requests) ?? (
+                    <ContributionList
+                      tripId={tripId}
+                      requests={allRequests}
+                      people={people}
+                      isHolder={isHolder && open}
+                      canPay={open}
+                      timeZone={timeZone}
+                    />
+                  )}
+                </>
+              )}
               {tab === 'refunds' && (
                 <RefundPanel
                   tripId={tripId}
@@ -494,7 +595,6 @@ export function FundPage() {
                   members={activeMembers}
                   people={people}
                   viewer={viewer}
-                  timeZone={timeZone}
                 />
               )}
               {tab === 'reconcile' && (
@@ -508,7 +608,7 @@ export function FundPage() {
                 />
               )}
               {tab === 'manage' && (
-                <div className="grid gap-5">
+                <div className={styles.mg}>
                   {(isOwner || isHolder) && (
                     <DestinationPanel
                       tripId={tripId}
@@ -524,14 +624,14 @@ export function FundPage() {
                     members={activeMembers}
                     people={people}
                     viewer={viewer}
-                    timeZone={timeZone}
+                    wide={!isOwner && !isHolder}
                   />
                   <ClosurePanel
                     tripId={tripId}
                     fund={current}
                     people={people}
                     viewer={viewer}
-                    timeZone={timeZone}
+                    onOpen={openCondition}
                   />
                 </div>
               )}
@@ -541,6 +641,7 @@ export function FundPage() {
                     entries={ledger.data ?? []}
                     expenses={allExpenses}
                     requests={allRequests}
+                    refunds={refunds.data ?? []}
                     people={people}
                     timeZone={timeZone}
                   />
@@ -556,36 +657,45 @@ export function FundPage() {
                 />
               )}
             </div>
+            {ASIDE.has(tab) && (
+              <aside className={cn(styles.stack, styles.side)} aria-label={t('fund.summary.label')}>
+                {tab === 'expenses' && (
+                  <>
+                    {!expenseStatus && (
+                      <SpendingRing
+                        expenses={counted ?? []}
+                        budget={budget}
+                        look={look}
+                        onLook={see}
+                      />
+                    )}
+                    {!accountReady && destinations.isSuccess && holderCard}
+                    <NoteList
+                      tripId={tripId}
+                      fundId={current.id}
+                      open={open}
+                      isOwner={isOwner}
+                      members={activeMembers}
+                      people={people}
+                    />
+                  </>
+                )}
+                {tab === 'contributions' && (
+                  <>
+                    <MemberSummary
+                      requests={allRequests}
+                      requestStatus={requestStatus}
+                      people={people}
+                    />
+                    {holderCard}
+                  </>
+                )}
+                {tab === 'refunds' && <JarSummary fund={current} />}
+              </aside>
+            )}
           </div>
-          {tab === 'expenses' && (
-            <aside
-              className="grid min-w-0 grid-cols-1 content-start gap-5"
-              aria-label={t('fund.summary.label')}
-            >
-              {!expenseStatus && <SpendingSummary expenses={allExpenses} />}
-              {!accountReady && destinations.isSuccess && holderCard}
-              <NoteList
-                tripId={tripId}
-                fundId={current.id}
-                open={open}
-                isOwner={isOwner}
-                members={activeMembers}
-                people={people}
-                timeZone={timeZone}
-              />
-            </aside>
-          )}
-          {tab === 'contributions' && (
-            <aside
-              className="grid min-w-0 grid-cols-1 content-start gap-5"
-              aria-label={t('fund.summary.label')}
-            >
-              <MemberSummary requests={allRequests} requestStatus={requestStatus} people={people} />
-              {holderCard}
-            </aside>
-          )}
         </div>
-      </div>
+      </Stage>
     </div>
   );
 }
