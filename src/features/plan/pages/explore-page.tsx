@@ -1,15 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import {
-  ChevronDown,
-  ChevronUp,
-  Loader2,
-  MapPinned,
-  PanelLeftClose,
-  PanelLeftOpen,
-  X,
-} from 'lucide-react';
+import { ChevronDown, ChevronUp, Loader2, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
 import { Skeleton } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/states';
@@ -27,7 +19,6 @@ import {
   isSelectedPlace,
   serializedFrame,
   type BBox,
-  type Coordinate,
   type ExploreCategory,
   type PlacePage,
   type PlaceResult,
@@ -37,15 +28,13 @@ import { planKeys, useExplorePlaces, usePlan, useRestartPlaceSearch } from '../q
 type Selection = { kind: 'stop'; id: string } | { kind: 'place'; place: PlaceResult } | null;
 type Request = {
   frame: BBox | null;
-  near?: Coordinate;
-  anchor?: string;
   category: ExploreCategory;
   q: string;
   cursors: string[];
   exclude: string[];
 };
 const placeKey = (place: PlaceResult) => `${place.provider}:${place.id}`;
-const CATEGORIES: ExploreCategory[] = ['tourism', 'restaurant', 'cafe', 'accommodation'];
+const CATEGORIES: ExploreCategory[] = ['all', 'tourism', 'restaurant', 'cafe', 'accommodation'];
 const levels = ['peek', 'half', 'full'] as const;
 type Level = (typeof levels)[number];
 
@@ -86,7 +75,7 @@ function TripExplore({ tripId }: { tripId: string }) {
   const list = useRef<HTMLElement>(null);
   const opener = useRef<{ button: HTMLElement | null; level: Level } | null>(null);
   const [selection, setSelection] = useState<Selection>(null);
-  const [category, setCategory] = useState<ExploreCategory>('tourism');
+  const [category, setCategory] = useState<ExploreCategory>('all');
   const [view, setView] = useState<BBox | null>(null);
   const [applied, setApplied] = useState<Request | null>(null);
   const [draft, setDraft] = useState('');
@@ -110,7 +99,6 @@ function TripExplore({ tripId }: { tripId: string }) {
     applied?.q,
     applied?.cursors.at(-1),
     applied?.exclude,
-    applied?.near,
   );
   const page = sameFilter && !ideas.isError ? ideas.data : undefined;
   const locations = plan.data?.selected_locations ?? [];
@@ -184,10 +172,9 @@ function TripExplore({ tripId }: { tripId: string }) {
     setCollapsed(false);
     setLevel('half');
   }
-  function search(frame: BBox | null, group: ExploreCategory, q: string, nationwide = false) {
+  function search(frame: BBox | null, group: ExploreCategory, q: string) {
     if (!q && !frame) return;
     window.clearTimeout(categoryTimer.current);
-    const near = !frame && !nationwide ? anchor?.coordinate : undefined;
     const exclude = [
       ...new Set(
         locations.flatMap(({ provider, provider_place_id: id }) =>
@@ -201,8 +188,8 @@ function TripExplore({ tripId }: { tripId: string }) {
       !applied.cursors.length &&
       !moved &&
       serializedFrame(frame, Boolean(q)) === serializedFrame(applied.frame, Boolean(q)) &&
-      near?.latitude === applied.near?.latitude &&
-      near?.longitude === applied.near?.longitude &&
+      group === applied.category &&
+      q === applied.q &&
       (ideas.isError || page?.meta.status === 'ERROR' || page?.meta.stale || ideas.isStale)
     )
       void ideas.refetch({ cancelRefetch: false });
@@ -213,7 +200,6 @@ function TripExplore({ tripId }: { tripId: string }) {
       q,
       cursors: [],
       exclude,
-      ...(near ? { near, anchor: anchor?.location.name } : {}),
     });
     setSelection((old) => (old?.kind === 'stop' ? old : null));
     resetList();
@@ -234,7 +220,6 @@ function TripExplore({ tripId }: { tripId: string }) {
           applied.q,
           undefined,
           applied.exclude,
-          applied.near,
         )
       : null,
     () => movePage([]),
@@ -246,18 +231,19 @@ function TripExplore({ tripId }: { tripId: string }) {
     setCategory(group);
     setSelection((old) => (old?.kind === 'stop' ? old : null));
     if (edited || (!area && !named)) return;
-    const frame = applied?.frame === null && named ? null : area;
+    const frame = named && !applied?.frame ? null : area;
     if (applied?.frame && !frame) return;
-    categoryTimer.current = window.setTimeout(
-      () => search(frame, group, keyword, Boolean(named && !applied?.frame && !applied?.near)),
-      300,
-    );
+    categoryTimer.current = window.setTimeout(() => search(frame, group, keyword), 300);
   }
   function changeText(value: string) {
     window.clearTimeout(categoryTimer.current);
     if (ideas.isFetching) setApplied(null);
-    if (!draft.trim() && value.trim()) setCategory('all');
-    if (!value.trim() && category === 'all') setCategory('tourism');
+    if (!draft.trim() || !value.trim()) setCategory('all');
+    if (keyword && !value.trim()) {
+      const frame = searchFrame(view);
+      if (frame) search(frame, 'all', '');
+      else setApplied(null);
+    }
     setDraft(value);
     setSelection((old) => (old?.kind === 'stop' ? old : null));
   }
@@ -269,9 +255,9 @@ function TripExplore({ tripId }: { tripId: string }) {
       return;
     }
     if (reason !== 'selection' && serializedFrame(frame, named) !== serializedFrame(area, named)) {
-      window.clearTimeout(categoryTimer.current);
-      // Name search uses the accepted trip anchor, never the current camera.
+      // Moving the map must not cancel or filter a nationwide name search.
       if (applied?.frame === null) return;
+      window.clearTimeout(categoryTimer.current);
       if (ideas.isFetching) setApplied(null);
       setMoved(true);
     }
@@ -281,12 +267,12 @@ function TripExplore({ tripId }: { tripId: string }) {
     const group = s.category_group;
     if (s.reason === 'OTHER_GROUP' && CATEGORIES.some((c) => c === group)) {
       setCategory(group as ExploreCategory);
-      search(applied.frame, group as ExploreCategory, keyword, !applied.near);
+      search(applied.frame, group as ExploreCategory, keyword);
     } else if (s.reason === 'SIMILAR_NAME' && s.name) {
       setDraft(s.name);
-      search(applied.frame, category, s.name, !applied.near);
+      search(applied.frame, category, s.name);
     } else if (s.reason === 'OTHER_AREA') {
-      search(null, category, keyword, true);
+      search(null, category, keyword);
     }
   }
   if (plan.isError || trip.isError)
@@ -298,11 +284,7 @@ function TripExplore({ tripId }: { tripId: string }) {
       />
     );
 
-  const scope = applied?.frame
-    ? t('tripMap.explore.inFrame')
-    : applied?.anchor && !page?.meta.widened && page?.meta.area !== 'NATIONWIDE'
-      ? t('tripMap.explore.around', { name: applied.anchor })
-      : t('tripMap.explore.country');
+  const scope = applied?.frame ? t('tripMap.explore.inFrame') : t('tripMap.explore.country');
   const toggleList = () => setCollapsed((old) => !old);
   const step = (delta: number) => {
     setLevel((old) => levels[levels.indexOf(old) + delta] ?? old);
@@ -326,9 +308,12 @@ function TripExplore({ tripId }: { tripId: string }) {
           collapsed && 'lg:hidden',
         )}
       >
-        <h2 className="mb-2.5 hidden text-lg font-extrabold tracking-[-0.02em] text-ink lg:block">
+        <h2 className="mb-1 hidden text-lg font-extrabold tracking-[-0.02em] text-ink lg:block">
           {t('tripMap.explore.heading')}
         </h2>
+        <p className="mb-2.5 hidden text-xs leading-relaxed text-muted-foreground lg:block">
+          {t('tripMap.explore.intro')}
+        </p>
         <form
           role="search"
           className="grid grid-cols-[minmax(0,1fr)] gap-2"
@@ -342,7 +327,6 @@ function TripExplore({ tripId }: { tripId: string }) {
         >
           <div className="flex min-w-0 items-center gap-2">
             <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-input bg-surface px-3 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
-              <Search aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
               <input
                 type="search"
                 className="h-10 min-w-0 flex-1 bg-transparent text-base outline-none lg:text-sm [&::-webkit-search-cancel-button]:hidden"
@@ -365,11 +349,13 @@ function TripExplore({ tripId }: { tripId: string }) {
             </div>
             <Button
               type="submit"
-              size="sm"
-              className="h-10 px-3"
+              size={named ? 'sm' : 'icon'}
+              className={named ? 'h-10 px-3' : 'size-10'}
               disabled={named ? !canSearch : !canBrowse}
+              aria-label={named ? undefined : t('tripMap.explore.submit')}
+              title={named ? undefined : t('tripMap.explore.submit')}
             >
-              {named ? t('tripMap.explore.findName') : t('tripMap.explore.submit')}
+              {named ? t('tripMap.explore.findName') : <Search aria-hidden="true" />}
             </Button>
           </div>
           {keyword && !named && (
@@ -378,9 +364,9 @@ function TripExplore({ tripId }: { tripId: string }) {
           <div
             role="group"
             aria-label={t('tripMap.explore.categoryLabel')}
-            className="flex min-w-0 gap-1.5 overflow-x-auto pb-0.5 lg:flex-wrap"
+            className="flex min-w-0 flex-wrap gap-1 pb-0.5"
           >
-            {(keyword ? (['all', ...CATEGORIES] as ExploreCategory[]) : CATEGORIES).map((item) => (
+            {CATEGORIES.map((item) => (
               <button
                 type="button"
                 key={item}
@@ -388,7 +374,7 @@ function TripExplore({ tripId }: { tripId: string }) {
                 onClick={() => changeCategory(item)}
                 className={cn(
                   pill,
-                  'h-8 justify-center px-3 text-xs',
+                  'h-8 grow justify-center px-1.5 text-xs',
                   pillState(category === item),
                 )}
               >
@@ -397,26 +383,22 @@ function TripExplore({ tripId }: { tripId: string }) {
             ))}
           </div>
           {named && (
-            <div className="flex flex-wrap items-center justify-between gap-1">
-              <span
-                className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
-                title={
-                  anchor ? t('tripMap.explore.priority', { name: anchor.location.name }) : undefined
-                }
-              >
-                {anchor
-                  ? t('tripMap.explore.priority', { name: anchor.location.name })
-                  : t('tripMap.explore.country')}
-              </span>
+            <div className="flex items-center justify-end gap-2">
+              {sameFilter && !applied?.frame && ideaList.length > 0 && (
+                <span className="mr-auto text-xs text-muted-foreground">
+                  {t('tripMap.explore.showOnMap')}
+                </span>
+              )}
               <Button
-                size="sm"
-                variant="link"
-                className="min-h-7 px-1 text-xs"
+                size="icon"
+                variant="outline"
+                className="size-10"
+                aria-label={t('tripMap.explore.submit')}
+                title={t('tripMap.explore.submit')}
                 disabled={!canBrowse}
                 onClick={() => area && search(area, category, keyword)}
               >
-                <MapPinned aria-hidden />
-                {t('tripMap.explore.submit')}
+                <Search aria-hidden="true" />
               </Button>
             </div>
           )}
@@ -563,19 +545,17 @@ function TripExplore({ tripId }: { tripId: string }) {
           ) : (
             <>
               {!area && !named ? (
-                <p className="px-2 py-3 text-sm text-muted-foreground">
-                  {t(view && tooWide(view) ? 'tripMap.explore.zoomIn' : 'tripMap.explore.noArea')}
-                </p>
+                (!view || !tooWide(view)) && (
+                  <p className="px-2 py-3 text-sm text-muted-foreground">
+                    {t('tripMap.explore.noArea')}
+                  </p>
+                )
               ) : moved || !sameFilter ? (
-                <p role="status" className="px-2 py-2 text-sm text-muted-foreground">
-                  {t(
-                    named
-                      ? 'tripMap.explore.namePrompt'
-                      : ideaList.length
-                        ? 'tripMap.explore.previous'
-                        : 'tripMap.explore.ready',
-                  )}
-                </p>
+                (named || !ideaList.length) && (
+                  <p role="status" className="px-2 py-2 text-sm text-muted-foreground">
+                    {t(named ? 'tripMap.explore.namePrompt' : 'tripMap.explore.ready')}
+                  </p>
+                )
               ) : (
                 <>
                   <div className="mb-1 flex items-center justify-between gap-2 px-2 text-xs font-semibold text-muted-foreground">
@@ -602,23 +582,12 @@ function TripExplore({ tripId }: { tripId: string }) {
                           ? 'tripMap.explore.moreAvailable'
                           : current.length
                             ? 'tripMap.explore.allAdded'
-                            : 'tripMap.explore.empty',
+                            : applied?.frame
+                              ? 'tripMap.explore.empty'
+                              : 'tripMap.explore.emptyName',
                       )}
                     </p>
                   )}
-                  {named &&
-                    applied?.near &&
-                    !page?.meta.widened &&
-                    page?.meta.area !== 'NATIONWIDE' && (
-                      <Button
-                        size="sm"
-                        variant="link"
-                        className="mb-1 px-2 text-xs"
-                        onClick={() => search(null, category, keyword, true)}
-                      >
-                        {t('tripMap.explore.searchCountry')}
-                      </Button>
-                    )}
                 </>
               )}
               <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">
@@ -629,7 +598,7 @@ function TripExplore({ tripId }: { tripId: string }) {
                       onClick={() => choose({ kind: 'place', place })}
                       image={place.hero_image?.small_url}
                       title={place.name}
-                      detail={[place.category_label, place.address, place.province_name]
+                      detail={[place.province_name, place.category_label, place.address]
                         .filter(Boolean)
                         .join(' · ')}
                     />

@@ -13,7 +13,7 @@ import {
   Share2,
   Users,
 } from '@/components/brand/icons';
-import { Avatar } from '@/components/ui/avatar';
+import { MemberAvatar } from '@/features/account/components/profile-avatar';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -24,10 +24,18 @@ import { errorMessageKey } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
 import { EMAIL_PATTERN } from '@/features/auth/auth-links';
 import { useSession } from '@/features/auth/session';
-import { CopyField } from '@/features/crew/components/crew-dialogs';
+import {
+  CreatedLink,
+  LinkAudience,
+  ViewInviteTicket,
+} from '@/features/crew/components/crew-dialogs';
 import { crewError } from '@/features/crew/crew-model';
-import type { CreatedInvitation } from '@/features/crew/crew-repository';
-import { useCrewWrite } from '@/features/crew/queries';
+import {
+  GROUP_LINK_USES,
+  type CreatedInvitation,
+  type LinkUses,
+} from '@/features/crew/crew-repository';
+import { useCreateInvitation } from '@/features/crew/queries';
 import { localDate } from '@/features/plan/itinerary-model';
 import { RevisionReview } from '@/features/plan/components/revision-review';
 import { isApiError } from '@/lib/api/client';
@@ -72,11 +80,11 @@ function settingsError(error: unknown) {
   return errorMessageKey(error);
 }
 
-function SectionHeading({ title, hint }: { title: string; hint: string }) {
+function SectionHeading({ title, hint }: { title: string; hint?: string }) {
   return (
     <div className="mb-6">
       <h3 className="text-xl font-extrabold tracking-[-0.02em] text-ink">{title}</h3>
-      <p className="mt-1 text-sm text-muted-foreground">{hint}</p>
+      {hint && <p className="mt-1 text-sm text-muted-foreground">{hint}</p>}
     </div>
   );
 }
@@ -207,10 +215,7 @@ function Details({ trip, onDone }: { trip: Trip; onDone: () => void }) {
   return (
     <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
       <Body>
-        <SectionHeading
-          title={t('workspace.settings.detailsTitle')}
-          hint={t('workspace.settings.detailsHint')}
-        />
+        <SectionHeading title={t('workspace.settings.detailsTitle')} />
         {stale && (
           <RevisionReview
             key={`${trip.plan_version}:${trip.export_revision}`}
@@ -356,11 +361,8 @@ function Members({ trip }: { trip: Trip }) {
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [link, setLink] = useState<CreatedInvitation | null>(null);
-  const invite = useCrewWrite(
-    trip.id,
-    (repo, revision, input: { type: 'EMAIL'; email: string } | { type: 'LINK' }) =>
-      repo.invite(trip.id, revision, input),
-  );
+  const [maxUses, setMaxUses] = useState<LinkUses>(GROUP_LINK_USES);
+  const invite = useCreateInvitation(trip.id);
   const canInvite = trip.permissions.can_invite && !trip.archived_at;
   const crew = [...(members.data ?? [])].sort((first, second) =>
     first.role === 'OWNER' ? -1 : second.role === 'OWNER' ? 1 : 0,
@@ -384,36 +386,26 @@ function Members({ trip }: { trip: Trip }) {
 
   return (
     <Body>
-      <SectionHeading
-        title={t('workspace.settings.membersTitle')}
-        hint={t('workspace.settings.membersHint')}
-      />
+      <SectionHeading title={t('workspace.settings.membersTitle')} />
       <div className="grid gap-6">
         {canInvite ? (
           <>
             <div className="grid gap-2">
               <p className={eyebrow}>{t('crew.invite.link')}</p>
-              {link?.link ? (
-                <div className="grid gap-2">
-                  <CopyField label={t('workspace.settings.linkReady')} value={link.link} />
-                  {link.joinCode && (
-                    <CopyField label={t('crew.invite.code')} value={link.joinCode} />
-                  )}
-                  <p className="text-xs text-muted-foreground">{t('crew.invite.linkHint')}</p>
-                </div>
+              {link ? (
+                <CreatedLink result={link} />
               ) : (
-                <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border p-3 pl-4">
-                  <Link2 className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <p className="min-w-0 flex-1 text-sm text-muted-foreground">
-                    {t('crew.invite.linkExplain')}
-                  </p>
+                <div className="grid gap-3 rounded-2xl border border-border p-4">
+                  <LinkAudience value={maxUses} onChange={setMaxUses} disabled={invite.isPending} />
+                  <ViewInviteTicket tripId={trip.id} />
                   <Button
                     type="button"
                     variant="outline"
+                    disabled={invite.isPending}
                     loading={invite.isPending && invite.variables?.type === 'LINK'}
                     onClick={() =>
                       invite.mutate(
-                        { type: 'LINK' },
+                        { type: 'LINK', maxUses },
                         {
                           onSuccess: (result) => setLink(result),
                           onError: (failure) => setError(t(crewError(failure))),
@@ -421,6 +413,7 @@ function Members({ trip }: { trip: Trip }) {
                       )
                     }
                   >
+                    <Link2 aria-hidden="true" />
                     {t('crew.invite.makeLink')}
                   </Button>
                 </div>
@@ -436,7 +429,7 @@ function Members({ trip }: { trip: Trip }) {
                   id="trip-settings-invite"
                   type="email"
                   autoComplete="off"
-                  placeholder="ban@example.com"
+                  placeholder="email@example.com"
                   value={email}
                   aria-invalid={error ? true : undefined}
                   onChange={(event) => {
@@ -448,7 +441,7 @@ function Members({ trip }: { trip: Trip }) {
                 <Button
                   type="submit"
                   className="shrink-0"
-                  disabled={!email.trim()}
+                  disabled={!email.trim() || invite.isPending}
                   loading={invite.isPending && invite.variables?.type === 'EMAIL'}
                 >
                   <Send aria-hidden="true" />
@@ -480,7 +473,7 @@ function Members({ trip }: { trip: Trip }) {
                   member.display_name ?? `${t('fund.member')} ${member.user_id.slice(0, 4)}`;
                 return (
                   <li key={member.id} className="flex items-center gap-3 px-4 py-3">
-                    <Avatar name={name} size="md" />
+                    <MemberAvatar member={member} name={name} size="md" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-bold text-ink">
                         {name}
@@ -637,10 +630,7 @@ export function TripSettingsDialog({
                 <Members trip={trip} />
               ) : section === 'export' ? (
                 <Body>
-                  <SectionHeading
-                    title={t('tripAccount.pdf.title')}
-                    hint={t('tripAccount.pdf.hint')}
-                  />
+                  <SectionHeading title={t('tripAccount.pdf.title')} />
                   <PlanExport trip={trip} />
                 </Body>
               ) : ShareSettings && section === 'share' ? (
@@ -652,18 +642,12 @@ export function TripSettingsDialog({
                 </Body>
               ) : section === 'reminders' ? (
                 <Body>
-                  <SectionHeading
-                    title={t('tripAccount.reminders.title')}
-                    hint={t('tripAccount.reminders.hint')}
-                  />
+                  <SectionHeading title={t('tripAccount.reminders.title')} />
                   <TripReminders trip={trip} />
                 </Body>
               ) : section === 'manage' ? (
                 <Body>
-                  <SectionHeading
-                    title={t('tripAccount.lifecycle.title')}
-                    hint={t('tripAccount.lifecycle.hint')}
-                  />
+                  <SectionHeading title={t('tripAccount.lifecycle.title')} />
                   <TripManagement trip={trip} onDone={close} />
                 </Body>
               ) : null}

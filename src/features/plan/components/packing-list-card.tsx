@@ -10,9 +10,10 @@ import {
   UserRoundCheck,
 } from 'lucide-react';
 import { Pencil, Trash2, UserRound } from '@/components/brand/icons';
-import { Avatar } from '@/components/ui/avatar';
+import { MemberAvatar } from '@/features/account/components/profile-avatar';
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -45,6 +46,83 @@ function mayPack(access: PackingAccess, item: PackingItem) {
     access.canComplete &&
     (item.can_change_completion ??
       (access.canEdit || !item.assigned_member_id || item.assigned_member_id === access.myMemberId))
+  );
+}
+
+function assignment(ids: string[]) {
+  const [first, ...extra] = ids;
+  return {
+    assignedMemberId: first ?? null,
+    ...(extra.length ? { additionalMemberIds: extra } : {}),
+  };
+}
+
+/** The draft lives in the menu. Escape or an outside click discards it. */
+function CarrierChoices({
+  members,
+  initial,
+  viewer,
+  onSave,
+}: {
+  members: Membership[];
+  initial: string[];
+  viewer: string;
+  onSave: (ids: string[]) => void;
+}) {
+  const { t } = useTranslation();
+  const [selected, setSelected] = useState(initial);
+  const all = members.length > 0 && members.every(({ id }) => selected.includes(id));
+  const changed =
+    initial.length !== selected.length || initial.some((id) => !selected.includes(id));
+  function save() {
+    // Preserve the original carrier's row and completion when adding more people.
+    const original = initial[0];
+    onSave(
+      original && selected.includes(original)
+        ? [original, ...selected.filter((id) => id !== original)]
+        : selected,
+    );
+  }
+  return (
+    <>
+      <DropdownMenuLabel>{t('packing.item.bringer')}</DropdownMenuLabel>
+      <DropdownMenuCheckboxItem
+        checked={all ? true : selected.length ? 'indeterminate' : false}
+        disabled={!members.length}
+        onSelect={(event) => event.preventDefault()}
+        onCheckedChange={() => setSelected(all ? [] : members.map(({ id }) => id))}
+      >
+        {t('packing.item.selectAll')}
+      </DropdownMenuCheckboxItem>
+      <div className="max-h-[min(32dvh,15rem)] overflow-y-auto overscroll-contain">
+        {members.map((member) => (
+          <DropdownMenuCheckboxItem
+            key={member.id}
+            checked={selected.includes(member.id)}
+            onSelect={(event) => event.preventDefault()}
+            onCheckedChange={(checked) =>
+              setSelected(
+                checked ? [...selected, member.id] : selected.filter((id) => id !== member.id),
+              )
+            }
+          >
+            <span className="truncate">
+              {member.display_name ?? member.user_id.slice(0, 8)}
+              {member.id === viewer && ` (${t('fund.you')})`}
+            </span>
+          </DropdownMenuCheckboxItem>
+        ))}
+      </div>
+      <DropdownMenuItem
+        className="justify-center rounded-lg bg-primary-soft font-bold text-primary-soft-foreground"
+        disabled={!changed}
+        onSelect={save}
+      >
+        {selected.length
+          ? t('packing.item.assign', { count: selected.length })
+          : t('packing.item.clear')}
+      </DropdownMenuItem>
+    </>
   );
 }
 
@@ -105,6 +183,9 @@ function ItemRow({
             </span>
           )}
         </span>
+        {ownerName && (
+          <span className="block truncate text-xs text-muted-foreground">{ownerName}</span>
+        )}
         {(item.due_at || (access.canEdit && !packed)) && (
           <ItemDeadline
             key={item.due_at ?? 'empty'}
@@ -138,11 +219,17 @@ function ItemRow({
         <DropdownMenu>
           <DropdownMenuTrigger
             aria-label={t('packing.item.options', { name: item.name })}
+            disabled={steps.isPending}
             className="grid size-8 shrink-0 place-items-center rounded-full hover:bg-surface-muted"
           >
             {ownerName ? (
               <span aria-hidden="true">
-                <Avatar name={ownerName} size="sm" className="size-6 text-[11px] ring-0" />
+                <MemberAvatar
+                  member={owner}
+                  name={ownerName}
+                  size="sm"
+                  className="size-6 text-[11px] ring-0"
+                />
               </span>
             ) : (
               <MoreHorizontal
@@ -151,26 +238,15 @@ function ItemRow({
               />
             )}
           </DropdownMenuTrigger>
-          <DropdownMenuContent>
-            <DropdownMenuLabel>{t('packing.item.bringer')}</DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={item.assigned_member_id ?? ''}
-              onValueChange={(value) =>
-                run((version) =>
-                  plan.updatePacking(tripId, version, item.id, {
-                    assignedMemberId: value || null,
-                  }),
-                )
+          <DropdownMenuContent className="max-h-[var(--radix-dropdown-menu-content-available-height)] max-w-[min(20rem,90vw)] overflow-y-auto">
+            <CarrierChoices
+              members={members}
+              viewer={access.myMemberId}
+              initial={item.assigned_member_id ? [item.assigned_member_id] : []}
+              onSave={(ids) =>
+                run((version) => plan.updatePacking(tripId, version, item.id, assignment(ids)))
               }
-            >
-              <DropdownMenuRadioItem value="">{t('packing.item.nobody')}</DropdownMenuRadioItem>
-              {members.map((member) => (
-                <DropdownMenuRadioItem key={member.id} value={member.id}>
-                  {member.display_name ?? member.user_id.slice(0, 8)}
-                  {member.id === access.myMemberId && ` (${t('fund.you')})`}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
+            />
             <DropdownMenuSeparator />
             <DropdownMenuItem
               onSelect={(event) => {
@@ -210,7 +286,12 @@ function ItemRow({
       ) : (
         ownerName && (
           <span title={ownerName}>
-            <Avatar name={ownerName} size="sm" className="size-6 text-[11px] ring-0" />
+            <MemberAvatar
+              member={owner}
+              name={ownerName}
+              size="sm"
+              className="size-6 text-[11px] ring-0"
+            />
           </span>
         )
       )}
@@ -244,6 +325,8 @@ export function PackingListCard({
   const [open, setOpen] = useState(true);
   const [draft, setDraft] = useState('');
   const [due, setDue] = useState('');
+  const [carriers, setCarriers] = useState<string[] | null>(null);
+  const chosen = carriers ?? (access.mine ? [access.myMemberId] : []);
   const [showDue, setShowDue] = useState(false);
   const dueAt = deadlineInstant(due, access.trip.timezone);
   const [applyAll, setApplyAll] = useState(false);
@@ -269,13 +352,14 @@ export function PackingListCard({
             name: parsed.name,
             quantity: parsed.quantity,
             category: list.name,
-            assignedMemberId: access.mine ? access.myMemberId : null,
+            ...assignment(chosen),
             ...(dueAt ? { dueAt } : {}),
           }),
       ],
       {
         onSuccess: () => {
           setDraft('');
+          setCarriers(null);
           setDue('');
           setShowDue(false);
           onAdded();
@@ -500,6 +584,27 @@ export function PackingListCard({
                 maxLength={200}
                 className="min-w-0 flex-1 bg-transparent py-1 text-[15px] placeholder:text-muted-foreground focus:outline-none"
               />
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  aria-label={t('packing.item.assignNew', { name: label })}
+                  title={t('packing.item.bringer')}
+                  className={cn(
+                    'flex h-8 min-w-8 items-center justify-center gap-1 rounded-full px-1.5 text-xs text-muted-foreground hover:bg-surface',
+                    chosen.length > 0 && 'bg-primary-soft text-primary',
+                  )}
+                >
+                  <UserRound className="size-4" aria-hidden />
+                  {chosen.length > 0 && chosen.length}
+                </DropdownMenuTrigger>
+                <DropdownMenuContent className="max-w-[min(20rem,90vw)]">
+                  <CarrierChoices
+                    members={members}
+                    viewer={access.myMemberId}
+                    initial={chosen}
+                    onSave={setCarriers}
+                  />
+                </DropdownMenuContent>
+              </DropdownMenu>
               <button
                 type="button"
                 aria-label={t('planTools.deadline.newItem', { name: label })}

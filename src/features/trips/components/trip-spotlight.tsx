@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, type LucideIcon } from 'lucide-react';
 import { Backpack, MapPin, Route, Users, Wallet } from '@/components/brand/icons';
-import { Avatar } from '@/components/ui/avatar';
+import { MemberAvatar } from '@/features/account/components/profile-avatar';
 import { tripDayCount } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { daysUntilStart, tripCountdown } from '../dashboard-model';
@@ -193,7 +193,8 @@ export function TripSpotlight({ trip, className }: { trip: Trip; className?: str
               >
                 <span className="flex -space-x-2">
                   {crew.slice(0, 4).map((member) => (
-                    <Avatar
+                    <MemberAvatar
+                      member={member}
                       key={member.id}
                       name={member.display_name ?? '?'}
                       className="size-9 text-[11px] ring-white/90 dark:ring-surface"

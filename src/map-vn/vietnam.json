@@ -1,0 +1,1294 @@
+{
+  "version": "vn-33-2024-v1",
+  "base": {
+    "version": 8,
+    "sources": {
+      "openmaptiles": { "type": "vector", "url": "https://tiles.openfreemap.org/planet" }
+    },
+    "sprite": "https://tiles.openfreemap.org/sprites/ofm_f384/ofm",
+    "glyphs": "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+    "layers": [
+      {
+        "id": "background",
+        "type": "background",
+        "paint": { "background-color": "rgb(242,243,240)" }
+      },
+      {
+        "id": "park",
+        "type": "fill",
+        "source": "openmaptiles",
+        "source-layer": "park",
+        "filter": ["match", ["geometry-type"], ["MultiPolygon", "Polygon"], true, false],
+        "paint": { "fill-color": "rgb(230, 233, 229)" }
+      },
+      {
+        "id": "water",
+        "type": "fill",
+        "source": "openmaptiles",
+        "source-layer": "water",
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["MultiPolygon", "Polygon"], true, false],
+          ["!=", ["get", "brunnel"], "tunnel"]
+        ],
+        "paint": { "fill-antialias": true, "fill-color": "rgb(194, 200, 202)" }
+      },
+      {
+        "id": "landcover_ice_shelf",
+        "type": "fill",
+        "source": "openmaptiles",
+        "source-layer": "landcover",
+        "maxzoom": 8,
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["MultiPolygon", "Polygon"], true, false],
+          ["==", ["get", "subclass"], "ice_shelf"]
+        ],
+        "paint": { "fill-color": "hsl(0,0%,98%)", "fill-opacity": 0.7 }
+      },
+      {
+        "id": "landcover_glacier",
+        "type": "fill",
+        "source": "openmaptiles",
+        "source-layer": "landcover",
+        "maxzoom": 8,
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["MultiPolygon", "Polygon"], true, false],
+          ["==", ["get", "subclass"], "glacier"]
+        ],
+        "paint": {
+          "fill-color": "hsl(0,0%,98%)",
+          "fill-opacity": ["interpolate", ["linear"], ["zoom"], 0, 1, 8, 0.5]
+        }
+      },
+      {
+        "id": "landuse_residential",
+        "type": "fill",
+        "source": "openmaptiles",
+        "source-layer": "landuse",
+        "maxzoom": 16,
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["MultiPolygon", "Polygon"], true, false],
+          ["==", ["get", "class"], "residential"]
+        ],
+        "paint": {
+          "fill-color": "rgb(234, 234, 230)",
+          "fill-opacity": ["interpolate", ["exponential", 0.6], ["zoom"], 8, 0.8, 9, 0.6]
+        }
+      },
+      {
+        "id": "landcover_wood",
+        "type": "fill",
+        "source": "openmaptiles",
+        "source-layer": "landcover",
+        "minzoom": 10,
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["MultiPolygon", "Polygon"], true, false],
+          ["==", ["get", "class"], "wood"]
+        ],
+        "paint": {
+          "fill-color": "rgb(220,224,220)",
+          "fill-opacity": ["interpolate", ["linear"], ["zoom"], 8, 0, 12, 1]
+        }
+      },
+      {
+        "id": "waterway",
+        "type": "line",
+        "source": "openmaptiles",
+        "source-layer": "waterway",
+        "filter": ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+        "paint": { "line-color": "hsl(195,17%,78%)" }
+      },
+      {
+        "id": "building",
+        "type": "fill",
+        "source": "openmaptiles",
+        "source-layer": "building",
+        "minzoom": 12,
+        "paint": {
+          "fill-antialias": true,
+          "fill-color": "rgb(234, 234, 229)",
+          "fill-outline-color": "rgb(219, 219, 218)"
+        }
+      },
+      {
+        "id": "tunnel_motorway_casing",
+        "type": "line",
+        "source": "openmaptiles",
+        "source-layer": "transportation",
+        "minzoom": 6,
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+          ["all", ["==", ["get", "brunnel"], "tunnel"], ["==", ["get", "class"], "motorway"]]
+        ],
+        "layout": { "line-cap": "butt", "line-join": "miter" },
+        "paint": {
+          "line-color": "rgb(213, 213, 213)",
+          "line-opacity": 1,
+          "line-width": ["interpolate", ["exponential", 1.4], ["zoom"], 5.8, 0, 6, 3, 20, 40]
+        }
+      },
+      {
+        "id": "tunnel_motorway_inner",
+        "type": "line",
+        "source": "openmaptiles",
+        "source-layer": "transportation",
+        "minzoom": 6,
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+          ["all", ["==", ["get", "brunnel"], "tunnel"], ["==", ["get", "class"], "motorway"]]
+        ],
+        "layout": { "line-cap": "round", "line-join": "round" },
+        "paint": {
+          "line-color": "rgb(234,234,234)",
+          "line-width": ["interpolate", ["exponential", 1.4], ["zoom"], 4, 2, 6, 1.3, 20, 30]
+        }
+      },
+      {
+        "id": "aeroway-taxiway",
+        "type": "line",
+        "source": "openmaptiles",
+        "source-layer": "aeroway",
+        "minzoom": 12,
+        "filter": ["match", ["get", "class"], ["taxiway"], true, false],
+        "layout": { "line-cap": "round", "line-join": "round" },
+        "paint": {
+          "line-color": "hsl(0,0%,88%)",
+          "line-opacity": 1,
+          "line-width": ["interpolate", ["exponential", 1.55], ["zoom"], 13, 1.8, 20, 20]
+        }
+      },
+      {
+        "id": "aeroway-runway-casing",
+        "type": "line",
+        "source": "openmaptiles",
+        "source-layer": "aeroway",
+        "minzoom": 11,
+        "filter": ["match", ["get", "class"], ["runway"], true, false],
+        "layout": { "line-cap": "round", "line-join": "round" },
+        "paint": {
+          "line-color": "hsl(0,0%,88%)",
+          "line-opacity": 1,
+          "line-width": ["interpolate", ["exponential", 1.5], ["zoom"], 11, 6, 17, 55]
+        }
+      },
+      {
+        "id": "aeroway-area",
+        "type": "fill",
+        "source": "openmaptiles",
+        "source-layer": "aeroway",
+        "minzoom": 4,
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["MultiPolygon", "Polygon"], true, false],
+          ["match", ["get", "class"], ["runway", "taxiway"], true, false]
+        ],
+        "paint": {
+          "fill-color": "rgba(255, 255, 255, 1)",
+          "fill-opacity": ["interpolate", ["linear"], ["zoom"], 13, 0, 14, 1]
+        }
+      },
+      {
+        "id": "aeroway-runway",
+        "type": "line",
+        "source": "openmaptiles",
+        "source-layer": "aeroway",
+        "minzoom": 11,
+        "filter": [
+          "all",
+          ["match", ["get", "class"], ["runway"], true, false],
+          ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false]
+        ],
+        "layout": { "line-cap": "round", "line-join": "round" },
+        "paint": {
+          "line-color": "rgba(255, 255, 255, 1)",
+          "line-opacity": 1,
+          "line-width": ["interpolate", ["exponential", 1.5], ["zoom"], 11, 4, 17, 50]
+        }
+      },
+      {
+        "id": "road_area_pier",
+        "type": "fill",
+        "source": "openmaptiles",
+        "source-layer": "transportation",
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["MultiPolygon", "Polygon"], true, false],
+          ["==", ["get", "class"], "pier"]
+        ],
+        "paint": { "fill-antialias": true, "fill-color": "rgb(242,243,240)" }
+      },
+      {
+        "id": "road_pier",
+        "type": "line",
+        "source": "openmaptiles",
+        "source-layer": "transportation",
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+          ["match", ["get", "class"], ["pier"], true, false]
+        ],
+        "layout": { "line-cap": "round", "line-join": "round" },
+        "paint": {
+          "line-color": "rgb(242,243,240)",
+          "line-width": ["interpolate", ["exponential", 1.2], ["zoom"], 15, 1, 17, 4]
+        }
+      },
+      {
+        "id": "highway_path",
+        "type": "line",
+        "source": "openmaptiles",
+        "source-layer": "transportation",
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+          ["==", ["get", "class"], "path"]
+        ],
+        "layout": { "line-cap": "round", "line-join": "round" },
+        "paint": {
+          "line-color": "rgb(234, 234, 234)",
+          "line-opacity": 0.9,
+          "line-width": ["interpolate", ["exponential", 1.2], ["zoom"], 13, 1, 20, 10]
+        }
+      },
+      {
+        "id": "highway_minor",
+        "type": "line",
+        "source": "openmaptiles",
+        "source-layer": "transportation",
+        "minzoom": 8,
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+          ["match", ["get", "class"], ["minor", "service", "track"], true, false]
+        ],
+        "layout": { "line-cap": "round", "line-join": "round" },
+        "paint": {
+          "line-color": "hsl(0,0%,88%)",
+          "line-opacity": 0.9,
+          "line-width": ["interpolate", ["exponential", 1.55], ["zoom"], 13, 1.8, 20, 20]
+        }
+      },
+      {
+        "id": "highway_major_casing",
+        "type": "line",
+        "source": "openmaptiles",
+        "source-layer": "transportation",
+        "minzoom": 11,
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+          ["match", ["get", "class"], ["primary", "secondary", "tertiary", "trunk"], true, false]
+        ],
+        "layout": { "line-cap": "butt", "line-join": "miter" },
+        "paint": {
+          "line-color": "rgb(213, 213, 213)",
+          "line-dasharray": [12, 0],
+          "line-width": ["interpolate", ["exponential", 1.3], ["zoom"], 10, 3, 20, 23]
+        }
+      },
+      {
+        "id": "highway_major_inner",
+        "type": "line",
+        "source": "openmaptiles",
+        "source-layer": "transportation",
+        "minzoom": 11,
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+          ["match", ["get", "class"], ["primary", "secondary", "tertiary", "trunk"], true, false]
+        ],
+        "layout": { "line-cap": "round", "line-join": "round" },
+        "paint": {
+          "line-color": "#fff",
+          "line-width": ["interpolate", ["exponential", 1.3], ["zoom"], 10, 2, 20, 20]
+        }
+      },
+      {
+        "id": "highway_major_subtle",
+        "type": "line",
+        "source": "openmaptiles",
+        "source-layer": "transportation",
+        "maxzoom": 11,
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+          ["match", ["get", "class"], ["primary", "secondary", "tertiary", "trunk"], true, false]
+        ],
+        "layout": { "line-cap": "round", "line-join": "round" },
+        "paint": { "line-color": "hsla(0,0%,85%,0.69)", "line-width": 2 }
+      },
+      {
+        "id": "highway_motorway_casing",
+        "type": "line",
+        "source": "openmaptiles",
+        "source-layer": "transportation",
+        "minzoom": 6,
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+          [
+            "all",
+            ["match", ["get", "brunnel"], ["bridge", "tunnel"], false, true],
+            ["==", ["get", "class"], "motorway"]
+          ]
+        ],
+        "layout": { "line-cap": "butt", "line-join": "miter" },
+        "paint": {
+          "line-color": "rgb(213, 213, 213)",
+          "line-dasharray": [2, 0],
+          "line-opacity": 1,
+          "line-width": ["interpolate", ["exponential", 1.4], ["zoom"], 5.8, 0, 6, 3, 20, 40]
+        }
+      },
+      {
+        "id": "highway_motorway_inner",
+        "type": "line",
+        "source": "openmaptiles",
+        "source-layer": "transportation",
+        "minzoom": 6,
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+          [
+            "all",
+            ["match", ["get", "brunnel"], ["bridge", "tunnel"], false, true],
+            ["==", ["get", "class"], "motorway"]
+          ]
+        ],
+        "layout": { "line-cap": "round", "line-join": "round" },
+        "paint": {
+          "line-color": [
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            5.8,
+            "hsla(0,0%,85%,0.53)",
+            6,
+            "#fff"
+          ],
+          "line-width": ["interpolate", ["exponential", 1.4], ["zoom"], 4, 2, 6, 1.3, 20, 30]
+        }
+      },
+      {
+        "id": "highway_motorway_subtle",
+        "type": "line",
+        "source": "openmaptiles",
+        "source-layer": "transportation",
+        "maxzoom": 6,
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+          ["==", ["get", "class"], "motorway"]
+        ],
+        "layout": { "line-cap": "round", "line-join": "round" },
+        "paint": {
+          "line-color": "hsla(0,0%,85%,0.53)",
+          "line-width": ["interpolate", ["exponential", 1.4], ["zoom"], 4, 2, 6, 1.3]
+        }
+      },
+      {
+        "id": "railway_transit",
+        "type": "line",
+        "source": "openmaptiles",
+        "source-layer": "transportation",
+        "minzoom": 16,
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+          [
+            "all",
+            ["==", ["get", "class"], "transit"],
+            ["match", ["get", "brunnel"], ["tunnel"], false, true]
+          ]
+        ],
+        "layout": { "line-join": "round" },
+        "paint": { "line-color": "#dddddd", "line-width": 3 }
+      },
+      {
+        "id": "railway_transit_dashline",
+        "type": "line",
+        "source": "openmaptiles",
+        "source-layer": "transportation",
+        "minzoom": 16,
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+          [
+            "all",
+            ["==", ["get", "class"], "transit"],
+            ["match", ["get", "brunnel"], ["tunnel"], false, true]
+          ]
+        ],
+        "layout": { "line-join": "round" },
+        "paint": { "line-color": "#fafafa", "line-dasharray": [3, 3], "line-width": 2 }
+      },
+      {
+        "id": "railway_service",
+        "type": "line",
+        "source": "openmaptiles",
+        "source-layer": "transportation",
+        "minzoom": 16,
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+          ["all", ["==", ["get", "class"], "rail"], ["has", "service"]]
+        ],
+        "layout": { "line-join": "round" },
+        "paint": { "line-color": "#dddddd", "line-width": 3 }
+      },
+      {
+        "id": "railway_service_dashline",
+        "type": "line",
+        "source": "openmaptiles",
+        "source-layer": "transportation",
+        "minzoom": 16,
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+          ["==", ["get", "class"], "rail"],
+          ["has", "service"]
+        ],
+        "layout": { "line-join": "round" },
+        "paint": { "line-color": "#fafafa", "line-dasharray": [3, 3], "line-width": 2 }
+      },
+      {
+        "id": "railway",
+        "type": "line",
+        "source": "openmaptiles",
+        "source-layer": "transportation",
+        "minzoom": 13,
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+          ["all", ["!", ["has", "service"]], ["==", ["get", "class"], "rail"]]
+        ],
+        "layout": { "line-join": "round" },
+        "paint": {
+          "line-color": "#dddddd",
+          "line-width": ["interpolate", ["exponential", 1.3], ["zoom"], 16, 3, 20, 7]
+        }
+      },
+      {
+        "id": "railway_dashline",
+        "type": "line",
+        "source": "openmaptiles",
+        "source-layer": "transportation",
+        "minzoom": 13,
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+          ["all", ["!", ["has", "service"]], ["==", ["get", "class"], "rail"]]
+        ],
+        "layout": { "line-join": "round" },
+        "paint": {
+          "line-color": "#fafafa",
+          "line-dasharray": [3, 3],
+          "line-width": ["interpolate", ["exponential", 1.3], ["zoom"], 16, 2, 20, 6]
+        }
+      },
+      {
+        "id": "highway_motorway_bridge_casing",
+        "type": "line",
+        "source": "openmaptiles",
+        "source-layer": "transportation",
+        "minzoom": 6,
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+          ["all", ["==", ["get", "brunnel"], "bridge"], ["==", ["get", "class"], "motorway"]]
+        ],
+        "layout": { "line-cap": "butt", "line-join": "miter" },
+        "paint": {
+          "line-color": "rgb(213, 213, 213)",
+          "line-dasharray": [2, 0],
+          "line-opacity": 1,
+          "line-width": ["interpolate", ["exponential", 1.4], ["zoom"], 5.8, 0, 6, 5, 20, 45]
+        }
+      },
+      {
+        "id": "highway_motorway_bridge_inner",
+        "type": "line",
+        "source": "openmaptiles",
+        "source-layer": "transportation",
+        "minzoom": 6,
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+          ["all", ["==", ["get", "brunnel"], "bridge"], ["==", ["get", "class"], "motorway"]]
+        ],
+        "layout": { "line-cap": "round", "line-join": "round" },
+        "paint": {
+          "line-color": [
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            5.8,
+            "hsla(0,0%,85%,0.53)",
+            6,
+            "#fff"
+          ],
+          "line-width": ["interpolate", ["exponential", 1.4], ["zoom"], 4, 2, 6, 1.3, 20, 30]
+        }
+      },
+      {
+        "id": "boundary_3",
+        "type": "line",
+        "source": "openmaptiles",
+        "source-layer": "boundary",
+        "minzoom": 8,
+        "filter": [
+          "all",
+          ["==", ["typeof", ["get", "admin_level"]], "number"],
+          [">=", ["get", "admin_level"], 3],
+          ["<=", ["get", "admin_level"], 6],
+          ["!=", ["get", "maritime"], 1],
+          ["!=", ["get", "disputed"], 1],
+          ["!", ["has", "claimed_by"]]
+        ],
+        "paint": {
+          "line-color": "hsl(0,0%,70%)",
+          "line-dasharray": [1, 1],
+          "line-width": ["interpolate", ["linear", 1], ["zoom"], 7, 1, 11, 2]
+        }
+      },
+      {
+        "id": "boundary_2",
+        "type": "line",
+        "source": "openmaptiles",
+        "source-layer": "boundary",
+        "filter": [
+          "all",
+          ["==", ["get", "admin_level"], 2],
+          ["!=", ["get", "maritime"], 1],
+          ["!=", ["get", "disputed"], 1],
+          ["!", ["has", "claimed_by"]]
+        ],
+        "layout": { "line-cap": "round", "line-join": "round" },
+        "paint": {
+          "line-color": "hsl(0,0%,70%)",
+          "line-opacity": ["interpolate", ["linear"], ["zoom"], 0, 0.4, 4, 1],
+          "line-width": ["interpolate", ["linear"], ["zoom"], 3, 1, 5, 1.2, 12, 3]
+        }
+      },
+      {
+        "id": "boundary_disputed",
+        "type": "line",
+        "source": "openmaptiles",
+        "source-layer": "boundary",
+        "filter": ["all", ["!=", ["get", "maritime"], 1], ["==", ["get", "disputed"], 1]],
+        "paint": {
+          "line-color": "hsl(0,0%,70%)",
+          "line-dasharray": [1, 2],
+          "line-width": ["interpolate", ["linear"], ["zoom"], 3, 1, 5, 1.2, 12, 3]
+        }
+      },
+      {
+        "id": "waterway_line_label",
+        "type": "symbol",
+        "source": "openmaptiles",
+        "source-layer": "waterway",
+        "minzoom": 10,
+        "filter": ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+        "layout": {
+          "symbol-placement": "line",
+          "symbol-spacing": 350,
+          "text-field": [
+            "case",
+            ["has", "name:nonlatin"],
+            ["concat", ["get", "name:latin"], " ", ["get", "name:nonlatin"]],
+            ["coalesce", ["get", "name_en"], ["get", "name"]]
+          ],
+          "text-font": ["Noto Sans Italic"],
+          "text-letter-spacing": 0.2,
+          "text-max-width": 5,
+          "text-size": 14
+        },
+        "paint": {
+          "text-color": "hsl(0,0%,66%)",
+          "text-halo-color": "rgba(255,255,255,0.7)",
+          "text-halo-width": 1.5
+        }
+      },
+      {
+        "id": "water_name_point_label",
+        "type": "symbol",
+        "source": "openmaptiles",
+        "source-layer": "water_name",
+        "filter": ["match", ["geometry-type"], ["MultiPoint", "Point"], true, false],
+        "layout": {
+          "text-field": [
+            "case",
+            ["has", "name:nonlatin"],
+            ["concat", ["get", "name:latin"], "\n", ["get", "name:nonlatin"]],
+            ["coalesce", ["get", "name_en"], ["get", "name"]]
+          ],
+          "text-font": ["Noto Sans Italic"],
+          "text-letter-spacing": 0.2,
+          "text-max-width": 5,
+          "text-size": ["interpolate", ["linear"], ["zoom"], 0, 10, 8, 14]
+        },
+        "paint": {
+          "text-color": "#495e91",
+          "text-halo-color": "rgba(255,255,255,0.7)",
+          "text-halo-width": 1.5
+        }
+      },
+      {
+        "id": "water_name_line_label",
+        "type": "symbol",
+        "source": "openmaptiles",
+        "source-layer": "water_name",
+        "filter": ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+        "layout": {
+          "symbol-placement": "line",
+          "symbol-spacing": 350,
+          "text-field": [
+            "case",
+            ["has", "name:nonlatin"],
+            ["concat", ["get", "name:latin"], " ", ["get", "name:nonlatin"]],
+            ["coalesce", ["get", "name_en"], ["get", "name"]]
+          ],
+          "text-font": ["Noto Sans Italic"],
+          "text-letter-spacing": 0.2,
+          "text-max-width": 5,
+          "text-size": 14
+        },
+        "paint": {
+          "text-color": "#495e91",
+          "text-halo-color": "rgba(255,255,255,0.7)",
+          "text-halo-width": 1.5
+        }
+      },
+      {
+        "id": "highway-name-path",
+        "type": "symbol",
+        "source": "openmaptiles",
+        "source-layer": "transportation_name",
+        "minzoom": 15.5,
+        "filter": ["==", ["get", "class"], "path"],
+        "layout": {
+          "symbol-placement": "line",
+          "text-field": [
+            "case",
+            ["has", "name:nonlatin"],
+            ["concat", ["get", "name:latin"], " ", ["get", "name:nonlatin"]],
+            ["coalesce", ["get", "name_en"], ["get", "name"]]
+          ],
+          "text-font": ["Noto Sans Regular"],
+          "text-rotation-alignment": "map",
+          "text-size": ["interpolate", ["linear"], ["zoom"], 13, 12, 14, 13]
+        },
+        "paint": {
+          "text-color": "hsl(30,0%,62%)",
+          "text-halo-color": "#f8f4f0",
+          "text-halo-width": 0.5
+        }
+      },
+      {
+        "id": "highway-name-minor",
+        "type": "symbol",
+        "source": "openmaptiles",
+        "source-layer": "transportation_name",
+        "minzoom": 15,
+        "filter": [
+          "all",
+          ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+          ["match", ["get", "class"], ["minor", "service", "track"], true, false]
+        ],
+        "layout": {
+          "symbol-placement": "line",
+          "text-field": [
+            "case",
+            ["has", "name:nonlatin"],
+            ["concat", ["get", "name:latin"], " ", ["get", "name:nonlatin"]],
+            ["coalesce", ["get", "name_en"], ["get", "name"]]
+          ],
+          "text-font": ["Noto Sans Regular"],
+          "text-rotation-alignment": "map",
+          "text-size": ["interpolate", ["linear"], ["zoom"], 13, 12, 14, 13]
+        },
+        "paint": { "text-color": "#666", "text-halo-blur": 0.5, "text-halo-width": 1 }
+      },
+      {
+        "id": "highway-name-major",
+        "type": "symbol",
+        "source": "openmaptiles",
+        "source-layer": "transportation_name",
+        "minzoom": 12.2,
+        "filter": [
+          "match",
+          ["get", "class"],
+          ["primary", "secondary", "tertiary", "trunk"],
+          true,
+          false
+        ],
+        "layout": {
+          "symbol-placement": "line",
+          "text-field": [
+            "case",
+            ["has", "name:nonlatin"],
+            ["concat", ["get", "name:latin"], " ", ["get", "name:nonlatin"]],
+            ["coalesce", ["get", "name_en"], ["get", "name"]]
+          ],
+          "text-font": ["Noto Sans Regular"],
+          "text-rotation-alignment": "map",
+          "text-size": ["interpolate", ["linear"], ["zoom"], 13, 12, 14, 13]
+        },
+        "paint": { "text-color": "#666", "text-halo-blur": 0.5, "text-halo-width": 1 }
+      },
+      {
+        "id": "highway-shield-non-us",
+        "type": "symbol",
+        "source": "openmaptiles",
+        "source-layer": "transportation_name",
+        "minzoom": 11,
+        "filter": [
+          "all",
+          ["<=", ["get", "ref_length"], 6],
+          ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+          ["match", ["get", "network"], ["us-highway", "us-interstate", "us-state"], false, true]
+        ],
+        "layout": {
+          "icon-image": ["concat", "road_", ["get", "ref_length"]],
+          "icon-rotation-alignment": "viewport",
+          "icon-size": 1,
+          "symbol-placement": ["step", ["zoom"], "point", 11, "line"],
+          "symbol-spacing": 200,
+          "text-field": ["to-string", ["get", "ref"]],
+          "text-font": ["Noto Sans Regular"],
+          "text-rotation-alignment": "viewport",
+          "text-size": 10
+        }
+      },
+      {
+        "id": "highway-shield-us-interstate",
+        "type": "symbol",
+        "source": "openmaptiles",
+        "source-layer": "transportation_name",
+        "minzoom": 11,
+        "filter": [
+          "all",
+          ["<=", ["get", "ref_length"], 6],
+          ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+          ["match", ["get", "network"], ["us-interstate"], true, false]
+        ],
+        "layout": {
+          "icon-image": ["concat", ["get", "network"], "_", ["get", "ref_length"]],
+          "icon-rotation-alignment": "viewport",
+          "icon-size": 1,
+          "symbol-placement": ["step", ["zoom"], "point", 7, "line", 8, "line"],
+          "symbol-spacing": 200,
+          "text-field": ["to-string", ["get", "ref"]],
+          "text-font": ["Noto Sans Regular"],
+          "text-rotation-alignment": "viewport",
+          "text-size": 10
+        }
+      },
+      {
+        "id": "road_shield_us",
+        "type": "symbol",
+        "source": "openmaptiles",
+        "source-layer": "transportation_name",
+        "minzoom": 12,
+        "filter": [
+          "all",
+          ["<=", ["get", "ref_length"], 6],
+          ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+          ["match", ["get", "network"], ["us-highway", "us-state"], true, false]
+        ],
+        "layout": {
+          "icon-image": ["concat", ["get", "network"], "_", ["get", "ref_length"]],
+          "icon-rotation-alignment": "viewport",
+          "icon-size": 1,
+          "symbol-placement": ["step", ["zoom"], "point", 11, "line"],
+          "symbol-spacing": 200,
+          "text-field": ["to-string", ["get", "ref"]],
+          "text-font": ["Noto Sans Regular"],
+          "text-rotation-alignment": "viewport",
+          "text-size": 10
+        }
+      },
+      {
+        "id": "airport",
+        "type": "symbol",
+        "source": "openmaptiles",
+        "source-layer": "aerodrome_label",
+        "minzoom": 11,
+        "filter": ["all", ["has", "iata"]],
+        "layout": {
+          "icon-image": "airport_11",
+          "icon-size": 1,
+          "text-anchor": "top",
+          "text-field": [
+            "case",
+            ["has", "name:nonlatin"],
+            ["concat", ["get", "name:latin"], "\n", ["get", "name:nonlatin"]],
+            ["coalesce", ["get", "name_en"], ["get", "name"]]
+          ],
+          "text-font": ["Noto Sans Regular"],
+          "text-max-width": 9,
+          "text-offset": [0, 0.6],
+          "text-optional": true,
+          "text-padding": 2,
+          "text-size": 12
+        },
+        "paint": {
+          "text-color": "#666",
+          "text-halo-blur": 0.5,
+          "text-halo-color": "#ffffff",
+          "text-halo-width": 1
+        }
+      },
+      {
+        "id": "label_other",
+        "type": "symbol",
+        "source": "openmaptiles",
+        "source-layer": "place",
+        "minzoom": 8,
+        "filter": [
+          "match",
+          ["get", "class"],
+          ["city", "continent", "country", "state", "town", "village"],
+          false,
+          true
+        ],
+        "layout": {
+          "text-field": [
+            "case",
+            ["has", "name:nonlatin"],
+            ["concat", ["get", "name:latin"], "\n", ["get", "name:nonlatin"]],
+            ["coalesce", ["get", "name_en"], ["get", "name"]]
+          ],
+          "text-font": ["Noto Sans Italic"],
+          "text-letter-spacing": 0.1,
+          "text-max-width": 9,
+          "text-size": ["interpolate", ["linear"], ["zoom"], 8, 9, 12, 10],
+          "text-transform": "uppercase"
+        },
+        "paint": {
+          "text-color": "#333",
+          "text-halo-blur": 1,
+          "text-halo-color": "#fff",
+          "text-halo-width": 1
+        }
+      },
+      {
+        "id": "label_village",
+        "type": "symbol",
+        "source": "openmaptiles",
+        "source-layer": "place",
+        "minzoom": 9,
+        "filter": ["==", ["get", "class"], "village"],
+        "layout": {
+          "icon-allow-overlap": true,
+          "icon-image": ["step", ["zoom"], "circle_11_black", 10, ""],
+          "icon-optional": false,
+          "icon-size": 0.2,
+          "text-anchor": "bottom",
+          "text-field": [
+            "case",
+            ["has", "name:nonlatin"],
+            ["concat", ["get", "name:latin"], "\n", ["get", "name:nonlatin"]],
+            ["coalesce", ["get", "name_en"], ["get", "name"]]
+          ],
+          "text-font": ["Noto Sans Regular"],
+          "text-max-width": 8,
+          "text-size": ["interpolate", ["exponential", 1.2], ["zoom"], 7, 10, 11, 12]
+        },
+        "paint": {
+          "text-color": "#000",
+          "text-halo-blur": 1,
+          "text-halo-color": "#fff",
+          "text-halo-width": 1
+        }
+      },
+      {
+        "id": "label_town",
+        "type": "symbol",
+        "source": "openmaptiles",
+        "source-layer": "place",
+        "minzoom": 6,
+        "filter": ["==", ["get", "class"], "town"],
+        "layout": {
+          "icon-allow-overlap": true,
+          "icon-image": ["step", ["zoom"], "circle_11_black", 10, ""],
+          "icon-optional": false,
+          "icon-size": 0.2,
+          "text-anchor": "bottom",
+          "text-field": [
+            "case",
+            ["has", "name:nonlatin"],
+            ["concat", ["get", "name:latin"], "\n", ["get", "name:nonlatin"]],
+            ["coalesce", ["get", "name_en"], ["get", "name"]]
+          ],
+          "text-font": ["Noto Sans Regular"],
+          "text-max-width": 8,
+          "text-size": ["interpolate", ["exponential", 1.2], ["zoom"], 7, 12, 11, 14]
+        },
+        "paint": {
+          "text-color": "#000",
+          "text-halo-blur": 1,
+          "text-halo-color": "#fff",
+          "text-halo-width": 1
+        }
+      },
+      {
+        "id": "label_state",
+        "type": "symbol",
+        "source": "openmaptiles",
+        "source-layer": "place",
+        "minzoom": 5,
+        "maxzoom": 8,
+        "filter": ["==", ["get", "class"], "state"],
+        "layout": {
+          "text-field": [
+            "case",
+            ["has", "name:nonlatin"],
+            ["concat", ["get", "name:latin"], "\n", ["get", "name:nonlatin"]],
+            ["coalesce", ["get", "name_en"], ["get", "name"]]
+          ],
+          "text-font": ["Noto Sans Italic"],
+          "text-letter-spacing": 0.2,
+          "text-max-width": 9,
+          "text-size": ["interpolate", ["linear"], ["zoom"], 5, 10, 8, 14],
+          "text-transform": "uppercase"
+        },
+        "paint": {
+          "text-color": "#333",
+          "text-halo-blur": 1,
+          "text-halo-color": "#fff",
+          "text-halo-width": 1
+        }
+      },
+      {
+        "id": "label_city",
+        "type": "symbol",
+        "source": "openmaptiles",
+        "source-layer": "place",
+        "minzoom": 3,
+        "filter": ["all", ["==", ["get", "class"], "city"], ["!=", ["get", "capital"], 2]],
+        "layout": {
+          "icon-allow-overlap": true,
+          "icon-image": ["step", ["zoom"], "circle_11_black", 9, ""],
+          "icon-optional": false,
+          "icon-size": 0.4,
+          "text-anchor": "bottom",
+          "text-field": [
+            "case",
+            ["has", "name:nonlatin"],
+            ["concat", ["get", "name:latin"], "\n", ["get", "name:nonlatin"]],
+            ["coalesce", ["get", "name_en"], ["get", "name"]]
+          ],
+          "text-font": ["Noto Sans Regular"],
+          "text-max-width": 8,
+          "text-offset": [0, -0.1],
+          "text-size": ["interpolate", ["exponential", 1.2], ["zoom"], 4, 11, 7, 13, 11, 18]
+        },
+        "paint": {
+          "text-color": "#000",
+          "text-halo-blur": 1,
+          "text-halo-color": "#fff",
+          "text-halo-width": 1
+        }
+      },
+      {
+        "id": "label_city_capital",
+        "type": "symbol",
+        "source": "openmaptiles",
+        "source-layer": "place",
+        "minzoom": 3,
+        "filter": ["all", ["==", ["get", "class"], "city"], ["==", ["get", "capital"], 2]],
+        "layout": {
+          "icon-allow-overlap": true,
+          "icon-image": ["step", ["zoom"], "circle_11_black", 9, ""],
+          "icon-optional": false,
+          "icon-size": 0.5,
+          "text-anchor": "bottom",
+          "text-field": [
+            "case",
+            ["has", "name:nonlatin"],
+            ["concat", ["get", "name:latin"], "\n", ["get", "name:nonlatin"]],
+            ["coalesce", ["get", "name_en"], ["get", "name"]]
+          ],
+          "text-font": ["Noto Sans Bold"],
+          "text-max-width": 8,
+          "text-offset": [0, -0.2],
+          "text-size": ["interpolate", ["exponential", 1.2], ["zoom"], 4, 12, 7, 14, 11, 20]
+        },
+        "paint": {
+          "text-color": "#000",
+          "text-halo-blur": 1,
+          "text-halo-color": "#fff",
+          "text-halo-width": 1
+        }
+      },
+      {
+        "id": "label_country_3",
+        "type": "symbol",
+        "source": "openmaptiles",
+        "source-layer": "place",
+        "minzoom": 2,
+        "maxzoom": 9,
+        "filter": ["all", ["==", ["get", "class"], "country"], [">=", ["get", "rank"], 3]],
+        "layout": {
+          "text-field": [
+            "case",
+            ["has", "name:nonlatin"],
+            ["concat", ["get", "name:latin"], "\n", ["get", "name:nonlatin"]],
+            ["coalesce", ["get", "name_en"], ["get", "name"]]
+          ],
+          "text-font": ["Noto Sans Bold"],
+          "text-max-width": 6.25,
+          "text-size": ["interpolate", ["linear"], ["zoom"], 3, 9, 7, 17]
+        },
+        "paint": {
+          "text-color": "#000",
+          "text-halo-blur": 1,
+          "text-halo-color": "#fff",
+          "text-halo-width": 1
+        }
+      },
+      {
+        "id": "label_country_2",
+        "type": "symbol",
+        "source": "openmaptiles",
+        "source-layer": "place",
+        "maxzoom": 9,
+        "filter": ["all", ["==", ["get", "class"], "country"], ["==", ["get", "rank"], 2]],
+        "layout": {
+          "text-field": [
+            "case",
+            ["has", "name:nonlatin"],
+            ["concat", ["get", "name:latin"], "\n", ["get", "name:nonlatin"]],
+            ["coalesce", ["get", "name_en"], ["get", "name"]]
+          ],
+          "text-font": ["Noto Sans Bold"],
+          "text-max-width": 6.25,
+          "text-size": ["interpolate", ["linear"], ["zoom"], 2, 9, 5, 17]
+        },
+        "paint": {
+          "text-color": "#000",
+          "text-halo-blur": 1,
+          "text-halo-color": "#fff",
+          "text-halo-width": 1
+        }
+      },
+      {
+        "id": "label_country_1",
+        "type": "symbol",
+        "source": "openmaptiles",
+        "source-layer": "place",
+        "maxzoom": 9,
+        "filter": ["all", ["==", ["get", "class"], "country"], ["==", ["get", "rank"], 1]],
+        "layout": {
+          "text-field": [
+            "case",
+            ["has", "name:nonlatin"],
+            ["concat", ["get", "name:latin"], "\n", ["get", "name:nonlatin"]],
+            ["coalesce", ["get", "name_en"], ["get", "name"]]
+          ],
+          "text-font": ["Noto Sans Bold"],
+          "text-max-width": 6.25,
+          "text-size": ["interpolate", ["linear"], ["zoom"], 1, 9, 4, 17]
+        },
+        "paint": {
+          "text-color": "#000",
+          "text-halo-blur": 1,
+          "text-halo-color": "#fff",
+          "text-halo-width": 1
+        }
+      }
+    ]
+  },
+  "places": [
+    ["HS1", "Đá Bắc", "rock", 111.515149, 17.098948],
+    ["HS2", "Cụm Lưỡi Liềm", "area", 111.668476, 16.498947],
+    ["HS3", "Đảo Quang Ảnh", "island", 111.507365, 16.448115],
+    ["HS4", "Đá Hải Sâm", "rock", 111.593476, 16.465614],
+    ["HS5", "Đảo Hữu Nhật", "island", 111.585699, 16.50617],
+    ["HS6", "Đảo Hoàng Sa", "island", 111.607921, 16.534503],
+    ["HS7", "Đảo Ốc Hoa", "island", 111.664032, 16.568391],
+    ["HS8", "Bãi Xà Cừ", "bank", 111.71681, 16.580613],
+    ["HS9", "Đảo Ba Ba", "island", 111.68681, 16.566446],
+    ["HS10", "Đảo Lưỡi Liềm", "island", 111.771809, 16.507279],
+    ["HS11", "Đảo Duy Mộng", "island", 111.741531, 16.463668],
+    ["HS12", "Đảo Quang Hòa", "island", 111.711809, 16.451724],
+    ["HS13", "Bãi Ngự Bình", "bank", 111.656809, 16.454224],
+    ["HS14", "Đá Lồi", "rock", 111.68514, 16.248947],
+    ["HS15", "Đảo Bạch Quy", "island", 111.783471, 16.057279],
+    ["HS16", "Đá Chim Én", "rock", 112.045139, 16.34561],
+    ["HS17", "Cụm An Vĩnh", "area", 112.290143, 16.892274],
+    ["HS18", "Bãi Bình Sơn", "bank", 112.221809, 16.775608],
+    ["HS19", "Bãi Bình Sơn Đông", "bank", 112.265975, 16.746441],
+    ["HS20", "Cồn Cát Tây", "island", 112.211811, 16.978108],
+    ["HS21", "Đá Trương Nghĩa", "rock", 112.265144, 16.975608],
+    ["HS22", "Đảo Cây", "island", 112.271533, 16.980052],
+    ["HS23", "Đảo Bắc", "island", 112.30681, 16.965608],
+    ["HS24", "Đảo Trung", "island", 112.32431, 16.955607],
+    ["HS25", "Đảo Nam", "island", 112.333476, 16.94783],
+    ["HS26", "Cồn Cát Nam", "island", 112.345698, 16.923107],
+    ["HS27", "Bãi Cát Nam", "bank", 112.345698, 16.930052],
+    ["HS28", "Bãi Cát Trung", "bank", 112.343476, 16.934496],
+    ["HS29", "Đảo Cát", "island", 112.341532, 16.938385],
+    ["HS30", "Đảo Đá", "island", 112.347364, 16.845052],
+    ["HS31", "Đảo Phú Lâm", "island", 112.335142, 16.835607],
+    ["HS32", "Bãi Đèn Pha", "bank", 111.627921, 16.533669],
+    ["HS33", "Đá Sơn Kỳ", "rock", 111.678199, 16.578947],
+    ["HS34", "Đá Trà Tây", "rock", 111.715421, 16.546446],
+    ["HS35", "Bãi Châu Nhai", "bank", 112.425137, 16.325607],
+    ["HS36", "Bãi Thủy Tề Nam lớn", "bank", 112.498749, 16.491439],
+    ["HS37", "Bãi Thủy Tề Nam nhỏ", "bank", 112.479026, 16.461995],
+    ["HS38", "Đá Bông Bay", "rock", 112.5018, 16.032273],
+    ["HS39", "Bãi cạn Gò Nổi", "bank", 112.88625, 16.821158],
+    ["HS40", "Đảo Linh Côn", "island", 112.728471, 16.670604],
+    ["HS41", "Đá Hòn Tháp Bắc", "rock", 112.633193, 16.592827],
+    ["HS42", "Hòn Tháp", "island", 112.64236, 16.577271],
+    ["HS43", "Bãi Thủy Tề Bắc", "bank", 112.591527, 16.549216],
+    ["HS44", "Bãi Thủy Tề", "bank", 112.547638, 16.523661],
+    ["HS45", "Bãi Quảng Nghĩa Bắc", "bank", 112.633192, 16.419216],
+    ["HS46", "Bãi Quảng Nghĩa", "bank", 112.685135, 16.325605],
+    ["HS47", "Bãi Châu Nhai Đông", "bank", 112.540692, 16.351161],
+    ["HS48", "Đảo Tri Tôn", "island", 111.199305, 15.784784],
+    ["HS49", "Bãi ngầm Ốc Tai Voi", "bank", 112.23291, 15.72922],
+    ["HS50", "Quần đảo Hoàng Sa", "group", 112.226806, 16.465608],
+    ["TS1", "Cụm Song Tử", "area", 114.35842, 11.422268],
+    ["TS2", "Đá Bắc", "rock", 114.395086, 11.465601],
+    ["TS3", "Đảo Song Tử Đông", "island", 114.354809, 11.452824],
+    ["TS4", "Đảo Song Tử Tây", "island", 114.331475, 11.428935],
+    ["TS5", "Đá Nam", "rock", 114.29842, 11.387824],
+    ["TS6", "Bãi Đinh Ba", "bank", 114.648418, 11.5006],
+    ["TS7", "Bãi Núi Cầu", "bank", 114.572306, 11.343934],
+    ["TS8", "Cụm Thị Tứ", "area", 114.263418, 11.04727],
+    ["TS9", "Đá Vĩnh Hảo", "rock", 114.376751, 11.092269],
+    ["TS10", "Bãi đá Tri Lễ", "bank", 114.223418, 11.060604],
+    ["TS11", "Bãi đá Tri Lễ Đông", "bank", 114.258696, 11.075603],
+    ["TS12", "Đá Hoài Ân", "rock", 114.205085, 11.055048],
+    ["TS13", "Bãi đá Xen Đi", "bank", 114.192307, 11.048659],
+    ["TS14", "Đá Trâm Đức", "rock", 114.325084, 11.05727],
+    ["TS15", "Đá Trâm Đức Bắc", "rock", 114.322862, 11.064492],
+    ["TS16", "Đá Trâm Đức Nam", "rock", 114.341473, 11.053658],
+    ["TS17", "Đảo Thị Tứ", "island", 114.286751, 11.05227],
+    ["TS18", "Đá Cái Vung", "rock", 114.175918, 11.036715],
+    ["TS19", "Đá An Lão", "rock", 114.800081, 11.1506],
+    ["TS20", "Bãi Đường", "bank", 114.698415, 11.020601],
+    ["TS21", "Đảo Bến Lạc", "island", 115.023413, 11.08171],
+    ["TS22", "Đá Đền Cây Cỏ", "rock", 113.63814, 10.231165],
+    ["TS23", "Đá Lớn", "rock", 113.853415, 10.060609],
+    ["TS24", "Đá Xu Bi", "rock", 114.081752, 10.917271],
+    ["TS25", "Cụm Loại Ta", "area", 114.520081, 10.755603],
+    ["TS26", "Bãi Loại Ta Nam", "bank", 114.329804, 10.704215],
+    ["TS27", "Đảo Loại Ta Tây", "island", 114.352304, 10.729493],
+    ["TS28", "Đảo Loại Ta", "island", 114.42397, 10.668104],
+    ["TS29", "Đá Sa Huỳnh", "rock", 114.461748, 10.67727],
+    ["TS30", "Đá An Nhơn Nam", "rock", 114.496748, 10.688937],
+    ["TS31", "Đá An Nhơn", "rock", 114.535081, 10.711158],
+    ["TS32", "Đá An Nhơn Bắc", "rock", 114.592858, 10.769491],
+    ["TS33", "Đá Cá Nhám", "rock", 114.923412, 10.878933],
+    ["TS34", "Đá Tân Châu", "rock", 114.876746, 10.850323],
+    ["TS35", "Cụm Nam Yết", "area", 114.418413, 10.300605],
+    ["TS36", "Đá Ga Ven", "rock", 114.22508, 10.210606],
+    ["TS37", "Đá Lạc", "rock", 114.253413, 10.16394],
+    ["TS38", "Đảo Nam Yết", "island", 114.366746, 10.178939],
+    ["TS39", "Đảo Ba Bình", "island", 114.365913, 10.377272],
+    ["TS40", "Đá Bàn Than", "rock", 114.414802, 10.38616],
+    ["TS41", "Đảo Sơn Ca", "island", 114.480079, 10.375604],
+    ["TS42", "Đá Núi Thị", "rock", 114.587579, 10.410604],
+    ["TS43", "Đá Én Đất", "rock", 114.698411, 10.353937],
+    ["TS44", "Đá Nhỏ", "rock", 114.004247, 9.997553],
+    ["TS45", "Đá Long Hải", "rock", 115.301739, 10.190601],
+    ["TS46", "Đá Lục Giang", "rock", 115.370072, 10.252267],
+    ["TS47", "Cụm Bình Nguyên", "area", 115.851738, 10.728929],
+    ["TS48", "Đảo Bình Nguyên", "island", 115.822294, 10.815595],
+    ["TS49", "Đảo Vĩnh Viễn", "island", 115.803405, 10.733096],
+    ["TS50", "Cụm Hải Sâm", "area", 115.763404, 10.495597],
+    ["TS51", "Đá Hoa", "rock", 115.73146, 10.534208],
+    ["TS52", "Đá Triêm Đức", "rock", 115.789515, 10.535596],
+    ["TS53", "Đá Ninh Cơ", "rock", 115.707293, 10.49893],
+    ["TS54", "Đá Hội Đức", "rock", 115.725626, 10.464208],
+    ["TS55", "Đá Định Tường", "rock", 115.780903, 10.461152],
+    ["TS56", "Cụm Hồ Tràm", "area", 116.326735, 10.895592],
+    ["TS57", "Đá Hợp Kim", "rock", 116.093403, 10.80726],
+    ["TS58", "Đá Ba Cờ", "rock", 116.16618, 10.718094],
+    ["TS59", "Đá Khúc Giác", "rock", 116.173401, 10.617261],
+    ["TS60", "Đá Trung Lễ", "rock", 116.423401, 10.963924],
+    ["TS61", "Đá Mỏ Vịt", "rock", 116.440067, 10.893925],
+    ["TS62", "Cụm Đá Bắc", "area", 116.676732, 10.827257],
+    ["TS63", "Đá Cỏ My", "rock", 116.690343, 10.792812],
+    ["TS64", "Đá Gò Già", "rock", 116.855619, 10.802812],
+    ["TS65", "Cụm Bãi cạn Nam", "area", 116.680063, 10.490592],
+    ["TS66", "Đá Chà Và", "rock", 116.932839, 10.550034],
+    ["TS67", "Đá Tây Nam", "rock", 116.49673, 10.31226],
+    ["TS68", "Đá Phật Tự", "rock", 116.142843, 10.12393],
+    ["TS69", "Bãi Hải Yến", "bank", 117.000061, 10.585589],
+    ["TS70", "Đá Chữ Thập", "rock", 112.887585, 9.547004],
+    ["TS71", "Đá Núi Mon", "rock", 113.664245, 9.207279],
+    ["TS72", "Cụm Sinh Tồn", "area", 114.490076, 9.880606],
+    ["TS73", "Đá Cô Lin", "rock", 114.255077, 9.772274],
+    ["TS74", "Đá Gạc Ma", "rock", 114.27841, 9.718941],
+    ["TS75", "Đá Tam Trung", "rock", 114.276467, 9.839219],
+    ["TS76", "Đá Nghĩa Hành", "rock", 114.278411, 9.853941],
+    ["TS77", "Đá Sơn Hà", "rock", 114.305078, 9.880607],
+    ["TS78", "Đảo Sinh Tồn", "island", 114.330911, 9.884774],
+    ["TS79", "Đá Nhạn Gia", "rock", 114.345077, 9.897273],
+    ["TS80", "Đá Bình Khê", "rock", 114.386744, 9.89894],
+    ["TS81", "Đá Ken Nan", "rock", 114.465632, 9.900606],
+    ["TS82", "Đá Ken Nan Tây", "rock", 114.42841, 9.89394],
+    ["TS83", "Đá Văn Nguyên", "rock", 114.456743, 9.83394],
+    ["TS84", "Đá Phúc Sỹ", "rock", 114.402577, 9.796996],
+    ["TS85", "Đá Len Đao", "rock", 114.372854, 9.777829],
+    ["TS86", "Đá Trà Khúc", "rock", 114.356743, 9.690608],
+    ["TS87", "Đá Ninh Hòa", "rock", 114.491465, 9.849773],
+    ["TS88", "Đá Vị Khê", "rock", 114.510076, 9.868939],
+    ["TS89", "Đá Bia", "rock", 114.533965, 9.888939],
+    ["TS90", "Đá Tư Nghĩa", "rock", 114.497299, 9.91255],
+    ["TS91", "Đá Tư Nghĩa Đông", "rock", 114.516743, 9.917273],
+    ["TS92", "Đảo Sinh Tồn Đông", "island", 114.564243, 9.901995],
+    ["TS93", "Đá An Bình", "rock", 114.596742, 9.907272],
+    ["TS94", "Đá Bình Sơn", "rock", 114.521743, 9.935606],
+    ["TS95", "Đá Bãi Khung", "rock", 114.56341, 9.965605],
+    ["TS96", "Đá Đức Hòa", "rock", 114.590076, 9.978939],
+    ["TS97", "Đá Ba Đầu", "rock", 114.651743, 9.987272],
+    ["TS98", "Đá Suối Ngọc", "rock", 115.4434, 9.380603],
+    ["TS99", "Đá Vành Khăn", "rock", 115.540069, 9.903934],
+    ["TS100", "Đá Long Điền", "rock", 116.166451, 9.601154],
+    ["TS101", "Đá Bồ Đề", "rock", 116.360061, 9.518931],
+    ["TS102", "Đá Lát", "rock", 111.673421, 8.669791],
+    ["TS103", "Đảo Trường Sa", "island", 111.920086, 8.645623],
+    ["TS104", "Bãi đá Tây", "bank", 112.220086, 8.857288],
+    ["TS105", "Đảo Trường Sa Đông", "island", 112.350085, 8.933953],
+    ["TS106", "Bãi ngầm Chim Biển", "bank", 111.968417, 8.148957],
+    ["TS107", "Bãi ngầm Mỹ Hải", "bank", 111.468422, 8.548959],
+    ["TS108", "Đá Đông", "rock", 112.598417, 8.827286],
+    ["TS109", "Đá Châu Viên", "rock", 112.836749, 8.863951],
+    ["TS110", "Bãi đá Thuyền Chài", "bank", 113.311743, 8.182285],
+    ["TS111", "Đảo Phan Vinh", "island", 113.708966, 8.975891],
+    ["TS112", "Bãi đá Tốc Tan", "bank", 113.985074, 8.810613],
+    ["TS113", "Đá Kỳ Vân", "rock", 113.905905, 7.989505],
+    ["TS114", "Đá Núi Le", "rock", 114.186739, 8.708945],
+    ["TS115", "Đá Tiên Nữ", "rock", 114.656737, 8.853943],
+    ["TS116", "Đá Én Ca", "rock", 114.131737, 8.10617],
+    ["TS117", "Cụm Thám Hiểm", "area", 114.6684, 8.117279],
+    ["TS118", "Đá Sâu", "rock", 114.574789, 8.130613],
+    ["TS119", "Đá Gia Hội", "rock", 114.708122, 8.18089],
+    ["TS120", "Đá Gia Phú", "rock", 114.797566, 8.133667],
+    ["TS121", "Đá Công Đo", "rock", 115.225064, 8.357276],
+    ["TS122", "Bãi ngầm Ngũ Phụng", "bank", 115.161731, 8.448942],
+    ["TS123", "Đảo An Bang", "island", 112.921466, 7.892288],
+    ["TS124", "Đá Suối Cát", "rock", 113.802848, 7.621452],
+    ["TS125", "Đá Kiệu Ngựa", "rock", 113.936736, 7.627284],
+    ["TS126", "Đá Hoa Lau", "rock", 113.829514, 7.373952],
+    ["TS127", "Bãi cạn Kiệu Ngựa", "bank", 114.266734, 7.737282],
+    ["TS128", "Đá Vĩnh Tường", "rock", 114.818395, 7.182283],
+    ["TS129", "Bãi ngầm Nguyệt Xương", "bank", 112.418421, 9.532285],
+    ["TS130", "Đá Vĩnh Hợp", "rock", 117.009231, 11.080309],
+    ["TS131", "Đá Đồng Thanh", "rock", 116.786182, 11.913918],
+    ["TS132", "Đá Sác Lốt", "rock", 113.576736, 6.940622],
+    ["TS133", "Quần đảo Trường Sa", "group", 114.006741, 8.807279]
+  ]
+}

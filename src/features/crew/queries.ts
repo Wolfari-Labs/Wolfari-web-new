@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRepositories } from '@/app/repositories';
 import { tripKeys } from '@/features/trips/queries';
 import type { Trip } from '@/features/trips/trips-repository';
-import type { CrewRepository, InvitationKey } from './crew-repository';
+import type { CrewRepository, InvitationKey, InviteInput } from './crew-repository';
 
 export const crewKeys = {
   invitations: (tripId: string) => [...tripKeys.detail(tripId), 'invitations'] as const,
@@ -29,6 +29,12 @@ export function useInvitations(tripId: string, enabled: boolean) {
     enabled,
     retry: false,
   });
+}
+
+export function useCreateInvitation(tripId: string) {
+  return useCrewWrite(tripId, (repo, revision, input: InviteInput) =>
+    repo.invite(tripId, revision, input),
+  );
 }
 
 export function usePolicy(tripId: string, enabled: boolean) {

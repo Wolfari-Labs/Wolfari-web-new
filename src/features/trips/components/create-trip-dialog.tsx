@@ -448,7 +448,7 @@ export function CreateTripDialog({
           value={email}
           aria-label={t('trips.form.inviteEmail')}
           aria-invalid={emailError ? true : undefined}
-          placeholder="ban@email.com"
+          placeholder="email@example.com"
           disabled={emails.length >= MAX_INVITES}
           onChange={(event) => {
             setEmail(event.target.value);
@@ -478,7 +478,6 @@ export function CreateTripDialog({
       ) : (
         <p className="text-sm text-muted-foreground">{t('trips.form.inviteEmpty')}</p>
       )}
-      <p className="text-xs text-muted-foreground">{t('trips.form.inviteHint')}</p>
     </section>
   );
 
@@ -488,9 +487,7 @@ export function CreateTripDialog({
       <DialogContent
         title={t(source ? 'tripAccount.copy.title' : 'trips.form.title')}
         closeDisabled={busy}
-        description={
-          source ? t('tripAccount.copy.from', { name: source.name }) : t('trips.form.description')
-        }
+        description={source ? t('tripAccount.copy.from', { name: source.name }) : undefined}
         className="sm:max-h-[96dvh] sm:w-[min(94vw,62rem)]"
       >
         <form noValidate onSubmit={submit}>
@@ -543,7 +540,7 @@ export function CreateTripDialog({
                   <p className="mt-1">{t('landing.trips.dateHint')}</p>
                 </div>
               )}
-              <Field label={t('trips.form.name')} error={errors.name}>
+              <Field required label={t('trips.form.name')} error={errors.name}>
                 {(control) => (
                   <Input
                     {...control}
@@ -561,7 +558,9 @@ export function CreateTripDialog({
                 hint={
                   destinations.length >= MAX_DESTINATIONS
                     ? t('trips.form.destinationsFull', { count: MAX_DESTINATIONS })
-                    : t(sample ? 'landing.trips.extraPlacesHint' : 'trips.form.destinationsHint')
+                    : sample
+                      ? t('landing.trips.extraPlacesHint')
+                      : undefined
                 }
               >
                 {(control) => (
@@ -608,7 +607,7 @@ export function CreateTripDialog({
 
               <div className="grid gap-2">
                 <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-start">
-                  <Field label={t('trips.form.startDate')} error={errors.startDate}>
+                  <Field required label={t('trips.form.startDate')} error={errors.startDate}>
                     {(control) => (
                       <DatePicker
                         {...control}
@@ -628,7 +627,7 @@ export function CreateTripDialog({
                     className="hidden size-5 text-muted-foreground sm:mt-9 sm:block"
                     aria-hidden="true"
                   />
-                  <Field label={t('trips.form.endDate')} error={errors.endDate}>
+                  <Field required label={t('trips.form.endDate')} error={errors.endDate}>
                     {(control) => (
                       <DatePicker
                         {...control}

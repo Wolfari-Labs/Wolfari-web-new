@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, Crown, type LucideIcon } from 'lucide-react';
 import { Trash2 } from '@/components/brand/icons';
-import { Avatar } from '@/components/ui/avatar';
+import { MemberAvatar } from '@/features/account/components/profile-avatar';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import type { BrandIconName } from '@/components/brand/brand-icons';
@@ -102,10 +102,7 @@ function LifecycleDialog({
           }}
         >
           {children}
-          <Field
-            label={t('tripAccount.lifecycle.reason')}
-            hint={t('tripAccount.lifecycle.reasonHint')}
-          >
+          <Field label={t('tripAccount.lifecycle.reason')}>
             {(control) => (
               <Textarea
                 {...control}
@@ -337,7 +334,7 @@ function TransferCard({ trip, onDone }: { trip: Trip; onDone: () => void }) {
                     className="size-4 accent-primary"
                   />
                   <span aria-hidden="true">
-                    <Avatar name={name(member)} size="sm" />
+                    <MemberAvatar member={member} name={name(member)} size="sm" />
                   </span>
                   <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">
                     {name(member)}
@@ -357,7 +354,8 @@ function DeleteCard({ trip, onDone }: { trip: Trip; onDone: () => void }) {
   const command = useLifecycleCommand(trip, 'DELETE', onDone);
   const [typed, setTyped] = useState('');
   // Accents and capitals do not matter: the check is against slips, not a password.
-  const matches = foldText(typed) === foldText(trip.name);
+  const cleanName = (name: string) => foldText(name).replace(/\s+/gu, ' ');
+  const matches = Boolean(cleanName(typed)) && cleanName(typed) === cleanName(trip.name);
   return (
     <ActionCard
       danger
@@ -393,10 +391,7 @@ function DeleteCard({ trip, onDone }: { trip: Trip; onDone: () => void }) {
           )
         }
       >
-        <Field
-          label={t('tripAccount.lifecycle.delete.typeName', { name: trip.name })}
-          hint={t('tripAccount.lifecycle.delete.typeHint')}
-        >
+        <Field label={t('tripAccount.lifecycle.delete.typeName', { name: trip.name })}>
           {(control) => (
             <Input
               {...control}
@@ -413,13 +408,11 @@ function DeleteCard({ trip, onDone }: { trip: Trip; onDone: () => void }) {
 
 /** Settings → Manage: archive or reopen, hand the trip to another member, or delete it. */
 export function TripManagement({ trip, onDone }: { trip: Trip; onDone: () => void }) {
-  const { t } = useTranslation();
   return (
     <div className="grid gap-3">
       <ArchiveCard trip={trip} onDone={onDone} />
       <TransferCard trip={trip} onDone={onDone} />
       <DeleteCard trip={trip} onDone={onDone} />
-      <p className="text-sm text-muted-foreground">{t('tripAccount.lifecycle.fundNote')}</p>
     </div>
   );
 }

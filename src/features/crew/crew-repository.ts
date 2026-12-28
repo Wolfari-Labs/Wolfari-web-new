@@ -9,9 +9,15 @@ export type InvitationPreview = InvitationComponents['schemas']['Preview'];
 export type PlanPolicy = TripComponents['schemas']['PlanPolicy'];
 export type EditPolicy = PlanPolicy['policy'];
 
+export const GROUP_LINK_USES = 20;
+export type LinkUses = 1 | typeof GROUP_LINK_USES;
+export type InviteInput =
+  | { type: 'EMAIL'; email: string }
+  | { type: 'LINK'; maxUses: LinkUses; replaces?: Pick<Invitation, 'id' | 'version'> };
+
 export interface CreatedInvitation {
   invitation: Invitation;
-  /** Link to share; it works once its token is used (LINK) or for the invited email (EMAIL). */
+  /** Owner-only. The code and share link use the same invitation quota. */
   link: string | null;
   /** Short code for LINK invitations, to read out or type. */
   joinCode: string | null;
@@ -30,11 +36,8 @@ export type InvitationKey = { token: string } | { code: string } | { invitationI
 export interface CrewRepository {
   /** Only the Owner can manage invitations. */
   invitations(tripId: string, signal?: AbortSignal): Promise<Invitation[]>;
-  invite(
-    tripId: string,
-    revision: number,
-    input: { type: 'EMAIL'; email: string } | { type: 'LINK' },
-  ): Promise<CreatedInvitation>;
+  ticket(tripId: string, invitationId: string, signal?: AbortSignal): Promise<CreatedInvitation>;
+  invite(tripId: string, revision: number, input: InviteInput): Promise<CreatedInvitation>;
   revoke(tripId: string, invitation: Invitation): Promise<void>;
   resend(tripId: string, invitation: Invitation): Promise<void>;
   /** Owner only. */
@@ -119,6 +122,21 @@ export function createApiCrewRepository(): CrewRepository {
       } while (cursor && items.length < 500);
       return items;
     },
+    async ticket(tripId, invitationId, signal) {
+      const { data } = await apiRequest<InvitationComponents['schemas']['Ticket']>(
+        `${trip(tripId)}/invitations/${encodeURIComponent(invitationId)}/ticket`,
+        { signal },
+      );
+      if (
+        !data.join_code ||
+        !data.share_link ||
+        data.invitation.trip_id !== tripId ||
+        data.invitation.id !== invitationId ||
+        data.invitation.invitation_type !== 'LINK'
+      )
+        throw new Error('Invalid invitation ticket');
+      return { invitation: data.invitation, joinCode: data.join_code, link: data.share_link };
+    },
     async invite(tripId, revision, input) {
       const { data } = await apiRequest<{
         invitation: Invitation;
@@ -131,7 +149,13 @@ export function createApiCrewRepository(): CrewRepository {
         body: {
           expected_membership_revision: revision,
           invitation_type: input.type,
-          ...(input.type === 'EMAIL' ? { email: input.email.trim() } : {}),
+          ...(input.type === 'LINK' && input.replaces
+            ? {
+                replaces_invitation_id: input.replaces.id,
+                expected_invitation_version: input.replaces.version,
+              }
+            : {}),
+          ...(input.type === 'EMAIL' ? { email: input.email.trim() } : { max_uses: input.maxUses }),
         },
       });
       return {

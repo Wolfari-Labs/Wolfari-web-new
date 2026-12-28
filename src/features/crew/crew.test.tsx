@@ -38,6 +38,68 @@ const tripId = MOCK_TRIPS[0]?.id ?? '';
 const named = { selector: '.truncate' };
 
 describe('crew page', () => {
+  it.each([20, 1] as const)(
+    'creates a link and code for %i people and resets on close',
+    async (maxUses) => {
+      const trips = createMockTripsRepository();
+      const crew = createMockCrewRepository(trips);
+      const invite = vi.spyOn(crew, 'invite');
+      const user = renderAt(`/app/trips/${tripId}/crew`, trips, crew);
+      await user.click(await screen.findByRole('button', { name: 'Mời thành viên' }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'Mời thêm bạn đồng hành' }));
+      await user.click(dialog.getByRole('tab', { name: 'Bằng link' }));
+      expect(dialog.getByRole('radio', { name: /Cả nhóm.*20/ })).toBeChecked();
+      if (maxUses === 1) await user.click(dialog.getByRole('radio', { name: 'Một người' }));
+      await user.click(dialog.getByRole('button', { name: 'Tạo link mời' }));
+      expect(await dialog.findByText('K4PX-R2VD')).toBeVisible();
+      expect(dialog.getByRole('status')).toHaveTextContent(
+        maxUses === 1 ? 'Một người' : /Cả nhóm.*20/,
+      );
+      expect(invite).toHaveBeenCalledExactlyOnceWith(tripId, expect.any(Number), {
+        type: 'LINK',
+        maxUses,
+      });
+      await user.click(dialog.getByText('Đóng', { selector: 'button' }));
+      await user.click(screen.getByRole('button', { name: 'Mời thành viên' }));
+      expect(screen.queryByText('K4PX-R2VD')).toBeNull();
+      expect(screen.getByRole('radio', { name: /Cả nhóm.*20/ })).toBeChecked();
+      await user.click(screen.getByRole('button', { name: 'Xem lại mã mời' }));
+      const ticket = within(await screen.findByRole('dialog', { name: 'Phiếu mời' }));
+      expect(await ticket.findByText('K4PX-R2VD')).toBeVisible();
+      expect(ticket.getByRole('img', { name: 'Mã QR lời mời' })).toBeVisible();
+      expect(invite).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify([localStorage, sessionStorage])).not.toContain('K4PX-R2VD');
+
+      await user.keyboard('{Escape}');
+      const created = (await crew.invitations(tripId)).find((item) => item.code_hint === 'R2VD');
+      if (!created) throw new Error('Missing invitation');
+      await crew.revoke(tripId, created);
+      await user.click(screen.getByRole('button', { name: 'Xem lại mã mời' }));
+      expect(await screen.findByText('Không thể mở lại phiếu mời này.')).toBeVisible();
+      expect(screen.queryByText('K4PX-R2VD')).toBeNull();
+    },
+  );
+  it('opens a previously created ticket in a fresh app and replaces just that link', async () => {
+    const trips = createMockTripsRepository();
+    const crew = createMockCrewRepository(trips);
+    const original = await crew.invite(tripId, (await trips.get(tripId)).membership_revision, {
+      type: 'LINK',
+      maxUses: 20,
+    });
+    const read = vi.spyOn(crew, 'ticket');
+    const user = renderAt(`/app/trips/${tripId}/crew`, trips, crew);
+    await user.click(await screen.findByRole('tab', { name: 'Đang chờ 3' }));
+    expect(read).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole('button', { name: 'Xem lại mã mời' }));
+    const ticket = within(await screen.findByRole('dialog', { name: 'Phiếu mời' }));
+    expect(await ticket.findByText('K4PX-R2VD')).toBeVisible();
+    await user.click(ticket.getByRole('button', { name: 'Tạo mã mới' }));
+    await user.click(ticket.getByRole('button', { name: 'Xác nhận tạo mã mới' }));
+    expect(await screen.findByText('Q82B-M9TV')).toBeVisible();
+    const list = await crew.invitations(tripId);
+    expect(list.find((entry) => entry.id === original.invitation.id)?.status).toBe('REVOKED');
+    expect(list.find((entry) => entry.code_hint === 'Q7KM')?.status).toBe('PENDING');
+  });
   it('shows departure blockers and prevents removal while the handover remains open', async () => {
     const trips = createMockTripsRepository();
     const crew = createMockCrewRepository(trips);

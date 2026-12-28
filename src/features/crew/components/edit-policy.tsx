@@ -38,7 +38,7 @@ export function EditPolicyCard({
 
   return (
     <section className="rounded-[24px] border border-border bg-surface px-3 pt-5 pb-4">
-      <fieldset disabled={save.isPending} aria-describedby="edit-policy-hint">
+      <fieldset disabled={save.isPending}>
         <legend className="float-left w-full px-2 pb-2 text-lg font-bold text-ink">
           {t('crew.policy.title')}
         </legend>
@@ -97,9 +97,6 @@ export function EditPolicyCard({
           </fieldset>
         )}
       </fieldset>
-      <p id="edit-policy-hint" className="px-2 pt-2 text-[13px] text-muted-foreground">
-        {t(`crew.policy.${current.policy}.hint`)} {t('crew.policy.hint')}
-      </p>
       {changed && (
         <div className="mt-3 flex animate-fade-in justify-end gap-2 px-2 motion-reduce:animate-none">
           <Button size="sm" variant="ghost" disabled={save.isPending} onClick={() => onDraft(null)}>

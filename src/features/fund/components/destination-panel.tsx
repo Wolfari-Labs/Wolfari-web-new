@@ -77,11 +77,7 @@ function RecipientFields({
         )}
       </Field>
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-        <Field
-          label={t('fund.enableForm.accountNumber')}
-          hint={t('fundAdvanced.destinations.accountHint')}
-          error={numberError}
-        >
+        <Field label={t('fund.enableForm.accountNumber')} error={numberError}>
           {(control) => (
             <Input
               {...control}
@@ -361,7 +357,6 @@ export function DestinationPanel({
       headingId="fund-destinations"
       icon={Landmark}
       title={t('fundAdvanced.destinations.title')}
-      description={t('fundAdvanced.destinations.intro')}
       actions={
         viewer.isOwner && open ? (
           <AddDestination

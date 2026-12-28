@@ -23,12 +23,14 @@ export function Label({ className, ...props }: ComponentProps<typeof LabelPrimit
 /** Label + control + hint/error wired with aria-describedby. */
 export function Field({
   label,
+  required,
   hint,
   error,
   children,
   className,
 }: {
   label: ReactNode;
+  required?: boolean;
   hint?: ReactNode;
   error?: ReactNode;
   className?: string;
@@ -36,6 +38,7 @@ export function Field({
     id: string;
     'aria-describedby'?: string;
     'aria-invalid'?: boolean;
+    'aria-required'?: boolean;
   }) => ReactNode;
 }) {
   const id = useId();
@@ -44,11 +47,15 @@ export function Field({
   const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined;
   return (
     <div className={cn('grid gap-1.5', className)}>
-      <Label htmlFor={id}>{label}</Label>
+      <Label htmlFor={id}>
+        {label}
+        {required && <span aria-hidden="true" className="ml-1 text-danger after:content-['*']" />}
+      </Label>
       {children({
         id,
         ...(describedBy ? { 'aria-describedby': describedBy } : {}),
         ...(error ? { 'aria-invalid': true } : {}),
+        ...(required ? { 'aria-required': true } : {}),
       })}
       {hint && (
         <p id={hintId} className="text-sm text-muted-foreground">

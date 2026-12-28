@@ -142,7 +142,7 @@ describe('trip lifecycle', () => {
     expect(submit).toBeDisabled();
     await user.type(
       within(confirm).getByLabelText(/Gõ tên chuyến đi để xác nhận/),
-      'phu quoc nghi duong',
+      '  phu   quoc  nghi duong  ',
     );
     await user.click(submit);
 

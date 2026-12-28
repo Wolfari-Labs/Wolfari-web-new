@@ -11,7 +11,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Link2, Mail, PencilLine, Search, Wallet } from '@/components/brand/icons';
-import { Avatar } from '@/components/ui/avatar';
+import { MemberAvatar } from '@/features/account/components/profile-avatar';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import {
@@ -29,7 +29,7 @@ import { useTrip, useTripMembers } from '@/features/trips/queries';
 import type { Membership, Trip } from '@/features/trips/trips-repository';
 import { formatShortDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { DepartureDialog, InviteDialog } from '../components/crew-dialogs';
+import { DepartureDialog, InviteDialog, TicketDialog } from '../components/crew-dialogs';
 import { EditPolicyCard } from '../components/edit-policy';
 import { RoleGuide, type CrewRole } from '../components/role-guide';
 import {
@@ -110,7 +110,7 @@ function MemberRow({
   return (
     <li className={row}>
       <span aria-hidden="true">
-        <Avatar name={name} size="md" />
+        <MemberAvatar member={member} name={name} size="md" />
       </span>
       <div className="min-w-0 flex-[1_1_8rem]">
         <p className="flex items-baseline gap-1.5 text-[15px] text-ink">
@@ -215,7 +215,15 @@ function MemberRow({
   );
 }
 
-function InvitationRow({ trip, invitation }: { trip: Trip; invitation: Invitation }) {
+function InvitationRow({
+  trip,
+  invitation,
+  onView,
+}: {
+  trip: Trip;
+  invitation: Invitation;
+  onView: (entry: Invitation) => void;
+}) {
   const { t, i18n } = useTranslation();
   const act = useCrewWrite(trip.id, (repo, _revision, action: 'revoke' | 'resend') =>
     action === 'revoke' ? repo.revoke(trip.id, invitation) : repo.resend(trip.id, invitation),
@@ -224,7 +232,9 @@ function InvitationRow({ trip, invitation }: { trip: Trip; invitation: Invitatio
   const target = invitationTarget(invitation) ?? t('crew.pending.link');
   const run = (action: 'revoke' | 'resend') =>
     act.mutate(action, {
-      onSuccess: () => toast({ title: t(`crew.pending.${action}Done`), tone: 'success' }),
+      onSuccess: () => {
+        toast({ title: t(`crew.pending.${action}Done`), tone: 'success' });
+      },
       onError: (failure) =>
         toast({
           title: t(crewError(failure)),
@@ -248,6 +258,13 @@ function InvitationRow({ trip, invitation }: { trip: Trip; invitation: Invitatio
             ` · ${t('crew.pending.uses', { used: invitation.use_count, max: invitation.max_uses })}`}
         </p>
       </div>
+      {invitation.invitation_type === 'LINK' &&
+        trip.permissions.can_invite &&
+        !trip.archived_at && (
+          <Button type="button" variant="outline" size="sm" onClick={() => onView(invitation)}>
+            {t(invitation.can_view_ticket ? 'crew.invite.view' : 'crew.invite.replace')}
+          </Button>
+        )}
       {invitation.invitation_type === 'EMAIL' && (
         <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => run('resend')}>
           {t('crew.pending.resend')}
@@ -338,6 +355,7 @@ export function CrewPage() {
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState('');
   const [draft, setDraft] = useState<EditRights | null>(null);
+  const [ticket, setTicket] = useState<Invitation | null>(null);
   const { profile } = useSession();
   const trip = useTrip(tripId);
   const members = useTripMembers(tripId);
@@ -407,6 +425,9 @@ export function CrewPage() {
 
   return (
     <div className="h-full overflow-y-auto">
+      {canInvite && ticket?.trip_id === tripId && (
+        <TicketDialog key={ticket.id} invitation={ticket} onChange={setTicket} />
+      )}
       <div className="mx-auto grid max-w-[1160px] grid-cols-1 gap-5 p-4 pb-10 sm:p-7 sm:pb-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-[28px] leading-tight font-extrabold tracking-[-0.02em] text-ink">
@@ -497,7 +518,12 @@ export function CrewPage() {
                   ))}
                 {tab === 'pending' &&
                   shownPending.map((invitation) => (
-                    <InvitationRow key={invitation.id} trip={trip.data} invitation={invitation} />
+                    <InvitationRow
+                      key={invitation.id}
+                      trip={trip.data}
+                      invitation={invitation}
+                      onView={setTicket}
+                    />
                   ))}
                 {tab === 'history' &&
                   shownHistory.map((invitation) => (

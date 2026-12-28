@@ -11,7 +11,9 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import type * as MapLibre from 'maplibre-gl';
-import type { GeoJSONSource, Map as MapLibreMap, Marker, StyleSpecification } from 'maplibre-gl';
+import type { GeoJSONSource, Map as MapLibreMap, Marker } from 'maplibre-gl';
+import { vietnamStyle, watchBasemap } from '@/map-vn/basemap.mjs';
+import vietnam from '@/map-vn/vietnam.json';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { Stop } from '../itinerary-model';
@@ -26,27 +28,12 @@ export interface MapPoint {
   coordinate: Coordinate;
 }
 
-/** Free vector tiles from OpenFreeMap (OpenStreetMap data), no key needed. */
-const STYLE = 'https://tiles.openfreemap.org/styles/positron';
-const FALLBACK_STYLE: StyleSpecification = {
-  version: 8,
-  sources: {
-    openstreetmap: {
-      type: 'raster',
-      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-      tileSize: 256,
-      maxzoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    },
-  },
-  layers: [{ id: 'openstreetmap', type: 'raster', source: 'openstreetmap' }],
-};
-/** Both basemaps link here themselves, so a route's own credit to it is not repeated. */
+// Do not repeat the map's OSM attribution in route credits.
 const BASEMAP_CREDIT = 'https://www.openstreetmap.org/copyright';
 const LOAD_TIMEOUT = 12_000;
 const ROUTE_WAIT_MS = 350;
 
-// Keep the provider's labels, boundaries and zoom-dependent detail on the light basemap.
+// The trip palette only changes physical features, never the label policy.
 const landscape = {
   water: '#b9deef',
   park: '#d9edd8',
@@ -248,7 +235,7 @@ export function TripMap({
   /** Whether the canvas currently shows the pin-placing cursor. */
   const crosshair = useRef(false);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
-  const [basemap, setBasemap] = useState<'vector' | 'raster'>('vector');
+  const unavailable = state === 'failed';
   const select = useRef(onSelect);
   const selectPoint = useRef(onSelectPoint);
   const viewChange = useRef(onViewChange);
@@ -281,19 +268,18 @@ export function TripMap({
   });
 
   useEffect(() => {
-    if (!started) return;
+    if (!started || unavailable) return;
     let cancelled = false;
-    let ready = false;
+    let stopWatching: (() => void) | undefined;
     let failed = false;
     // MapLibre creates a Map before its style exists. Hold the loading instance locally
     // for cleanup and only expose it to the update effects once both sources exist.
     let created: MapLibreMap | undefined;
     const fail = () => {
-      if (cancelled || ready || failed) return;
+      if (cancelled || failed) return;
       failed = true;
       window.clearTimeout(timeout);
-      if (basemap === 'vector') setBasemap('raster');
-      else setState('failed');
+      setState('failed');
     };
     const timeout = window.setTimeout(fail, LOAD_TIMEOUT);
     void (async () => {
@@ -304,18 +290,18 @@ export function TripMap({
         lib.current = maplibre;
         const instance = new maplibre.Map({
           container: container.current,
-          style: basemap === 'vector' ? STYLE : FALLBACK_STYLE,
+          style: vietnamStyle(vietnam),
           // MapLibre fits these bounds before requesting tiles for the first frame.
           ...initialView(container.current),
           // The corner is added below, once the map is in view.
           attributionControl: false,
         });
         created = instance;
-        instance.on('load', () => {
-          if (cancelled || failed || ready) return;
-          ready = true;
-          window.clearTimeout(timeout);
-          if (basemap === 'vector') {
+        window.clearTimeout(timeout);
+        stopWatching = watchBasemap(
+          instance,
+          () => {
+            if (cancelled || failed) return;
             for (const [id, colour] of Object.entries(landscape)) {
               if (instance.getLayer(id)?.type === 'fill')
                 instance.setPaintProperty(id, 'fill-color', colour);
@@ -324,56 +310,56 @@ export function TripMap({
               if (instance.getLayer(id)?.type === 'line')
                 instance.setPaintProperty(id, 'line-color', colour);
             }
-          }
-          instance.addSource('route', {
-            type: 'geojson',
-            data: { type: 'FeatureCollection', features: [] },
-          });
-          instance.addLayer({
-            id: 'route-casing',
-            type: 'line',
-            source: 'route',
-            layout: { 'line-cap': 'round', 'line-join': 'round' },
-            paint: { 'line-color': '#ffffff', 'line-width': 7 },
-          });
-          instance.addLayer({
-            id: 'route',
-            type: 'line',
-            source: 'route',
-            layout: { 'line-cap': 'round', 'line-join': 'round' },
-            paint: { 'line-color': '#0c7560', 'line-width': 3.5 },
-          });
-          instance.addSource('points', {
-            type: 'geojson',
-            data: { type: 'FeatureCollection', features: [] },
-          });
-          instance.addLayer({
-            id: 'points',
-            type: 'circle',
-            source: 'points',
-            paint: {
-              'circle-radius': ['case', ['boolean', ['get', 'active'], false], 19, 5],
-              'circle-color': '#ce4b2d',
-              'circle-opacity': ['case', ['boolean', ['get', 'active'], false], 0.22, 0.35],
-            },
-          });
-          instance.on('click', 'points', (event) => {
-            const id = event.features?.[0]?.properties?.id;
-            if (typeof id === 'string') selectPoint.current?.(id);
-          });
-          instance.on('mouseenter', 'points', () => {
-            instance.getCanvas().style.cursor = 'pointer';
-          });
-          instance.on('mouseleave', 'points', () => {
-            instance.getCanvas().style.cursor = mapClick.current ? 'crosshair' : '';
-          });
-          instance.on('click', (event) => {
-            mapClick.current?.({ latitude: event.lngLat.lat, longitude: event.lngLat.lng });
-          });
-          map.current = instance;
-          setState('ready');
-        });
-        instance.on('error', fail);
+            instance.addSource('route', {
+              type: 'geojson',
+              data: { type: 'FeatureCollection', features: [] },
+            });
+            instance.addLayer({
+              id: 'route-casing',
+              type: 'line',
+              source: 'route',
+              layout: { 'line-cap': 'round', 'line-join': 'round' },
+              paint: { 'line-color': '#ffffff', 'line-width': 7 },
+            });
+            instance.addLayer({
+              id: 'route',
+              type: 'line',
+              source: 'route',
+              layout: { 'line-cap': 'round', 'line-join': 'round' },
+              paint: { 'line-color': '#0c7560', 'line-width': 3.5 },
+            });
+            instance.addSource('points', {
+              type: 'geojson',
+              data: { type: 'FeatureCollection', features: [] },
+            });
+            instance.addLayer({
+              id: 'points',
+              type: 'circle',
+              source: 'points',
+              paint: {
+                'circle-radius': ['case', ['boolean', ['get', 'active'], false], 19, 5],
+                'circle-color': '#ce4b2d',
+                'circle-opacity': ['case', ['boolean', ['get', 'active'], false], 0.22, 0.35],
+              },
+            });
+            instance.on('click', 'points', (event) => {
+              const id = event.features?.[0]?.properties?.id;
+              if (typeof id === 'string') selectPoint.current?.(id);
+            });
+            instance.on('mouseenter', 'points', () => {
+              instance.getCanvas().style.cursor = 'pointer';
+            });
+            instance.on('mouseleave', 'points', () => {
+              instance.getCanvas().style.cursor = mapClick.current ? 'crosshair' : '';
+            });
+            instance.on('click', (event) => {
+              mapClick.current?.({ latitude: event.lngLat.lat, longitude: event.lngLat.lng });
+            });
+            map.current = instance;
+            setState('ready');
+          },
+          fail,
+        );
       } catch {
         fail();
       }
@@ -381,6 +367,7 @@ export function TripMap({
     const placed = markers.current;
     return () => {
       cancelled = true;
+      stopWatching?.();
       window.clearTimeout(timeout);
       if (map.current === created) map.current = null;
       created?.remove();
@@ -390,7 +377,7 @@ export function TripMap({
       draft.current = null;
       crosshair.current = false;
     };
-  }, [basemap, started]);
+  }, [started, unavailable]);
 
   // Placing a pin: a crosshair cursor while the map waits for a click, and the unsaved pin.
   const placing = Boolean(onMapClick);
@@ -709,7 +696,7 @@ export function TripMap({
     const update = () => {
       if (map.current !== instance) return;
       clear();
-      // Clickable count buttons work with both vector and raster styles, even without label glyphs.
+      // Count buttons stay independent of basemap label placement.
       const groups =
         points.length < 2
           ? points.map((point) => [point])
@@ -848,7 +835,7 @@ export function TripMap({
 
   return (
     <div className={cn('relative overflow-hidden bg-surface-muted', className)}>
-      <div ref={container} className="isolate h-full w-full" />
+      <div ref={container} className={cn('isolate h-full w-full', unavailable && 'invisible')} />
       {(onToggleFullscreen || state === 'ready') && (
         <div className="absolute top-3 right-3 z-[1] grid max-h-[calc(100%-3.5rem)] divide-y divide-border overflow-y-auto rounded-2xl border border-border bg-surface/95 shadow-sm backdrop-blur">
           {onToggleFullscreen && (
@@ -930,7 +917,6 @@ export function TripMap({
               size="sm"
               onClick={() => {
                 setState('loading');
-                setBasemap('vector');
               }}
             >
               {t('common.retry')}

@@ -3,7 +3,7 @@ import { useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Plus } from 'lucide-react';
 import { CalendarClock, Info, ListChecks, Trash2, UserRound } from '@/components/brand/icons';
-import { Avatar } from '@/components/ui/avatar';
+import { MemberAvatar } from '@/features/account/components/profile-avatar';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -250,7 +250,8 @@ export function TasksPage() {
                     <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                       <span className="inline-flex items-center gap-1">
                         {owner ? (
-                          <Avatar
+                          <MemberAvatar
+                            member={owner}
                             name={owner.display_name ?? '?'}
                             size="sm"
                             className="size-6 text-[11px]"
