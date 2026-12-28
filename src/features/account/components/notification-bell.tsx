@@ -50,6 +50,7 @@ export function NotificationItem({
           </time>
           {unread && (
             <span
+              role="img"
               className="mt-1.5 size-2 shrink-0 rounded-full bg-ink"
               aria-label={t('notifications.unread')}
             />

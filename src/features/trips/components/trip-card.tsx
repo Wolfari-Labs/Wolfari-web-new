@@ -143,21 +143,19 @@ function Stat({
   muted?: boolean;
 }) {
   return (
-    <div className="flex min-w-0 flex-col items-start gap-1.5 px-3 first:pl-0 last:pr-0">
-      <Icon className="size-5" aria-hidden="true" />
-      <div className="flex min-w-0 flex-col-reverse">
-        <dt className="truncate text-[11px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">
-          {label}
-        </dt>
-        <dd
-          className={cn(
-            'truncate text-[15px] leading-tight font-extrabold tracking-[-0.01em] tabular-nums',
-            muted ? 'text-muted-foreground' : 'text-ink',
-          )}
-        >
-          {value}
-        </dd>
-      </div>
+    <div className="flex min-w-0 flex-col-reverse items-start px-3 first:pl-0 last:pr-0 [&>*]:max-w-full">
+      <dt className="truncate text-[11px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">
+        {label}
+      </dt>
+      <dd
+        className={cn(
+          'grid justify-items-start gap-1.5 text-[15px] leading-tight font-extrabold tracking-[-0.01em] tabular-nums',
+          muted ? 'text-muted-foreground' : 'text-ink',
+        )}
+      >
+        <Icon className="size-5" aria-hidden="true" />
+        <span className="max-w-full truncate">{value}</span>
+      </dd>
     </div>
   );
 }

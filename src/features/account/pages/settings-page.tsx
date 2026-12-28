@@ -249,7 +249,7 @@ function ProfileTab() {
   }
 
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-1 gap-5">
       <EmailVerificationPanel />
       <form onSubmit={submit} noValidate>
         <Panel
@@ -269,7 +269,7 @@ function ProfileTab() {
             </>
           }
         >
-          <div className="grid gap-6 p-5 sm:p-6">
+          <div className="grid grid-cols-1 gap-6 p-5 sm:p-6">
             <div className="flex flex-wrap items-center gap-5">
               <div className="relative">
                 <MyAvatar size="lg" className="size-24 text-3xl ring-4 ring-primary-soft" />
@@ -433,7 +433,7 @@ function NotificationsTab() {
   ] as const;
 
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-1 gap-5">
       <Panel id="settings-notifications" icon={Bell} title={t('settings.notifications.title')}>
         <div className="divide-y divide-border">
           {channels.map(({ key, icon }) => (
@@ -687,7 +687,7 @@ function SecurityTab() {
   });
 
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-1 gap-5">
       {profile?.has_password === false ? (
         <FirstPasswordOptions />
       ) : (
