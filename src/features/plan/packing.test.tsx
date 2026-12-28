@@ -10,7 +10,7 @@ import { createMockCrewRepository } from '@/features/crew/crew-repository.mock';
 import { createMockTripsRepository, MOCK_TRIPS } from '@/features/trips/trips-repository.mock';
 import { createMockPlanRepository } from './plan-repository.mock';
 import { deadlineInstant, deadlineLocal } from './itinerary-model';
-import { eveningBefore, listIcon, parseItem } from './packing-model';
+import { eveningBefore, listIcon, packingRows, parseItem } from './packing-model';
 
 function renderPacking(
   tripIndex = 0,
@@ -35,6 +35,26 @@ function renderPacking(
 }
 
 describe('packing model', () => {
+  it('groups only matching items carried by different people, in first-seen order', async () => {
+    const plan = await createMockPlanRepository().get(MOCK_TRIPS[0]!.id);
+    const base = { ...plan.packing_items[0]!, assigned_member_id: 'a' };
+    const duplicate = { ...base, id: 'duplicate' };
+    const other = { ...base, id: 'other', assigned_member_id: 'b' };
+    const different = [
+      { ...base, id: 'unassigned', assigned_member_id: null },
+      { ...other, id: 'quantity', quantity: '9' },
+      { ...other, id: 'note', note: 'Cho bé' },
+      { ...other, id: 'due', due_at: '2026-12-19T13:00:00Z' },
+      { ...other, id: 'unit', unit: 'bộ' },
+      { ...other, id: 'category', category: 'Dự phòng' },
+    ];
+    expect(packingRows([base, ...different, duplicate, other])).toEqual([
+      [base, other],
+      ...different.map((item) => [item]),
+      [duplicate],
+    ]);
+  });
+
   it('uses the trip calendar for the evening before, rejecting skipped local hours', () => {
     const zone = 'Asia/Ho_Chi_Minh';
     const before = eveningBefore('2026-12-19T17:30:00Z', zone);
@@ -65,7 +85,7 @@ describe('packing page', () => {
     vi.restoreAllMocks();
   });
 
-  it('assigns independent rows to chosen members and selects everyone on creation', async () => {
+  it('shows the carriers on one row and keeps their packing status independent', async () => {
     const trip = MOCK_TRIPS[0]!;
     const plan = createMockPlanRepository();
     const trips = createMockTripsRepository();
@@ -80,10 +100,14 @@ describe('packing page', () => {
     expect(new Set((await rows('Áo khoác mỏng')).map((item) => item.assigned_member_id)).size).toBe(
       2,
     );
-    await waitFor(() =>
-      expect(screen.getAllByRole('checkbox', { name: /Đã xếp: Áo khoác mỏng/ })).toHaveLength(2),
-    );
-    await user.click(screen.getAllByRole('checkbox', { name: /Đã xếp: Áo khoác mỏng/ })[0]!);
+    const an = await screen.findByRole('checkbox', { name: /Đã xếp: Áo khoác mỏng · Bảo An/ });
+    const coat = within(screen.getByText('Áo khoác mỏng').closest('li')!);
+    expect(coat.getAllByRole('button', { name: /Tuỳ chọn cho Áo khoác mỏng/ })).toHaveLength(2);
+    expect(coat.getAllByRole('checkbox')).toHaveLength(2);
+    await user.click(an);
+    expect(await coat.findByText('1/2')).toBeInTheDocument();
+    expect(an).toBeChecked();
+    expect(coat.getByRole('checkbox', { name: /Bạn Đồng Hành/ })).not.toBeChecked();
     await waitFor(async () =>
       expect(
         (await rows('Áo khoác mỏng')).filter((item) => item.status === 'COMPLETED'),
@@ -97,7 +121,37 @@ describe('packing page', () => {
       'Khăn lạnh{Enter}',
     );
     await waitFor(async () => expect(await rows('Khăn lạnh')).toHaveLength(4));
+    const towel = within((await screen.findByText('Khăn lạnh')).closest('li')!);
+    expect(towel.getAllByRole('button', { name: /Tuỳ chọn cho Khăn lạnh/ })).toHaveLength(4);
+    await user.click(screen.getByRole('tab', { name: /Của tôi/ }));
+    expect(screen.getByRole('checkbox', { name: 'Đã xếp: Áo khoác mỏng' })).not.toBeChecked();
   }, 25000);
+
+  it('keeps both avatars visible when only my own checkbox is enabled', async () => {
+    const trip = MOCK_TRIPS[0]!;
+    const trips = createMockTripsRepository();
+    const plan = createMockPlanRepository();
+    const data = await plan.get(trip.id);
+    const other = (await trips.members(trip.id)).find(
+      (member) => member.display_name === 'Bảo An',
+    )!;
+    const mine = data.packing_items.find((item) => item.name === 'Đồ bơi')!;
+    vi.spyOn(plan, 'get').mockResolvedValue({
+      ...data,
+      permissions: { ...data.permissions, can_edit: false },
+      packing_items: [
+        { ...mine, can_change_completion: true },
+        { ...mine, id: 'other', assigned_member_id: other.id, can_change_completion: false },
+      ],
+    });
+    renderPacking(0, plan, trips);
+    const row = within((await screen.findByText('Đồ bơi')).closest('li')!);
+    expect(await row.findByTitle('Bảo An')).toBeInTheDocument();
+    expect(row.getByTitle('Bạn Đồng Hành')).toBeInTheDocument();
+    expect(row.getByRole('checkbox', { name: /Bảo An/ })).toBeDisabled();
+    expect(row.getByRole('checkbox', { name: /Bạn Đồng Hành/ })).toBeEnabled();
+    expect(row.queryByRole('button', { name: /Tuỳ chọn/ })).toBeNull();
+  });
 
   it('assigns new items and templates to my membership in the personal tab', async () => {
     const trip = MOCK_TRIPS[0]!;
