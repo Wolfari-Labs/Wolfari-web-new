@@ -6,7 +6,7 @@ import { BrandIcon, type BrandIconName } from '@/components/brand/brand-icon';
 import { Button } from '@/components/ui/button';
 import { formatCompactVnd, formatTripRange, tripDayCount } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { daysTravelled, fallbackPhoto, tripCountdown } from '../dashboard-model';
+import { daysTravelled, tripCountdown } from '../dashboard-model';
 import type { Trip } from '../trips-repository';
 import { CreateTripDialog } from './create-trip-dialog';
 import { Cover, LiveDot } from './trip-card';
@@ -163,13 +163,13 @@ export function DashboardStats({ trips }: { trips: Trip[] }) {
         <dd className="mt-auto flex items-center pt-4">
           <span className="flex -space-x-1.5">
             {ahead.slice(0, 5).map((trip) => (
-              <img
+              <span
                 key={trip.id}
-                src={`/media/img/${fallbackPhoto(trip)}-640.webp`}
-                alt=""
                 title={trip.name}
-                className="size-7 rounded-full object-cover ring-2 ring-primary-hover"
-              />
+                className="relative size-7 overflow-hidden rounded-full ring-2 ring-primary-hover"
+              >
+                <Cover trip={trip} wait />
+              </span>
             ))}
           </span>
           {ahead.length > 5 && (
@@ -397,12 +397,9 @@ function AgendaRow({ trip, last }: { trip: Trip; last: boolean }) {
           >
             {countdownText(trip)}
           </Chip>
-          <img
-            src={`/media/img/${fallbackPhoto(trip)}-640.webp`}
-            alt=""
-            loading="lazy"
-            className="h-[30px] w-11 rounded-lg object-cover"
-          />
+          <span className="relative h-[30px] w-11 overflow-hidden rounded-lg">
+            <Cover trip={trip} wait />
+          </span>
         </span>
       </Link>
     </li>

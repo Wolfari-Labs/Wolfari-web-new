@@ -407,7 +407,7 @@ export function PlaceIdea({
     <DetailCard
       key={`${place.provider}:${place.id}`}
       title={current.name}
-      subtitle={[current.category_label, current.address, current.province_name]
+      subtitle={[current.province_name, current.category_label, current.address]
         .filter(Boolean)
         .join(' · ')}
       image={

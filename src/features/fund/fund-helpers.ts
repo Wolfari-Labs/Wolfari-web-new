@@ -7,15 +7,19 @@ import type { Membership } from '@/features/trips/trips-repository';
 /** Who is who on this page: names come from the trip's members, never guessed. */
 export interface People {
   me: string | null;
+  member?: (userId: string) => Membership | undefined;
   name: (userId: string | null) => string;
 }
 
 export function makePeople(members: Membership[], me: string | null, unknown: string): People {
-  const names = new Map(members.map((member) => [member.user_id, member.display_name]));
+  const byUser = new Map(members.map((member) => [member.user_id, member]));
+  for (const member of members) if (!member.left_at) byUser.set(member.user_id, member);
   return {
     me,
+    member: (userId) => byUser.get(userId),
     name: (userId) =>
-      (userId && names.get(userId)) || (userId ? `${unknown} ${userId.slice(0, 4)}` : unknown),
+      (userId && byUser.get(userId)?.display_name) ||
+      (userId ? `${unknown} ${userId.slice(0, 4)}` : unknown),
   };
 }
 

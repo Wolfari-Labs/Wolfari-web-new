@@ -256,7 +256,6 @@ function ProfileTab() {
           id="settings-profile"
           icon={UserRound}
           title={t('settings.profile.title')}
-          hint={t('settings.profile.hint')}
           footer={
             <>
               <p className="text-sm text-muted-foreground">{t('settings.avatar.instant')}</p>
@@ -355,7 +354,6 @@ function ProfileTab() {
                     </span>
                   </span>
                 }
-                hint={t('settings.profile.emailHint')}
               >
                 {(control) => (
                   <Input
@@ -436,12 +434,7 @@ function NotificationsTab() {
 
   return (
     <div className="grid gap-5">
-      <Panel
-        id="settings-notifications"
-        icon={Bell}
-        title={t('settings.notifications.title')}
-        hint={t('settings.notifications.hint')}
-      >
+      <Panel id="settings-notifications" icon={Bell} title={t('settings.notifications.title')}>
         <div className="divide-y divide-border">
           {channels.map(({ key, icon }) => (
             <Row
@@ -470,7 +463,6 @@ function NotificationsTab() {
         id="settings-topics"
         icon={Check}
         title={t('settings.notifications.byTopic')}
-        hint={t('settings.notifications.byTopicHint')}
         footer={
           changed ? (
             <>
@@ -555,12 +547,7 @@ function AppearanceTab() {
   const { t, i18n } = useTranslation();
   const theme = useTheme();
   return (
-    <Panel
-      id="settings-appearance"
-      icon={Palette}
-      title={t('settings.appearance.title')}
-      hint={t('settings.appearance.hint')}
-    >
+    <Panel id="settings-appearance" icon={Palette} title={t('settings.appearance.title')}>
       <div className="divide-y divide-border">
         <Row icon={theme === 'dark' ? Moon : Sun} label={t('settings.appearance.theme')}>
           <Choice
@@ -765,12 +752,7 @@ function SecurityTab() {
         </form>
       )}
 
-      <Panel
-        id="settings-sessions"
-        icon={Laptop}
-        title={t('settings.security.sessions')}
-        hint={t('settings.security.sessionsHint')}
-      >
+      <Panel id="settings-sessions" icon={Laptop} title={t('settings.security.sessions')}>
         {sessions.isPending ? (
           <Skeleton className="m-5 h-28 rounded-2xl" />
         ) : sessions.isError ? (

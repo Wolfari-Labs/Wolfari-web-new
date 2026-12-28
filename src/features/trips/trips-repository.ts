@@ -85,6 +85,8 @@ export interface TripsRepository {
   destinationDraft(tripId: string, signal?: AbortSignal): Promise<DestinationDraft>;
   saveDestinationDraft(tripId: string, version: number, names: string[]): Promise<DestinationDraft>;
   cover(tripId: string, signal?: AbortSignal): Promise<Blob | null>;
+  /** An authenticated thumbnail, available only to current members of the same trip. */
+  memberAvatar(tripId: string, memberId: string, signal?: AbortSignal): Promise<Blob | null>;
   /** Current members (first page), owner first. */
   members(tripId: string, signal?: AbortSignal): Promise<Membership[]>;
   /** Places picked for the trip's shared plan. */
@@ -187,6 +189,12 @@ export function createApiTripsRepository(): TripsRepository {
     },
     cover(tripId, signal) {
       return apiBlob(`/trips/${encodeURIComponent(tripId)}/cover`, { signal });
+    },
+    memberAvatar(tripId, memberId, signal) {
+      return apiBlob(
+        `/trips/${encodeURIComponent(tripId)}/members/${encodeURIComponent(memberId)}/avatar`,
+        { signal },
+      );
     },
     async members(tripId, signal) {
       const { data } = await apiRequest<{ items: Membership[] }>(

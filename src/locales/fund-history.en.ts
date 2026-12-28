@@ -4,8 +4,6 @@ import type { fundHistoryVi } from './fund-history.vi';
 export const fundHistoryEn: typeof fundHistoryVi = {
   tab: 'History',
   label: 'Fund change history',
-  intro:
-    'Who did what to the fund, and when. This is a log of actions, not the ledger: an action does not always change the balance.',
   filter: 'Filter by part',
   all: 'All',
   groups: {

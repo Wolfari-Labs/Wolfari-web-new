@@ -28,6 +28,7 @@ export function Avatar({
   const tone = TONES[[...name].reduce((sum, char) => sum + char.charCodeAt(0), 0) % TONES.length];
   return (
     <AvatarPrimitive.Root
+      key={src ?? 'initials'}
       className={cn(
         'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full font-bold ring-2 ring-surface',
         size === 'sm' && 'size-8 text-xs',

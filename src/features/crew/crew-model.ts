@@ -55,4 +55,6 @@ export const invitationTarget = (invitation: Invitation) =>
   invitation.email ?? (invitation.code_hint ? `••••-${invitation.code_hint}` : null);
 
 export const isPending = (invitation: Invitation) =>
-  invitation.status === 'PENDING' && Date.parse(invitation.expires_at) > Date.now();
+  invitation.status === 'PENDING' &&
+  invitation.use_count < invitation.max_uses &&
+  Date.parse(invitation.expires_at) > Date.now();
