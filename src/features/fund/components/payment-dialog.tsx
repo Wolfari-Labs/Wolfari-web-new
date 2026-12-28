@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Copy, Landmark, Send } from 'lucide-react';
+import { Copy } from 'lucide-react';
 import { Wallet } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
@@ -13,7 +13,9 @@ import type { Contribution } from '../fund-repository';
 import { fundError } from '../fund-helpers';
 import { payosReturnUrl } from '../payos-return';
 import { useFundWrite, usePaymentInstruction } from '../queries';
+import { still, useFundMotion } from '../fund-motion';
 import { Money } from './fund-shared';
+import styles from './fund.module.css';
 import { PaymentAttemptCard } from './payment-attempt';
 
 const svgSource = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
@@ -31,22 +33,105 @@ function CopyRow({ label, value, copyLabel }: { label: string; value: string; co
     );
   };
   return (
-    <div className="flex items-center gap-2 py-2">
-      <dt className="w-32 shrink-0 text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 flex-1 font-mono font-semibold break-all text-ink select-all">
-        {value}
-      </dd>
+    <div className="flex items-center gap-1">
+      <dt className="sr-only">{label}</dt>
+      <dd className="min-w-0 text-[13px] font-semibold break-all text-ink select-all">{value}</dd>
       <button
         type="button"
         onClick={copy}
         aria-label={copyLabel}
         title={copyLabel}
-        className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-surface-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/25 focus-visible:outline-none"
+        className="-my-1.5 grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-surface hover:text-foreground"
       >
-        <Copy className="size-4" aria-hidden="true" />
+        <Copy className="size-3.5" aria-hidden="true" />
       </button>
     </div>
   );
+}
+
+const TILES = Array.from({ length: 25 }, (_, index) => ({
+  index,
+  x: (index % 5) - 2,
+  y: Math.floor(index / 5) - 2,
+}));
+/** The tiles stand in for the code only while they move; at rest it is one untouched image. */
+const ASSEMBLED_MS = 90 + 4 * 45 + 520;
+
+/** The QR code, put together from 25 pieces when it appears. */
+function QrCode({
+  svg,
+  alt,
+  ref,
+}: {
+  svg: string;
+  alt: string;
+  ref: (box: Element | null) => void;
+}) {
+  const source = svgSource(svg);
+  const assemble = (box: HTMLDivElement | null) => {
+    ref(box);
+    if (!box || still() || box.dataset.ready) return;
+    box.dataset.ready = '';
+    box.dataset.moving = '';
+    const tiles = box.querySelectorAll('span');
+    TILES.forEach(({ index, x, y }) => {
+      tiles[index]?.animate(
+        [
+          {
+            opacity: 0,
+            transform: `translate(${x * 24}px,${y * 24 + 14}px) rotate(${((index * 47) % 90) - 45}deg) scale(.6)`,
+          },
+          { opacity: 1, transform: 'none' },
+        ],
+        {
+          duration: 520,
+          delay: 90 + (Math.abs(x) + Math.abs(y)) * 45,
+          easing: 'cubic-bezier(.2,.9,.25,1)',
+          fill: 'backwards',
+        },
+      );
+    });
+    window.setTimeout(() => delete box.dataset.moving, ASSEMBLED_MS);
+  };
+  return (
+    <div ref={assemble} className={styles.tiles}>
+      <img src={source} alt={alt} width={175} height={175} />
+      {TILES.map(({ index, x, y }) => (
+        <span
+          key={index}
+          aria-hidden="true"
+          style={
+            {
+              left: 10 + (x + 2) * 35,
+              top: 10 + (y + 2) * 35,
+              backgroundImage: `url("${source}")`,
+              backgroundPosition: `${-(x + 2) * 35}px ${-(y + 2) * 35}px`,
+            } as CSSProperties
+          }
+        />
+      ))}
+    </div>
+  );
+}
+
+/** The pieces gather in the middle and are gone. */
+function fold(box: HTMLElement) {
+  box.dataset.moving = '';
+  const tiles = box.querySelectorAll('span');
+  TILES.forEach(({ index, x, y }) => {
+    tiles[index]?.animate(
+      [
+        { opacity: 1, transform: 'none' },
+        { opacity: 0, transform: `translate(${-x * 33}px,${-y * 33}px) rotate(60deg) scale(.4)` },
+      ],
+      {
+        duration: 330,
+        delay: (4 - Math.abs(x) - Math.abs(y)) * 12,
+        easing: 'cubic-bezier(.5,0,.8,.4)',
+        fill: 'forwards',
+      },
+    );
+  });
 }
 
 /**
@@ -63,7 +148,6 @@ export function PaymentDialog({
   timeZone,
   onStarted,
   onReport,
-  reporting,
 }: {
   tripId: string;
   contribution: Contribution;
@@ -75,14 +159,23 @@ export function PaymentDialog({
   isHolder: boolean;
   timeZone: string;
   onStarted: (attemptId: string) => void;
-  onReport?: () => void;
-  reporting: boolean;
+  /** Tells the Holder the transfer was made; false when that did not go through. */
+  onReport?: () => Promise<boolean>;
 }) {
   const { t, i18n } = useTranslation();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reporting, setReporting] = useState(false);
+  const motion = useFundMotion();
+  const code = useRef<HTMLElement | null>(null);
   const vietqr = contribution.destination_type === 'VIETQR';
-  const instruction = usePaymentInstruction(tripId, contribution.id, open && vietqr && !inFlight);
+  // Once reported there is nothing left to pay: the code on screen folds up and is not read again.
+  const [reported, setReported] = useState(false);
+  const instruction = usePaymentInstruction(
+    tripId,
+    contribution.id,
+    open && vietqr && !inFlight && !reported,
+  );
   const returnUrl = payosReturnUrl(window.location.pathname);
   const start = useFundWrite(tripId, (repository, fund, provider: PaymentProvider) =>
     repository.createPayment(fund, contribution, provider, returnUrl),
@@ -106,21 +199,42 @@ export function PaymentDialog({
     });
   };
 
+  const report = async () => {
+    if (!onReport) return;
+    setReporting(true);
+    setReported(true);
+    const sent = await onReport();
+    setReporting(false);
+    if (!sent) {
+      setReported(false);
+      return;
+    }
+    const box = code.current;
+    if (!box || still()) {
+      setOpen(false);
+      motion.release('requests');
+      return;
+    }
+    fold(box);
+    motion.later(300, () => {
+      motion.plane(box, contribution.id);
+      setOpen(false);
+      motion.later(720, () => motion.release('requests'));
+    });
+  };
+
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
         setError(null);
+        if (next) setReported(false);
       }}
     >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent
-        title={t('fundAdvanced.pay.title', { amount })}
-        badge={{ icon: 'qr' }}
-        description={t('fundAdvanced.pay.description')}
-      >
-        <div className="grid gap-5">
+      <DialogContent variant="card" title={t('fundAdvanced.pay.title', { amount })}>
+        <div className="grid gap-4.5">
           {inFlight ? (
             <p className="text-sm text-muted-foreground">{t('fundAdvanced.pay.qrHidden')}</p>
           ) : vietqr ? (
@@ -129,48 +243,46 @@ export function PaymentDialog({
             ) : instruction.isError ? (
               <ErrorState error={instruction.error} onRetry={() => void instruction.refetch()} />
             ) : (
-              <section aria-label={t('fundAdvanced.pay.reference')} className="grid gap-3">
-                <div className="flex flex-col items-center gap-3 rounded-2xl bg-surface-muted p-4 sm:flex-row sm:items-start">
-                  <img
-                    src={svgSource(instruction.data.qr_svg)}
+              <section aria-label={t('fundAdvanced.pay.reference')} className="grid gap-2">
+                <div className={styles.qr}>
+                  <QrCode
+                    svg={instruction.data.qr_svg}
                     alt={t('fundAdvanced.pay.qrAlt', {
                       amount,
                       bank: instruction.data.bank_name,
                     })}
-                    width={176}
-                    height={176}
-                    className="size-44 shrink-0 rounded-xl bg-white p-2"
+                    ref={(box) => {
+                      code.current = box as HTMLElement | null;
+                    }}
                   />
-                  <div className="grid min-w-0 gap-1 text-center sm:text-left">
-                    <p className="text-xs font-bold tracking-[0.08em] text-muted-foreground uppercase">
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-medium text-muted-foreground">
                       {t('fundAdvanced.pay.amount')}
                     </p>
                     <Money
                       value={instruction.data.amount}
-                      className="text-2xl font-extrabold tracking-[-0.02em] text-ink"
+                      className="block text-2xl leading-8 font-extrabold text-ink"
                     />
-                    <p className="mt-2 flex items-center justify-center gap-1.5 text-sm font-semibold text-ink sm:justify-start">
-                      <Landmark className="size-4 text-muted-foreground" aria-hidden="true" />
-                      {instruction.data.bank_name} ({instruction.data.bank_code})
-                    </p>
-                    <p className="text-sm text-muted-foreground">
+                    <p className="mt-2 text-sm">
                       {t('fundAdvanced.pay.recipient')}: {instruction.data.recipient_name}
                     </p>
+                    <p className="text-[13px] font-medium text-muted-foreground">
+                      {instruction.data.bank_name} ({instruction.data.bank_code})
+                    </p>
+                    <dl>
+                      <CopyRow
+                        label={t('fundAdvanced.pay.account')}
+                        value={instruction.data.account_number}
+                        copyLabel={t('fundAdvanced.pay.copyAccount')}
+                      />
+                      <CopyRow
+                        label={t('fundAdvanced.pay.reference')}
+                        value={instruction.data.reference}
+                        copyLabel={t('fundAdvanced.pay.copyReference')}
+                      />
+                    </dl>
                   </div>
                 </div>
-                <dl className="divide-y divide-border text-sm">
-                  <CopyRow
-                    label={t('fundAdvanced.pay.account')}
-                    value={instruction.data.account_number}
-                    copyLabel={t('fundAdvanced.pay.copyAccount')}
-                  />
-                  <CopyRow
-                    label={t('fundAdvanced.pay.reference')}
-                    value={instruction.data.reference}
-                    copyLabel={t('fundAdvanced.pay.copyReference')}
-                  />
-                </dl>
-                <p className="text-xs text-muted-foreground">{t('fundAdvanced.pay.qrHint')}</p>
               </section>
             )
           ) : (
@@ -198,7 +310,11 @@ export function PaymentDialog({
               {!inFlight && offersPayos && (
                 <div className="grid gap-2">
                   {returnUrl ? (
-                    <Button onClick={() => pay('PAYOS')} loading={start.isPending}>
+                    <Button
+                      variant="secondary"
+                      onClick={() => pay('PAYOS')}
+                      loading={start.isPending}
+                    >
                       <Wallet aria-hidden="true" />
                       {t('fundAdvanced.pay.payos')}
                     </Button>
@@ -229,23 +345,16 @@ export function PaymentDialog({
             </p>
           )}
 
-          <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end">
-            <Button variant="ghost" onClick={() => setOpen(false)}>
-              {t('common.close')}
+          {onReport && (
+            <Button
+              onClick={() => void report()}
+              loading={reporting}
+              disabled={inFlight}
+              title={inFlight ? t('fundAdvanced.pay.reportBlocked') : undefined}
+            >
+              {t('fund.contributions.report')}
             </Button>
-            {onReport && (
-              <Button
-                variant="outline"
-                onClick={onReport}
-                loading={reporting}
-                disabled={inFlight}
-                title={inFlight ? t('fundAdvanced.pay.reportBlocked') : undefined}
-              >
-                <Send aria-hidden="true" />
-                {t('fund.contributions.report')}
-              </Button>
-            )}
-          </div>
+          )}
         </div>
       </DialogContent>
     </Dialog>

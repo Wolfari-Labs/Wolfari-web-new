@@ -24,6 +24,26 @@ export function formatTripRange(
   return format.formatRange(start, last);
 }
 
+/** The same dates with the year left out while it is this year's, e.g. "20 – 23 thg 12". */
+export function formatTripDays(
+  startAt: string,
+  endAt: string,
+  timeZone: string,
+  language: string,
+  now = new Date(),
+) {
+  const start = new Date(startAt);
+  const last = new Date(Math.max(start.getTime(), new Date(endAt).getTime() - 1));
+  const year = new Intl.DateTimeFormat('en', { year: 'numeric', timeZone });
+  if ([start, last].some((date) => year.format(date) !== year.format(now)))
+    return formatTripRange(startAt, endAt, timeZone, language);
+  return new Intl.DateTimeFormat(locale(language), {
+    day: 'numeric',
+    month: 'short',
+    timeZone,
+  }).formatRange(start, last);
+}
+
 /** Midnight UTC of the calendar day `value` falls on in `timeZone`, for whole-day arithmetic. */
 export function calendarDay(value: Date, timeZone: string) {
   return Date.parse(

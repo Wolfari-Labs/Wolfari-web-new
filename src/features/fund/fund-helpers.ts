@@ -23,6 +23,13 @@ export function makePeople(members: Membership[], me: string | null, unknown: st
   };
 }
 
+/** How a person is called in the middle of a line: "you" for the reader, else their name. */
+export function useWho(people: People) {
+  const { t } = useTranslation();
+  return (userId: string | null) =>
+    userId !== null && userId === people.me ? t('fund.expenses.byYou') : people.name(userId);
+}
+
 /** A readable message for any Finance failure; conflicts and balance limits get their own. */
 export function fundError(error: unknown) {
   if (isApiError(error, 'VERSION_CONFLICT')) return 'fund.errors.conflict' as const;

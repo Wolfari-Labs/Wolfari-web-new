@@ -82,7 +82,7 @@ describe('fund history tab', () => {
       await user.click(await log.findByRole('button', { name: 'Tải thêm' }));
     // The Fund was turned on first, by the owner (the signed-in demo user).
     const enabled = (await log.findByText('Bật quỹ chung')).closest('li') as HTMLElement;
-    expect(within(enabled).getByText(/^Bạn/)).toBeVisible();
+    expect(within(enabled).getByText('Bạn')).toBeVisible();
 
     await user.click(log.getByRole('radio', { name: 'Đóng góp' }));
     expect(log.queryByText('Bật quỹ chung')).not.toBeInTheDocument();

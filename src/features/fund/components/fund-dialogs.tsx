@@ -1,4 +1,11 @@
-import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  useImperativeHandle,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, ChevronDown, Landmark } from 'lucide-react';
 import { MemberAvatar } from '@/features/account/components/profile-avatar';
@@ -11,9 +18,13 @@ import { cn } from '@/lib/utils';
 import { isApiError } from '@/lib/api/client';
 import type { Membership } from '@/features/trips/trips-repository';
 import { zonedInstant } from '@/features/plan/itinerary-model';
+import { BrandIcon } from '@/components/brand/brand-icon';
 import { CATEGORIES, type CategoryId } from '../fund-model';
 import { useBanks, useEnableFund, useFundWrite } from '../queries';
+import { useFundMotion } from '../fund-motion';
+import { BudgetPreview, type Outlook } from './budget-preview';
 import { Money } from './fund-shared';
+import styles from './fund.module.css';
 import type { Destination } from '../fund-repository';
 import { fundError, receiptError } from '../fund-helpers';
 import {
@@ -99,22 +110,37 @@ export function AdvancerField({
   );
 }
 
+/** Opens the dialog from anywhere on the page, with a category already chosen. */
+export interface ExpenseDialogHandle {
+  open: (category: CategoryId) => void;
+}
+
 export function ExpenseDialog({
+  ref,
   tripId,
   members = [],
   recoveryKey,
   reviewExpenses,
   timeZone,
   trigger,
+  outlook,
+  onSaved,
 }: {
+  ref?: Ref<ExpenseDialogHandle>;
   tripId: string;
   recoveryKey: string;
   reviewExpenses: () => Promise<boolean>;
   members?: Membership[];
   timeZone: string;
   trigger: ReactNode;
+  /** The Fund's figures, to show what the amount being typed does to them. */
+  outlook?: Outlook;
+  onSaved?: () => void;
 }) {
   const { t } = useTranslation();
+  const motion = useFundMotion();
+  /** The button that opened the dialog, which gets the focus back. */
+  const opener = useRef<HTMLElement | null>(null);
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
@@ -244,6 +270,7 @@ export function ExpenseDialog({
         });
         reset();
         setOpen(false);
+        onSaved?.();
       },
       onError: (failure) => {
         if (
@@ -266,20 +293,33 @@ export function ExpenseDialog({
     });
   }
 
+  function change(next: boolean) {
+    if (sending.current || checking) return;
+    setOpen(next);
+    if (!next && !attempt.current) reset();
+    if (next && pending && outcome !== 'draft') void checkPrevious(pending);
+  }
+  useImperativeHandle(ref, () => ({
+    open(next) {
+      opener.current = document.activeElement as HTMLElement | null;
+      setCategory(next);
+      change(true);
+    },
+  }));
+
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (sending.current || checking) return;
-        setOpen(next);
-        if (!next && !attempt.current) reset();
-        if (next && pending && outcome !== 'draft') void checkPrevious(pending);
-      }}
-    >
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
+    <Dialog open={open} onOpenChange={change}>
+      <DialogTrigger asChild onClick={() => (opener.current = null)}>
+        {trigger}
+      </DialogTrigger>
       <DialogContent
+        variant="card"
         title={t('fund.expenseForm.title')}
-        description={t('fund.expenseForm.description')}
+        onCloseAutoFocus={(event) => {
+          if (!opener.current) return;
+          event.preventDefault();
+          opener.current.focus({ preventScroll: true });
+        }}
       >
         {pending ? (
           <div className="grid gap-4">
@@ -323,78 +363,87 @@ export function ExpenseDialog({
               <Field label={t('fund.expenseForm.amount')}>
                 {(control) => <MoneyInput {...control} value={amount} onChange={setAmount} />}
               </Field>
+              {outlook && <BudgetPreview outlook={outlook} amount={BigInt(amount || '0')} />}
               <fieldset>
-                <legend className="mb-1.5 text-sm font-semibold">
-                  {t('fund.expenseForm.category')}
-                </legend>
-                <div className="grid grid-cols-3 gap-2">
+                <legend className="sr-only">{t('fund.expenseForm.category')}</legend>
+                <div className={styles.cats}>
                   {CATEGORIES.map((item) => (
-                    <label
-                      key={item.id}
-                      className={cn(
-                        'flex cursor-pointer items-center gap-2 rounded-xl border border-border px-2.5 py-2 text-xs font-semibold has-checked:border-primary has-checked:bg-primary-soft/50 has-focus-visible:ring-2 has-focus-visible:ring-ring',
-                      )}
-                    >
+                    <label key={item.id}>
                       <input
                         type="radio"
                         name="category"
                         value={item.id}
                         checked={category === item.id}
-                        onChange={() => setCategory(item.id)}
+                        onChange={(event) => {
+                          setCategory(item.id);
+                          motion.go(
+                            event.currentTarget.nextElementSibling,
+                            [
+                              { transform: 'none' },
+                              { transform: 'translateY(-9px) rotate(-10deg) scale(1.12)' },
+                              { transform: 'translateY(0) rotate(5deg)', offset: 0.75 },
+                              { transform: 'none' },
+                            ],
+                            { duration: 420, easing: 'ease-out' },
+                          );
+                        }}
                         className="sr-only"
                       />
-                      <span
-                        className={cn(
-                          'grid size-6 shrink-0 place-items-center rounded-lg',
-                          item.tone,
-                        )}
-                      >
-                        <item.icon className="size-3.5" aria-hidden="true" />
-                      </span>
+                      <BrandIcon name={item.icon} className={styles.icon} />
                       {t(`fund.categories.${item.id}`)}
                     </label>
                   ))}
                 </div>
               </fieldset>
-              <Field label={t('fund.expenseForm.date')}>
-                {(control) => (
-                  <DatePicker
-                    {...control}
-                    label={t('fund.expenseForm.date')}
-                    value={date}
-                    onChange={setDate}
+              <details className="group">
+                <summary className="flex min-h-9 w-fit cursor-pointer list-none items-center gap-1.5 text-sm font-semibold text-primary [&::-webkit-details-marker]:hidden">
+                  {t('fund.expenseForm.more')}
+                  <ChevronDown
+                    className="size-4 transition-transform group-open:rotate-180"
+                    aria-hidden="true"
                   />
-                )}
-              </Field>
-              {members.length > 0 && (
-                <AdvancerField members={members} value={advancedBy} onChange={setAdvancedBy} />
-              )}
-              <Field label={t('fund.expenseForm.note')}>
-                {(control) => (
-                  <Textarea
-                    {...control}
-                    rows={2}
-                    maxLength={1000}
-                    value={note}
-                    onChange={(event) => setNote(event.target.value)}
-                  />
-                )}
-              </Field>
-              <ReceiptPicker file={receipt} onChange={setReceipt} />
-              <div className="flex items-start gap-3 text-sm">
+                </summary>
+                <div className="mt-2 grid gap-4">
+                  <Field label={t('fund.expenseForm.date')}>
+                    {(control) => (
+                      <DatePicker
+                        {...control}
+                        label={t('fund.expenseForm.date')}
+                        value={date}
+                        onChange={setDate}
+                      />
+                    )}
+                  </Field>
+                  {members.length > 0 && (
+                    <AdvancerField members={members} value={advancedBy} onChange={setAdvancedBy} />
+                  )}
+                  <Field label={t('fund.expenseForm.note')}>
+                    {(control) => (
+                      <Textarea
+                        {...control}
+                        rows={2}
+                        maxLength={1000}
+                        value={note}
+                        onChange={(event) => setNote(event.target.value)}
+                      />
+                    )}
+                  </Field>
+                  <ReceiptPicker file={receipt} onChange={setReceipt} />
+                </div>
+              </details>
+              <div className={styles.tick}>
                 <input
                   id="expense-submit-now"
                   type="checkbox"
                   checked={submitNow}
                   aria-describedby="expense-submit-now-hint"
                   onChange={(event) => setSubmitNow(event.target.checked)}
-                  className="mt-0.5 size-4 accent-primary"
                 />
                 <div>
-                  <label htmlFor="expense-submit-now" className="font-semibold">
+                  <label htmlFor="expense-submit-now" className="block font-semibold">
                     {t('fund.expenseForm.submitNow')}
                   </label>
-                  <p id="expense-submit-now-hint" className="text-xs text-muted-foreground">
+                  <p id="expense-submit-now-hint" className="text-[13px] text-muted-foreground">
                     {t('fund.expenseForm.submitNowHint')}
                   </p>
                 </div>
@@ -491,6 +540,7 @@ export function RequestDialog({
     >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent
+        variant="card"
         title={t('fund.requestForm.title')}
         description={t('fund.requestForm.description')}
       >
@@ -659,6 +709,7 @@ export function EnableFundDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent
+        variant="card"
         title={t('fund.enableForm.title')}
         description={t('fund.enableForm.description')}
       >
@@ -781,14 +832,9 @@ export function EnableFundDialog({
               {error}
             </p>
           )}
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button type="submit" loading={enable.isPending}>
-              {t('fund.enableForm.save')}
-            </Button>
-          </div>
+          <Button type="submit" loading={enable.isPending}>
+            {t('fund.enableForm.save')}
+          </Button>
         </form>
       </DialogContent>
     </Dialog>

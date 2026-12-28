@@ -1,14 +1,15 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Bot, HandCoins, Landmark, Undo2, type LucideIcon } from 'lucide-react';
-import { Receipt, UserRound, Users } from '@/components/brand/icons';
+import { Bot } from 'lucide-react';
+import { BrandIcon, type BrandIconName } from '@/components/brand/brand-icon';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { EmptyRow, ErrorState } from '@/components/ui/states';
 import { formatPlanDay } from '@/features/plan/format';
 import { cn } from '@/lib/utils';
-import type { ContributionRequest, Expense } from '../fund-repository';
 import type { People } from '../fund-helpers';
+import { useFundMotion } from '../fund-motion';
+import type { ContributionRequest, Expense } from '../fund-repository';
 import {
   byDay,
   historyGroup,
@@ -22,14 +23,16 @@ import {
   type SystemActor,
 } from '../history-model';
 import { useFundHistory } from '../queries';
+import { Face } from './fund-shared';
+import styles from './fund.module.css';
 
-const GROUP_ICONS: Record<HistoryGroup, LucideIcon> = {
-  fund: Landmark,
-  contributions: HandCoins,
-  expenses: Receipt,
-  refunds: Undo2,
-  payments: Bot,
-  members: Users,
+const GROUP_ICONS: Record<HistoryGroup, BrandIconName> = {
+  fund: 'fund',
+  contributions: 'invitation',
+  expenses: 'receipt',
+  refunds: 'sync',
+  payments: 'qr',
+  members: 'crew',
 };
 
 /**
@@ -55,6 +58,12 @@ export function HistoryList({
   const { t, i18n } = useTranslation();
   const history = useFundHistory(tripId, fundId);
   const [group, setGroup] = useState<HistoryGroup | 'all'>('all');
+  const motion = useFundMotion();
+  const log = useRef<HTMLElement>(null);
+  const loaded = history.isSuccess;
+  useLayoutEffect(() => {
+    if (loaded) motion.thread(log.current);
+  }, [loaded, group, motion]);
 
   if (history.isPending)
     return (
@@ -111,19 +120,14 @@ export function HistoryList({
       });
     return t('fundHistory.unknownActor');
   };
-  const version = (entry: FundAuditEntry) =>
-    entry.to_version === null
-      ? null
-      : entry.from_version === null
-        ? t('fundHistory.firstVersion', { to: entry.to_version })
-        : t('fundHistory.version', { from: entry.from_version, to: entry.to_version });
 
   return (
-    <section aria-label={t('fundHistory.label')} className="grid gap-4">
+    <section ref={log} aria-label={t('fundHistory.label')} className="grid gap-5">
       <div
         role="radiogroup"
         aria-label={t('fundHistory.filter')}
-        className="flex flex-wrap gap-1.5"
+        className={styles.fil}
+        data-slide=""
       >
         {(['all', ...HISTORY_GROUPS.filter((item) => present.has(item))] as const).map((item) => (
           <button
@@ -132,11 +136,8 @@ export function HistoryList({
             role="radio"
             aria-checked={group === item}
             onClick={() => setGroup(item)}
-            className={cn(
-              'h-8 rounded-full border border-border px-3 text-xs font-semibold text-muted-foreground hover:text-foreground',
-              group === item && 'border-primary/50 bg-primary-soft text-primary-soft-foreground',
-            )}
           >
+            {item !== 'all' && <BrandIcon name={GROUP_ICONS[item]} className={styles.icon} />}
             {item === 'all' ? t('fundHistory.all') : t(`fundHistory.groups.${item}`)}
           </button>
         ))}
@@ -146,10 +147,10 @@ export function HistoryList({
           {t('fundHistory.emptyFiltered')}
         </p>
       ) : (
-        <div className="grid gap-5">
-          {byDay(shown, timeZone).map(({ date, entries: day }) => (
-            <div key={date}>
-              <h3 className="mb-2 text-xs font-bold tracking-wide text-muted-foreground uppercase">
+        byDay(shown, timeZone).map(({ date, entries: day }) => (
+          <div key={date} className={styles.grp} data-slide="">
+            <div className={styles.gh}>
+              <h3>
                 {formatPlanDay(date, i18n.language, {
                   weekday: 'long',
                   day: 'numeric',
@@ -157,49 +158,50 @@ export function HistoryList({
                   year: 'numeric',
                 })}
               </h3>
-              <ol className="divide-y divide-border overflow-hidden rounded-[20px] border border-border bg-surface">
-                {day.map((entry) => {
-                  const kind = historyGroup(entry.action);
-                  const Icon = entry.system_actor ? Bot : (GROUP_ICONS[kind] ?? UserRound);
-                  const subject = entry.entity_id ? subjects.get(entry.entity_id) : undefined;
-                  const step = version(entry);
-                  return (
-                    <li key={entry.id} className="flex items-start gap-3.5 px-4 py-3.5 sm:px-5">
-                      <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-primary-soft text-primary">
-                        <Icon className="size-4" aria-hidden="true" />
-                      </span>
-                      <span className="grid min-w-0 flex-1 gap-0.5">
-                        <span className="text-sm font-bold text-ink">
-                          {isHistoryAction(entry.action)
-                            ? t(`fundHistory.actions.${entry.action}`)
-                            : humanizeAction(entry.action)}
-                          {subject && (
-                            <span className="font-medium text-muted-foreground"> · {subject}</span>
-                          )}
-                        </span>
-                        <span className="text-xs text-muted-foreground">
-                          {actor(entry)}
-                          {step && ` · ${step}`}
-                        </span>
-                        {entry.reason && (
-                          <span className="text-xs break-words text-ink">
-                            {t('fundHistory.reason', { reason: entry.reason })}
-                          </span>
-                        )}
-                      </span>
-                      <time
-                        dateTime={entry.occurred_at}
-                        className="shrink-0 pt-0.5 text-xs font-semibold text-muted-foreground tabular-nums"
-                      >
-                        {time.format(new Date(entry.occurred_at))}
-                      </time>
-                    </li>
-                  );
-                })}
-              </ol>
             </div>
-          ))}
-        </div>
+            <ol className={cn(styles.card, styles.lg)}>
+              {day.map((entry) => {
+                const subject = entry.entity_id ? subjects.get(entry.entity_id) : undefined;
+                return (
+                  <li key={entry.id} data-line="">
+                    <span className={styles.who} data-dot="" aria-hidden="true">
+                      {entry.actor_user_id ? (
+                        <Face userId={entry.actor_user_id} people={people} />
+                      ) : (
+                        <span className={styles.face}>
+                          <Bot className="static! size-5" />
+                        </span>
+                      )}
+                      <span className={styles.bdg}>
+                        <BrandIcon
+                          name={GROUP_ICONS[historyGroup(entry.action)]}
+                          className={styles.icon}
+                        />
+                      </span>
+                    </span>
+                    <div className={styles.tx} data-text="">
+                      <b>
+                        {isHistoryAction(entry.action)
+                          ? t(`fundHistory.actions.${entry.action}`)
+                          : humanizeAction(entry.action)}
+                        {subject && <em> · {subject}</em>}
+                      </b>
+                      <small>{actor(entry)}</small>
+                      {entry.reason && (
+                        <p className="text-sm break-words">
+                          {t('fundHistory.reason', { reason: entry.reason })}
+                        </p>
+                      )}
+                    </div>
+                    <time dateTime={entry.occurred_at} className="tabular-nums" data-sum="">
+                      {time.format(new Date(entry.occurred_at))}
+                    </time>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        ))
       )}
       {history.hasNextPage ? (
         <Button

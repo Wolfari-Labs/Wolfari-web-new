@@ -54,8 +54,9 @@ export function DialogContent({
    * type, on a tinted band with `icon`; children lay out their own scrolling body.
    * `cover`: children provide the visual heading; the accessible title is hidden and the close
    * control floats over the cover.
+   * `card`: a plain card in the middle of the screen at every size, which rises in and sinks out.
    */
-  variant?: 'default' | 'panel' | 'cover';
+  variant?: 'default' | 'panel' | 'cover' | 'card';
   icon?: LucideIcon;
   closeDisabled?: boolean;
   /**
@@ -88,6 +89,34 @@ export function DialogContent({
             aria-label={t('common.close')}
           >
             <X className="size-4" aria-hidden="true" />
+          </DialogPrimitive.Close>
+          {children}
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    );
+
+  if (variant === 'card')
+    return (
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="dialog-dim fixed inset-0 z-50 bg-[rgb(15_30_36/0.45)]" />
+        <DialogPrimitive.Content
+          className={cn(
+            'dialog-card fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[min(30rem,calc(100vw-2rem))] -translate-1/2 grid-cols-[minmax(0,1fr)] gap-4.5 overflow-y-auto rounded-[28px] bg-surface p-6 text-[15px] leading-5.5 shadow-[0_24px_60px_rgb(15_30_36/0.3)]',
+            className,
+          )}
+          {...describe}
+          {...props}
+        >
+          <DialogPrimitive.Title className="pr-12 text-xl leading-7 font-bold text-ink">
+            {title}
+          </DialogPrimitive.Title>
+          {description && <DialogPrimitive.Description>{description}</DialogPrimitive.Description>}
+          <DialogPrimitive.Close
+            disabled={closeDisabled}
+            className="absolute top-3.5 right-3.5 grid size-11 place-items-center rounded-full hover:bg-surface-muted"
+            aria-label={t('common.close')}
+          >
+            <X className="size-4.5" aria-hidden="true" />
           </DialogPrimitive.Close>
           {children}
         </DialogPrimitive.Content>

@@ -1,30 +1,37 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Send } from 'lucide-react';
-import { Trash2 } from '@/components/brand/icons';
+import { Trash2 } from 'lucide-react';
+import { BrandIcon } from '@/components/brand/brand-icon';
 import { Button } from '@/components/ui/button';
 import { EmptyRow } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
-import { cn } from '@/lib/utils';
 import { formatPlanDay } from '@/features/plan/format';
-import { categoryOf, expenseDay, newestFirst } from '../fund-model';
-import type { Expense } from '../fund-repository';
-import { expenseReference, subscribeToExpenseReferences } from '../expense-attempt';
-import { useFundWrite } from '../queries';
-import { Money, ReasonDialog, StatusChip } from './fund-shared';
-import { useFailureToast, type People } from '../fund-helpers';
-import { AttachReceipt, ReceiptViewer } from './receipts';
-import { ActionButton } from './advanced-shared';
-import { AdvancerField } from './fund-dialogs';
 import type { Membership } from '@/features/trips/trips-repository';
+import { formatVnd } from '@/lib/format';
+import { cn } from '@/lib/utils';
+import { expenseReference, subscribeToExpenseReferences } from '../expense-attempt';
+import { useFailureToast, type People } from '../fund-helpers';
+import { categoryOf, expenseDay, newestFirst, sum } from '../fund-model';
+import { useFundMotion, useHeld } from '../fund-motion';
+import type { Expense } from '../fund-repository';
+import { useFundWrite } from '../queries';
+import { useMovingRows } from '../use-moving-rows';
+import { ActionButton } from './advanced-shared';
+import type { Look } from './fund-cards';
+import { AdvancerField } from './fund-dialogs';
+import { Money, ReasonDialog, StatusChip } from './fund-shared';
+import styles from './fund.module.css';
+import { AttachReceipt, ReceiptViewer } from './receipts';
 
 const STATUS_TONE = {
   DRAFT: 'neutral',
   SUBMITTED: 'warning',
   CONFIRMED: 'success',
   REJECTED: 'danger',
-  REVERSED: 'info',
+  REVERSED: 'neutral',
 } as const;
+
+type WriteAction = 'submit' | 'confirm' | 'reject' | 'delete' | 'withdraw';
 
 function ExpenseCard({
   tripId,
@@ -36,7 +43,8 @@ function ExpenseCard({
   isHolder,
   isOwner,
   timeZone,
-  last,
+  available,
+  look,
 }: {
   tripId: string;
   members: Membership[];
@@ -47,104 +55,187 @@ function ExpenseCard({
   isHolder: boolean;
   isOwner: boolean;
   timeZone: string;
-  /** The last row of its group closes the card. */
-  last: boolean;
+  /** What the Fund can spend now; unknown where the list stands alone. */
+  available?: bigint;
+  look: Look | null;
 }) {
   const { t, i18n } = useTranslation();
+  const motion = useFundMotion();
   const failed = useFailureToast();
   const [rejecting, setRejecting] = useState(false);
+  const [paying, setPaying] = useState(false);
   const [advancedBy, setAdvancedBy] = useState(expense.advanced_by_user_id ?? '');
-  const act = useFundWrite(
-    tripId,
-    (repo, fund, input: { action: 'submit' | 'confirm' | 'reject' | 'delete'; reason?: string }) =>
-      repo.expenseAction(fund, expense, input.action, input.reason),
+  const act = useFundWrite(tripId, (repo, fund, input: { action: WriteAction; reason?: string }) =>
+    repo.expenseAction(fund, expense, input.action, input.reason),
   );
   const category = categoryOf(expense);
-  const Icon = category.icon;
   const mine = expense.created_by_user_id === people.me;
   const actions = expense.available_actions;
   const draft = open && expense.status === 'DRAFT' && !pendingSubmit;
-  const submitted = open && expense.status === 'SUBMITTED';
-  const short = Boolean(expense.shortfall_amount && expense.shortfall_amount !== '0');
-  const run = (action: 'submit' | 'confirm' | 'delete') =>
+  const submitted = open && expense.status === 'SUBMITTED' && !paying;
+  const amount = BigInt(expense.amount);
+  const short =
+    expense.status !== 'SUBMITTED'
+      ? 0n
+      : expense.shortfall_amount !== undefined && expense.shortfall_amount !== null
+        ? BigInt(expense.shortfall_amount)
+        : available !== undefined && amount > available
+          ? amount - available
+          : 0n;
+  const canEdit = draft && (actions?.includes('UPDATE') ?? (mine || isOwner));
+  const canReject = submitted && (actions?.includes('REJECT') ?? isHolder);
+  const canConfirm = submitted && short === 0n && (actions?.includes('CONFIRM') ?? isHolder);
+  const hit =
+    look === null ||
+    (look === 'paid'
+      ? expense.status === 'CONFIRMED'
+      : look === 'wait'
+        ? expense.status === 'SUBMITTED'
+        : category.id === look);
+
+  const run = (action: 'submit' | 'confirm' | 'delete' | 'withdraw') => {
+    const release = () => {
+      motion.release('spending', 'expenses');
+      setPaying(false);
+    };
+    if (action === 'confirm') {
+      // The money pours from the jar to "paid"; the figures follow, then the row changes group.
+      setPaying(true);
+      motion.hold('spending', 'expenses');
+      motion.expect('[data-num="paid"]', (ms) => {
+        motion.later(ms ? 950 : 0, () => motion.release('spending'));
+        motion.nod('paid', 1000);
+        motion.later(ms, release);
+      });
+    }
     act.mutate(
       { action },
       {
-        onSuccess: () => toast({ title: t(`fund.expenses.done.${action}`), tone: 'success' }),
-        onError: failed,
+        onSuccess: () =>
+          toast({
+            title: t(
+              action === 'withdraw'
+                ? 'fundAdvanced.expense.withdrawn'
+                : `fund.expenses.done.${action}`,
+            ),
+            tone: 'success',
+          }),
+        onError: (error) => {
+          if (action === 'confirm') {
+            motion.forget();
+            release();
+          }
+          failed(error);
+        },
       },
     );
+  };
 
+  const chip =
+    expense.status === 'DRAFT' ||
+    expense.status === 'REJECTED' ||
+    expense.status === 'REVERSED' ||
+    (expense.status === 'SUBMITTED' && !canReject && !paying);
   return (
     <li
+      data-row={expense.id}
       className={cn(
-        'relative flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-2 border-x border-border bg-surface px-4 py-3 @min-[34rem]/ledger:px-6',
-        "before:absolute before:inset-x-3 before:top-0 before:h-px before:bg-border before:content-['']",
-        last && 'mb-5 rounded-b-[24px] border-b pb-4',
+        styles.it,
+        look && (hit ? styles.lit : styles.dimmed),
+        (expense.status === 'REJECTED' || expense.status === 'REVERSED') && styles.closed,
       )}
+      style={{ '--c': category.color } as CSSProperties}
     >
-      <span className={cn('grid size-10 shrink-0 place-items-center rounded-full', category.tone)}>
-        <Icon className="size-5" aria-hidden="true" />
+      <span className={styles.disc} aria-hidden="true">
+        <BrandIcon name={category.icon} className={styles.icon} />
       </span>
-      <div className="min-w-0 flex-[1_1_9rem] [overflow-wrap:anywhere]">
-        <p className="text-[15px] font-semibold text-ink">{expense.title}</p>
-        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
+      <div className={cn(styles.tx, '[overflow-wrap:anywhere]')}>
+        <b>{expense.title}</b>
+        <small>
           <span>
-            {mine ? t('fund.expenses.byYou') : people.name(expense.created_by_user_id)},{' '}
-            {formatPlanDay(expenseDay(expense, timeZone), i18n.language, {
-              day: 'numeric',
-              month: 'short',
-              year: 'numeric',
-            })}
+            {[
+              t(`fund.categories.${category.id}`),
+              mine ? t('fund.expenses.byYou') : people.name(expense.created_by_user_id),
+              formatPlanDay(expenseDay(expense, timeZone), i18n.language, {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+              }),
+              expense.advanced_by_user_id &&
+                t('fundAdvanced.expense.advancedBy', {
+                  name: people.name(expense.advanced_by_user_id),
+                }),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </span>
           {expense.receipt_available && <ReceiptViewer expense={expense} />}
-        </p>
+          {submitted && actions?.includes('WITHDRAW') && (
+            <button type="button" disabled={act.isPending} onClick={() => run('withdraw')}>
+              {t('fundAdvanced.expense.withdraw')}
+            </button>
+          )}
+          {canEdit && <AttachReceipt tripId={tripId} expense={expense} />}
+          {canEdit && members.length > 0 && (
+            <ActionButton
+              tripId={tripId}
+              trigger={<button type="button">{t('fundAdvanced.expense.editAdvance')}</button>}
+              label={t('fundAdvanced.expense.editAdvance')}
+              title={t('fundAdvanced.expense.editAdvance')}
+              description={expense.title}
+              done={t('fundAdvanced.expense.advanceSaved')}
+              ready={
+                advancedBy !== (expense.advanced_by_user_id ?? '') &&
+                (!advancedBy || members.some((member) => member.user_id === advancedBy))
+              }
+              onOpenChange={() => setAdvancedBy(expense.advanced_by_user_id ?? '')}
+              run={(repo, fund) => repo.setExpenseAdvancer(fund, expense, advancedBy || null)}
+            >
+              <AdvancerField members={members} value={advancedBy} onChange={setAdvancedBy} />
+            </ActionButton>
+          )}
+          {open && expense.status === 'CONFIRMED' && actions?.includes('REVERSE') && (
+            <ActionButton
+              tripId={tripId}
+              trigger={<button type="button">{t('fundAdvanced.expense.reverse')}</button>}
+              tone="danger"
+              label={t('fundAdvanced.expense.reverse')}
+              title={t('fundAdvanced.expense.reverse')}
+              reason={{ label: t('fundAdvanced.common.reason') }}
+              description={t('fundAdvanced.expense.reverseBody', { title: expense.title })}
+              done={t('fundAdvanced.expense.reversed')}
+              onStart={() => motion.expect('[data-num="paid"]')}
+              onFail={() => motion.forget()}
+              run={(repo, fund, reason) => repo.expenseAction(fund, expense, 'reverse', reason)}
+            />
+          )}
+        </small>
         {expense.rejected_reason && (
-          <p className="mt-1.5 text-xs text-danger">
+          <p className={styles.need}>
             {t('fund.expenses.rejectedBecause', { reason: expense.rejected_reason })}
           </p>
         )}
-        {expense.advanced_by_user_id && (
-          <p className="mt-1 text-xs text-muted-foreground">
-            {t('fundAdvanced.expense.advancedBy', {
-              name: people.name(expense.advanced_by_user_id),
-            })}
+        {short > 0n && !paying && (
+          <p className={cn(styles.need, 'tabular-nums')}>
+            {t('fundAdvanced.expense.shortfall')} <Money value={short} />
           </p>
         )}
-        {submitted && (short || expense.available_balance_after !== undefined) && (
-          <p
-            className={cn(
-              'mt-1 text-xs',
-              short ? 'font-semibold text-warning' : 'text-muted-foreground',
-            )}
-          >
-            {t(short ? 'fundAdvanced.expense.shortfall' : 'fundAdvanced.expense.balanceAfter')}{' '}
-            <Money
-              value={(short ? expense.shortfall_amount : expense.available_balance_after) ?? '0'}
-            />
+        {paying && (
+          <p role="status" className={cn(styles.need, styles.full)}>
+            {t('fund.expenses.paying')}
+          </p>
+        )}
+        {expense.status === 'DRAFT' && pendingSubmit && (
+          <p role="status" className={cn(styles.need, styles.full)}>
+            {t('fund.expenseForm.lockedDraft')}
           </p>
         )}
       </div>
-      <span className="flex max-w-full min-w-0 items-center justify-end gap-x-4 gap-y-1 @max-[34rem]/ledger:basis-full @max-[34rem]/ledger:flex-row-reverse @max-[34rem]/ledger:justify-between @max-[34rem]/ledger:pl-[3.375rem]">
-        <StatusChip tone={STATUS_TONE[expense.status]}>
-          {t(`fund.expenses.status.${expense.status}`)}
-        </StatusChip>
-        <Money
-          value={expense.amount}
-          className={cn(
-            'min-w-28 text-right text-[15px] font-bold [overflow-wrap:anywhere] text-ink @max-[34rem]/ledger:min-w-0 @max-[34rem]/ledger:text-left',
-            expense.status === 'REJECTED' && 'text-muted-foreground line-through',
-          )}
-        />
-      </span>
-      <div className="flex min-w-0 basis-full flex-wrap items-center justify-end gap-2 empty:hidden [&_button]:max-w-full [&_button]:whitespace-normal">
-        {expense.status === 'DRAFT' && pendingSubmit && (
-          <span role="status" className="max-w-44 text-xs text-muted-foreground">
-            {t('fund.expenseForm.lockedDraft')}
-          </span>
-        )}
-        {draft && (actions?.includes('UPDATE') ?? (mine || isOwner)) && (
-          <AttachReceipt tripId={tripId} expense={expense} />
+      <span className={cn(styles.end, (draft || canReject) && styles.wide)}>
+        {chip && (
+          <StatusChip tone={STATUS_TONE[expense.status]}>
+            {t(`fund.expenses.status.${expense.status}`)}
+          </StatusChip>
         )}
         {draft && (actions?.includes('DELETE') ?? (mine || isOwner)) && (
           <button
@@ -152,27 +243,10 @@ function ExpenseCard({
             aria-label={t('fund.expenses.delete', { title: expense.title })}
             onClick={() => run('delete')}
             disabled={act.isPending}
-            className="grid size-9 place-items-center rounded-full text-muted-foreground hover:bg-danger-soft hover:text-danger"
+            className={styles.bin}
           >
             <Trash2 className="size-4" aria-hidden="true" />
           </button>
-        )}
-        {draft && members.length > 0 && (actions?.includes('UPDATE') ?? (mine || isOwner)) && (
-          <ActionButton
-            tripId={tripId}
-            label={t('fundAdvanced.expense.editAdvance')}
-            title={t('fundAdvanced.expense.editAdvance')}
-            description={expense.title}
-            done={t('fundAdvanced.expense.advanceSaved')}
-            ready={
-              advancedBy !== (expense.advanced_by_user_id ?? '') &&
-              (!advancedBy || members.some((member) => member.user_id === advancedBy))
-            }
-            onOpenChange={() => setAdvancedBy(expense.advanced_by_user_id ?? '')}
-            run={(repo, fund) => repo.setExpenseAdvancer(fund, expense, advancedBy || null)}
-          >
-            <AdvancerField members={members} value={advancedBy} onChange={setAdvancedBy} />
-          </ActionButton>
         )}
         {draft && (actions?.includes('SUBMIT') ?? (mine || isOwner)) && (
           <Button
@@ -181,33 +255,10 @@ function ExpenseCard({
             onClick={() => run('submit')}
             disabled={act.isPending}
           >
-            <Send aria-hidden="true" />
             {t('fund.expenses.submit')}
           </Button>
         )}
-        {submitted && actions?.includes('WITHDRAW') && (
-          <ActionButton
-            tripId={tripId}
-            label={t('fundAdvanced.expense.withdraw')}
-            title={t('fundAdvanced.expense.withdraw')}
-            description={t('fundAdvanced.expense.withdrawBody', { title: expense.title })}
-            done={t('fundAdvanced.expense.withdrawn')}
-            run={(repo, fund) => repo.expenseAction(fund, expense, 'withdraw')}
-          />
-        )}
-        {open && expense.status === 'CONFIRMED' && actions?.includes('REVERSE') && (
-          <ActionButton
-            tripId={tripId}
-            tone="danger"
-            label={t('fundAdvanced.expense.reverse')}
-            title={t('fundAdvanced.expense.reverse')}
-            reason={{ label: t('fundAdvanced.common.reason') }}
-            description={t('fundAdvanced.expense.reverseBody', { title: expense.title })}
-            done={t('fundAdvanced.expense.reversed')}
-            run={(repo, fund, reason) => repo.expenseAction(fund, expense, 'reverse', reason)}
-          />
-        )}
-        {submitted && (actions?.includes('REJECT') ?? isHolder) && (
+        {canReject && (
           <Button
             size="sm"
             variant="ghost"
@@ -217,15 +268,17 @@ function ExpenseCard({
             {t('fund.expenses.reject')}
           </Button>
         )}
-        {submitted && !short && (actions?.includes('CONFIRM') ?? isHolder) && (
-          <Button size="sm" onClick={() => run('confirm')} loading={act.isPending}>
-            <Check aria-hidden="true" />
+        {canConfirm && (
+          <Button size="sm" onClick={() => run('confirm')} disabled={act.isPending}>
             {t('fund.expenses.confirm')}
           </Button>
         )}
-      </div>
+        <b className={styles.money} data-cost={expense.id}>
+          <Money value={expense.amount} />
+        </b>
+      </span>
       <ReasonDialog
-        open={rejecting && submitted && (actions?.includes('REJECT') ?? isHolder)}
+        open={rejecting && canReject}
         onOpenChange={setRejecting}
         title={t('fund.expenses.rejectTitle', { title: expense.title })}
         pending={act.isPending}
@@ -247,11 +300,13 @@ export function ExpenseList({
   members = [],
   open = true,
   recoveryKey,
-  expenses,
+  expenses: latest,
   timeZone,
   people,
   isHolder,
   isOwner,
+  available,
+  look = null,
 }: {
   tripId: string;
   members?: Membership[];
@@ -262,14 +317,17 @@ export function ExpenseList({
   people: People;
   isHolder: boolean;
   isOwner: boolean;
+  available?: bigint;
+  look?: Look | null;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const motion = useFundMotion();
+  const list = useRef<HTMLUListElement>(null);
+  const expenses = useHeld('expenses', latest);
   const pendingDraft = useSyncExternalStore(
     subscribeToExpenseReferences,
     () => expenseReference(recoveryKey)?.draftId ?? null,
   );
-  if (expenses.length === 0)
-    return <EmptyRow icon="receipt" title={t('fund.expenses.emptyTitle')} />;
   const groupOf = (item: Expense): (typeof GROUPS)[number] => {
     if (item.status === 'CONFIRMED') return 'paid';
     if (item.status === 'REJECTED' || item.status === 'REVERSED') return 'closed';
@@ -283,36 +341,61 @@ export function ExpenseList({
     return open && canAct ? 'todo' : 'waiting';
   };
   const ordered = newestFirst(expenses);
+  const groups = GROUPS.map((id) => ({
+    id,
+    items: ordered.filter((item) => groupOf(item) === id),
+  })).filter((group) => group.items.length > 0);
+  useMovingRows(
+    list,
+    groups.map((group) => `${group.id}:${group.items.map((item) => item.id).join()}`).join('|'),
+  );
+
+  // An amount the reader just sent for approval flies up to the card that counts it.
+  const statuses = useRef<Map<string, Expense['status']> | null>(null);
+  useLayoutEffect(() => {
+    const before = statuses.current;
+    statuses.current = new Map(expenses.map((item) => [item.id, item.status]));
+    if (!before) return;
+    const sent = expenses.find(
+      (item) =>
+        item.status === 'SUBMITTED' &&
+        item.created_by_user_id === people.me &&
+        before.get(item.id) !== 'SUBMITTED',
+    );
+    if (sent)
+      motion.later(260, () => motion.toWaiting(sent.id, formatVnd(sent.amount, i18n.language)));
+  }, [expenses, people.me, motion, i18n.language]);
+
+  if (expenses.length === 0)
+    return <EmptyRow icon="receipt" title={t('fund.expenses.emptyTitle')} />;
   return (
     // One list for every group: a row that changes group keeps its open dialog and running write.
-    <ul className="-mb-5">
-      {GROUPS.flatMap((group) => {
-        const list = ordered.filter((item) => groupOf(item) === group);
-        if (list.length === 0) return [];
-        return [
-          <li
-            key={group}
-            className="rounded-t-[24px] border border-b-0 border-border bg-surface px-4 pt-4 pb-1 @min-[34rem]/ledger:px-6 [&+li]:before:hidden"
-          >
-            <h3 className="text-lg font-bold text-ink">{t(`fund.expenses.groups.${group}`)}</h3>
-          </li>,
-          ...list.map((expense, index) => (
-            <ExpenseCard
-              key={expense.id}
-              members={members}
-              open={open}
-              pendingSubmit={expense.id === pendingDraft}
-              tripId={tripId}
-              expense={expense}
-              people={people}
-              isHolder={isHolder}
-              isOwner={isOwner}
-              timeZone={timeZone}
-              last={index === list.length - 1}
-            />
-          )),
-        ];
-      })}
+    <ul ref={list} className="grid grid-cols-1 gap-2.5">
+      {groups.flatMap((group, index) => [
+        <li key={group.id} className={cn(styles.gh, index > 0 && 'mt-2.5')} data-slide="">
+          <h3>{t(`fund.expenses.groups.${group.id}`)}</h3>
+          <span className={cn(styles.gs, 'tabular-nums')}>
+            {t('fund.expenses.count', { count: group.items.length })} ·{' '}
+            <Money value={sum(group.items.map((item) => item.amount))} />
+          </span>
+        </li>,
+        ...group.items.map((expense) => (
+          <ExpenseCard
+            key={expense.id}
+            members={members}
+            open={open}
+            pendingSubmit={expense.id === pendingDraft}
+            tripId={tripId}
+            expense={expense}
+            people={people}
+            isHolder={isHolder}
+            isOwner={isOwner}
+            timeZone={timeZone}
+            available={available}
+            look={look}
+          />
+        )),
+      ])}
     </ul>
   );
 }

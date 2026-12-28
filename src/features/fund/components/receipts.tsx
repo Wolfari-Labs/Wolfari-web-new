@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Download, FileText, Paperclip, X } from 'lucide-react';
-import { Receipt } from '@/components/brand/icons';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
@@ -13,6 +12,7 @@ import { RECEIPT_TYPES } from '../advanced-repository';
 import type { Expense } from '../fund-repository';
 import { receiptError } from '../fund-helpers';
 import { useExpenseReceipt, useFundWrite } from '../queries';
+import styles from './fund.module.css';
 
 const sizeLabel = (bytes: number) =>
   bytes < 1024 * 1024
@@ -115,20 +115,27 @@ function ReceiptPreview({ file, title }: { file: Blob; title: string }) {
   };
   return (
     <div className="grid gap-3">
-      {pdf ? (
-        <iframe
-          ref={frame}
-          title={t('fundAdvanced.receipt.alt', { title })}
-          className="h-[60dvh] w-full rounded-xl border border-border bg-white"
-        />
-      ) : (
-        <img
-          ref={image}
-          alt={t('fundAdvanced.receipt.alt', { title })}
-          className="max-h-[60dvh] w-full rounded-xl border border-border bg-surface-muted object-contain"
-        />
-      )}
-      <Button variant="outline" size="sm" className="justify-self-end" onClick={download}>
+      <div className={styles.prn}>
+        <div className={styles.slot} aria-hidden="true" />
+        <div className={styles.mouth}>
+          <div className={styles.receipt}>
+            {pdf ? (
+              <iframe
+                ref={frame}
+                title={t('fundAdvanced.receipt.alt', { title })}
+                className="h-[52dvh] w-full bg-white"
+              />
+            ) : (
+              <img
+                ref={image}
+                alt={t('fundAdvanced.receipt.alt', { title })}
+                className="mx-auto max-h-[52dvh] max-w-full object-contain"
+              />
+            )}
+          </div>
+        </div>
+      </div>
+      <Button variant="ghost" size="sm" className="justify-self-center" onClick={download}>
         <Download aria-hidden="true" />
         {t('fundAdvanced.receipt.download')}
       </Button>
@@ -147,14 +154,14 @@ export function ReceiptViewer({ expense }: { expense: Expense }) {
         <button
           type="button"
           aria-label={t('fundAdvanced.receipt.viewFor', { title: expense.title })}
-          title={t('fundAdvanced.receipt.view')}
-          className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-semibold text-primary hover:bg-primary-soft focus-visible:ring-3 focus-visible:ring-ring/25 focus-visible:outline-none"
         >
-          <Receipt className="size-3.5" aria-hidden="true" />
           {t('fundAdvanced.receipt.view')}
         </button>
       </DialogTrigger>
-      <DialogContent title={t('fundAdvanced.receipt.viewTitle')} description={expense.title}>
+      <DialogContent
+        variant="card"
+        title={t('fundAdvanced.receipt.viewTitle', { title: expense.title })}
+      >
         {receipt.isPending ? (
           <Skeleton className="h-72 rounded-xl" />
         ) : receipt.isError ? (
@@ -207,13 +214,15 @@ export function AttachReceipt({ tripId, expense }: { tripId: string; expense: Ex
         <button
           type="button"
           aria-label={t('fundAdvanced.receipt.attachFor', { title: expense.title })}
-          title={label}
-          className="grid size-9 place-items-center rounded-full text-muted-foreground hover:bg-surface-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/25 focus-visible:outline-none"
         >
-          <Paperclip className="size-4" aria-hidden="true" />
+          {label}
         </button>
       </DialogTrigger>
-      <DialogContent title={label} description={t('fundAdvanced.receipt.attachDescription')}>
+      <DialogContent
+        variant="card"
+        title={label}
+        description={t('fundAdvanced.receipt.attachDescription')}
+      >
         <form className="grid gap-4" onSubmit={submit} noValidate>
           <ReceiptPicker file={file} onChange={setFile} />
           {error && (
@@ -221,14 +230,9 @@ export function AttachReceipt({ tripId, expense }: { tripId: string; expense: Ex
               {error}
             </p>
           )}
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
-              {t('fundAdvanced.common.cancel')}
-            </Button>
-            <Button type="submit" loading={attach.isPending} disabled={!file}>
-              {t('fundAdvanced.receipt.save')}
-            </Button>
-          </div>
+          <Button type="submit" loading={attach.isPending} disabled={!file}>
+            {t('fundAdvanced.receipt.save')}
+          </Button>
         </form>
       </DialogContent>
     </Dialog>

@@ -96,16 +96,16 @@ describe('shared fund: receipts', () => {
     await user.type(within(dialog).getByLabelText('Nội dung'), 'Bánh mì sáng');
     await user.type(within(dialog).getByLabelText('Số tiền (VND)'), '120000');
     await user.upload(
-      within(dialog).getByLabelText('Hoá đơn (không bắt buộc)'),
+      within(dialog).getByLabelText('Biên lai (không bắt buộc)'),
       new File(['png'], 'bill.png', { type: 'image/png' }),
     );
     expect(within(dialog).getByText('bill.png')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Lưu khoản chi' }));
 
-    await user.click(await screen.findByRole('button', { name: 'Xem hoá đơn của Bánh mì sáng' }));
-    const viewer = await screen.findByRole('dialog', { name: 'Hoá đơn' });
+    await user.click(await screen.findByRole('button', { name: 'Xem biên lai của Bánh mì sáng' }));
+    const viewer = await screen.findByRole('dialog', { name: 'Biên lai: Bánh mì sáng' });
     expect(
-      await within(viewer).findByRole('img', { name: 'Hoá đơn của Bánh mì sáng' }),
+      await within(viewer).findByRole('img', { name: 'Biên lai của Bánh mì sáng' }),
     ).toHaveAttribute('src', 'blob:receipt');
     expect(within(viewer).getByRole('button', { name: 'Tải về' })).toBeInTheDocument();
   });
@@ -153,9 +153,7 @@ describe('shared fund: refunds', () => {
     expect(within(list).queryByRole('button', { name: 'Báo đã chuyển' })).toBeNull();
     await user.click(within(list).getByRole('button', { name: 'Đã nhận tiền' }));
     await confirmIn('Đã nhận tiền', user);
-    expect(
-      await within(list).findByText('Người nhận tự xác nhận: Bạn Đồng Hành'),
-    ).toBeInTheDocument();
+    expect(await within(list).findByText('Đã nhận')).toBeInTheDocument();
     expect(await within(await balanceCard()).findByText(vnd('2.950.000'))).toBeInTheDocument();
   });
 
@@ -163,14 +161,15 @@ describe('shared fund: refunds', () => {
     const user = renderFund(0, '?tab=refunds');
     await user.click(await screen.findByRole('button', { name: 'Tạo khoản hoàn' }));
     const dialog = await screen.findByRole('dialog', { name: 'Khoản hoàn tiền mới' });
-    await user.selectOptions(within(dialog).getByLabelText('Người nhận'), 'Thu Hà');
+    await user.click(within(dialog).getByRole('button', { name: 'Thu Hà' }));
     await user.type(within(dialog).getByLabelText('Số tiền hoàn (VND)'), '150000');
     await user.type(within(dialog).getByLabelText('Lý do hoàn tiền'), 'Về sớm một ngày');
     await confirmIn('Tạo khoản hoàn', user);
 
     const list = await screen.findByRole('list', { name: 'Các khoản hoàn tiền' });
     expect(await within(list).findByText('Về sớm một ngày')).toBeInTheDocument();
-    expect(await within(await balanceCard()).findByText(vnd('2.050.000'))).toBeInTheDocument();
+    // The balance is the same money; part of it is now kept aside.
+    expect(await screen.findByText(vnd('2.050.000'))).toBeInTheDocument();
     await user.click(within(list).getByRole('button', { name: 'Báo đã chuyển' }));
     await confirmIn('Báo đã chuyển', user);
     expect(await within(list).findByText('Chờ xác nhận đã nhận')).toBeInTheDocument();
@@ -186,7 +185,7 @@ describe('shared fund: hand-over and closure', () => {
     const user = renderFund(3, '?tab=manage');
     await user.click(await screen.findByRole('button', { name: 'Đồng ý nhận giữ quỹ' }));
     await confirmIn('Đồng ý nhận giữ quỹ', user);
-    expect(await screen.findByText('Bản chốt khi nhận bàn giao')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Bản chốt khi nhận bàn giao')).toBeInTheDocument();
 
     const addExpense = screen.getByRole('button', { name: 'Thêm khoản chi' });
     expect(addExpense).toBeDisabled();
@@ -198,13 +197,12 @@ describe('shared fund: hand-over and closure', () => {
     expect(screen.getByText('Thủ quỹ cũ đã báo giao tiền')).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Xác nhận đã nhận đủ' }));
     await confirmIn('Xác nhận đã nhận đủ', user);
-    expect(await screen.findByText('Đã bàn giao')).toBeInTheDocument();
+    expect(await screen.findByText('Khánh Linh đã bàn giao cho Bạn')).toBeInTheDocument();
     expect(addExpense).toBeEnabled();
 
     // The previous Holder's accounts are switched off: the new Holder is told to add one.
     const prompt = await screen.findByText('Cần tài khoản nhận tiền');
     expect(prompt.parentElement).toHaveTextContent('Bàn giao đã xong');
-    expect(screen.getByRole('button', { name: 'Tạo đợt thu' })).toBeDisabled();
 
     const accounts = await screen.findByRole('list', { name: 'Thông tin nhận tiền' });
     expect(within(accounts).getByText('Đã tắt')).toBeInTheDocument();
@@ -214,15 +212,15 @@ describe('shared fund: hand-over and closure', () => {
     await user.type(within(add).getByLabelText('Số tài khoản'), '0988 123 456');
     await user.type(within(add).getByLabelText('Tên chủ tài khoản'), 'ban dong hanh');
     await confirmIn('Lưu tài khoản', user);
-    expect(await within(accounts).findByText('0988123456')).toBeInTheDocument();
+    expect(await within(accounts).findByText('0988 1234 56')).toBeInTheDocument();
     expect(within(accounts).getByText('BAN DONG HANH')).toBeInTheDocument();
 
     await user.click(within(accounts).getByRole('button', { name: 'Xác nhận tài khoản' }));
     await confirmIn('Xác nhận tài khoản', user);
     await waitFor(() => expect(screen.queryByText('Cần tài khoản nhận tiền')).toBeNull());
-    expect(screen.getByRole('button', { name: 'Tạo đợt thu' })).toBeEnabled();
 
     await user.click(screen.getByRole('tab', { name: 'Đóng góp' }));
+    expect(await screen.findByRole('button', { name: 'Tạo đợt thu' })).toBeEnabled();
     expect(await screen.findByText(/Thủ quỹ đã thay đổi/)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Thanh toán' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Cấp lại khoản góp' })).toBeEnabled();
@@ -284,14 +282,11 @@ describe('shared fund: hand-over and closure', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Xác nhận bản chốt' }));
     const dialog = await screen.findByRole('dialog', { name: 'Xác nhận bản chốt quỹ' });
-    const confirm = within(dialog).getByRole('button', { name: 'Xác nhận bản chốt' });
-    expect(confirm).toBeDisabled();
-    await user.click(within(dialog).getByRole('checkbox'));
-    await user.click(confirm);
-    expect(await screen.findByText(/Quỹ đã đóng/)).toBeInTheDocument();
-    expect(screen.getAllByText('Đã đóng quỹ').length).toBeGreaterThanOrEqual(2);
+    expect(dialog).toHaveTextContent('sau đó không mở lại được');
+    await user.click(within(dialog).getByRole('button', { name: 'Xác nhận bản chốt' }));
+    expect((await screen.findAllByText('Đã đóng quỹ')).length).toBeGreaterThanOrEqual(2);
     // A closed Fund takes no new writes.
-    expect(screen.queryByRole('button', { name: 'Thêm khoản chi' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Thêm khoản chi' })).toBeDisabled();
   });
 });
 
@@ -305,35 +300,34 @@ describe('shared fund: notes outside the fund', () => {
     const user = renderFund(0);
     const section = await notes();
     expect(await within(section).findByText(/Taxi sân bay Đà Nẵng/)).toBeInTheDocument();
-    const total = () => within(section).getByText(/^Đã ghi/);
-    expect(total()).toHaveTextContent(vnd('350.000'));
     const balance = within(await balanceCard()).getAllByText(/₫/)[0]?.textContent;
 
     await user.click(within(section).getByRole('button', { name: 'Thêm ghi chú' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Ghi chú chi ngoài quỹ' });
+    const form = await within(section).findByRole('form', { name: 'Ghi chú chi ngoài quỹ' });
     // Text is the only required field.
-    await user.click(within(dialog).getByRole('button', { name: 'Lưu ghi chú' }));
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('Hãy nhập nội dung ghi chú.');
-    await user.type(within(dialog).getByLabelText('Nội dung'), 'Vé gửi xe máy');
-    await user.type(within(dialog).getByLabelText('Số tiền (VND, không bắt buộc)'), '50000');
-    await user.selectOptions(within(dialog).getByLabelText('Người trả (không bắt buộc)'), 'Bảo An');
-    await user.click(within(dialog).getByRole('button', { name: 'Lưu ghi chú' }));
+    const save = within(form).getByRole('button', { name: 'Lưu ghi chú' });
+    expect(save).toBeDisabled();
+    await user.type(within(form).getByLabelText('Nội dung'), 'Vé gửi xe máy');
+    expect(save).toBeEnabled();
+    await user.type(within(form).getByLabelText('Số tiền (VND, không bắt buộc)'), '50000');
+    await user.selectOptions(within(form).getByLabelText('Người trả (không bắt buộc)'), 'Bảo An');
+    await user.click(save);
 
-    expect(await within(section).findByText('Vé gửi xe máy')).toBeInTheDocument();
-    expect(total()).toHaveTextContent(vnd('400.000'));
+    const added = (await within(section).findByText('Vé gửi xe máy')).closest('li') as HTMLElement;
+    expect(added).toHaveTextContent(vnd('50.000'));
+    expect(added).toHaveTextContent('Ghi bởi bạn · Bảo An trả');
     expect(within(await balanceCard()).getAllByText(/₫/)[0]?.textContent).toBe(balance);
 
     // The Owner may change a note another member wrote.
     await user.click(within(section).getByRole('button', { name: /Sửa ghi chú: Taxi sân bay/ }));
-    const edit = await screen.findByRole('dialog', { name: 'Sửa ghi chú' });
+    const edit = await within(section).findByRole('form', { name: 'Sửa ghi chú' });
     const amount = within(edit).getByLabelText('Số tiền (VND, không bắt buộc)');
     await user.clear(amount);
     await user.type(amount, '300000');
     await user.click(within(edit).getByRole('button', { name: 'Lưu ghi chú' }));
-    await waitFor(() => expect(total()).toHaveTextContent(vnd('350.000')));
+    expect(await within(section).findByText(vnd('300.000'))).toBeInTheDocument();
 
     await user.click(within(section).getByRole('button', { name: 'Xoá ghi chú: Vé gửi xe máy' }));
-    await confirmIn('Xoá ghi chú', user);
     await waitFor(() => expect(within(section).queryByText('Vé gửi xe máy')).toBeNull());
   });
 

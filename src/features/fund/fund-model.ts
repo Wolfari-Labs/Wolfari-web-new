@@ -1,31 +1,18 @@
-import { Bus, MoreHorizontal, ShoppingBag } from 'lucide-react';
-import { BedDouble, Camera, UtensilsCrossed } from '@/components/brand/icons';
+import type { BrandIconName } from '@/components/brand/brand-icons';
 import type { Contribution, ContributionRequest, Destination, Expense } from './fund-repository';
 
-/** Expense categories the web offers; the server stores any short label. */
+/**
+ * Expense categories the web offers; the server stores any short label. `color` is defined with the
+ * Fund page's styles.
+ */
 export const CATEGORIES = [
-  {
-    id: 'FOOD',
-    icon: UtensilsCrossed,
-    tone: 'bg-sun-soft text-sun-soft-foreground',
-    bar: 'bg-sun',
-  },
-  { id: 'STAY', icon: BedDouble, tone: 'bg-success-soft text-success', bar: 'bg-success' },
-  { id: 'TRANSPORT', icon: Bus, tone: 'bg-info-soft text-info', bar: 'bg-info' },
-  {
-    id: 'ACTIVITY',
-    icon: Camera,
-    tone: 'bg-accent-soft text-accent-soft-foreground',
-    bar: 'bg-accent',
-  },
-  { id: 'SHOPPING', icon: ShoppingBag, tone: 'bg-danger-soft text-danger', bar: 'bg-danger' },
-  {
-    id: 'OTHER',
-    icon: MoreHorizontal,
-    tone: 'bg-surface-muted text-muted-foreground',
-    bar: 'bg-muted-foreground',
-  },
-] as const;
+  { id: 'FOOD', icon: 'food', color: 'var(--k-food)' },
+  { id: 'STAY', icon: 'hotel', color: 'var(--k-bed)' },
+  { id: 'TRANSPORT', icon: 'car', color: 'var(--k-bus)' },
+  { id: 'ACTIVITY', icon: 'camera', color: 'var(--k-cam)' },
+  { id: 'SHOPPING', icon: 'shopping', color: 'var(--k-shop)' },
+  { id: 'OTHER', icon: 'others', color: 'var(--k-etc)' },
+] as const satisfies { id: string; icon: BrandIconName; color: string }[];
 export type CategoryId = (typeof CATEGORIES)[number]['id'];
 
 export function categoryOf(expense: Pick<Expense, 'category'>) {
@@ -39,14 +26,19 @@ export const sum = (values: string[]) => values.reduce((total, value) => total +
 export const ratio = (part: bigint, whole: bigint) =>
   whole > 0n ? Number((part * 10_000n) / whole) / 10_000 : 0;
 
-export function spentByCategory(expenses: Expense[]) {
-  const confirmed = expenses.filter((expense) => expense.status === 'CONFIRMED');
+/** What was paid and what waits for approval in each category that has either. */
+export function spendingByCategory(expenses: Expense[]) {
+  const of = (id: CategoryId, status: Expense['status']) =>
+    sum(
+      expenses
+        .filter((item) => item.status === status && categoryOf(item).id === id)
+        .map((item) => item.amount),
+    );
   return CATEGORIES.map((category) => ({
     category,
-    amount: sum(
-      confirmed.filter((item) => categoryOf(item).id === category.id).map((item) => item.amount),
-    ),
-  }));
+    paid: of(category.id, 'CONFIRMED'),
+    waiting: of(category.id, 'SUBMITTED'),
+  })).filter((item) => item.paid + item.waiting > 0n);
 }
 
 /** The calendar day (in the trip time zone) an expense belongs to: when paid, else when written. */

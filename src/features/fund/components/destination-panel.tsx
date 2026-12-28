@@ -1,7 +1,7 @@
-import { useId, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, Landmark, Plus, Power, PowerOff, Star } from 'lucide-react';
-import { BadgeCheck, Pencil, TriangleAlert } from '@/components/brand/icons';
+import { ChevronDown, Landmark } from 'lucide-react';
+import { TriangleAlert } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/input';
 import { receivingState, type Viewer } from '../advanced-model';
@@ -12,8 +12,10 @@ import {
 } from '../advanced-repository';
 import type { Bank, Destination, Fund } from '../fund-repository';
 import { useBanks, useHandovers } from '../queries';
-import { ActionButton, ListState, Panel } from './advanced-shared';
-import { StatusChip } from './fund-shared';
+import { cn } from '@/lib/utils';
+import { useFundMotion } from '../fund-motion';
+import { ActionButton, ListState } from './advanced-shared';
+import styles from './fund.module.css';
 
 interface Recipient {
   bankCode: string;
@@ -126,8 +128,6 @@ function AddDestination({
   return (
     <ActionButton
       tripId={tripId}
-      icon={Plus}
-      variant="primary"
       label={t('fundAdvanced.destinations.add')}
       title={t('fundAdvanced.destinations.addTitle')}
       description={t('fundAdvanced.destinations.addBody')}
@@ -188,7 +188,6 @@ function EditDestination({
   return (
     <ActionButton
       tripId={tripId}
-      icon={Pencil}
       label={t('fundAdvanced.destinations.edit')}
       title={t('fundAdvanced.destinations.editTitle')}
       description={t('fundAdvanced.destinations.editBody')}
@@ -206,6 +205,7 @@ function EditDestination({
 function DestinationRow({
   tripId,
   destination,
+  index,
   bankNames,
   banks,
   banksLoading,
@@ -214,6 +214,7 @@ function DestinationRow({
 }: {
   tripId: string;
   destination: Destination;
+  index: number;
   bankNames: Map<string, string>;
   banks: Bank[];
   banksLoading: boolean;
@@ -228,46 +229,57 @@ function DestinationRow({
   const action = (key: 'setDefault' | 'deactivate' | 'reactivate' | 'confirm') =>
     `fundAdvanced.destinations.actions.${key}` as const;
   const owner = viewer.isOwner && open;
+  const active = destination.active;
+  const confirmed = Boolean(destination.confirmed_by_holder_at);
+  const motion = useFundMotion();
+  const card = useRef<HTMLDivElement>(null);
+  // The card turns over when it is switched off, on, confirmed or made the default.
+  const face = [active, confirmed, destination.is_default].join();
+  const last = useRef(face);
+  useLayoutEffect(() => {
+    if (last.current === face) return;
+    last.current = face;
+    motion.go(
+      card.current,
+      [
+        { transform: 'perspective(700px) rotateX(-70deg)', opacity: 0.4 },
+        { transform: 'none', opacity: 1 },
+      ],
+      { duration: 420 },
+    );
+  }, [face, motion]);
+  const number = (bank ? destination.account_number : destination.momo_phone) ?? '—';
   return (
-    <li className="grid gap-3 rounded-2xl border border-border p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface-muted text-muted-foreground">
-          <Landmark className="size-4" aria-hidden="true" />
-        </span>
-        <span className="min-w-[8rem] flex-1 text-sm font-bold text-ink">{title}</span>
-        {destination.is_default && destination.active && (
-          <StatusChip tone="info">{t('fundAdvanced.destinations.default')}</StatusChip>
-        )}
-        {!destination.active ? (
-          <StatusChip tone="neutral">{t('fundAdvanced.destinations.inactive')}</StatusChip>
-        ) : destination.confirmed_by_holder_at ? (
-          <StatusChip tone="success">{t('fundAdvanced.destinations.confirmed')}</StatusChip>
-        ) : (
-          <StatusChip tone="warning">{t('fundAdvanced.destinations.unconfirmed')}</StatusChip>
-        )}
-      </div>
-      <dl className="grid gap-2 pl-11 text-sm sm:grid-cols-2">
-        <div>
-          <dt className="text-xs text-muted-foreground">
-            {bank ? t('fund.enableForm.accountNumber') : t('fundAdvanced.destinations.phone')}
-          </dt>
-          <dd className="font-mono font-semibold break-all text-ink">
-            {(bank ? destination.account_number : destination.momo_phone) ?? '—'}
-          </dd>
+    <li>
+      <div
+        ref={card}
+        className={cn(styles.bank, !active ? styles.off : index % 2 === 1 && styles.alt)}
+      >
+        <p className={styles.nm}>{title}</p>
+        <p className={cn(styles.no, 'break-all tabular-nums')}>
+          {number.replace(/(.{4})(?=.)/g, '$1 ')}
+        </p>
+        <div className={styles.ow}>
+          {destination.account_name && <span>{destination.account_name}</span>}
+          {destination.is_default && active && (
+            <span className={styles.tagw}>{t('fundAdvanced.destinations.default')}</span>
+          )}
+          <span className={cn(styles.tagw, active && !confirmed && styles.wt)}>
+            {t(
+              !active
+                ? 'fundAdvanced.destinations.inactive'
+                : confirmed
+                  ? 'fundAdvanced.destinations.confirmed'
+                  : 'fundAdvanced.destinations.unconfirmed',
+            )}
+          </span>
         </div>
-        {destination.account_name && (
-          <div>
-            <dt className="text-xs text-muted-foreground">{t('fund.enableForm.accountName')}</dt>
-            <dd className="font-semibold text-ink">{destination.account_name}</dd>
-          </div>
-        )}
-      </dl>
+      </div>
       {(owner || viewer.isHolder) && (
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className={cn(styles.acts, 'empty:hidden')}>
           {open && viewer.isHolder && destination.active && !destination.confirmed_by_holder_at && (
             <ActionButton
               tripId={tripId}
-              icon={BadgeCheck}
               variant="primary"
               label={t(`${action('confirm')}.label`)}
               title={t(`${action('confirm')}.title`)}
@@ -287,7 +299,6 @@ function DestinationRow({
           {owner && destination.active && !destination.is_default && (
             <ActionButton
               tripId={tripId}
-              icon={Star}
               label={t(`${action('setDefault')}.label`)}
               title={t(`${action('setDefault')}.title`)}
               description={t(`${action('setDefault')}.body`)}
@@ -300,7 +311,7 @@ function DestinationRow({
           {owner && destination.active && (
             <ActionButton
               tripId={tripId}
-              icon={PowerOff}
+              variant="ghost"
               tone="danger"
               label={t(`${action('deactivate')}.label`)}
               title={t(`${action('deactivate')}.title`)}
@@ -314,7 +325,6 @@ function DestinationRow({
           {owner && !destination.active && (
             <ActionButton
               tripId={tripId}
-              icon={Power}
               label={t(`${action('reactivate')}.label`)}
               title={t(`${action('reactivate')}.title`)}
               description={t(`${action('reactivate')}.body`)}
@@ -353,30 +363,28 @@ export function DestinationPanel({
   const bankNames = new Map((banks.data ?? []).map((bank) => [bank.code, bank.short_name]));
   const state = receivingState(destinations);
   return (
-    <Panel
-      headingId="fund-destinations"
-      icon={Landmark}
-      title={t('fundAdvanced.destinations.title')}
-      actions={
-        viewer.isOwner && open ? (
+    <section aria-labelledby="fund-destinations" className={styles.card} data-slide="">
+      <div className={styles.sh}>
+        <h3 id="fund-destinations">{t('fundAdvanced.destinations.title')}</h3>
+        {viewer.isOwner && open && (
           <AddDestination
             tripId={tripId}
             banks={banks.data ?? []}
             loading={banks.isPending}
             suggestDefault={state !== 'ready'}
           />
-        ) : null
-      }
-    >
+        )}
+      </div>
       {destinations.length === 0 ? (
         <ListState query={query} icon="qr" empty={t('fundAdvanced.destinations.empty')} />
       ) : (
-        <ul aria-label={t('fundAdvanced.destinations.title')} className="grid gap-3">
-          {destinations.map((destination) => (
+        <ul aria-label={t('fundAdvanced.destinations.title')} className={styles.accs}>
+          {destinations.map((destination, index) => (
             <DestinationRow
               key={destination.id}
               tripId={tripId}
               destination={destination}
+              index={index}
               bankNames={bankNames}
               banks={banks.data ?? []}
               banksLoading={banks.isPending}
@@ -386,7 +394,7 @@ export function DestinationPanel({
           ))}
         </ul>
       )}
-    </Panel>
+    </section>
   );
 }
 

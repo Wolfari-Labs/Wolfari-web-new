@@ -95,8 +95,8 @@ describe('trip workspace shell', () => {
     expect(screen.queryByRole('navigation', { name: 'Menu chính' })).not.toBeInTheDocument();
 
     const nav = screen.getByRole('navigation', { name: 'Mọi thứ trong chuyến đi' });
-    expect(within(nav).getByText('Lên kế hoạch')).toBeInTheDocument();
-    expect(within(nav).getByText('Cùng nhau')).toBeInTheDocument();
+    expect(within(nav).getByRole('list', { name: 'Lên kế hoạch' })).toBeInTheDocument();
+    expect(within(nav).getByRole('list', { name: 'Cùng nhau' })).toBeInTheDocument();
     // Holder of trip 1: a transfer to confirm and an expense to approve.
     expect(
       await within(nav).findByRole('link', { name: /Quỹ chung.*2 việc cần bạn xử lý/ }),
@@ -106,21 +106,19 @@ describe('trip workspace shell', () => {
       await within(nav).findByRole('link', { name: /Thành viên.*2 việc cần bạn xử lý/ }),
     ).toBeInTheDocument();
 
-    // Back to the trip list from the header, where the sidebar's logo is out of sight.
+    // Back to the trip list from the trip's name, on phones too, where the logo is out of sight.
     const header = screen.getByRole('banner');
-    expect(within(header).getByRole('link', { name: 'Tất cả chuyến đi' })).toHaveAttribute(
-      'href',
-      '/app',
-    );
+    await user.click(within(header).getByRole('button', { name: /Chuyển sang chuyến khác/ }));
+    expect(await screen.findByRole('menuitem', { name: 'Tất cả chuyến đi' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
     // The Owner changes the trip's dates (and so its days) straight from the dates beside its name.
     await user.click(within(header).getByRole('button', { name: /Đổi ngày đi/ }));
     expect(await screen.findByRole('dialog', { name: 'Cài đặt chuyến đi' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
-    // The overview shows the dates itself, so the header does not repeat them there.
+    // They stay there on the overview, whose photo only says how long is left.
     await user.click(within(nav).getByRole('link', { name: 'Tổng quan' }));
-    await waitFor(() =>
-      expect(within(header).queryByRole('button', { name: /Đổi ngày đi/ })).toBeNull(),
-    );
+    await screen.findByRole('region', { name: 'Cần xử lý' });
+    expect(within(header).getByRole('button', { name: /Đổi ngày đi/ })).toBeInTheDocument();
 
     // The sidebar folds from its own toggle, next to the logo.
     await user.click(within(nav).getByRole('button', { name: 'Thu gọn' }));
@@ -137,7 +135,7 @@ describe('trip workspace shell', () => {
     localStorage.setItem('wolfari.workspace.collapsed', '0');
     const user = renderAt(`/app/trips/${first!.id}/crew`);
     const nav = await screen.findByRole('navigation', { name: 'Mọi thứ trong chuyến đi' });
-    await within(nav).findByRole('button', { name: 'Cài đặt chuyến đi' });
+    await screen.findByRole('heading', { level: 1 });
     const crew = within(nav).getByRole('link', { name: /Thành viên/ });
     const links = Array.from(nav.children).find((child) => child.contains(crew))!;
     Object.defineProperties(links, {
