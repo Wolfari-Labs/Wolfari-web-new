@@ -16,7 +16,7 @@ import { forgetBrowserPush } from '@/features/account/browser-push';
 import { LoadingState } from '@/components/ui/states';
 import type { Profile, RegisterInput } from './auth-repository';
 import type { GoogleInput, ReauthProof } from './google-oauth';
-import { authPath } from './auth-links';
+import { authPath, withoutTrip } from './auth-links';
 
 type Status = 'loading' | 'anonymous' | 'authenticated';
 interface SessionValue {
@@ -163,12 +163,16 @@ export function useSession(): SessionValue {
 
 /** Sends signed-out visitors to the login page and brings them back afterwards. */
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { status } = useSession();
+  const { status, expired } = useSession();
   const location = useLocation();
+  const [entered, setEntered] = useState(false);
+  if (status === 'authenticated' && !entered) setEntered(true);
   if (status === 'loading') return <LoadingState className="min-h-[50dvh]" />;
   if (status === 'anonymous') {
     const next = location.pathname + location.search;
-    return <Navigate to={authPath('login', next)} replace />;
+    // Whoever logs in after someone signed out here may be another person.
+    const signedOut = entered && !expired;
+    return <Navigate to={authPath('login', signedOut ? withoutTrip(next) : next)} replace />;
   }
   return children;
 }
