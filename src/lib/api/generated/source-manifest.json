@@ -61,8 +61,8 @@
   },
   "finance-refunds": {
     "source": "Wolfari-backend/docs/api/finance-refunds.openapi.json",
-    "sha256": "895135fb2611613c11e64584d7b2476f8cfe1bddde8ea942be5c18ed5a60cdcc",
-    "ref_label": "2e056314cb87d9be3c079179408cb0956e97c87d"
+    "sha256": "1fb2b8c1e139d96e3cfc3971f117d12b340db98627a479afa58d156862bebdb8",
+    "ref_label": "working-tree-6d3ff7f55f763606"
   },
   "identity": {
     "source": "Wolfari-backend/docs/api/identity.openapi.yaml",
@@ -146,7 +146,7 @@
   },
   "trip-member-lifecycle": {
     "source": "Wolfari-backend/docs/api/trip-member-lifecycle.openapi.json",
-    "sha256": "50afedb5d10220c4c98960ab0b10d99443eca0b8d79c826b1f632654f37b2fe8",
-    "ref_label": "working-tree-5f9283a2c67fa126"
+    "sha256": "ccdf19b21737abbf82fe275cddb3b7600b00e3ca26c6b90f10051a2569cd8da8",
+    "ref_label": "working-tree-6d3ff7f55f763606"
   }
 }

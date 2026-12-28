@@ -1,6 +1,7 @@
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api/client';
+import type { RefundAction } from './advanced-repository';
 import { createMockFundRepository, createMockFundWorld } from './fund-repository.mock';
 import {
   BAO_AN,
@@ -590,5 +591,216 @@ describe('fund page: evidence and approval', () => {
       undefined,
       { paidAt: '2026-11-26T01:15:00.000Z', method: 'CASH' },
     );
+  });
+});
+
+describe('fund page: a task button always leads somewhere', () => {
+  it('opens the new account form, also from the tab it is on', async () => {
+    const world = people();
+    const mine = createMockFundRepository(ME, world);
+    const hers = createMockFundRepository(HA, world);
+    await mine.createHandover(await fundOf(mine, 0), HA);
+    await step(hers, 0, 'accept');
+    await step(mine, 0, 'confirm');
+    await step(hers, 0, 'confirm');
+    const { user } = openFund(0, { search: '?tab=manage', fund: mine });
+    const go = await screen.findByRole('button', { name: 'Thêm tài khoản của thủ quỹ' });
+    await user.click(go);
+    const form = await dialog('Thêm tài khoản nhận tiền');
+    // The account the group is missing is the default one.
+    expect(form.getByRole('checkbox')).toBeChecked();
+    await user.type(form.getByLabelText('Số tài khoản'), '123');
+    await user.click(form.getByRole('button', { name: 'Đóng' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // And again, starting afresh.
+    await user.click(go);
+    expect((await dialog()).getByLabelText('Số tài khoản')).toHaveValue('');
+    await user.click((await dialog()).getByRole('button', { name: 'Đóng' }));
+
+    await user.click(screen.getByRole('tab', { name: 'Đóng góp' }));
+    await user.click(await screen.findByRole('button', { name: 'Thêm tài khoản của thủ quỹ' }));
+    expect(await dialog('Thêm tài khoản nhận tiền')).toBeTruthy();
+    expect(window.location.search).toBe('?tab=manage');
+  });
+
+  it('takes the reader to the hand-over on the open tab', async () => {
+    const world = people();
+    const mine = createMockFundRepository(ME, world);
+    const { user } = openFund(3, { search: '?tab=manage', fund: mine });
+    await user.click(await screen.findByRole('button', { name: 'Trả lời đề cử' }));
+    expect(screen.getByRole('region', { name: 'Bàn giao thủ quỹ' })).toHaveFocus();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('takes the Holder to the transfer that waits', async () => {
+    const mine = createMockFundRepository(ME, people());
+    const { user } = openFund(0, { search: '?tab=contributions', fund: mine });
+    await user.click(await screen.findByRole('button', { name: 'Xem khoản chờ xác nhận' }));
+    const row = document.activeElement as HTMLElement;
+    expect(within(row).getByRole('button', { name: 'Đã nhận' })).toBeVisible();
+  });
+});
+
+describe('fund page: refunds after the Holder changed, and reversals', () => {
+  type Repo = ReturnType<typeof createMockFundRepository>;
+  const refundOf = async (repo: Repo, index = 3) =>
+    (await repo.refunds((await fundOf(repo, index)).id))[0]!;
+  const act = async (repo: Repo, action: RefundAction, reason?: string) =>
+    repo.refundAction(await fundOf(repo, 3), await refundOf(repo), action, { reason });
+
+  it('lets only the new Holder cancel a refund the former one kept, once the money is back', async () => {
+    const world = people();
+    const mine = createMockFundRepository(ME, world);
+    const bao = createMockFundRepository(GIA_BAO, world);
+    await handOver(world, 3, LINH, GIA_BAO);
+    await act(mine, 'confirm-nonreceipt', 'Chưa thấy tiền');
+    const balance = (await fundOf(mine, 3)).current_balance;
+
+    // You own the trip and were to get the money: you see who is awaited, and cannot cancel.
+    openFund(3, { search: '?tab=refunds', fund: mine });
+    expect(
+      await screen.findByText(/^Đang chờ Gia Bảo nhận lại 300\.000\s₫ từ Khánh Linh\.$/),
+    ).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Huỷ khoản hoàn|Đã nhận lại tiền/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Đã nhận tiền' })).toBeVisible();
+    await expect(act(mine, 'cancel', 'Thôi')).rejects.toMatchObject({
+      details: { reason: 'PREVIOUS_HOLDER_CONFIRMATION_REQUIRED' },
+    });
+    cleanup();
+
+    const { user } = openFund(3, { userId: GIA_BAO, fund: bao });
+    const todo = within(await screen.findByRole('region', { name: 'Việc cần bạn làm' }));
+    expect(await todo.findByText('Nhận lại tiền hoàn từ thủ quỹ cũ')).toBeVisible();
+    await user.click(todo.getByRole('button', { name: 'Xem khoản cần nhận lại' }));
+    await waitFor(() => expect(document.activeElement?.tagName).toBe('LI'));
+    const row = within(document.activeElement as HTMLElement);
+    await user.click(row.getByRole('button', { name: 'Đã nhận lại tiền' }));
+    const form = await dialog('Xác nhận đã nhận lại tiền');
+    expect(
+      form.getByText(/Khánh Linh báo đã hoàn 300\.000\s₫ cho Bạn Đồng Hành nhưng/),
+    ).toBeVisible();
+    const confirm = form.getByRole('button', { name: 'Đã nhận lại tiền' });
+    await user.type(form.getByLabelText('Lý do'), 'Linh đã đưa lại');
+    expect(confirm).toBeDisabled();
+    await user.click(form.getByRole('checkbox'));
+    expect(confirm).toBeEnabled();
+
+    // The refund changes under the open dialog: the tick no longer counts.
+    const store = world.stores.get(tripAt(3).id)!;
+    store.refunds[0]!.version++;
+    store.fund = { ...store.fund, finance_version: store.fund.finance_version + 1 };
+    await comeBack();
+    expect(await form.findByText(/Khoản hoàn vừa thay đổi/)).toBeVisible();
+    expect(confirm).toBeDisabled();
+    await user.click(form.getByRole('checkbox'));
+    await user.click(confirm);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect((await refundOf(bao)).status).toBe('CANCELLED');
+    expect(await fundOf(bao, 3)).toMatchObject({ current_balance: balance, reserved_refund: '0' });
+    await waitFor(() => expect(screen.queryByText('Nhận lại tiền hoàn từ thủ quỹ cũ')).toBeNull());
+  });
+
+  it('does not ask the new Holder to hand on money the former one kept', async () => {
+    const world = people();
+    const mine = createMockFundRepository(ME, world);
+    await handOver(world, 3, LINH, GIA_BAO);
+    await act(mine, 'confirm-nonreceipt', 'Chưa thấy tiền');
+    await mine.createHandover(await fundOf(mine, 3), ME);
+    await step(mine, 3, 'accept');
+    openFund(3, { search: '?tab=manage', fund: mine });
+    expect(await screen.findByLabelText('Bản chốt khi nhận bàn giao')).toHaveTextContent(
+      /Tiền cần bàn giao\s*2\.950\.000/,
+    );
+    expect(
+      screen.getByText(/Đã trừ 300\.000\s₫ thủ quỹ báo đã hoàn, kể cả thủ quỹ cũ/),
+    ).toBeVisible();
+  });
+
+  it('lets the recipient refuse a reversal: the refund stands and the history says why', async () => {
+    const world = people();
+    const mine = createMockFundRepository(ME, world);
+    const linh = createMockFundRepository(LINH, world);
+    await act(mine, 'confirm-received');
+    await act(linh, 'request-reversal', 'Hoàn nhầm người');
+    const before = await fundOf(mine, 3);
+    const entries = (await mine.ledger(before.id)).length;
+
+    const { user } = openFund(3, { fund: mine });
+    const todo = within(await screen.findByRole('region', { name: 'Việc cần bạn làm' }));
+    expect(await todo.findByText('Trả lời yêu cầu đảo khoản hoàn')).toBeVisible();
+    await user.click(todo.getByRole('button', { name: 'Xem khoản hoàn' }));
+    await waitFor(() => expect(document.activeElement?.tagName).toBe('LI'));
+    const row = within(document.activeElement as HTMLElement);
+    expect(row.getByRole('button', { name: 'Đồng ý đảo' })).toBeVisible();
+    await user.click(row.getByRole('button', { name: 'Không đồng ý đảo' }));
+    const form = await dialog('Không đồng ý đảo');
+    expect(form.getByText('Khoản hoàn giữ nguyên là đã nhận. Số dư quỹ không đổi.')).toBeVisible();
+    await user.type(form.getByLabelText('Lý do'), 'Tôi đã nhận đúng');
+    await user.click(form.getByRole('button', { name: 'Không đồng ý đảo' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await refundOf(mine)).toMatchObject({
+      status: 'CONFIRMED',
+      reversal_requested_at: null,
+      reversal_reason: null,
+    });
+    expect((await fundOf(mine, 3)).current_balance).toBe(before.current_balance);
+    expect(await mine.ledger(before.id)).toHaveLength(entries);
+    cleanup();
+
+    openFund(3, { search: '?tab=history', fund: mine });
+    expect(await screen.findByText('Huỷ yêu cầu đảo khoản hoàn')).toBeVisible();
+    expect(screen.getByText(/Tôi đã nhận đúng/)).toBeVisible();
+  });
+
+  it('lets the Holder withdraw a reversal even after consent, and nobody else', async () => {
+    const world = people();
+    const mine = createMockFundRepository(ME, world);
+    const linh = createMockFundRepository(LINH, world);
+    await act(mine, 'confirm-received');
+    await act(linh, 'request-reversal', 'Hoàn nhầm');
+    await act(mine, 'consent-reversal');
+    await expect(
+      act(createMockFundRepository(GIA_BAO, world), 'cancel-reversal', 'Thôi'),
+    ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    const { user } = openFund(3, { search: '?tab=refunds', userId: LINH, fund: linh });
+    await user.click(await screen.findByRole('button', { name: 'Rút yêu cầu đảo' }));
+    const form = await dialog('Rút yêu cầu đảo');
+    await user.type(form.getByLabelText('Lý do'), 'Không cần nữa');
+    await user.click(form.getByRole('button', { name: 'Rút yêu cầu đảo' }));
+    expect(await screen.findByRole('button', { name: 'Đề nghị đảo' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Đảo khoản hoàn' })).toBeNull();
+  });
+
+  it('asks the recipient to look again when another request replaced the open one', async () => {
+    const world = people();
+    const mine = createMockFundRepository(ME, world);
+    const linh = createMockFundRepository(LINH, world);
+    await act(mine, 'confirm-received');
+    await act(linh, 'request-reversal', 'Hoàn nhầm');
+    const { user } = openFund(3, { search: '?tab=refunds', fund: mine });
+    await user.click(await screen.findByRole('button', { name: 'Đồng ý đảo' }));
+    const form = await dialog('Đồng ý đảo khoản hoàn');
+    await act(linh, 'cancel-reversal', 'Ghi sai lý do');
+    await act(linh, 'request-reversal', 'Trả thừa một vé');
+    await comeBack();
+    expect(await form.findByText(/Số liệu vừa thay đổi/)).toBeVisible();
+    expect(form.getByText(/Trả thừa một vé/)).toBeVisible();
+    expect(form.getByRole('button', { name: 'Đồng ý đảo' })).toBeDisabled();
+  });
+
+  it('calls it withdrawing for a Holder who is the recipient too', async () => {
+    const world = people();
+    const mine = createMockFundRepository(ME, world);
+    const store = world.stores.get(tripAt(0).id)!;
+    store.refunds = store.refunds.map((refund) => ({
+      ...refund,
+      status: 'CONFIRMED',
+      member_user_id: ME,
+      reversal_requested_at: '2026-11-20T02:00:00.000Z',
+      reversal_reason: 'Hoàn nhầm',
+    }));
+    openFund(0, { search: '?tab=refunds', fund: mine });
+    expect(await screen.findByRole('button', { name: 'Rút yêu cầu đảo' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Không đồng ý đảo' })).toBeNull();
   });
 });

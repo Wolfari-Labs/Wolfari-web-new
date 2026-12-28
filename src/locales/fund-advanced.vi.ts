@@ -146,6 +146,16 @@ export const fundAdvancedVi = {
       body: '{{total}} khoản được báo đã chuyển đang chờ bạn đối chiếu.',
       go: 'Xem khoản chờ xác nhận',
     },
+    takeBack: {
+      title: 'Nhận lại tiền hoàn từ thủ quỹ cũ',
+      body: '{{payer}} báo đã hoàn {{amount}} cho {{name}} nhưng người nhận chưa nhận được.',
+      go: 'Xem khoản cần nhận lại',
+    },
+    answerReversal: {
+      title: 'Trả lời yêu cầu đảo khoản hoàn',
+      body: 'Thủ quỹ đề nghị đảo khoản hoàn {{amount}} của bạn. Lý do: {{reason}}',
+      go: 'Xem khoản hoàn',
+    },
     closure: {
       title: 'Xác nhận bản chốt quỹ',
       body: 'Xem số liệu cuối cùng rồi xác nhận để quỹ được đóng.',
@@ -325,6 +335,9 @@ export const fundAdvancedVi = {
     },
     verifier: 'Người kiểm chứng: {{name}}',
     nonreceipt: 'Người nhận báo chưa nhận được tiền. Chủ chuyến đi có thể huỷ khoản hoàn này.',
+    takeBack:
+      'Người nhận báo chưa nhận được tiền. Khi {{payer}} đã đưa lại cho bạn đủ {{amount}}, hãy bấm “Đã nhận lại tiền”.',
+    waitTakeBack: 'Đang chờ {{holder}} nhận lại {{amount}} từ {{payer}}.',
     reversalRequested: 'Thủ quỹ đề nghị đảo khoản hoàn: {{reason}}',
     reversalConsented: 'Người nhận đã đồng ý đảo: {{reason}}',
     actions: {
@@ -360,6 +373,14 @@ export const fundAdvancedVi = {
         body: 'Số tiền đang giữ sẽ được trả lại cho quỹ. Việc này không hoàn tác tiền đã chuyển bên ngoài.',
         done: 'Đã huỷ khoản hoàn.',
       },
+      takeBack: {
+        label: 'Đã nhận lại tiền',
+        title: 'Xác nhận đã nhận lại tiền',
+        body: '{{payer}} báo đã hoàn {{amount}} cho {{name}} nhưng {{name}} chưa nhận được. Chỉ xác nhận khi {{payer}} đã đưa lại cho bạn đủ khoản này. Khoản hoàn sẽ được huỷ, tiền ở lại quỹ.',
+        verified: 'Tôi đã nhận đủ khoản tiền này từ {{payer}}.',
+        verifyAgain: 'Khoản hoàn vừa thay đổi nên bạn cần kiểm tra và tích lại.',
+        done: 'Đã huỷ khoản hoàn, tiền ở lại quỹ.',
+      },
       requestReversal: {
         label: 'Đề nghị đảo',
         title: 'Đề nghị đảo khoản hoàn',
@@ -371,6 +392,12 @@ export const fundAdvancedVi = {
         title: 'Đồng ý đảo khoản hoàn',
         body: 'Thủ quỹ sẽ cộng lại {{amount}} vào quỹ. Lý do: {{reason}}',
         done: 'Đã đồng ý đảo khoản hoàn.',
+      },
+      cancelReversal: {
+        refuse: 'Không đồng ý đảo',
+        withdraw: 'Rút yêu cầu đảo',
+        body: 'Khoản hoàn giữ nguyên là đã nhận. Số dư quỹ không đổi.',
+        done: 'Đã huỷ yêu cầu đảo, khoản hoàn giữ nguyên.',
       },
       reverse: {
         label: 'Đảo khoản hoàn',
@@ -523,7 +550,12 @@ export const fundAdvancedVi = {
       confirmAccount: 'Xác nhận tài khoản nhận tiền để bắt đầu thu quỹ.',
       pickDefault:
         'Chưa có tài khoản mặc định. Chọn một tài khoản đã xác nhận làm mặc định để tạo đợt thu.',
-      open: 'Mở thông tin nhận tiền',
+      go: {
+        addOwnAccount: 'Thêm tài khoản của bạn',
+        addHolderAccount: 'Thêm tài khoản của thủ quỹ',
+        confirmAccount: 'Xem tài khoản cần xác nhận',
+        pickDefault: 'Chọn tài khoản mặc định',
+      },
     },
   },
   handover: {
@@ -534,7 +566,7 @@ export const fundAdvancedVi = {
     cancelReason: 'Lý do: {{reason}}',
     cash: 'Tiền cần bàn giao',
     whyRefunds:
-      'Đã trừ {{amount}} thủ quỹ báo đã hoàn cho thành viên nhưng người nhận chưa xác nhận.',
+      'Đã trừ {{amount}} thủ quỹ báo đã hoàn, kể cả thủ quỹ cũ, nhưng người nhận chưa xác nhận đã nhận.',
     whyTransfers:
       'Chưa gồm {{amount}} thành viên báo đã chuyển. Khoản này xử lý riêng bằng nút “Đã nhận” sau khi bàn giao.',
     title: 'Bàn giao thủ quỹ',

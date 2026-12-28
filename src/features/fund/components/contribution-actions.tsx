@@ -11,7 +11,7 @@ import { Field } from '@/components/ui/input';
 import { formatVnd } from '@/lib/format';
 import { reportTransfer, type People } from '../fund-helpers';
 import type { Contribution } from '../fund-repository';
-import { ActionButton, ActionDialog } from './advanced-shared';
+import { ActionButton, ActionDialog, Attest } from './advanced-shared';
 import { MoneyInput } from './fund-dialogs';
 import { ReceiptPicker } from './receipts';
 
@@ -33,7 +33,6 @@ export function PreviousHolderConfirmation({
   onFail,
 }: Props & { onStart?: () => void; onFail?: () => void }) {
   const { t, i18n } = useTranslation();
-  // The tick belongs to what was on screen: a changed payment has to be checked again.
   const about = [
     contribution.version,
     contribution.amount,
@@ -65,20 +64,13 @@ export function PreviousHolderConfirmation({
         })
       }
     >
-      <label className="flex items-start gap-3 rounded-2xl bg-surface-muted p-3 text-sm">
-        <input
-          type="checkbox"
-          checked={verified}
-          onChange={(event) => setChecked(event.target.checked ? about : null)}
-          className="mt-0.5 size-4 shrink-0 accent-primary"
-        />
-        {t('fundAdvanced.contribution.verified')}
-      </label>
-      {available && checked !== null && !verified && (
-        <p role="alert" className="text-sm font-semibold text-warning">
-          {t('fundAdvanced.contribution.verifyAgain')}
-        </p>
-      )}
+      <Attest
+        about={about}
+        ticked={checked}
+        onTick={setChecked}
+        label={t('fundAdvanced.contribution.verified')}
+        again={available && t('fundAdvanced.contribution.verifyAgain')}
+      />
     </ActionButton>
   );
 }

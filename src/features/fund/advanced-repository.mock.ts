@@ -50,6 +50,8 @@ export interface MockStore {
   issued: Map<string, number>;
   /** Who reported a hand-over confirmation as wrong, for the history. */
   disputes: { handoverId: string; actor: string; reason: string; at: string }[];
+  /** Who refused or withdrew a refund reversal; the refund itself forgets the request. */
+  droppedReversals: { refundId: string; actor: string; reason: string; at: string }[];
   /** Who paid a refund: the Holder who reported it. */
   payers: Map<string, string>;
 }
@@ -318,7 +320,10 @@ export function createMockAdvanced(ctx: MockContext): AdvancedFundRepository {
       items.reduce((amount, item) => amount + BigInt(item.amount), 0n);
     const refunded = total(
       store.refunds.filter(
-        (item) => item.status === 'HOLDER_REPORTED' && !item.nonreceipt_confirmed_at,
+        // A former Holder kept what the recipient did not get, so it is not in the jar either.
+        (item) =>
+          item.status === 'HOLDER_REPORTED' &&
+          (!item.nonreceipt_confirmed_at || keptByFormer(store, item)),
       ),
     );
     return {
@@ -387,6 +392,59 @@ export function createMockAdvanced(ctx: MockContext): AdvancedFundRepository {
       if (refund) return { store, refund };
     }
     throw notFound();
+  }
+  const payerOf = (store: MockStore, refund: Refund) =>
+    store.payers.get(refund.id) ?? holderOf(store);
+  /** A former Holder reported paying and nobody got it: the money never reached today's Holder. */
+  const keptByFormer = (store: MockStore, refund: Refund) =>
+    refund.status === 'HOLDER_REPORTED' &&
+    Boolean(refund.nonreceipt_confirmed_at) &&
+    payerOf(store, refund) !== holderOf(store);
+  /** Who confirms receipt, and in what capacity. */
+  function confirmation(store: MockStore, refund: Refund) {
+    const recipient = refund.member_user_id;
+    const payer = payerOf(store, refund);
+    if (recipient !== payer) return { mode: 'RECIPIENT' as const, by: recipient };
+    if (store.ownerId !== payer) return { mode: 'OWNER' as const, by: store.ownerId };
+    if (store.members.length === 1) return { mode: 'SELF_UNVERIFIED' as const, by: recipient };
+    return { mode: 'ASSIGNED_MEMBER' as const, by: refund.verifier_user_id };
+  }
+  /** What this viewer may do with a refund, by the rules `refundAction` applies. */
+  function refundActionsFor(
+    store: MockStore,
+    refund: Refund,
+  ): NonNullable<Refund['available_actions']> {
+    if (!isOpen(store)) return [];
+    const holder = actor === holderOf(store);
+    const owner = actor === store.ownerId;
+    const recipient = actor === refund.member_user_id;
+    const { status } = refund;
+    if (status === 'CONFIRMED') {
+      const asked = Boolean(refund.reversal_requested_at);
+      const agreed = Boolean(refund.reversal_consented_at);
+      return [
+        ...(holder && !asked ? (['REQUEST_REVERSAL'] as const) : []),
+        ...(recipient && asked && !agreed ? (['CONSENT_REVERSAL'] as const) : []),
+        ...((recipient || holder) && asked ? (['CANCEL_REVERSAL'] as const) : []),
+        ...(holder && agreed ? (['REVERSE'] as const) : []),
+      ];
+    }
+    if (status !== 'PENDING' && status !== 'HOLDER_REPORTED') return [];
+    const reported = status === 'HOLDER_REPORTED';
+    const verifiable =
+      owner && recipient && payerOf(store, refund) === actor && store.members.length > 1;
+    const canceller = keptByFormer(store, refund) ? holder : owner;
+    return [
+      ...(verifiable ? (['ASSIGN_VERIFIER'] as const) : []),
+      ...(holder && !reported ? (['REPORT_PAID'] as const) : []),
+      ...(reported && confirmation(store, refund).by === actor
+        ? (['CONFIRM_RECEIVED'] as const)
+        : []),
+      ...(reported && recipient && !refund.nonreceipt_confirmed_at
+        ? (['CONFIRM_NONRECEIPT'] as const)
+        : []),
+      ...(canceller && (!reported || refund.nonreceipt_confirmed_at) ? (['CANCEL'] as const) : []),
+    ];
   }
   function reserve(store: MockStore, delta: bigint) {
     const reserved = BigInt(store.fund.reserved_refund) + delta;
@@ -704,7 +762,13 @@ export function createMockAdvanced(ctx: MockContext): AdvancedFundRepository {
     },
 
     async refunds(fundId) {
-      return clone(ctx.byFund(fundId).refunds);
+      const store = ctx.byFund(fundId);
+      return clone(store.refunds).map((refund) => ({
+        ...refund,
+        payer_user_id: payerOf(store, refund),
+        previous_holder_confirmation_required: keptByFormer(store, refund),
+        available_actions: refundActionsFor(store, refund),
+      }));
     },
     async createRefund(fund, input) {
       const store = ctx.byFund(fund.id);
@@ -754,7 +818,7 @@ export function createMockAdvanced(ctx: MockContext): AdvancedFundRepository {
       const holder = holderOf(store);
       const owner = store.ownerId;
       const recipient = refund.member_user_id;
-      const payer = store.payers.get(refund.id) ?? holder;
+      const payer = payerOf(store, refund);
       const stamp = now();
       let next: Refund = { ...refund };
       switch (action) {
@@ -780,24 +844,8 @@ export function createMockAdvanced(ctx: MockContext): AdvancedFundRepository {
         }
         case 'confirm-received': {
           if (refund.status !== 'HOLDER_REPORTED') throw conflict();
-          const alone = store.members.length === 1;
-          const mode: Refund['confirmation_mode'] =
-            recipient !== payer
-              ? 'RECIPIENT'
-              : owner !== payer
-                ? 'OWNER'
-                : alone
-                  ? 'SELF_UNVERIFIED'
-                  : 'ASSIGNED_MEMBER';
-          const allowed =
-            mode === 'RECIPIENT'
-              ? recipient
-              : mode === 'OWNER'
-                ? owner
-                : mode === 'SELF_UNVERIFIED'
-                  ? recipient
-                  : refund.verifier_user_id;
-          if (actor !== allowed) {
+          const { mode, by } = confirmation(store, refund);
+          if (actor !== by) {
             if (actor === recipient || actor === owner || actor === refund.verifier_user_id)
               throw conflict();
             throw forbidden();
@@ -831,7 +879,15 @@ export function createMockAdvanced(ctx: MockContext): AdvancedFundRepository {
           next = { ...next, nonreceipt_confirmed_at: stamp };
           break;
         case 'cancel':
-          if (actor !== owner) throw forbidden();
+          if (keptByFormer(store, refund)) {
+            if (actor !== holder && actor !== owner) throw forbidden();
+            if (actor !== holder || !extra.previousHolderTransferConfirmed)
+              throw conflict('PREVIOUS_HOLDER_CONFIRMATION_REQUIRED');
+          } else {
+            if (actor !== owner) throw forbidden();
+            if (extra.previousHolderTransferConfirmed) throw conflict();
+          }
+          if (!extra.reason?.trim()) throw invalid();
           if (!(
             refund.status === 'PENDING' ||
             (refund.status === 'HOLDER_REPORTED' && refund.nonreceipt_confirmed_at)
@@ -853,6 +909,21 @@ export function createMockAdvanced(ctx: MockContext): AdvancedFundRepository {
           if (actor !== recipient) throw forbidden();
           if (!refund.reversal_requested_at || refund.reversal_consented_at) throw conflict();
           next = { ...next, reversal_consented_at: stamp };
+          break;
+        case 'cancel-reversal':
+          if (actor !== recipient && actor !== holder) throw forbidden();
+          if (refund.status !== 'CONFIRMED' || !refund.reversal_requested_at) throw conflict();
+          if (!extra.reason?.trim()) throw invalid();
+          next = {
+            ...next,
+            reversal_requested_at: null,
+            reversal_consented_at: null,
+            reversal_reason: null,
+          };
+          store.droppedReversals = [
+            { refundId: refund.id, actor, reason: extra.reason.trim(), at: stamp },
+            ...store.droppedReversals,
+          ];
           break;
         case 'reverse': {
           if (actor !== holder) throw forbidden();

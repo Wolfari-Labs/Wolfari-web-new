@@ -487,7 +487,13 @@ export function DepartureDialog({
               <div className="grid gap-2 rounded-xl bg-surface-muted p-3 text-sm">
                 {impact.blockers.map(({ kind, count }) => (
                   <p role="alert" className="text-danger" key={kind}>
-                    {t(`crew.departure.blockers.${kind}`)} {count > 1 ? `(${count})` : ''}
+                    {t(
+                      // A newer server may name a reason this version has no words for.
+                      i18n.exists(`crew.departure.blockers.${kind}`)
+                        ? `crew.departure.blockers.${kind}`
+                        : 'crew.departure.blockers.other',
+                    )}{' '}
+                    {count > 1 ? `(${count})` : ''}
                   </p>
                 ))}
                 {impact.packing_items.count > 0 && (

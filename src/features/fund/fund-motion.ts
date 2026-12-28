@@ -156,6 +156,32 @@ export class FundMotion {
     return label;
   }
 
+  /**
+   * Brings a part of the page into view, lights it up and moves the focus there. Works without
+   * motion too: whoever asked for it has to see where they were taken.
+   */
+  reveal(selector: string, focus = true) {
+    const target = this.one(selector);
+    if (!target) return;
+    target.scrollIntoView?.({ block: 'center', behavior: still() ? 'auto' : 'smooth' });
+    if (focus) {
+      // The part, not one of its buttons: the first of them may be the one that refuses.
+      target.tabIndex = -1;
+      target.style.outline = 'none';
+      target.focus({ preventScroll: true });
+    }
+    this.go(
+      target,
+      [
+        { boxShadow: '0 0 0 0 var(--sun)' },
+        { boxShadow: '0 0 0 4px var(--sun)', offset: 0.25 },
+        { boxShadow: '0 0 0 4px var(--sun)', offset: 0.7 },
+        { boxShadow: '0 0 0 0 var(--sun)' },
+      ],
+      { duration: 1600, easing: 'ease' },
+    );
+  }
+
   /* ---- Changing tabs. ---- */
 
   /** The old content steps aside, then `change` puts the new one in. */

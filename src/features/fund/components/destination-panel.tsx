@@ -113,6 +113,8 @@ function AddDestination({
   loading,
   suggestDefault,
   available,
+  open,
+  onOpenChange,
 }: {
   tripId: string;
   banks: Bank[];
@@ -120,25 +122,32 @@ function AddDestination({
   /** No usable default yet, so the new account most likely should be it. */
   suggestDefault: boolean;
   available: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
   const [value, setValue] = useState(EMPTY);
   const [isDefault, setIsDefault] = useState(suggestDefault);
+  // The task box opens this dialog as well, so it starts afresh whoever opened it.
+  const [shown, setShown] = useState(open);
+  if (shown !== open) {
+    setShown(open);
+    setValue(EMPTY);
+    setIsDefault(suggestDefault);
+  }
   return (
     <ActionButton
       tripId={tripId}
       available={available}
+      open={open}
       label={t('fundAdvanced.destinations.add')}
       title={t('fundAdvanced.destinations.addTitle')}
       description={t('fundAdvanced.destinations.addBody')}
       confirmLabel={t('fundAdvanced.destinations.save')}
       ready={validRecipient(value)}
       done={t('fundAdvanced.destinations.added')}
-      onOpenChange={() => {
-        setValue(EMPTY);
-        setIsDefault(suggestDefault);
-      }}
+      onOpenChange={onOpenChange}
       run={(repository, fund) => repository.createDestination(fund, { ...value, isDefault })}
     >
       <RecipientFields banks={banks} loading={loading} value={value} onChange={setValue} />
@@ -253,8 +262,13 @@ function DestinationRow({
     );
   }, [face, motion]);
   const number = (bank ? destination.account_number : destination.momo_phone) ?? '—';
+  // Where the task box leads: the account the Holder confirms, or one the Owner may make the default.
+  const todo =
+    open &&
+    active &&
+    ((viewer.isHolder && !confirmed) || (owner && confirmed && !destination.is_default));
   return (
-    <li>
+    <li data-part={todo ? 'account-todo' : undefined} className="rounded-[20px]">
       <div
         ref={card}
         className={cn(styles.bank, !active ? styles.off : index % 2 === 1 && styles.alt)}
@@ -348,12 +362,17 @@ export function DestinationPanel({
   destinations,
   query,
   viewer,
+  adding,
+  onAdding,
 }: {
   tripId: string;
   fund: Fund;
   destinations: Destination[];
   query: Loadable;
   viewer: Viewer;
+  /** The dialog for a new account is open. */
+  adding: boolean;
+  onAdding: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
   const open = fund.status === 'OPEN' && !viewer.archived;
@@ -361,7 +380,12 @@ export function DestinationPanel({
   const bankNames = new Map((banks.data ?? []).map((bank) => [bank.code, bank.short_name]));
   const state = receivingState(destinations);
   return (
-    <section aria-labelledby="fund-destinations" className={styles.card} data-slide="">
+    <section
+      aria-labelledby="fund-destinations"
+      className={styles.card}
+      data-slide=""
+      data-part="accounts"
+    >
       <div className={styles.sh}>
         <h3 id="fund-destinations">{t('fundAdvanced.destinations.title')}</h3>
         <AddDestination
@@ -370,6 +394,8 @@ export function DestinationPanel({
           loading={banks.isPending}
           suggestDefault={state !== 'ready'}
           available={viewer.isOwner && open}
+          open={adding}
+          onOpenChange={onAdding}
         />
       </div>
       {destinations.length === 0 ? (

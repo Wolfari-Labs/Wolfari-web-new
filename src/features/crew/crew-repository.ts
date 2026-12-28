@@ -3,7 +3,12 @@ import type { components as InvitationComponents } from '@/lib/api/generated/tri
 import type { components as TripComponents } from '@/lib/api/generated/trip-core';
 import { ApiError, apiRequest, newIdempotencyKey } from '@/lib/api/client';
 
-export type DeparturePreview = LifecycleComponents['schemas']['DeparturePreview'];
+type DeparturePreviewRow = LifecycleComponents['schemas']['DeparturePreview'];
+export type DepartureBlockerKind =
+  DeparturePreviewRow['blockers'][number]['kind'] | 'UNSETTLED_HOLDER_MONEY';
+export type DeparturePreview = Omit<DeparturePreviewRow, 'blockers'> & {
+  blockers: { kind: DepartureBlockerKind; count: number }[];
+};
 export type Invitation = InvitationComponents['schemas']['Invitation'];
 export type InvitationPreview = InvitationComponents['schemas']['Preview'];
 export type PlanPolicy = TripComponents['schemas']['PlanPolicy'];
