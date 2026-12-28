@@ -375,7 +375,7 @@ function AgendaRow({ trip, last }: { trip: Trip; last: boolean }) {
           aria-hidden="true"
           className="relative z-[1] w-[52px] shrink-0 overflow-hidden rounded-[14px] border border-border bg-surface text-center"
         >
-          <span className="block bg-[#1BA6A8] py-0.5 text-[11px] font-extrabold text-white">
+          <span className="block bg-[#0f7c80] py-0.5 text-[11px] font-extrabold text-white">
             {month}
           </span>
           <span className="block pt-0.5 pb-1 text-xl font-extrabold text-ink tabular-nums">
