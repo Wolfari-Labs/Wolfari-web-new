@@ -72,7 +72,7 @@ async function mount(showDraft = false) {
             recoveryKey={key}
             timeZone="Asia/Ho_Chi_Minh"
             expenses={[draft]}
-            people={{ me: 'member', name: () => 'Member' }}
+            people={{ me: 'member', whom: () => 'x', name: () => 'Member' }}
             isHolder={false}
             isOwner={false}
           />

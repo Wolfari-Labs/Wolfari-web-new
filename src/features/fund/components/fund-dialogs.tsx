@@ -26,7 +26,7 @@ import { BudgetPreview, type Outlook } from './budget-preview';
 import { Money } from './fund-shared';
 import styles from './fund.module.css';
 import type { Destination } from '../fund-repository';
-import { fundError, receiptError } from '../fund-helpers';
+import { fundError, receiptError, useDialogFailure } from '../fund-helpers';
 import {
   expenseAttempt,
   expenseTime,
@@ -124,6 +124,7 @@ export function ExpenseDialog({
   timeZone,
   trigger,
   outlook,
+  blocked,
   onSaved,
 }: {
   ref?: Ref<ExpenseDialogHandle>;
@@ -135,6 +136,8 @@ export function ExpenseDialog({
   trigger: ReactNode;
   /** The Fund's figures, to show what the amount being typed does to them. */
   outlook?: Outlook;
+  /** Why nothing new can be added now, said in the dialog when that starts while it is open. */
+  blocked?: string | null;
   onSaved?: () => void;
 }) {
   const { t } = useTranslation();
@@ -454,7 +457,13 @@ export function ExpenseDialog({
                 {error}
               </p>
             )}
-            <Button type="submit" loading={create.isPending}>
+            {blocked && !retry && !create.isPending && (
+              <p role="status" className="rounded-xl bg-warning-soft px-3 py-2 text-sm">
+                {blocked}
+              </p>
+            )}
+            {/* Repeating an uncertain attempt only asks for its result, so it stays allowed. */}
+            <Button type="submit" loading={create.isPending} disabled={Boolean(blocked) && !retry}>
               {t(retry ? 'common.retry' : 'fund.expenseForm.save')}
             </Button>
           </form>
@@ -470,6 +479,7 @@ export function RequestDialog({
   members,
   destinations,
   allowed,
+  blocked,
   trigger,
 }: {
   tripId: string;
@@ -477,6 +487,8 @@ export function RequestDialog({
   members: Membership[];
   destinations: Destination[];
   allowed: boolean;
+  /** Why not, for those who may create one but cannot now. */
+  blocked: string | null;
   trigger: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -489,7 +501,7 @@ export function RequestDialog({
   const [destinationId, setDestinationId] = useState('');
   const selected = members.filter((member) => picked.has(member.user_id));
   const validDestination = destinations.some((row) => row.id === destinationId);
-  const [error, setError] = useState<string | null>(null);
+  const { error, fail, clear, isVisible } = useDialogFailure(open);
   const create = useFundWrite(tripId, (repo, fund) =>
     repo.createRequest(fund, {
       title,
@@ -500,7 +512,7 @@ export function RequestDialog({
     }),
   );
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     if (
       !allowed ||
@@ -510,26 +522,26 @@ export function RequestDialog({
       amount === '0' ||
       selected.length === 0
     ) {
-      setError(t('fund.requestForm.invalid'));
+      fail(t('fund.requestForm.invalid'));
       return;
     }
-    create.mutate(undefined, {
-      onSuccess: () => {
-        toast({ title: t('fund.requestForm.created'), tone: 'success' });
-        setOpen(false);
-        setTitle('');
-        setAmount('');
-        setNote('');
-        setDue('');
-        setError(null);
-      },
-      onError: (failure) => setError(t(fundError(failure))),
-    });
+    clear();
+    try {
+      await create.mutateAsync(undefined);
+      toast({ title: t('fund.requestForm.created'), tone: 'success' });
+      if (isVisible()) setOpen(false);
+      setTitle('');
+      setAmount('');
+      setNote('');
+      setDue('');
+    } catch (failure) {
+      fail(t(fundError(failure)));
+    }
   }
 
   return (
     <Dialog
-      open={open && allowed}
+      open={open}
       onOpenChange={(next) => {
         if (next) {
           setPicked(new Set(members.map((member) => member.user_id)));
@@ -544,7 +556,7 @@ export function RequestDialog({
         title={t('fund.requestForm.title')}
         description={t('fund.requestForm.description')}
       >
-        <form onSubmit={submit} className="grid gap-4" noValidate>
+        <form onSubmit={(event) => void submit(event)} className="grid gap-4" noValidate>
           <Field label={t('fund.requestForm.name')}>
             {(control) => (
               <Input
@@ -649,6 +661,11 @@ export function RequestDialog({
           {error && (
             <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
               {error}
+            </p>
+          )}
+          {!allowed && !create.isPending && (
+            <p role="status" className="rounded-xl bg-warning-soft px-3 py-2 text-sm">
+              {blocked ?? t('fundAdvanced.common.gone')}
             </p>
           )}
           <Button type="submit" loading={create.isPending} disabled={!allowed || !validDestination}>

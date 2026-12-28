@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 import { NOTE_MAX_LENGTH, type FinancialNote, type NoteInput } from '../advanced-repository';
 import { fundError, useFailureToast, useWho, type People } from '../fund-helpers';
 import { useFundMotion } from '../fund-motion';
-import { useFundWrite, useNotes } from '../queries';
+import { failedToLoad, useFundWrite, useNotes } from '../queries';
 import { MoneyInput } from './fund-dialogs';
 import { Money } from './fund-shared';
 import styles from './fund.module.css';
@@ -182,15 +182,15 @@ function Memo({
     );
     motion.later(370, () => {
       setGone(true);
-      remove.mutate(undefined, {
-        onSuccess: () => toast({ title: t('fundAdvanced.notes.done.delete'), tone: 'success' }),
-        onError: (error) => {
+      void remove.mutateAsync(undefined).then(
+        () => toast({ title: t('fundAdvanced.notes.done.delete'), tone: 'success' }),
+        (error: unknown) => {
           // Not deleted after all: the paper is put back.
           paper.current?.getAnimations?.().forEach((animation) => animation.cancel());
           setGone(false);
           failed(error);
         },
-      });
+      );
     });
   };
   return (
@@ -287,7 +287,7 @@ export function NoteList({
           onClose={() => setEditing(null)}
         />
       )}
-      {notes.isError ? (
+      {failedToLoad(notes) ? (
         <ErrorState error={notes.error} onRetry={() => void notes.refetch()} />
       ) : notes.isPending ? (
         <Skeleton className="mt-2 h-20 rounded-[20px]" />

@@ -60,7 +60,7 @@ export function HistoryList({
   const [group, setGroup] = useState<HistoryGroup | 'all'>('all');
   const motion = useFundMotion();
   const log = useRef<HTMLElement>(null);
-  const loaded = history.isSuccess;
+  const loaded = history.data !== undefined;
   useLayoutEffect(() => {
     if (loaded) motion.thread(log.current);
   }, [loaded, group, motion]);
@@ -73,7 +73,7 @@ export function HistoryList({
         ))}
       </div>
     );
-  if (history.isError)
+  if (!history.data)
     return <ErrorState error={history.error} onRetry={() => void history.refetch()} />;
 
   const entries = history.data.pages.flatMap((page) => page.items);

@@ -5,7 +5,9 @@ import { App } from '@/app/app';
 import { createMockAuthRepository } from '@/features/auth/auth-repository.mock';
 import { createMockPlanRepository } from '@/features/plan/plan-repository.mock';
 import { createMockTripsRepository, MOCK_TRIPS } from '@/features/trips/trips-repository.mock';
-import { createMockFundRepository } from './fund-repository.mock';
+import { createMockFundRepository, createMockFundWorld } from './fund-repository.mock';
+import { GIA_BAO, handOver, LINH } from './fund-test-kit';
+import { MOCK_USER } from '@/features/auth/auth-repository.mock';
 import { createMockAccountRepository } from '@/features/account/account-repository.mock';
 import { createMockWeatherRepository } from '@/features/weather/weather-repository.mock';
 import { createMockCrewRepository } from '@/features/crew/crew-repository.mock';
@@ -70,7 +72,11 @@ describe('group fund page', () => {
   });
 
   it('hides invalid QR and unavailable reports, and requires a reason to reissue', async () => {
-    const fund = createMockFundRepository();
+    const world = createMockFundWorld({ autoConfirm: false });
+    // The Fund went to Gia Bảo and back, so the old code is dead for everyone.
+    await handOver(world, 3, LINH, GIA_BAO);
+    await handOver(world, 3, GIA_BAO, LINH);
+    const fund = createMockFundRepository(MOCK_USER.id, world);
     const read = fund.requests;
     fund.requests = async (id) => {
       const requests = await read(id);
@@ -84,12 +90,12 @@ describe('group fund page', () => {
     };
     const write = vi.spyOn(fund, 'contributionAction');
     const user = renderFund(3, '?tab=contributions', fund);
-    expect(await screen.findByText(/Thủ quỹ đã thay đổi/)).toBeVisible();
+    expect(await screen.findByText(/Thủ quỹ đã đổi\. Đừng chuyển theo mã cũ/)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Thanh toán' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Tôi đã chuyển' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Cấp lại khoản góp' }));
+    await user.click(screen.getByRole('button', { name: 'Cấp mã mới' }));
     const dialog = within(await screen.findByRole('dialog'));
-    const submit = dialog.getByRole('button', { name: 'Cấp lại khoản góp' });
+    const submit = dialog.getByRole('button', { name: 'Cấp mã mới' });
     expect(submit).toBeDisabled();
     await user.type(dialog.getByLabelText('Lý do'), 'Đổi thủ quỹ');
     await user.click(submit);
@@ -97,8 +103,8 @@ describe('group fund page', () => {
       action: 'reissue',
       reason: 'Đổi thủ quỹ',
     });
-    expect(await screen.findByText('Khoản góp mới thay cho khoản đã huỷ')).toBeVisible();
-    expect(screen.getByText('Đã thay bằng khoản góp mới')).toBeVisible();
+    expect(await screen.findByText('Mã mới thay cho mã cũ đã huỷ')).toBeVisible();
+    expect(screen.getByText('Đã thay bằng mã mới')).toBeVisible();
   });
 
   it('obeys empty viewer actions and explains why an expense cannot be confirmed', async () => {
@@ -158,6 +164,9 @@ describe('group fund page', () => {
       'li',
     ) as HTMLElement;
     await user.click(within(again).getByRole('button', { name: 'Duyệt chi' }));
+    const approve = within(await screen.findByRole('dialog', { name: /^Duyệt “Vé cáp treo/ }));
+    expect(approve.getByText('Sau khi duyệt còn').parentElement).toHaveTextContent(/1\.600\.000/);
+    await user.click(approve.getByRole('button', { name: 'Duyệt chi' }));
     expect(await within(card).findByText(vnd('1.600.000'))).toBeInTheDocument();
     // The row moved to the paid group and is still the same row.
     const rows = within(again.closest('ul') as HTMLElement).getAllByRole('listitem');

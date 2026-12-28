@@ -22,9 +22,11 @@ import { useTrip, useTripMembers } from '@/features/trips/queries';
 import { formatVnd } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Viewer } from '../advanced-model';
+import { WhyNot } from '../components/advanced-shared';
+import { BulkReissue } from '../components/bulk-reissue';
 import { ClosurePanel, type ClosureTarget } from '../components/closure-panel';
 import { ContributionList } from '../components/contribution-list';
-import { DestinationPanel, ReceivingPrompt } from '../components/destination-panel';
+import { DestinationPanel } from '../components/destination-panel';
 import { ExpenseList } from '../components/expense-list';
 import { FundCards, Stage, type Look } from '../components/fund-cards';
 import {
@@ -42,21 +44,28 @@ import { NoteList } from '../components/note-list';
 import { ReconcilePanel } from '../components/reconcile-panel';
 import { JarSummary, RefundPanel } from '../components/refund-panel';
 import { SpendingRing } from '../components/spending-ring';
+import { TodoBox } from '../components/todo-box';
+import { useFundBlocks } from '../fund-blocks';
 import { makePeople, useWho } from '../fund-helpers';
 import { CATEGORIES, isOpen, receivingAccount, sum } from '../fund-model';
 import { FundMotion, FundMotionProvider, useHeld } from '../fund-motion';
 import type { Expense } from '../fund-repository';
 import { PAYOS_RETURN_KEYS, readPayosReturn, type PayosReturnStatus } from '../payos-return';
 import {
+  failedToLoad,
   fundKeys,
+  useClosures,
   useDestinations,
   useExpenses,
   useFund,
+  useFundLive,
   useHandovers,
   useLedger,
   useRefunds,
   useRequests,
+  type Loadable,
 } from '../queries';
+import { fundTodo, needNewCode } from '../todo-model';
 
 type Tab = 'expenses' | 'contributions' | 'refunds' | 'ledger' | 'history' | 'reconcile' | 'manage';
 /** The three everyone comes for stay in sight; the rest wait in the menu beside them. */
@@ -184,6 +193,8 @@ function FundContent({ motion }: { motion: FundMotion }) {
   const destinations = useDestinations(tripId, fundId);
   const handovers = useHandovers(tripId, fundId);
   const refunds = useRefunds(tripId, fundId);
+  const closures = useClosures(tripId, fund.data?.status === 'CLOSING' ? fundId : undefined);
+  useFundLive(tripId);
   const counted = useHeld('spending', expenses.data);
   const adding = useRef<ExpenseDialogHandle>(null);
   const [look, setLook] = useState<Look | null>(null);
@@ -214,8 +225,20 @@ function FundContent({ motion }: { motion: FundMotion }) {
       setParams(id === 'expenses' ? {} : { tab: id }, { replace: true }),
     );
   };
-  const people = makePeople(members.data ?? [], me, t('fund.member'));
+  const people = makePeople(members.data ?? [], me, t('fund.member'), t('fund.you'));
   const who = useWho(people);
+  const ownerId =
+    members.data?.find((member) => member.role === 'OWNER' && member.left_at === null)?.user_id ??
+    (isOwner ? me : null);
+  const blocks = useFundBlocks({
+    fund: fund.data,
+    archived: trip.data?.lifecycle === 'ARCHIVED',
+    handovers: handovers.data ?? [],
+    closures: closures.data ?? [],
+    destinations: destinations.data,
+    ownerId,
+    people,
+  });
 
   // Drop the payOS hint from the address bar so a reload or a shared link does not repeat it,
   // and read the Fund again: only the server says whether the money arrived.
@@ -237,13 +260,13 @@ function FundContent({ motion }: { motion: FundMotion }) {
         ))}
       </div>
     );
-  if (fund.isError)
+  if (fund.data === undefined)
     return (
       <div className="p-6">
         <ErrorState error={fund.error} onRetry={() => void fund.refetch()} />
       </div>
     );
-  if (trip.isError)
+  if (!trip.data)
     return (
       <div className="p-6">
         <ErrorState error={trip.error} onRetry={() => void trip.refetch()} />
@@ -257,8 +280,6 @@ function FundContent({ motion }: { motion: FundMotion }) {
   const recoveryKey = ['wolfari.expense', me, tripId, current.id].join(':');
   const timeZone = trip.data.timezone;
   const open = current.status === 'OPEN' && trip.data.lifecycle !== 'ARCHIVED';
-  // While the Fund changes hands or is being closed, nobody can add an expense.
-  const frozen = !open || Boolean(handovers.data?.some((row) => row.status === 'ACCEPTED'));
   const activeMembers = (members.data ?? []).filter((member) => member.left_at === null);
   const viewer: Viewer = {
     archived: trip.data.lifecycle === 'ARCHIVED',
@@ -302,9 +323,10 @@ function FundContent({ motion }: { motion: FundMotion }) {
     (current.viewer?.can_create_contribution_request ?? Boolean(destination)) &&
     (!current.setup || current.setup.step === 'READY') &&
     confirmed.length > 0 &&
-    activeMembers.length > 0;
-  const unavailable = (query: { isError: boolean; isSuccess: boolean; refetch: () => unknown }) =>
-    query.isSuccess ? null : query.isError ? (
+    activeMembers.length > 0 &&
+    !blocks.request;
+  const unavailable = (query: Loadable) =>
+    query.data !== undefined ? null : query.isError ? (
       <span role="status">
         {t('fund.kpi.incomplete')}{' '}
         <button
@@ -320,13 +342,8 @@ function FundContent({ motion }: { motion: FundMotion }) {
     );
   const requestStatus = unavailable(requests);
   const expenseStatus = unavailable(expenses);
-  const part = (query: {
-    isPending: boolean;
-    isError: boolean;
-    error: unknown;
-    refetch: () => unknown;
-  }) =>
-    query.isError ? (
+  const part = (query: Loadable) =>
+    failedToLoad(query) ? (
       <ErrorState error={query.error} onRetry={() => void query.refetch()} />
     ) : query.isPending ? (
       <div className="grid gap-3">
@@ -364,6 +381,15 @@ function FundContent({ motion }: { motion: FundMotion }) {
     />
   );
 
+  const { tasks, waiting: awaited } = fundTodo({
+    fund: current,
+    viewer,
+    handovers: handovers.data,
+    destinations: destinations.data,
+    requests: requests.data,
+    closures: closures.data,
+  });
+
   return (
     <div className={styles.page}>
       <Stage>
@@ -393,6 +419,7 @@ function FundContent({ motion }: { motion: FundMotion }) {
                 recoveryKey={recoveryKey}
                 tripId={tripId}
                 timeZone={timeZone}
+                blocked={blocks.write}
                 outlook={{ budget, paid: paid.total, waiting: waiting.total, available }}
                 onSaved={() => {
                   setLook(null);
@@ -401,8 +428,8 @@ function FundContent({ motion }: { motion: FundMotion }) {
                 trigger={
                   <Button
                     className={styles.new}
-                    disabled={frozen}
-                    title={frozen ? t('fund.errors.locked') : undefined}
+                    disabled={Boolean(blocks.write)}
+                    aria-describedby={blocks.write ? 'fund-blocked' : undefined}
                   >
                     <Plus aria-hidden="true" />
                     {t('fund.expenseForm.open')}
@@ -411,6 +438,16 @@ function FundContent({ motion }: { motion: FundMotion }) {
               />
             )}
           </div>
+          {blocks.write && <WhyNot id="fund-blocked">{blocks.write}</WhyNot>}
+
+          <TodoBox
+            tasks={tasks}
+            waiting={awaited}
+            people={people}
+            holderId={current.holder_user_id}
+            ownerId={ownerId}
+            onGo={(task) => openTab(task.tab)}
+          />
 
           <FundCards
             balance={BigInt(current.current_balance)}
@@ -430,17 +467,6 @@ function FundContent({ motion }: { motion: FundMotion }) {
           />
 
           {returned && <PayosReturnNotice status={returned} onDismiss={() => setReturned(null)} />}
-          {open && (isOwner || isHolder) && destinations.isSuccess && (
-            <div className="empty:hidden">
-              <ReceivingPrompt
-                tripId={tripId}
-                fund={current}
-                destinations={destinations.data}
-                viewer={viewer}
-                onOpen={() => openTab('manage')}
-              />
-            </div>
-          )}
 
           <div className={styles.tabs}>
             <div
@@ -514,7 +540,8 @@ function FundContent({ motion }: { motion: FundMotion }) {
                           <li key={category.id}>
                             <button
                               type="button"
-                              disabled={frozen}
+                              disabled={Boolean(blocks.write)}
+                              aria-describedby={blocks.write ? 'fund-quick-blocked' : undefined}
                               aria-label={t('fund.quick.add', {
                                 category: t(`fund.categories.${category.id}`),
                               })}
@@ -526,6 +553,7 @@ function FundContent({ motion }: { motion: FundMotion }) {
                           </li>
                         ))}
                       </ul>
+                      {blocks.write && <WhyNot id="fund-quick-blocked">{blocks.write}</WhyNot>}
                     </section>
                   )}
                   {part(expenses) ?? (
@@ -547,7 +575,7 @@ function FundContent({ motion }: { motion: FundMotion }) {
               )}
               {tab === 'contributions' && (
                 <>
-                  {isOwner && open && (
+                  {isOwner && !viewer.archived && (
                     <div className={styles.sh} data-slide="">
                       <h3>{tabLabel('contributions')}</h3>
                       <RequestDialog
@@ -556,23 +584,28 @@ function FundContent({ motion }: { motion: FundMotion }) {
                         members={activeMembers}
                         destinations={confirmed}
                         allowed={canCreateRequest}
+                        blocked={blocks.request}
                         trigger={
                           <Button
                             disabled={!canCreateRequest}
-                            title={
-                              canCreateRequest
-                                ? undefined
-                                : t(
-                                    confirmed.length === 0
-                                      ? 'fund.requestForm.needsDestination'
-                                      : 'fund.errors.locked',
-                                  )
-                            }
+                            aria-describedby={canCreateRequest ? undefined : 'fund-request-blocked'}
                           >
                             <Plus aria-hidden="true" />
                             {t('fund.requestForm.open')}
                           </Button>
                         }
+                      />
+                      {!canCreateRequest && (
+                        <div className="w-full">
+                          <WhyNot id="fund-request-blocked">
+                            {blocks.request ?? t('fundAdvanced.blocked.notReady')}
+                          </WhyNot>
+                        </div>
+                      )}
+                      <BulkReissue
+                        tripId={tripId}
+                        candidates={open ? needNewCode(allRequests) : []}
+                        people={people}
                       />
                     </div>
                   )}
@@ -624,6 +657,7 @@ function FundContent({ motion }: { motion: FundMotion }) {
                     members={activeMembers}
                     people={people}
                     viewer={viewer}
+                    timeZone={timeZone}
                     wide={!isOwner && !isHolder}
                   />
                   <ClosurePanel
@@ -631,6 +665,7 @@ function FundContent({ motion }: { motion: FundMotion }) {
                     fund={current}
                     people={people}
                     viewer={viewer}
+                    ownerId={ownerId}
                     onOpen={openCondition}
                   />
                 </div>
@@ -669,7 +704,7 @@ function FundContent({ motion }: { motion: FundMotion }) {
                         onLook={see}
                       />
                     )}
-                    {!accountReady && destinations.isSuccess && holderCard}
+                    {!accountReady && destinations.data && holderCard}
                     <NoteList
                       tripId={tripId}
                       fundId={current.id}

@@ -24,11 +24,13 @@ function CreateRefund({
   tripId,
   members,
   people,
+  allowed,
   available,
 }: {
   tripId: string;
   members: Membership[];
   people: People;
+  allowed: boolean;
   available: bigint;
 }) {
   const { t } = useTranslation();
@@ -37,6 +39,7 @@ function CreateRefund({
   return (
     <ActionButton
       tripId={tripId}
+      available={allowed}
       trigger={
         <Button>
           <Plus aria-hidden="true" />
@@ -148,7 +151,8 @@ function RefundCard({
   const who = useWho(people);
   const [verifier, setVerifier] = useState(refund.verifier_user_id ?? '');
   const [arriving, setArriving] = useState(false);
-  const can = refundActions(refund, viewer);
+  const allowed = refundActions(refund, viewer);
+  const can = (action: keyof typeof allowed) => open && !arriving && allowed[action];
   const name = people.name(refund.member_user_id);
   const amount = formatVnd(refund.amount, i18n.language);
   const live = refund.status === 'PENDING' || refund.status === 'HOLDER_REPORTED';
@@ -212,147 +216,137 @@ function RefundCard({
         />
       )}
       {warning && <p className={styles.warnp}>{warning}</p>}
-      {open && !arriving && (
-        <div className={cn(styles.acts, 'empty:hidden')}>
-          {can.cancel && (
-            <ActionButton
-              tripId={tripId}
-              variant="ghost"
-              tone="danger"
-              label={t(`${action('cancel')}.label`)}
-              title={t(`${action('cancel')}.title`)}
-              description={t(`${action('cancel')}.body`)}
-              reason={{ label: t('fundAdvanced.common.reason') }}
-              done={t(`${action('cancel')}.done`)}
-              run={(repository, fund, reason) =>
-                repository.refundAction(fund, refund, 'cancel', { reason })
-              }
-            />
-          )}
-          {can.assignVerifier && (
-            <ActionButton
-              tripId={tripId}
-              label={t('fundAdvanced.refunds.actions.assignVerifier.label')}
-              title={t('fundAdvanced.refunds.actions.assignVerifier.title')}
-              description={t('fundAdvanced.refunds.actions.assignVerifier.body')}
-              done={t('fundAdvanced.refunds.actions.assignVerifier.done')}
-              ready={
-                Boolean(verifier) &&
-                (verifier !== refund.verifier_user_id || Boolean(refund.verifier_required))
-              }
-              run={(repository, fund) =>
-                repository.refundAction(fund, refund, 'assign-verifier', {
-                  verifierUserId: verifier,
-                })
-              }
-            >
-              <FacePicker
-                label={t('fundAdvanced.refunds.actions.assignVerifier.field')}
-                userIds={members
-                  .map((item) => item.user_id)
-                  .filter((userId) => userId !== refund.member_user_id)}
-                people={people}
-                value={verifier}
-                onChange={setVerifier}
-              />
-            </ActionButton>
-          )}
-          {can.confirmNonreceipt && (
-            <ActionButton
-              tripId={tripId}
-              label={t(`${action('confirmNonreceipt')}.label`)}
-              title={t(`${action('confirmNonreceipt')}.title`)}
-              description={t(`${action('confirmNonreceipt')}.body`)}
-              reason={{ label: t('fundAdvanced.common.reason') }}
-              done={t(`${action('confirmNonreceipt')}.done`)}
-              run={(repository, fund, reason) =>
-                repository.refundAction(fund, refund, 'confirm-nonreceipt', { reason })
-              }
-            />
-          )}
-          {can.confirmReceived && (
-            <ActionButton
-              tripId={tripId}
-              variant="primary"
-              label={confirmLabel}
-              title={t('fundAdvanced.refunds.actions.confirmReceived.title')}
-              description={t('fundAdvanced.refunds.actions.confirmReceived.body', { amount, name })}
-              done={t('fundAdvanced.refunds.actions.confirmReceived.done')}
-              onStart={() => {
-                // The envelope arrives, coins pour to the person, then the card folds up.
-                motion.hold('refunds');
-                motion.expect(face, (ms) => motion.later(ms, settle), true);
-              }}
-              onDone={() => setArriving(true)}
-              onFail={() => {
-                motion.forget();
-                settle();
-              }}
-              run={(repository, fund) => repository.refundAction(fund, refund, 'confirm-received')}
-            />
-          )}
-          {can.reportPaid && (
-            <ActionButton
-              tripId={tripId}
-              variant="primary"
-              label={t(`${action('reportPaid')}.label`)}
-              title={t(`${action('reportPaid')}.title`)}
-              description={t(`${action('reportPaid')}.body`, { amount, name })}
-              done={t(`${action('reportPaid')}.done`)}
-              run={(repository, fund) => repository.refundAction(fund, refund, 'report-paid')}
-            />
-          )}
-          {can.requestReversal && (
-            <ActionButton
-              tripId={tripId}
-              label={t(`${action('requestReversal')}.label`)}
-              title={t(`${action('requestReversal')}.title`)}
-              description={t(`${action('requestReversal')}.body`)}
-              reason={{ label: t('fundAdvanced.common.reason') }}
-              done={t(`${action('requestReversal')}.done`)}
-              run={(repository, fund, reason) =>
-                repository.refundAction(fund, refund, 'request-reversal', { reason })
-              }
-            />
-          )}
-          {can.consentReversal && (
-            <ActionButton
-              tripId={tripId}
-              variant="primary"
-              label={t('fundAdvanced.refunds.actions.consentReversal.label')}
-              title={t('fundAdvanced.refunds.actions.consentReversal.title')}
-              description={t('fundAdvanced.refunds.actions.consentReversal.body', {
-                amount,
-                reason: refund.reversal_reason ?? '',
-              })}
-              done={t('fundAdvanced.refunds.actions.consentReversal.done')}
-              run={(repository, fund) => repository.refundAction(fund, refund, 'consent-reversal')}
-            />
-          )}
-          {can.reverse && (
-            <ActionButton
-              tripId={tripId}
-              variant="ghost"
-              tone="danger"
-              label={t('fundAdvanced.refunds.actions.reverse.label')}
-              title={t('fundAdvanced.refunds.actions.reverse.title')}
-              description={t('fundAdvanced.refunds.actions.reverse.body', { amount })}
-              // The server accepts only the exact reason the recipient agreed to.
-              reason={{
-                label: t('fundAdvanced.common.reason'),
-                initial: refund.reversal_reason ?? '',
-                readOnly: true,
-              }}
-              done={t('fundAdvanced.refunds.actions.reverse.done')}
-              onStart={() => motion.expect(face, undefined, true)}
-              onFail={() => motion.forget()}
-              run={(repository, fund, reason) =>
-                repository.refundAction(fund, refund, 'reverse', { reason })
-              }
-            />
-          )}
-        </div>
-      )}
+      <div className={cn(styles.acts, 'empty:hidden')}>
+        <ActionButton
+          tripId={tripId}
+          available={can('cancel')}
+          variant="ghost"
+          tone="danger"
+          label={t(`${action('cancel')}.label`)}
+          title={t(`${action('cancel')}.title`)}
+          description={t(`${action('cancel')}.body`)}
+          reason={{ label: t('fundAdvanced.common.reason') }}
+          done={t(`${action('cancel')}.done`)}
+          run={(repository, fund, reason) =>
+            repository.refundAction(fund, refund, 'cancel', { reason })
+          }
+        />
+        <ActionButton
+          tripId={tripId}
+          available={can('assignVerifier')}
+          label={t('fundAdvanced.refunds.actions.assignVerifier.label')}
+          title={t('fundAdvanced.refunds.actions.assignVerifier.title')}
+          description={t('fundAdvanced.refunds.actions.assignVerifier.body')}
+          done={t('fundAdvanced.refunds.actions.assignVerifier.done')}
+          ready={
+            Boolean(verifier) &&
+            (verifier !== refund.verifier_user_id || Boolean(refund.verifier_required))
+          }
+          run={(repository, fund) =>
+            repository.refundAction(fund, refund, 'assign-verifier', {
+              verifierUserId: verifier,
+            })
+          }
+        >
+          <FacePicker
+            label={t('fundAdvanced.refunds.actions.assignVerifier.field')}
+            userIds={members
+              .map((item) => item.user_id)
+              .filter((userId) => userId !== refund.member_user_id)}
+            people={people}
+            value={verifier}
+            onChange={setVerifier}
+          />
+        </ActionButton>
+        <ActionButton
+          tripId={tripId}
+          available={can('confirmNonreceipt')}
+          label={t(`${action('confirmNonreceipt')}.label`)}
+          title={t(`${action('confirmNonreceipt')}.title`)}
+          description={t(`${action('confirmNonreceipt')}.body`)}
+          reason={{ label: t('fundAdvanced.common.reason') }}
+          done={t(`${action('confirmNonreceipt')}.done`)}
+          run={(repository, fund, reason) =>
+            repository.refundAction(fund, refund, 'confirm-nonreceipt', { reason })
+          }
+        />
+        <ActionButton
+          tripId={tripId}
+          available={can('confirmReceived')}
+          variant="primary"
+          label={confirmLabel}
+          title={t('fundAdvanced.refunds.actions.confirmReceived.title')}
+          description={t('fundAdvanced.refunds.actions.confirmReceived.body', { amount, name })}
+          done={t('fundAdvanced.refunds.actions.confirmReceived.done')}
+          onStart={() => {
+            // The envelope arrives, coins pour to the person, then the card folds up.
+            motion.hold('refunds');
+            motion.expect(face, (ms) => motion.later(ms, settle), true);
+          }}
+          onDone={() => setArriving(true)}
+          onFail={() => {
+            motion.forget();
+            settle();
+          }}
+          run={(repository, fund) => repository.refundAction(fund, refund, 'confirm-received')}
+        />
+        <ActionButton
+          tripId={tripId}
+          available={can('reportPaid')}
+          variant="primary"
+          label={t(`${action('reportPaid')}.label`)}
+          title={t(`${action('reportPaid')}.title`)}
+          description={t(`${action('reportPaid')}.body`, { amount, name })}
+          done={t(`${action('reportPaid')}.done`)}
+          run={(repository, fund) => repository.refundAction(fund, refund, 'report-paid')}
+        />
+        <ActionButton
+          tripId={tripId}
+          available={can('requestReversal')}
+          label={t(`${action('requestReversal')}.label`)}
+          title={t(`${action('requestReversal')}.title`)}
+          description={t(`${action('requestReversal')}.body`)}
+          reason={{ label: t('fundAdvanced.common.reason') }}
+          done={t(`${action('requestReversal')}.done`)}
+          run={(repository, fund, reason) =>
+            repository.refundAction(fund, refund, 'request-reversal', { reason })
+          }
+        />
+        <ActionButton
+          tripId={tripId}
+          available={can('consentReversal')}
+          variant="primary"
+          label={t('fundAdvanced.refunds.actions.consentReversal.label')}
+          title={t('fundAdvanced.refunds.actions.consentReversal.title')}
+          description={t('fundAdvanced.refunds.actions.consentReversal.body', {
+            amount,
+            reason: refund.reversal_reason ?? '',
+          })}
+          done={t('fundAdvanced.refunds.actions.consentReversal.done')}
+          run={(repository, fund) => repository.refundAction(fund, refund, 'consent-reversal')}
+        />
+        <ActionButton
+          tripId={tripId}
+          available={can('reverse')}
+          variant="ghost"
+          tone="danger"
+          label={t('fundAdvanced.refunds.actions.reverse.label')}
+          title={t('fundAdvanced.refunds.actions.reverse.title')}
+          description={t('fundAdvanced.refunds.actions.reverse.body', { amount })}
+          // The server accepts only the exact reason the recipient agreed to.
+          reason={{
+            label: t('fundAdvanced.common.reason'),
+            initial: refund.reversal_reason ?? '',
+            readOnly: true,
+          }}
+          done={t('fundAdvanced.refunds.actions.reverse.done')}
+          onStart={() => motion.expect(face, undefined, true)}
+          onFail={() => motion.forget()}
+          run={(repository, fund, reason) =>
+            repository.refundAction(fund, refund, 'reverse', { reason })
+          }
+        />
+      </div>
     </li>
   );
 }
@@ -386,14 +380,13 @@ export function RefundPanel({
     <>
       <div className={styles.sh} data-slide="">
         <h3>{t('fundAdvanced.tabs.refunds')}</h3>
-        {viewer.isOwner && open && (
-          <CreateRefund
-            tripId={tripId}
-            members={members}
-            people={people}
-            available={BigInt(fund.available_balance)}
-          />
-        )}
+        <CreateRefund
+          tripId={tripId}
+          members={members}
+          people={people}
+          allowed={viewer.isOwner && open}
+          available={BigInt(fund.available_balance)}
+        />
       </div>
       {rows.length === 0 ? (
         <section

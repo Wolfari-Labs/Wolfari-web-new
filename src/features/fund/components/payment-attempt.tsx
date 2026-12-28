@@ -31,7 +31,7 @@ export function PaymentAttemptCard({
   const attempt = usePaymentAttempt(tripId, attemptId);
 
   if (attempt.isPending) return <Skeleton className="h-28 rounded-2xl" />;
-  if (attempt.isError)
+  if (!attempt.data)
     return isApiError(attempt.error) && attempt.error.status === 404 ? (
       <p className="rounded-2xl bg-surface-muted px-4 py-3 text-sm text-muted-foreground">
         {t('fundAdvanced.attempt.missing')}

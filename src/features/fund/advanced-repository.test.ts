@@ -7,6 +7,7 @@ import {
   createApiAdvancedRepository,
   type Closure,
   type FinancialNote,
+  type Handover,
 } from './advanced-repository';
 import type { Contribution, Destination, Expense, Fund } from './fund-repository';
 import { PAYOS_RETURN_PATH, payosReturnUrl, readPayosReturn } from './payos-return';
@@ -215,6 +216,52 @@ describe('Gateway Finance commands', () => {
       expected_finance_version: 7,
       expected_version: 4,
       active: false,
+    });
+  });
+
+  it('reports a transfer with its photo and reads the photo back', async () => {
+    const repository = createApiFundRepository();
+    fetchMock.mockImplementation(async () => json(200, {}));
+    await repository.contributionAction(fund, contribution, { action: 'report' });
+    await repository.contributionAction(fund, contribution, {
+      action: 'report',
+      evidenceObjectKey: 'key-1',
+    });
+    await repository.contributionEvidence('c-1');
+    expect(sent(0).body).toEqual({ expected_finance_version: 7, expected_version: 3 });
+    expect(sent(1)).toMatchObject({
+      url: '/api/v1/contributions/c-1/report-transfer',
+      body: { expected_finance_version: 7, expected_version: 3, evidence_object_key: 'key-1' },
+    });
+    expect(sent(2)).toMatchObject({ url: '/api/v1/contributions/c-1/evidence', method: 'GET' });
+  });
+
+  it('reports a wrong hand-over confirmation, and says when and how an expense was paid', async () => {
+    const repository = createApiFundRepository();
+    fetchMock.mockImplementation(async () => json(200, {}));
+    await repository.handoverAction(
+      fund,
+      { id: 'h-1', version: 4 } as Handover,
+      'dispute',
+      ' Chưa nhận tiền ',
+    );
+    await repository.expenseAction(
+      fund,
+      { id: 'e-1', version: 2 } as Expense,
+      'confirm',
+      undefined,
+      { paidAt: '2026-12-01T01:00:00.000Z', method: 'CASH' },
+    );
+    expect(sent(0)).toMatchObject({
+      url: '/api/v1/holder-handovers/h-1/dispute',
+      method: 'POST',
+      body: { expected_finance_version: 7, expected_version: 4, reason: 'Chưa nhận tiền' },
+    });
+    expect(sent(1).body).toEqual({
+      expected_finance_version: 7,
+      expected_version: 2,
+      paid_at: '2026-12-01T01:00:00.000Z',
+      payment_method: 'CASH',
     });
   });
 

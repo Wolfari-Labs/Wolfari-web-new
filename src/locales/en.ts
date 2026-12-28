@@ -624,9 +624,24 @@ export const en: Messages = {
       conflict:
         'Someone else just updated the fund. The latest figures are loaded; please try again.',
       balance: 'The fund does not have enough available balance for this expense.',
-      locked: 'The fund is being handed over or closed, so it cannot be changed right now.',
+      handover:
+        'The fund is being handed over, so this is paused. Wait for the old and the new holder to both confirm.',
+      handoverConfirmed:
+        'Someone has confirmed handing over or receiving the money, so the hand-over can no longer be cancelled. If that was wrong, the old or the new holder can report it.',
+      closing:
+        'The fund is being closed, so it cannot be changed. Wait for everyone to confirm the snapshot, or ask the trip owner to cancel closing.',
+      notOpen: 'The fund is closed and takes no more changes.',
+      archived: 'The trip is archived, so the fund is read-only.',
+      busy: 'Another action on the fund is still being processed. Wait a few seconds and try again.',
+      review:
+        'An earlier action on the fund needs to be checked by support. Contact support before you continue.',
+      memberLeft: 'This member is no longer in the trip, so this cannot be done.',
+      holderChanged:
+        'The holder has changed, so this payment code no longer works. Do not pay with the old code.',
+      codeStillValid: 'The current code still works, so no new code is needed.',
       state: 'This item has changed status. The latest version is loaded.',
-      pending: 'The server is still working on it. Wait a moment, then reload to see the result.',
+      pending:
+        'The server is still working on it. Wait a moment; the result shows up on this page.',
     },
     categories: {
       FOOD: 'Food',
@@ -700,6 +715,7 @@ export const en: Messages = {
         submit: 'Expense sent to the holder.',
         confirm: 'Approved and paid from the fund.',
         delete: 'Draft deleted.',
+        reject: 'Expense rejected.',
       },
     },
     contributions: {
@@ -719,12 +735,13 @@ export const en: Messages = {
         CONFIRMED: 'Received',
         WAIVED: 'Waived',
         CANCELLED: 'Cancelled',
-        REVERSED: 'Reversed',
+        REVERSED: 'Receipt undone',
       },
       requestStatus: { OPEN: 'Collecting', CLOSED: 'Closed', CANCELLED: 'Cancelled' },
       done: {
         report: 'Transfer reported. The holder confirms once the money arrives.',
         confirm: 'Receipt confirmed and added to the fund.',
+        reject: 'Marked as not received.',
       },
     },
     ledger: {
@@ -800,7 +817,6 @@ export const en: Messages = {
       save: 'Create round',
       invalid: 'Enter a name, an amount above 0 and pick at least one person.',
       created: 'Contribution round created.',
-      needsDestination: 'The holder must confirm the receiving account before a round can start.',
     },
     enableForm: {
       title: 'Set up the group fund',

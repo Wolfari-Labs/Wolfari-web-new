@@ -1,9 +1,6 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MemberAvatar } from '@/features/account/components/profile-avatar';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent } from '@/components/ui/dialog';
-import { Field, Input } from '@/components/ui/input';
 import { formatVnd } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { TONES, type People } from '../fund-helpers';
@@ -130,56 +127,5 @@ export function StatusChip({ tone, children }: { tone: keyof typeof TONES; child
     >
       {children}
     </span>
-  );
-}
-
-/** Asks for the reason a rejection needs, then runs it. */
-export function ReasonDialog({
-  open,
-  title,
-  onOpenChange,
-  onConfirm,
-  pending,
-}: {
-  open: boolean;
-  title: string;
-  onOpenChange: (open: boolean) => void;
-  onConfirm: (reason: string) => void;
-  pending: boolean;
-}) {
-  const { t } = useTranslation();
-  const [reason, setReason] = useState('');
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) setReason('');
-        onOpenChange(next);
-      }}
-    >
-      <DialogContent variant="card" title={title}>
-        <form
-          className="grid gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (reason.trim()) onConfirm(reason.trim());
-          }}
-        >
-          <Field label={t('fund.reason')}>
-            {(control) => (
-              <Input
-                {...control}
-                value={reason}
-                maxLength={500}
-                onChange={(event) => setReason(event.target.value)}
-              />
-            )}
-          </Field>
-          <Button type="submit" variant="danger" loading={pending} disabled={!reason.trim()}>
-            {t('fund.rejectConfirm')}
-          </Button>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }
