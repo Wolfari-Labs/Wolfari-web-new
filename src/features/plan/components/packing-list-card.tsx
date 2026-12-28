@@ -26,8 +26,16 @@ import { useRepositories } from '@/app/repositories';
 import { cn } from '@/lib/utils';
 import type { Membership, Trip } from '@/features/trips/trips-repository';
 import { deadlineInstant } from '../itinerary-model';
-import { isPacked, listIcon, parseItem, quantityLabel, type PackingList } from '../packing-model';
-import { DeadlineField, ItemDeadline } from './packing-deadline';
+import {
+  isPacked,
+  listIcon,
+  packingRows,
+  parseItem,
+  quantityLabel,
+  type PackingList,
+  type PackingRow,
+} from '../packing-model';
+import { DeadlineField, DeadlineLabel, ItemDeadline } from './packing-deadline';
 import type { PackingItem } from '../plan-repository';
 import { usePlanSteps } from '../queries';
 
@@ -128,13 +136,13 @@ function CarrierChoices({
 
 function ItemRow({
   tripId,
-  item,
+  row,
   members,
   access,
   onFailed,
 }: {
   tripId: string;
-  item: PackingItem;
+  row: PackingRow;
   members: Membership[];
   access: PackingAccess;
   onFailed: (error: unknown) => void;
@@ -142,22 +150,38 @@ function ItemRow({
   const { t } = useTranslation();
   const { plan } = useRepositories();
   const steps = usePlanSteps(tripId);
-  const packed = isPacked(item);
-  const owner = members.find((member) => member.id === item.assigned_member_id);
-  const ownerName = owner?.display_name ?? null;
-  const mayTick = mayPack(access, item);
+  const [item, ...others] = row;
+  const grouped = row.length > 1;
+  const packedCount = row.filter(isPacked).length;
+  const packed = packedCount === row.length;
+  const assigned = new Set(row.map((entry) => entry.assigned_member_id));
+  function carrierFor(entry: PackingItem) {
+    const owner = members.find((member) => member.id === entry.assigned_member_id);
+    const ownerName = owner?.display_name || owner?.user_id.slice(0, 8) || (grouped ? '?' : null);
+    const label = grouped && ownerName ? `${entry.name} · ${ownerName}` : entry.name;
+    return { item: entry, owner, ownerName, label };
+  }
+  const first = carrierFor(item);
+  const carriers = [first, ...others.map(carrierFor)];
+  const names = carriers
+    .map(({ ownerName }) => ownerName)
+    .filter(Boolean)
+    .join(', ');
+  type Carrier = ReturnType<typeof carrierFor>;
   const quantity = Number(item.quantity);
   const run = (step: (version: number) => Promise<number>) =>
     steps.mutate([step], { onError: onFailed });
 
-  return (
-    <li className="group flex min-h-[52px] items-center gap-3 border-b border-border/70 px-1 last:border-b-0">
+  function checkbox({ item, label }: Carrier) {
+    const packed = isPacked(item);
+    return (
       <button
         type="button"
         role="checkbox"
         aria-checked={packed}
-        aria-label={t('packing.item.toggle', { name: item.name })}
-        disabled={!mayTick || steps.isPending}
+        aria-label={t('packing.item.toggle', { name: label })}
+        title={grouped ? t('packing.item.toggle', { name: label }) : undefined}
+        disabled={!mayPack(access, item) || steps.isPending}
         onClick={() => run((version) => plan.setPacked(tripId, version, item.id, !packed))}
         className={cn(
           'grid size-[22px] shrink-0 place-items-center rounded-md border-2 transition-colors disabled:cursor-not-allowed disabled:opacity-50',
@@ -166,6 +190,123 @@ function ItemRow({
       >
         {packed && <Check className="size-3.5" strokeWidth={3} aria-hidden="true" />}
       </button>
+    );
+  }
+
+  function options({ item, owner, ownerName, label }: Carrier) {
+    return access.canEdit ? (
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label={t('packing.item.options', { name: label })}
+          title={ownerName ?? undefined}
+          disabled={steps.isPending}
+          className="grid size-8 shrink-0 place-items-center rounded-full hover:bg-surface-muted"
+        >
+          {ownerName ? (
+            <span aria-hidden="true">
+              <MemberAvatar
+                member={owner}
+                name={ownerName}
+                size="sm"
+                className="size-6 text-[11px] ring-0"
+              />
+            </span>
+          ) : (
+            <MoreHorizontal
+              className="size-4 text-muted-foreground opacity-60 group-hover:opacity-100"
+              aria-hidden="true"
+            />
+          )}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="max-h-[var(--radix-dropdown-menu-content-available-height)] max-w-[min(20rem,90vw)] overflow-y-auto">
+          {grouped && <DropdownMenuLabel className="text-ink">{label}</DropdownMenuLabel>}
+          <CarrierChoices
+            members={
+              grouped
+                ? members.filter(
+                    (member) => member.id === item.assigned_member_id || !assigned.has(member.id),
+                  )
+                : members
+            }
+            viewer={access.myMemberId}
+            initial={item.assigned_member_id ? [item.assigned_member_id] : []}
+            onSave={(ids) =>
+              run((version) => plan.updatePacking(tripId, version, item.id, assignment(ids)))
+            }
+          />
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={(event) => {
+              event.preventDefault();
+              run((version) =>
+                plan.updatePacking(tripId, version, item.id, { quantity: String(quantity + 1) }),
+              );
+            }}
+          >
+            <Plus aria-hidden="true" />
+            {t('packing.item.more')}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={quantity <= 1}
+            onSelect={(event) => {
+              event.preventDefault();
+              run((version) =>
+                plan.updatePacking(tripId, version, item.id, {
+                  quantity: String(Math.max(1, quantity - 1)),
+                }),
+              );
+            }}
+          >
+            <Minus aria-hidden="true" />
+            {t('packing.item.less')}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            className="text-danger [&_svg]:text-danger"
+            onSelect={() => run((version) => plan.deletePacking(tripId, version, item.id))}
+          >
+            <Trash2 aria-hidden="true" />
+            {t('packing.item.delete')}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    ) : (
+      ownerName && (
+        <span title={ownerName}>
+          <MemberAvatar
+            member={owner}
+            name={ownerName}
+            size="sm"
+            className="size-6 text-[11px] ring-0"
+          />
+        </span>
+      )
+    );
+  }
+
+  function deadline({ item, label }: Carrier) {
+    return (
+      <ItemDeadline
+        key={item.due_at ?? 'empty'}
+        trip={access.trip}
+        now={access.now}
+        item={item}
+        label={label}
+        editable={access.canEdit && !isPacked(item)}
+        onFailed={onFailed}
+      />
+    );
+  }
+
+  return (
+    <li className="group flex min-h-[52px] items-center gap-3 border-b border-border/70 px-1 last:border-b-0">
+      {grouped ? (
+        <span className="w-[22px] shrink-0 text-center text-xs font-semibold text-muted-foreground tabular-nums">
+          {packedCount}/{row.length}
+        </span>
+      ) : (
+        checkbox(first)
+      )}
       <div className="min-w-0 flex-1 py-1">
         <span className="flex min-w-0 items-center gap-2">
           <span
@@ -183,19 +324,39 @@ function ItemRow({
             </span>
           )}
         </span>
-        {ownerName && (
-          <span className="block truncate text-xs text-muted-foreground">{ownerName}</span>
+        {names && (
+          <span className="block truncate text-xs text-muted-foreground" title={names}>
+            {names}
+          </span>
         )}
-        {(item.due_at || (access.canEdit && !packed)) && (
-          <ItemDeadline
-            key={item.due_at ?? 'empty'}
-            trip={access.trip}
-            now={access.now}
-            item={item}
-            editable={access.canEdit && !packed}
-            onFailed={onFailed}
-          />
-        )}
+        {(item.due_at || (access.canEdit && !packed)) &&
+          (grouped ? (
+            <details className="group/deadline text-xs text-muted-foreground">
+              <summary
+                className={cn(
+                  'flex cursor-pointer list-none items-center gap-1 py-1 hover:text-primary',
+                  item.due_at && !packed && Date.parse(item.due_at) <= access.now && 'text-warning',
+                )}
+              >
+                <CalendarClock className="size-3.5 shrink-0" aria-hidden />
+                <DeadlineLabel at={item.due_at} trip={access.trip} />
+                <ChevronDown
+                  className="size-3.5 shrink-0 group-open/deadline:rotate-180"
+                  aria-hidden
+                />
+              </summary>
+              {carriers
+                .filter(({ item }) => item.due_at || !isPacked(item))
+                .map((carrier) => (
+                  <div key={carrier.item.id} className="flex flex-wrap items-center gap-x-2 py-1">
+                    <span className="truncate font-medium text-ink">{carrier.ownerName}</span>
+                    {deadline(carrier)}
+                  </div>
+                ))}
+            </details>
+          ) : (
+            deadline(first)
+          ))}
       </div>
       {access.canEdit && !item.assigned_member_id && !packed && (
         <button
@@ -215,85 +376,20 @@ function ItemRow({
           {t('packing.item.bring')}
         </button>
       )}
-      {access.canEdit ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            aria-label={t('packing.item.options', { name: item.name })}
-            disabled={steps.isPending}
-            className="grid size-8 shrink-0 place-items-center rounded-full hover:bg-surface-muted"
-          >
-            {ownerName ? (
-              <span aria-hidden="true">
-                <MemberAvatar
-                  member={owner}
-                  name={ownerName}
-                  size="sm"
-                  className="size-6 text-[11px] ring-0"
-                />
-              </span>
-            ) : (
-              <MoreHorizontal
-                className="size-4 text-muted-foreground opacity-60 group-hover:opacity-100"
-                aria-hidden="true"
-              />
-            )}
-          </DropdownMenuTrigger>
-          <DropdownMenuContent className="max-h-[var(--radix-dropdown-menu-content-available-height)] max-w-[min(20rem,90vw)] overflow-y-auto">
-            <CarrierChoices
-              members={members}
-              viewer={access.myMemberId}
-              initial={item.assigned_member_id ? [item.assigned_member_id] : []}
-              onSave={(ids) =>
-                run((version) => plan.updatePacking(tripId, version, item.id, assignment(ids)))
-              }
-            />
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onSelect={(event) => {
-                event.preventDefault();
-                run((version) =>
-                  plan.updatePacking(tripId, version, item.id, { quantity: String(quantity + 1) }),
-                );
-              }}
+      {grouped ? (
+        <div className="flex max-w-1/2 shrink-0 items-start gap-1 overflow-x-auto py-1">
+          {carriers.map((carrier) => (
+            <div
+              key={carrier.item.id}
+              className="flex w-9 shrink-0 flex-col items-center gap-1 pb-1"
             >
-              <Plus aria-hidden="true" />
-              {t('packing.item.more')}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={quantity <= 1}
-              onSelect={(event) => {
-                event.preventDefault();
-                run((version) =>
-                  plan.updatePacking(tripId, version, item.id, {
-                    quantity: String(Math.max(1, quantity - 1)),
-                  }),
-                );
-              }}
-            >
-              <Minus aria-hidden="true" />
-              {t('packing.item.less')}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="text-danger [&_svg]:text-danger"
-              onSelect={() => run((version) => plan.deletePacking(tripId, version, item.id))}
-            >
-              <Trash2 aria-hidden="true" />
-              {t('packing.item.delete')}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+              {options(carrier)}
+              {checkbox(carrier)}
+            </div>
+          ))}
+        </div>
       ) : (
-        ownerName && (
-          <span title={ownerName}>
-            <MemberAvatar
-              member={owner}
-              name={ownerName}
-              size="sm"
-              className="size-6 text-[11px] ring-0"
-            />
-          </span>
-        )
+        options(first)
       )}
     </li>
   );
@@ -551,11 +647,11 @@ export function PackingListCard({
         <div className="px-4 pt-1 pb-3">
           {list.items.length > 0 ? (
             <ul aria-labelledby={headingId}>
-              {list.items.map((item) => (
+              {packingRows(list.items).map((row) => (
                 <ItemRow
-                  key={item.id}
+                  key={row[0].id}
                   tripId={tripId}
-                  item={item}
+                  row={row}
                   members={members}
                   access={access}
                   onFailed={onFailed}
