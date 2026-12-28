@@ -1055,6 +1055,18 @@ svg[data-icon] {
 .dialog-panel[data-state='open'] {
   animation: dialog-panel-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+.dialog-dim[data-state='open'] {
+  animation: dialog-dim 0.18s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+.dialog-dim[data-state='closed'] {
+  animation: dialog-dim 0.17s ease-in reverse both;
+}
+.dialog-card[data-state='open'] {
+  animation: dialog-card-in 0.28s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+.dialog-card[data-state='closed'] {
+  animation: dialog-card-out 0.16s ease-in both;
+}
 .dialog-badged .dialog-actions {
   margin-top: 0.5rem;
 }
@@ -1079,6 +1091,23 @@ svg[data-icon] {
   from {
     opacity: 0;
     scale: 0.92;
+  }
+}
+@keyframes dialog-dim {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes dialog-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.97);
+  }
+}
+@keyframes dialog-card-out {
+  to {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
   }
 }
 @keyframes dialog-panel-in {
@@ -1122,6 +1151,8 @@ svg[data-icon] {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .dialog-dim,
+  .dialog-card,
   .dialog-badged[data-state='open'],
   .dialog-panel[data-state='open'],
   .compass-badge-arc,

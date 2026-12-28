@@ -830,7 +830,7 @@ function DresscodeBoardContent({
   ) : null;
   return (
     <section className="@container min-w-0">
-      <header className="sticky top-0 z-20 border-b border-border bg-surface px-4 py-2 sm:px-5">
+      <header className="sticky top-(--shell-top,0px) z-10 border-b border-border bg-surface px-4 py-2 sm:px-5">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex w-full min-w-0 items-center gap-2 @3xl:w-auto @3xl:flex-1 @3xl:gap-4">
             {renderViewTabs()}

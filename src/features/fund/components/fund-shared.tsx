@@ -2,11 +2,12 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MemberAvatar } from '@/features/account/components/profile-avatar';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogActions, DialogContent } from '@/components/ui/dialog';
-import { Field, Textarea } from '@/components/ui/input';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { Field, Input } from '@/components/ui/input';
 import { formatVnd } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { TONES, type People } from '../fund-helpers';
+import styles from './fund.module.css';
 
 export function Money({
   value,
@@ -56,6 +57,69 @@ export function Person({
   );
 }
 
+/** Someone's photo or initials alone; the name is written beside it. */
+export function Face({
+  userId,
+  people,
+  className,
+  children,
+  ...marks
+}: {
+  userId: string;
+  people: People;
+  className?: string;
+  /** What is drawn around the photo. */
+  children?: ReactNode;
+} & { [mark: `data-${string}`]: string | undefined }) {
+  return (
+    <span aria-hidden="true" className={cn(styles.face, className)} {...marks}>
+      <MemberAvatar
+        member={people.member?.(userId)}
+        name={people.name(userId)}
+        className="size-full text-[length:inherit] ring-0"
+      />
+      {children}
+    </span>
+  );
+}
+
+/** Choosing one person by their face. */
+export function FacePicker({
+  label,
+  userIds,
+  people,
+  value,
+  onChange,
+}: {
+  label: string;
+  userIds: string[];
+  people: People;
+  value: string;
+  onChange: (userId: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="grid gap-1.5">
+      <p className="text-sm font-semibold">{label}</p>
+      <div role="group" aria-label={label} className={styles.pick}>
+        {userIds.map((userId) => (
+          <button
+            key={userId}
+            type="button"
+            aria-pressed={userId === value}
+            onClick={() => onChange(userId)}
+          >
+            <Face userId={userId} people={people} />
+            <span className="max-w-full truncate">
+              {userId === people.me ? t('fund.expenses.byYou') : people.name(userId)}
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function StatusChip({ tone, children }: { tone: keyof typeof TONES; children: ReactNode }) {
   return (
     <span
@@ -93,7 +157,7 @@ export function ReasonDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent title={title} badge={{ icon: 'error', tone: 'danger' }}>
+      <DialogContent variant="card" title={title}>
         <form
           className="grid gap-4"
           onSubmit={(event) => {
@@ -103,23 +167,17 @@ export function ReasonDialog({
         >
           <Field label={t('fund.reason')}>
             {(control) => (
-              <Textarea
+              <Input
                 {...control}
                 value={reason}
                 maxLength={500}
                 onChange={(event) => setReason(event.target.value)}
-                rows={3}
               />
             )}
           </Field>
-          <DialogActions>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button type="submit" variant="danger" loading={pending} disabled={!reason.trim()}>
-              {t('fund.rejectConfirm')}
-            </Button>
-          </DialogActions>
+          <Button type="submit" variant="danger" loading={pending} disabled={!reason.trim()}>
+            {t('fund.rejectConfirm')}
+          </Button>
         </form>
       </DialogContent>
     </Dialog>

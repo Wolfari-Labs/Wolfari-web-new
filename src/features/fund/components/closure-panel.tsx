@@ -1,71 +1,126 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Circle } from 'lucide-react';
-import { BellRing, CheckCircle2, Lock, XCircle } from '@/components/brand/icons';
+import { Check } from 'lucide-react';
+import { BrandIcon } from '@/components/brand/brand-icon';
 import { Skeleton } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/states';
 import { formatVnd } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import {
-  CLOSURE_CONDITIONS,
-  CLOSURE_TONE,
-  formatWhen,
-  shortId,
-  type Viewer,
-} from '../advanced-model';
-import type { Closure, ClosureReadiness } from '../advanced-repository';
+import { CLOSURE_CONDITIONS, type Viewer } from '../advanced-model';
+import type { Closure, ClosureBlockerKind, ClosureReadiness } from '../advanced-repository';
+import { useWho, type People } from '../fund-helpers';
+import { useFundMotion } from '../fund-motion';
 import type { Fund } from '../fund-repository';
-import type { People } from '../fund-helpers';
 import { useClosureReadiness, useClosures } from '../queries';
-import { ActionButton, ListState, Panel } from './advanced-shared';
-import { Money, Person, StatusChip } from './fund-shared';
+import { ActionButton } from './advanced-shared';
+import { Face, StatusChip } from './fund-shared';
+import styles from './fund.module.css';
 
-function Checklist({ readiness, people }: { readiness: ClosureReadiness; people: People }) {
-  const { t, i18n } = useTranslation();
+const ROUND = 490;
+
+/** Where each unfinished condition is dealt with. */
+export type ClosureTarget = 'expenses' | 'contributions' | 'refunds' | 'reconcile' | 'manage';
+const TARGET: Record<ClosureBlockerKind, ClosureTarget> = {
+  BALANCE_NOT_ZERO: 'refunds',
+  CONTRIBUTIONS_OPEN: 'contributions',
+  EXPENSES_OPEN: 'expenses',
+  REFUNDS_OPEN: 'refunds',
+  PAYMENTS_OPEN: 'reconcile',
+  PAYMENT_WEBHOOKS_OPEN: 'reconcile',
+  BANK_TRANSFERS_REVIEW: 'reconcile',
+  HOLDER_HANDOVER_OPEN: 'manage',
+};
+
+/** The ring fills as conditions are met, then as members confirm; closed, a padlock drops in. */
+function Gauge({ part, text, shut }: { part: number; text: string; shut: boolean }) {
+  const motion = useFundMotion();
+  const lock = useRef<HTMLSpanElement>(null);
+  const last = useRef(shut);
+  useLayoutEffect(() => {
+    if (last.current === shut) return;
+    last.current = shut;
+    motion.go(
+      lock.current,
+      [
+        { opacity: 0, transform: 'translateY(-46px) scale(1.3)' },
+        { opacity: 1, transform: 'translateY(3px) scale(.94)', offset: 0.65 },
+        { opacity: 1, transform: 'none' },
+      ],
+      { duration: 520, delay: 480 },
+    );
+  }, [shut, motion]);
   return (
-    <ul aria-label={t('fundAdvanced.closure.readiness')} className="grid gap-1.5">
+    <div className={styles.gau}>
+      <svg width="180" height="180" viewBox="0 0 180 180" aria-hidden="true">
+        <circle cx="90" cy="90" r="78" stroke="var(--surface-sunken)" />
+        <circle
+          className={styles.g}
+          cx="90"
+          cy="90"
+          r="78"
+          transform="rotate(-90 90 90)"
+          style={{
+            strokeDasharray: `${ROUND}px`,
+            strokeDashoffset: `${ROUND * (1 - part)}px`,
+            opacity: part > 0 ? 1 : 0,
+          }}
+        />
+      </svg>
+      <div>
+        {shut ? (
+          <span ref={lock}>
+            <BrandIcon name="padlock" className={styles.icon} />
+          </span>
+        ) : (
+          <b className="tabular-nums">{text}</b>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Checklist({
+  readiness,
+  onOpen,
+}: {
+  readiness: ClosureReadiness;
+  /** Opens where a condition is dealt with; none where this viewer may not go. */
+  onOpen: (target: ClosureTarget) => (() => void) | undefined;
+}) {
+  const { t, i18n } = useTranslation();
+  const left = (kind: ClosureBlockerKind) => {
+    const blocker = readiness.blockers.find((item) => item.kind === kind);
+    if (!blocker) return null;
+    return kind === 'BALANCE_NOT_ZERO'
+      ? t('fundAdvanced.closure.balanceNow', {
+          amount: formatVnd(readiness.current_balance, i18n.language),
+        })
+      : t('fundAdvanced.closure.remaining', { count: blocker.count });
+  };
+  return (
+    <ul aria-label={t('fundAdvanced.closure.readiness')} className={styles.chk}>
       {CLOSURE_CONDITIONS.map((kind) => {
-        const blocker = readiness.blockers.find((item) => item.kind === kind);
-        const done = !blocker;
-        const Icon = done ? CheckCircle2 : Circle;
+        const name = t(`fundAdvanced.closure.conditions.${kind}`);
+        const rest = left(kind);
+        if (rest === null)
+          return (
+            <li key={kind}>
+              <div className={styles.ck}>
+                <span className={styles.tk}>
+                  <Check className="size-3.25" strokeWidth={3.6} aria-hidden="true" />
+                </span>
+                <span>{name}</span>
+                <span className="sr-only">{t('fundAdvanced.closure.done')}</span>
+              </div>
+            </li>
+          );
+        const open = onOpen(TARGET[kind]);
         return (
-          <li key={kind} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-            <Icon
-              className={cn('size-4 shrink-0', done ? 'text-success' : 'text-warning')}
-              aria-hidden="true"
-            />
-            <span className={cn('flex-1', done ? 'text-muted-foreground' : 'text-ink')}>
-              {t(`fundAdvanced.closure.conditions.${kind}`)}
-            </span>
-            <span className={cn('text-xs font-semibold', done ? 'text-success' : 'text-warning')}>
-              {done
-                ? t('fundAdvanced.closure.done')
-                : kind === 'BALANCE_NOT_ZERO'
-                  ? t('fundAdvanced.closure.balanceNow', {
-                      amount: formatVnd(readiness.current_balance, i18n.language),
-                    })
-                  : t('fundAdvanced.closure.remaining', { count: blocker.count })}
-            </span>
-            {blocker?.items && blocker.items.length > 0 && (
-              <details className="w-full pl-7 text-xs text-muted-foreground">
-                <summary className="cursor-pointer py-1 font-semibold text-primary">
-                  {t('fundAdvanced.closure.details')}
-                </summary>
-                <ul className="grid gap-1">
-                  {blocker.items.map((item) => (
-                    <li key={item.id} className="flex flex-wrap items-center gap-2">
-                      <code title={item.id}>{shortId(item.id)}</code>
-                      <span>{t(`fundAdvanced.closure.role.${item.required_role}`)}</span>
-                      {item.required_user_id && <span>{people.name(item.required_user_id)}</span>}
-                      {item.amount !== null && (
-                        <Money value={item.amount} className="ml-auto font-semibold" />
-                      )}
-                    </li>
-                  ))}
-                </ul>
-                {blocker.has_more_items && <p>{t('fundAdvanced.closure.more')}</p>}
-              </details>
-            )}
+          <li key={kind}>
+            <button type="button" disabled={!open} onClick={open}>
+              <span>{name}</span>
+              <span className={cn(styles.cn, 'tabular-nums')}>{rest}</span>
+            </button>
           </li>
         );
       })}
@@ -73,173 +128,80 @@ function Checklist({ readiness, people }: { readiness: ClosureReadiness; people:
   );
 }
 
-function ClosureItem({
-  tripId,
-  closure,
-  people,
-  viewer,
-  timeZone,
-  fundStatus,
-}: {
-  tripId: string;
-  closure: Closure;
-  people: People;
-  viewer: Viewer;
-  timeZone: string;
-  fundStatus: Fund['status'];
-}) {
-  const { t, i18n } = useTranslation();
-  const [reviewed, setReviewed] = useState(false);
-  const when = (value: string) => formatWhen(value, timeZone, i18n.language);
-  const pending = closure.status === 'PENDING_CONFIRMATIONS' && fundStatus === 'CLOSING';
-  const confirmed = closure.confirmations.filter((item) => item.confirmed_at).length;
-  const mine = closure.confirmations.find((item) => item.user_id === viewer.me);
-  const checkboxId = `closure-reviewed-${closure.id}`;
-  const action = (key: 'confirm' | 'cancel' | 'remind') =>
-    `fundAdvanced.closure.actions.${key}` as const;
+/** Everyone who has to confirm the closing figures; a ring closes around those who did. */
+function Signers({ closure, people }: { closure: Closure; people: People }) {
+  const { t } = useTranslation();
+  const motion = useFundMotion();
+  const who = useWho(people);
+  const list = useRef<HTMLUListElement>(null);
+  const signed = closure.confirmations.filter((item) => item.confirmed_at);
+  const last = useRef(new Set(signed.map((item) => item.user_id)));
+  const key = signed.map((item) => item.user_id).join();
+  useLayoutEffect(() => {
+    list.current?.querySelectorAll('[data-signer]').forEach((face, index) =>
+      motion.go(
+        face,
+        [
+          { opacity: 0, transform: 'scale(.6)' },
+          { opacity: 1, transform: 'none' },
+        ],
+        { duration: 320, delay: index * 70 },
+      ),
+    );
+  }, [motion]);
+  useLayoutEffect(() => {
+    const now = new Set(key ? key.split(',') : []);
+    for (const userId of now)
+      if (!last.current.has(userId))
+        motion.go(
+          list.current?.querySelector(`[data-signed="${userId}"]`),
+          [{ strokeDashoffset: 210 }, { strokeDashoffset: 0 }],
+          { duration: 460, easing: 'ease-out' },
+        );
+    last.current = now;
+  }, [key, motion]);
   return (
-    <li className="grid gap-3 py-4 first:pt-0 last:pb-0">
-      <div className="flex flex-wrap items-center gap-2">
-        <StatusChip tone={CLOSURE_TONE[closure.status]}>
-          {t(`fundAdvanced.closure.status.${closure.status}`)}
-        </StatusChip>
-        <span className="min-w-0 flex-1 text-xs text-muted-foreground">
-          {t('fundAdvanced.closure.requested', {
-            time: when(closure.requested_at),
-            name: people.name(closure.requested_by_user_id),
-          })}
-        </span>
-      </div>
-      <dl className="grid gap-2 rounded-2xl bg-surface-muted p-3 text-sm sm:grid-cols-2">
-        <div>
-          <dt className="text-xs text-muted-foreground">
-            {t('fundAdvanced.closure.snapshotBalance')}
-          </dt>
-          <dd className="font-bold text-ink">
-            <Money value={closure.snapshot.fund.current_balance} />
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs text-muted-foreground">{t('fundAdvanced.closure.hash')}</dt>
-          <dd
-            className="font-mono text-xs font-semibold break-all text-ink"
-            title={closure.snapshot_hash}
-          >
-            {shortId(closure.snapshot_hash)}
-          </dd>
-        </div>
-        {closure.snapshot.financial_notes.length > 0 && (
-          <div className="sm:col-span-2">
-            <dt className="text-xs text-muted-foreground">{t('fundAdvanced.closure.notes')}</dt>
-            <dd className="font-bold text-ink">
-              {t('fundAdvanced.closure.notesCount', {
-                count: closure.snapshot.financial_notes.length,
-              })}
-            </dd>
-          </div>
-        )}
-      </dl>
-      <div>
-        <p className="mb-1.5 text-xs font-semibold text-muted-foreground">
-          {t('fundAdvanced.closure.confirmations', {
-            done: confirmed,
-            total: closure.confirmations.length,
-          })}
-        </p>
-        <ul className="grid gap-1.5">
-          {closure.confirmations.map((item) => (
-            <li key={item.user_id} className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="min-w-0 flex-1 font-medium text-ink">
-                <Person userId={item.user_id} people={people} size="xs" />
-              </span>
-              <span
-                className={cn(
-                  'text-xs',
-                  item.confirmed_at ? 'text-success' : 'text-muted-foreground',
-                )}
-              >
-                {item.confirmed_at
-                  ? t('fundAdvanced.closure.confirmedAt', { time: when(item.confirmed_at) })
-                  : t('fundAdvanced.closure.waiting')}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
-      {closure.status === 'CANCELLED' && closure.cancelled_reason && (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <XCircle className="size-4" aria-hidden="true" />
-          {t('fundAdvanced.closure.cancelledBecause', { reason: closure.cancelled_reason })}
-        </p>
-      )}
-      {closure.status === 'COMPLETED' && closure.closed_at && (
-        <p className="flex items-center gap-2 text-sm font-semibold text-success">
-          <Lock className="size-4" aria-hidden="true" />
-          {t('fundAdvanced.closure.closedAt', { time: when(closure.closed_at) })}
-        </p>
-      )}
-      {pending && !viewer.archived && (
-        <div className="flex flex-wrap justify-end gap-2">
-          {mine && !mine.confirmed_at && (
-            <ActionButton
-              badge="closure"
-              tripId={tripId}
-              variant="primary"
-              label={t(`${action('confirm')}.label`)}
-              title={t(`${action('confirm')}.title`)}
-              description={t(`${action('confirm')}.body`)}
-              ready={reviewed}
-              celebrateOnDone
-              done={t(`${action('confirm')}.done`)}
-              onOpenChange={(open) => {
-                if (!open) setReviewed(false);
-              }}
-              run={(repository) => repository.closureAction(closure, 'confirm')}
-            >
-              <div className="flex items-start gap-3 rounded-2xl bg-surface-muted p-3 text-sm">
-                <input
-                  id={checkboxId}
-                  type="checkbox"
-                  checked={reviewed}
-                  onChange={(event) => setReviewed(event.target.checked)}
-                  className="mt-0.5 size-4 accent-primary"
-                />
-                <label htmlFor={checkboxId}>
-                  {t('fundAdvanced.closure.reviewed', { hash: shortId(closure.snapshot_hash) })}
-                </label>
-              </div>
-            </ActionButton>
-          )}
-          {viewer.isOwner && (
-            <>
-              <ActionButton
-                badge="closure"
-                tripId={tripId}
-                icon={BellRing}
-                label={t(`${action('remind')}.label`)}
-                title={t(`${action('remind')}.title`)}
-                description={t(`${action('remind')}.body`)}
-                done={t(`${action('remind')}.done`)}
-                run={(repository) => repository.closureAction(closure, 'remind')}
-              />
-              <ActionButton
-                badge="closure"
-                tripId={tripId}
-                tone="danger"
-                label={t(`${action('cancel')}.label`)}
-                title={t(`${action('cancel')}.title`)}
-                description={t(`${action('cancel')}.body`)}
-                reason={{ label: t('fundAdvanced.common.reason') }}
-                done={t(`${action('cancel')}.done`)}
-                run={(repository, _fund, reason) =>
-                  repository.closureAction(closure, 'cancel', reason)
-                }
-              />
-            </>
-          )}
-        </div>
-      )}
-    </li>
+    <ul
+      ref={list}
+      aria-label={t('fundAdvanced.closure.confirmations', {
+        done: signed.length,
+        total: closure.confirmations.length,
+      })}
+      className={styles.sig}
+    >
+      {closure.confirmations.map((item) => (
+        <li key={item.user_id}>
+          <Face userId={item.user_id} people={people} data-signer="">
+            {item.confirmed_at && (
+              <>
+                <svg className={styles.rg} width="70" height="70" viewBox="0 0 70 70">
+                  <circle
+                    data-signed={item.user_id}
+                    cx="35"
+                    cy="35"
+                    r="33"
+                    transform="rotate(-90 35 35)"
+                    style={{ strokeDasharray: '210px' }}
+                  />
+                </svg>
+                <em>
+                  <Check className="size-2.75" strokeWidth={4.5} />
+                </em>
+              </>
+            )}
+          </Face>
+          <span>
+            {who(item.user_id)}
+            <span className="sr-only">
+              {' '}
+              {t(
+                item.confirmed_at ? 'fundAdvanced.closure.signed' : 'fundAdvanced.closure.waiting',
+              )}
+            </span>
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -252,113 +214,118 @@ export function ClosurePanel({
   fund,
   people,
   viewer,
-  timeZone,
+  onOpen,
 }: {
   tripId: string;
   fund: Fund;
   people: People;
   viewer: Viewer;
-  timeZone: string;
+  onOpen: (target: ClosureTarget) => (() => void) | undefined;
 }) {
   const { t } = useTranslation();
   const readiness = useClosureReadiness(tripId, fund.id);
   const closures = useClosures(tripId, fund.id);
-  const rows = closures.data ?? [];
   const status = readiness.data?.fund_status ?? fund.status;
-  const label =
-    status === 'CLOSED'
-      ? 'closed'
-      : status === 'CLOSING'
-        ? 'closing'
-        : readiness.data?.ready
-          ? 'ready'
-          : 'notReady';
+  const shut = status === 'CLOSED';
+  const signing = status !== 'OPEN';
+  const closure = (closures.data ?? []).find(
+    (item) => item.status === (shut ? 'COMPLETED' : 'PENDING_CONFIRMATIONS'),
+  );
+  const signed = closure?.confirmations.filter((item) => item.confirmed_at).length ?? 0;
+  const signers = closure?.confirmations.length ?? 0;
+  const total = CLOSURE_CONDITIONS.length;
+  const met = total - (readiness.data?.blockers.length ?? total);
+  const mine = closure?.confirmations.find((item) => item.user_id === viewer.me);
+  const label = shut
+    ? 'closed'
+    : signing
+      ? 'closing'
+      : readiness.data?.ready
+        ? 'ready'
+        : 'notReady';
+  const action = (key: 'confirm' | 'cancel' | 'remind') =>
+    `fundAdvanced.closure.actions.${key}` as const;
+  const query = readiness.isError ? readiness : closures;
+
   return (
-    <Panel headingId="fund-closure" icon={Lock} title={t('fundAdvanced.closure.title')}>
-      <section aria-labelledby="fund-closure-readiness" className="grid gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <h4
-            id="fund-closure-readiness"
-            className="flex-1 text-[11px] font-extrabold tracking-[0.12em] text-muted-foreground uppercase"
-          >
-            {t('fundAdvanced.closure.readiness')}
-          </h4>
-          {readiness.data && (
-            <StatusChip
-              tone={
-                label === 'ready' || label === 'closed'
-                  ? 'success'
-                  : label === 'closing'
-                    ? 'info'
-                    : 'warning'
-              }
-            >
-              {t(`fundAdvanced.closure.readinessLabel.${label}`)}
-            </StatusChip>
-          )}
-        </div>
-        {readiness.isPending ? (
-          <Skeleton className="h-40 rounded-2xl" />
-        ) : readiness.isError ? (
-          <ErrorState error={readiness.error} onRetry={() => void readiness.refetch()} />
-        ) : (
-          <>
-            {status === 'OPEN' && <Checklist readiness={readiness.data} people={people} />}
-            {status === 'OPEN' && !viewer.archived && (
-              <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-surface-muted p-3">
-                <p className="min-w-0 flex-1 text-sm text-muted-foreground">
-                  {readiness.data.ready
-                    ? t(
-                        viewer.isOwner
-                          ? 'fundAdvanced.closure.readyOwner'
-                          : 'fundAdvanced.closure.readyMember',
-                      )
-                    : t('fundAdvanced.closure.notReady')}
-                </p>
-                {viewer.isOwner && (
+    <section aria-labelledby="fund-closure" className={cn(styles.card, styles.wide)} data-slide="">
+      <div className={styles.sh}>
+        <h3 id="fund-closure">{t('fundAdvanced.closure.title')}</h3>
+        {readiness.data && (
+          <StatusChip tone={label === 'ready' || label === 'closed' ? 'success' : 'warning'}>
+            {t(`fundAdvanced.closure.readinessLabel.${label}`)}
+          </StatusChip>
+        )}
+      </div>
+      {readiness.isPending || closures.isPending ? (
+        <Skeleton className="mt-2 h-50 rounded-2xl" />
+      ) : query.isError ? (
+        <ErrorState error={query.error} onRetry={() => void query.refetch()} />
+      ) : (
+        <div className={styles.clo}>
+          <Gauge
+            shut={shut}
+            part={shut ? 1 : signing ? signed / Math.max(1, signers) : met / total}
+            text={signing ? `${signed}/${signers}` : `${met}/${total}`}
+          />
+          <div>
+            {!signing && readiness.data && <Checklist readiness={readiness.data} onOpen={onOpen} />}
+            {signing && closure && <Signers closure={closure} people={people} />}
+            {!viewer.archived && (
+              <div className={cn(styles.acts, 'empty:hidden')}>
+                {status === 'OPEN' && viewer.isOwner && (
                   <ActionButton
-                    badge="closure"
                     tripId={tripId}
-                    icon={Lock}
                     variant="primary"
                     label={t('fundAdvanced.closure.start')}
                     title={t('fundAdvanced.closure.startTitle')}
                     description={t('fundAdvanced.closure.startBody')}
-                    disabled={!readiness.data.ready}
+                    disabled={!readiness.data?.ready}
                     done={t('fundAdvanced.closure.started')}
                     run={(repository, current) => repository.createClosure(current)}
                   />
                 )}
+                {status === 'CLOSING' && closure && viewer.isOwner && (
+                  <>
+                    <ActionButton
+                      tripId={tripId}
+                      variant="ghost"
+                      tone="danger"
+                      label={t(`${action('cancel')}.label`)}
+                      title={t(`${action('cancel')}.title`)}
+                      description={t(`${action('cancel')}.body`)}
+                      reason={{ label: t('fundAdvanced.common.reason') }}
+                      done={t(`${action('cancel')}.done`)}
+                      run={(repository, _fund, reason) =>
+                        repository.closureAction(closure, 'cancel', reason)
+                      }
+                    />
+                    <ActionButton
+                      tripId={tripId}
+                      label={t(`${action('remind')}.label`)}
+                      title={t(`${action('remind')}.title`)}
+                      description={t(`${action('remind')}.body`)}
+                      done={t(`${action('remind')}.done`)}
+                      run={(repository) => repository.closureAction(closure, 'remind')}
+                    />
+                  </>
+                )}
+                {status === 'CLOSING' && closure && mine && !mine.confirmed_at && (
+                  <ActionButton
+                    tripId={tripId}
+                    variant="primary"
+                    label={t(`${action('confirm')}.label`)}
+                    title={t(`${action('confirm')}.title`)}
+                    description={t(`${action('confirm')}.body`)}
+                    done={t(`${action('confirm')}.done`)}
+                    run={(repository) => repository.closureAction(closure, 'confirm')}
+                  />
+                )}
               </div>
             )}
-          </>
-        )}
-      </section>
-      <section aria-labelledby="fund-closure-history" className="mt-5 grid gap-3">
-        <h4
-          id="fund-closure-history"
-          className="text-[11px] font-extrabold tracking-[0.12em] text-muted-foreground uppercase"
-        >
-          {t('fundAdvanced.closure.history')}
-        </h4>
-        {rows.length === 0 ? (
-          <ListState query={closures} icon="closure" empty={t('fundAdvanced.closure.empty')} />
-        ) : (
-          <ul aria-label={t('fundAdvanced.closure.history')} className="divide-y divide-border">
-            {rows.map((closure) => (
-              <ClosureItem
-                key={closure.id}
-                tripId={tripId}
-                closure={closure}
-                people={people}
-                viewer={viewer}
-                timeZone={timeZone}
-                fundStatus={fund.status}
-              />
-            ))}
-          </ul>
-        )}
-      </section>
-    </Panel>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
