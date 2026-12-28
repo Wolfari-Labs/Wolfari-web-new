@@ -1,93 +1,95 @@
+import { useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowDownLeft, ArrowUpRight } from 'lucide-react';
 import { EmptyRow } from '@/components/ui/states';
+import { formatPlanDay } from '@/features/plan/format';
+import { localDate } from '@/features/plan/itinerary-model';
 import { cn } from '@/lib/utils';
+import type { Refund } from '../advanced-repository';
+import { useWho, type People } from '../fund-helpers';
+import { useFundMotion } from '../fund-motion';
 import type { ContributionRequest, Expense, LedgerEntry } from '../fund-repository';
 import { Money } from './fund-shared';
-import { type People } from '../fund-helpers';
+import styles from './fund.module.css';
 
-/** The Fund's ledger, newest first, exactly as the server recorded it. */
+/** The Fund's ledger, newest first, exactly as the server recorded it, on one thread. */
 export function LedgerList({
   entries,
   expenses,
   requests,
+  refunds,
   people,
   timeZone,
 }: {
   entries: LedgerEntry[];
   expenses: Expense[];
   requests: ContributionRequest[];
+  refunds: Refund[];
   people: People;
   timeZone: string;
 }) {
   const { t, i18n } = useTranslation();
+  const motion = useFundMotion();
+  const who = useWho(people);
+  const list = useRef<HTMLOListElement>(null);
+  useLayoutEffect(() => motion.thread(list.current), [motion]);
   if (entries.length === 0) return <EmptyRow icon="export" title={t('fund.ledger.emptyTitle')} />;
   const expenseTitle = new Map(expenses.map((item) => [item.id, item.title]));
-  const contributor = new Map(
+  const refunded = new Map(refunds.map((item) => [item.id, item.member_user_id]));
+  const contributed = new Map(
     requests.flatMap((request) =>
-      request.contributions.map((item) => [item.id, item.member_user_id] as const),
+      request.contributions.map(
+        (item) => [item.id, `${request.title} · ${who(item.member_user_id)}`] as const,
+      ),
     ),
   );
-  const when = new Intl.DateTimeFormat(i18n.language === 'en' ? 'en-GB' : 'vi-VN', {
-    timeZone,
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const nameOf = (entry: LedgerEntry) => {
+    const type = t(`fund.ledger.type.${entry.transaction_type}`);
+    const person = refunded.get(entry.refund_id ?? '');
+    const subject =
+      expenseTitle.get(entry.expense_id ?? '') ??
+      contributed.get(entry.contribution_id ?? '') ??
+      (person && who(person));
+    if (entry.transaction_type === 'EXPENSE' || entry.transaction_type === 'CONTRIBUTION')
+      return subject ?? type;
+    return [type, subject ?? entry.reason].filter(Boolean).join(' · ');
+  };
 
   return (
-    <div className="overflow-hidden rounded-[20px] border border-border bg-surface">
-      <ol aria-label={t('fund.ledger.label')} className="divide-y divide-border">
+    <section className={cn(styles.card, styles.box)} data-slide="">
+      <h3>{t('fund.ledger.label')}</h3>
+      <ol ref={list} aria-label={t('fund.ledger.label')} className={styles.led}>
+        <li className={styles.wire} data-thread="" aria-hidden="true" />
         {entries.map((entry) => {
           const incoming = entry.direction === 'IN';
-          const Icon = incoming ? ArrowDownLeft : ArrowUpRight;
-          const subject =
-            (entry.expense_id && expenseTitle.get(entry.expense_id)) ||
-            (entry.contribution_id &&
-              t('fund.ledger.from', {
-                name: people.name(contributor.get(entry.contribution_id) ?? null),
-              })) ||
-            entry.reason ||
-            '';
           return (
-            <li key={entry.id} className="flex items-center gap-4 px-5 py-3.5">
-              <span
-                className={cn(
-                  'grid size-10 shrink-0 place-items-center rounded-full',
-                  incoming ? 'bg-success-soft text-success' : 'bg-danger-soft text-danger',
-                )}
-              >
-                <Icon className="size-4" aria-hidden="true" />
+            <li key={entry.id} className={styles.ent} data-line="">
+              <span className={styles.dot} aria-hidden="true">
+                <i className={incoming ? undefined : styles.out} data-dot="">
+                  {incoming ? '+' : '−'}
+                </i>
               </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-bold text-ink">
-                  {t(`fund.ledger.type.${entry.transaction_type}`)}
-                  {subject && (
-                    <span className="font-medium text-muted-foreground"> · {subject}</span>
-                  )}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  #{entry.sequence} · {when.format(new Date(entry.created_at))}
-                </span>
-              </span>
-              <span className="text-right">
-                <Money
-                  value={entry.amount}
-                  signed={entry.direction}
-                  className={cn(
-                    'block text-sm font-extrabold',
-                    incoming ? 'text-success' : 'text-danger',
-                  )}
-                />
-                <span className="text-[11px] text-muted-foreground">
+              <div className={styles.tx} data-text="">
+                <b>{nameOf(entry)}</b>
+                <small>
+                  {formatPlanDay(localDate(entry.created_at, timeZone), i18n.language, {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                  })}
+                </small>
+              </div>
+              <div className="text-right" data-sum="">
+                <b className={incoming ? 'text-success' : 'text-ink'}>
+                  <Money value={entry.amount} signed={entry.direction} />
+                </b>
+                <small className="block text-[13px] text-muted-foreground">
                   {t('fund.ledger.balanceAfter')} <Money value={entry.balance_after} />
-                </span>
-              </span>
+                </small>
+              </div>
             </li>
           );
         })}
       </ol>
-    </div>
+    </section>
   );
 }

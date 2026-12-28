@@ -32,6 +32,41 @@ export interface PackingList {
   packed: number;
 }
 
+export type PackingRow = [PackingItem, ...PackingItem[]];
+
+/** The API returns one item per carrier, without a shared assignment ID. Keep
+ * identical copies together for display only, even as people tick them off. */
+export function packingRows(items: PackingItem[]): PackingRow[] {
+  const rows: PackingRow[] = [];
+  const groups = new Map<string, PackingRow[]>();
+  for (const item of items) {
+    if (!item.assigned_member_id) {
+      rows.push([item]);
+      continue;
+    }
+    const key = JSON.stringify([
+      item.category,
+      item.name,
+      quantityLabel(item.quantity),
+      item.unit,
+      item.note,
+      item.due_at,
+    ]);
+    const matches = groups.get(key) ?? [];
+    const row = matches.find((entries) =>
+      entries.every((entry) => entry.assigned_member_id !== item.assigned_member_id),
+    );
+    if (row) row.push(item);
+    else {
+      const next: PackingRow = [item];
+      rows.push(next);
+      matches.push(next);
+      groups.set(key, matches);
+    }
+  }
+  return rows;
+}
+
 /** Items grouped by category in first-seen order; `extra` adds empty lists the user just made. */
 export function groupPacking(items: PackingItem[], extra: string[] = []): PackingList[] {
   const lists = new Map<string | null, PackingItem[]>();

@@ -4,16 +4,15 @@ import { type LucideIcon } from 'lucide-react';
 import { RefreshCw } from '@/components/brand/icons';
 import { Button, type ButtonProps } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
-import { Dialog, DialogActions, DialogContent, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import type { BrandIconName } from '@/components/brand/brand-icons';
-import { Field, Textarea } from '@/components/ui/input';
+import { Field, Input } from '@/components/ui/input';
 import { EmptyRow, ErrorState } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
 import { cn } from '@/lib/utils';
 import type { Fund, FundRepository } from '../fund-repository';
 import { fundError } from '../fund-helpers';
 import { useFundWrite } from '../queries';
-import { celebrate } from '@/components/brand/confetti';
 
 /**
  * One Finance action behind a confirmation dialog: says plainly what will happen, asks for a reason
@@ -22,13 +21,13 @@ import { celebrate } from '@/components/brand/confetti';
 export function ActionButton({
   tripId,
   label,
+  trigger,
   icon: Icon,
   variant = 'outline',
   title,
   description,
   confirmLabel,
   tone = 'primary',
-  badge,
   reason,
   ready = true,
   children,
@@ -36,18 +35,20 @@ export function ActionButton({
   done,
   disabled,
   onOpenChange,
-  celebrateOnDone = false,
+  onStart,
+  onDone,
+  onFail,
 }: {
   tripId: string;
   label: string;
+  /** Another button than the usual one, e.g. a small link in a line of text. */
+  trigger?: ReactNode;
   icon?: LucideIcon;
   variant?: ButtonProps['variant'];
   title: string;
-  description: ReactNode;
+  description?: ReactNode;
   confirmLabel?: string;
   tone?: 'primary' | 'danger';
-  /** The icon in the compass ring; the fund by default, a warning for what is hard to undo. */
-  badge?: BrandIconName;
   /** Ask for a reason (required, trimmed). `readOnly` keeps a server-required wording. */
   reason?: { label: string; initial?: string; readOnly?: boolean; maxLength?: number };
   /** Extra fields rendered by the caller are valid. */
@@ -57,8 +58,10 @@ export function ActionButton({
   done: string;
   disabled?: boolean;
   onOpenChange?: (open: boolean) => void;
-  /** Fire confetti on success: only for group milestones. */
-  celebrateOnDone?: boolean;
+  /** Around the write itself, for what moves on the page because of it. */
+  onStart?: () => void;
+  onDone?: () => void;
+  onFail?: () => void;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -78,40 +81,45 @@ export function ActionButton({
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!canSubmit) return;
+    onStart?.();
     act.mutate(text.trim(), {
       onSuccess: () => {
         toast({ title: done, tone: 'success' });
-        if (celebrateOnDone) celebrate();
+        onDone?.();
         change(false);
       },
-      onError: (failure) => setError(t(fundError(failure))),
+      onError: (failure) => {
+        onFail?.();
+        setError(t(fundError(failure)));
+      },
     });
   }
 
   return (
     <Dialog open={open} onOpenChange={change}>
       <DialogTrigger asChild>
-        <Button size="sm" variant={variant} disabled={disabled}>
-          {Icon && <Icon aria-hidden="true" />}
-          {label}
-        </Button>
+        {trigger ?? (
+          <Button
+            size="sm"
+            variant={variant}
+            disabled={disabled}
+            className={cn(
+              variant === 'ghost' && tone === 'danger' && 'text-danger hover:bg-danger-soft',
+            )}
+          >
+            {Icon && <Icon aria-hidden="true" />}
+            {label}
+          </Button>
+        )}
       </DialogTrigger>
-      <DialogContent
-        title={title}
-        description={description}
-        badge={{
-          icon: badge ?? (tone === 'danger' ? 'warning' : 'fund'),
-          tone: tone === 'danger' ? 'danger' : 'primary',
-        }}
-      >
+      <DialogContent variant="card" title={title} description={description}>
         <form className="grid gap-4" onSubmit={submit} noValidate>
           {children}
           {reason && (
             <Field label={reason.label}>
               {(control) => (
-                <Textarea
+                <Input
                   {...control}
-                  rows={3}
                   value={text}
                   readOnly={reason.readOnly}
                   maxLength={reason.maxLength ?? 1024}
@@ -125,19 +133,14 @@ export function ActionButton({
               {error}
             </p>
           )}
-          <DialogActions>
-            <Button type="button" variant="ghost" onClick={() => change(false)}>
-              {t('fundAdvanced.common.cancel')}
-            </Button>
-            <Button
-              type="submit"
-              variant={tone === 'danger' ? 'danger' : 'primary'}
-              loading={act.isPending}
-              disabled={!canSubmit}
-            >
-              {confirmLabel ?? label}
-            </Button>
-          </DialogActions>
+          <Button
+            type="submit"
+            variant={tone === 'danger' ? 'danger' : 'primary'}
+            loading={act.isPending}
+            disabled={!canSubmit}
+          >
+            {confirmLabel ?? label}
+          </Button>
         </form>
       </DialogContent>
     </Dialog>

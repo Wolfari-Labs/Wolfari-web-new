@@ -2,60 +2,35 @@ import { useLocation, useNavigate, useOutletContext, useParams } from 'react-rou
 import { useTranslation } from 'react-i18next';
 import { Skeleton } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/states';
+import { useFund } from '@/features/fund/queries';
 import { usePlan } from '@/features/plan/queries';
-import { cn } from '@/lib/utils';
+import { CrewBox, PrepareBox, Starters, SummaryBox, TodoBox } from '../components/overview-boxes';
 import { PendingDestinations } from '../components/pending-destinations';
-import { TripDayBar } from '../components/trip-day-bar';
 import styles from '../components/trip-overview.module.css';
-import { TripPreparation } from '../components/trip-preparation';
-import { TripProgress } from '../components/trip-progress';
-import { TripRecap } from '../components/trip-recap';
-import { TripToday, TripTodos } from '../components/trip-today';
+import { TripScene } from '../components/trip-scene';
 import { TripWelcome } from '../components/trip-welcome';
 import { readCreated } from '../create-trip-followups';
-import { tripCountdown } from '../dashboard-model';
-import { focusDay } from '../overview-model';
+import { daysUntilStart, tripCountdown } from '../dashboard-model';
 import { useTrip } from '../queries';
 import type { Trip } from '../trips-repository';
 import { useTripTodos } from '../workspace-badges';
 import type { WorkspaceContext } from './trip-workspace-page';
 
-/** A trip still ahead or under way: where it stands, today, what waits on you, how far it is. */
-function CurrentTrip({
-  trip,
-  title,
-  before,
-  plan,
-}: {
-  trip: Trip;
-  title: string;
-  before: boolean;
-  plan: ReturnType<typeof usePlan>;
-}) {
+/** Under the photo: what waits on you and how far the trip is, or where to begin a new one. */
+function CurrentBoxes({ trip, plan }: { trip: Trip; plan: ReturnType<typeof usePlan> }) {
   const todos = useTripTodos(trip);
-  const focus = focusDay(trip);
+  const fund = useFund(trip.id);
+  const untouched =
+    plan.data?.activities.length === 0 &&
+    plan.data.packing_items.length === 0 &&
+    fund.data === null &&
+    todos.length === 0;
+  if (untouched) return <Starters trip={trip} />;
   return (
-    <>
-      <TripDayBar trip={trip} title={title} plan={plan.data} focus={focus} />
-      <div className={styles.grid}>
-        <div className={cn(styles.column, 'trail')}>
-          {before && !plan.isError && (
-            <TripPreparation trip={trip} plan={plan.data} loading={plan.isPending} />
-          )}
-          <TripToday
-            trip={trip}
-            plan={plan.data}
-            focus={focus}
-            failed={plan.isError}
-            className={before ? undefined : styles.grows}
-          />
-          <TripTodos todos={todos} />
-        </div>
-        <div className={cn(styles.column, 'trail')}>
-          <TripProgress trip={trip} plan={plan} todos={todos} before={before} />
-        </div>
-      </div>
-    </>
+    <div className={styles.low}>
+      <TodoBox todos={todos} before={daysUntilStart(trip) > 0} />
+      <PrepareBox trip={trip} plan={plan} />
+    </div>
   );
 }
 
@@ -81,7 +56,7 @@ export function OverviewPage() {
   if (trip.isPending)
     return (
       <div role="status" aria-label={t('common.loading')} className="grid gap-4 p-6">
-        <Skeleton className="h-51 rounded-[22px]" />
+        <Skeleton className="h-120 rounded-[22px]" />
         <Skeleton className="h-48 rounded-[22px]" />
       </div>
     );
@@ -89,45 +64,39 @@ export function OverviewPage() {
   const current = trip.data;
   // Set by the create dialog on this history entry; dismissing clears it for good.
   const created = readCreated(location.state, current);
-  const countdown = tripCountdown(current);
-  const title =
-    countdown.kind === 'ongoing'
-      ? t('dashboard.dayOf', { day: countdown.day, total: countdown.total })
-      : t(`dashboard.countdown.${countdown.kind}`, {
-          count: 'count' in countdown ? countdown.count : 0,
-        });
-  const over = countdown.kind === 'done' || countdown.kind === 'archived';
+  const unfinished =
+    created &&
+    (created.coverFailed ||
+      created.invitesFailed.length > 0 ||
+      created.pendingDestinations.length > 0);
+  const { kind } = tripCountdown(current);
+  const over = kind === 'done' || kind === 'archived';
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-[1440px] p-4 sm:p-6">
-        <div className={styles.page}>
-          <div className={styles.stack}>
-            {created && !over ? (
-              <TripWelcome
-                trip={current}
-                created={created}
-                onSettings={workspace?.openSettings}
-                onDismiss={() => void navigate('.', { replace: true, state: null })}
-              />
-            ) : (
-              <PendingDestinations
-                key={`${current.id}/${current.current_membership.user_id}`}
-                trip={current}
-                initial={over ? created?.pendingDestinations : undefined}
-              />
-            )}
-            {over ? (
-              <TripRecap trip={current} title={title} plan={plan} />
-            ) : (
-              <CurrentTrip
-                trip={current}
-                title={title}
-                before={countdown.kind !== 'ongoing'}
-                plan={plan}
-              />
-            )}
+    <div className={styles.page}>
+      <div className={styles.main}>
+        {unfinished && !over ? (
+          <TripWelcome
+            trip={current}
+            created={created}
+            onSettings={workspace?.openSettings}
+            onDismiss={() => void navigate('.', { replace: true, state: null })}
+          />
+        ) : (
+          <PendingDestinations
+            key={`${current.id}/${current.current_membership.user_id}`}
+            trip={current}
+            initial={over ? created?.pendingDestinations : undefined}
+          />
+        )}
+        <TripScene key={current.id} trip={current} plan={plan} over={over} />
+        {over ? (
+          <div className={styles.low}>
+            <SummaryBox trip={current} plan={plan} />
+            <CrewBox trip={current} />
           </div>
-        </div>
+        ) : (
+          <CurrentBoxes trip={current} plan={plan} />
+        )}
       </div>
     </div>
   );
