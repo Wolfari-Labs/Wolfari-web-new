@@ -1,5 +1,5 @@
 // Generated from Wolfari-backend/apps/trip-workspace-service/src/dresscode/concept-recommendation.ts.
-// Normalized source SHA-256: b9a61b27547d978ab6adf40f355fb5e75d79186faefcfce06a6db0aec7241202. Do not edit; run node scripts/sync-dresscode-concepts.mjs.
+// Normalized source SHA-256: 53e57bb98eefef423425715fd81db6418940b9c41410e42315a1037a01a2bdc9. Do not edit; run node scripts/sync-dresscode-concepts.mjs.
 import { CONCEPT_CATALOG_DATA, CONCEPT_SOURCE_SHA256 } from './concept-catalog-data';
 import { calculateConceptRankingScore } from './concept-ranking';
 import {
@@ -67,6 +67,8 @@ export type ConceptSuggestion = ConceptCatalogItem & {
   coverage: number | null;
   matched_activity_ids: string[];
   not_recommended_activity_ids: string[];
+  /** Not judged: a date or place type is missing. Still counted against coverage. */
+  missing_context_activity_ids?: string[];
   reason: string;
   review_required: boolean;
   provisional: boolean;

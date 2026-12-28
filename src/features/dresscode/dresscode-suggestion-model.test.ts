@@ -48,6 +48,18 @@ function setup(library: Partial<OutfitLibrary> = {}) {
 }
 
 describe('suggestion-first dresscode previews', () => {
+  it('shows special outfits first and sorts by score within each group', async () => {
+    const repository = setup({
+      top_scored_outfits: [
+        outfit('casual', 0.95),
+        { ...outfit('tac', 0.6), kind: 'special' },
+        { ...outfit('nhat-binh', 0.7), kind: 'special' },
+      ],
+    });
+    const result = await loadDresscodeSuggestions(repository, 'trip', scope, 7);
+    expect(result.looks.map((look) => look.outfit.id)).toEqual(['nhat-binh', 'tac', 'casual']);
+  });
+
   it('uses actual context scores and the primary scope colour without mutating or using legacy display priorities', async () => {
     const repository = setup();
     const signal = new AbortController().signal;

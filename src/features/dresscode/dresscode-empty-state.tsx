@@ -4,6 +4,7 @@ import { ArrowRight, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useDresscodeCopy } from './dresscode-copy';
 import { DresscodeExploreStyles } from './dresscode-explore-styles';
+import { comparePreviewOutfits } from './dresscode-suggestion-model';
 import { outfitDisplayName } from './dresscode-model';
 import { OutfitDetailDialog } from './outfit-detail-dialog';
 import { visibleOutfitLibrary } from './outfit-library-model';
@@ -90,7 +91,7 @@ export function DresscodeEmptyState({
         outfit.score >= 0 &&
         outfit.score <= 1,
     )
-    .sort((left, right) => right.score - left.score || left.id.localeCompare(right.id))
+    .sort(comparePreviewOutfits)
     .filter(
       (outfit, index, all) => all.findIndex((candidate) => candidate.id === outfit.id) === index,
     )

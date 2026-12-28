@@ -12,6 +12,17 @@ export interface DresscodeSuggestions {
 }
 
 /** Read-only previews use context scores and the scope's independently ranked primary colour. */
+export function comparePreviewOutfits(
+  left: OutfitSuggestion & { score: number },
+  right: OutfitSuggestion & { score: number },
+) {
+  return (
+    Number(right.kind === 'special') - Number(left.kind === 'special') ||
+    right.score - left.score ||
+    (left.id < right.id ? -1 : left.id > right.id ? 1 : 0)
+  );
+}
+
 export async function loadDresscodeSuggestions(
   repository: DresscodeRepository,
   tripId: string,
@@ -46,10 +57,7 @@ export async function loadDresscodeSuggestions(
         outfit.score >= 0 &&
         outfit.score <= 1,
     )
-    .sort((left, right) => {
-      const score = right.score - left.score;
-      return score || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
-    });
+    .sort(comparePreviewOutfits);
   const seen = new Set<string>();
   const best = outfits
     .filter((outfit) => {

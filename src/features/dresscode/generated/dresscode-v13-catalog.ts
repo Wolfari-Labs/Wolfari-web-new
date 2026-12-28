@@ -1,6 +1,7 @@
 // Generated from Wolfari-backend/apps/trip-workspace-service/src/dresscode/dresscode-v13-catalog.ts.
-// Normalized source SHA-256: 8b1158e36bed3e26bb715ea6bf216f24b7c84d1b4830a7031fe3d209eacc7277. Do not edit; run node scripts/sync-dresscode-concepts.mjs.
+// Normalized source SHA-256: 25deb8f05abfbc5e80f8b715345480405b83dfbf7944e0926ca38069fc64b458. Do not edit; run node scripts/sync-dresscode-concepts.mjs.
 import { DRESSCODE_V13_DATA, DRESSCODE_V13_SOURCE_SHA256 } from './dresscode-v13-data';
+import { DISABLED_DESTINATIONS } from './dresscode-v13-destinations';
 import { DRESSCODE_V13_IMAGE_VERSION, v13StyleReferenceImage } from './dresscode-v13-images';
 import type { OutfitReferenceImage } from './outfit-assets';
 import type {
@@ -141,8 +142,20 @@ validateDresscodeV13Dataset(DRESSCODE_V13_DATA);
 export const DRESSCODE_V13_CATEGORY_BY_ID = new Map(
   DRESSCODE_V13_DATA.category_candidates.map((category) => [category.category, category]),
 );
+// Keep these styles available for manual selection without promoting them by destination.
+export const EXCLUDED_DESTINATION_STYLES = new Set(['coquette_lang_man', 'cottagecore_dong_que']);
 export const DRESSCODE_V13_DESTINATION_BY_ID = new Map(
-  DRESSCODE_V13_DATA.destination_candidates.map((destination) => [destination.id, destination]),
+  DRESSCODE_V13_DATA.destination_candidates
+    .filter((destination) => !DISABLED_DESTINATIONS.some((id) => id === destination.id))
+    .map((destination) => [
+      destination.id,
+      {
+        ...destination,
+        distinctive_ids: destination.distinctive_ids.filter(
+          (id) => !EXCLUDED_DESTINATION_STYLES.has(id),
+        ),
+      },
+    ]),
 );
 
 const sourceStyles = new Map(DRESSCODE_V13_DATA.styles.map((style) => [style.id, style]));
