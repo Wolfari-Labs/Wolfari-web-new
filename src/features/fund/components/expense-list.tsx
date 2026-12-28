@@ -269,13 +269,7 @@ export function ExpenseList({
     () => expenseReference(recoveryKey)?.draftId ?? null,
   );
   if (expenses.length === 0)
-    return (
-      <EmptyRow
-        icon="receipt"
-        title={t('fund.expenses.emptyTitle')}
-        body={t('fund.expenses.emptyBody')}
-      />
-    );
+    return <EmptyRow icon="receipt" title={t('fund.expenses.emptyTitle')} />;
   const groupOf = (item: Expense): (typeof GROUPS)[number] => {
     if (item.status === 'CONFIRMED') return 'paid';
     if (item.status === 'REJECTED' || item.status === 'REVERSED') return 'closed';

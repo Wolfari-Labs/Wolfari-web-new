@@ -290,12 +290,7 @@ function AttemptLookup({
     setShown(id);
   }
   return (
-    <Panel
-      headingId="fund-lookup"
-      icon={Search}
-      title={t('fundAdvanced.reconcile.lookup.title')}
-      description={t('fundAdvanced.reconcile.lookup.body')}
-    >
+    <Panel headingId="fund-lookup" icon={Search} title={t('fundAdvanced.reconcile.lookup.title')}>
       <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={submit} noValidate>
         <Field label={t('fundAdvanced.reconcile.lookup.field')} error={error} className="flex-1">
           {(control) => (

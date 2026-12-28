@@ -78,9 +78,7 @@ describe('trip workspace shell', () => {
     await user.click(dialog.getByRole('radio', { name: /Bản của tôi · Mùa hạ/ }));
     await user.click(review);
     expect(name).toHaveValue('Mùa hạ');
-    expect(dialog.getByLabelText('Ngân sách dự kiến (VND, không bắt buộc)')).toHaveValue(
-      '18.000.000',
-    );
+    expect(dialog.getByLabelText('Ngân sách dự kiến (VND)')).toHaveValue('18.000.000');
     await user.click(dialog.getByRole('button', { name: 'Lưu' }));
     await screen.findByRole('heading', { level: 1, name: 'Mùa hạ' });
     expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Mùa xuân' }), {
@@ -184,7 +182,7 @@ describe('trip workspace shell', () => {
     const name = within(dialog).getByLabelText('Tên chuyến đi');
     await user.clear(name);
     await user.type(name, 'Đà Nẵng mùa đông');
-    const budget = within(dialog).getByLabelText('Ngân sách dự kiến (VND, không bắt buộc)');
+    const budget = within(dialog).getByLabelText('Ngân sách dự kiến (VND)');
     expect(budget).toHaveValue('15.000.000');
     await user.clear(budget);
     await user.type(budget, '25000000abc');
@@ -205,6 +203,10 @@ describe('trip workspace shell', () => {
     await user.click(within(dialog).getByRole('tab', { name: 'Thành viên' }));
     expect(await within(dialog).findByText('Chủ chuyến')).toBeInTheDocument();
 
+    await user.click(within(dialog).getByRole('radio', { name: 'Một người' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Tạo link mời' }));
+    expect(await within(dialog).findByText('K4PX-R2VD')).toBeVisible();
+    expect(within(dialog).getByRole('status')).toHaveTextContent('Một người');
     const email = within(dialog).getByLabelText('Mời qua email');
     await user.type(email, 'sai-email');
     await user.click(within(dialog).getByRole('button', { name: 'Gửi lời mời' }));

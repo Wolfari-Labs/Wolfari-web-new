@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FileSpreadsheet, FileText } from 'lucide-react';
-import { FileDown, Info, Trash2 } from '@/components/brand/icons';
+import { FileDown, Trash2 } from '@/components/brand/icons';
 import { Button } from '@/components/ui/button';
 import { errorMessageKey } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
 import { pdfErrorKey, planFileName, saveFile, usePlanPdf, usePlanXlsx } from '../plan-pdf';
-import { MAX_SAVED, useRemoveExport, useSavedExports } from '../saved-exports';
+import { useRemoveExport, useSavedExports } from '../saved-exports';
 import type { Trip } from '../trips-repository';
 
 /** One kind of file: its name, what it holds and a button to download it. */
@@ -73,9 +73,6 @@ function SavedFiles({ trip }: { trip: Trip }) {
         <h4 id="saved-exports" className="text-[15px] font-bold text-ink">
           {t('tripAccount.savedFiles.title')}
         </h4>
-        <p className="text-sm text-muted-foreground">
-          {t('tripAccount.savedFiles.hint', { count: MAX_SAVED })}
-        </p>
       </div>
       {files.data.length ? (
         <ul className="divide-y divide-border rounded-2xl border border-border">
@@ -157,10 +154,6 @@ export function PlanExport({ trip }: { trip: Trip }) {
         file={xlsx}
         error={xlsx.isError ? t(errorMessageKey(xlsx.error)) : null}
       />
-      <div className="flex gap-3 rounded-2xl bg-surface-muted px-4 py-3 text-sm text-muted-foreground">
-        <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        <p>{t('tripAccount.pdf.privacy')}</p>
-      </div>
       <SavedFiles trip={trip} />
     </div>
   );

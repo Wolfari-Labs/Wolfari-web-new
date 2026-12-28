@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, ChevronDown, Landmark } from 'lucide-react';
-import { Avatar } from '@/components/ui/avatar';
+import { MemberAvatar } from '@/features/account/components/profile-avatar';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
@@ -690,7 +690,7 @@ export function EnableFundDialog({
                       className="sr-only"
                     />
                     <span aria-hidden="true">
-                      <Avatar name={name} size="sm" />
+                      <MemberAvatar member={member} name={name} size="sm" />
                     </span>
                     <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">
                       {name}

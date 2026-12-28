@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Avatar } from '@/components/ui/avatar';
+import { MemberAvatar } from '@/features/account/components/profile-avatar';
 import { cn } from '@/lib/utils';
 import type { Membership } from '@/features/trips/trips-repository';
 import {
@@ -126,7 +126,12 @@ export function PackingSidebar({
             return (
               <li key={member.id} className="flex items-center gap-3 text-[15px]">
                 <span aria-hidden="true">
-                  <Avatar name={name} size="sm" className="size-7 text-[11px] ring-0" />
+                  <MemberAvatar
+                    member={member}
+                    name={name}
+                    size="sm"
+                    className="size-7 text-[11px] ring-0"
+                  />
                 </span>
                 <span className="min-w-0 flex-1 truncate font-medium text-ink">
                   {me ? t('packing.summary.you') : name}

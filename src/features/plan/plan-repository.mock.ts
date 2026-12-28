@@ -995,33 +995,40 @@ export function createMockPlanRepository(trips: Trip[] = MOCK_TRIPS): PlanReposi
         ...plan,
         packing_items: [
           ...plan.packing_items,
-          newPacking(tripId, next, input, 'MANUAL', input.assignedMemberId),
+          ...[input.assignedMemberId, ...(input.additionalMemberIds ?? [])].map((member) =>
+            newPacking(tripId, next, input, 'MANUAL', member),
+          ),
         ],
       }));
     },
     async updatePacking(tripId, version, itemId, change) {
       return write(tripId, version, (plan, next) => ({
         ...plan,
-        packing_items: plan.packing_items.map((item) =>
-          item.id === itemId
-            ? {
-                ...item,
-                ...(change.name !== undefined ? { name: change.name.trim() } : {}),
-                ...(change.quantity !== undefined ? { quantity: change.quantity } : {}),
-                ...((change.assignedMemberId !== undefined &&
-                  change.assignedMemberId !== item.assigned_member_id) ||
-                (change.quantity !== undefined && Number(change.quantity) > Number(item.quantity))
-                  ? { status: 'TODO' as const, completed_at: null, completed_by_user_id: null }
-                  : {}),
-                ...(change.category !== undefined ? { category: change.category } : {}),
-                ...(change.dueAt !== undefined ? { due_at: change.dueAt } : {}),
-                ...(change.assignedMemberId !== undefined
-                  ? { assigned_member_id: change.assignedMemberId }
-                  : {}),
-                plan_version: next,
-              }
-            : item,
-        ),
+        packing_items: plan.packing_items.flatMap((item) => {
+          if (item.id !== itemId) return [item];
+          const updated = {
+            ...item,
+            ...(change.name !== undefined ? { name: change.name.trim() } : {}),
+            ...(change.quantity !== undefined ? { quantity: change.quantity } : {}),
+            ...((change.assignedMemberId !== undefined &&
+              change.assignedMemberId !== item.assigned_member_id) ||
+            (change.quantity !== undefined && Number(change.quantity) > Number(item.quantity))
+              ? { status: 'TODO' as const, completed_at: null, completed_by_user_id: null }
+              : {}),
+            ...(change.category !== undefined ? { category: change.category } : {}),
+            ...(change.dueAt !== undefined ? { due_at: change.dueAt } : {}),
+            ...(change.assignedMemberId !== undefined
+              ? { assigned_member_id: change.assignedMemberId }
+              : {}),
+            plan_version: next,
+          };
+          return [
+            updated,
+            ...(change.additionalMemberIds ?? []).map((member) =>
+              newPacking(tripId, next, { ...updated, dueAt: updated.due_at }, 'MANUAL', member),
+            ),
+          ];
+        }),
       }));
     },
     async deletePacking(tripId, version, itemId) {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRepositories } from '@/app/repositories';
 import { useSession } from '@/features/auth/session';
@@ -10,7 +10,8 @@ import type {
 
 export const accountKeys = {
   all: ['account'] as const,
-  avatar: (version: number) => ['account', 'avatar', version] as const,
+  avatar: (userId: string | undefined, version: number) =>
+    ['account', 'avatar', userId, version] as const,
   sessions: ['account', 'sessions'] as const,
   preferences: ['account', 'notification-preferences'] as const,
   notifications: (filter: 'all' | 'unread') => ['account', 'notifications', filter] as const,
@@ -22,20 +23,29 @@ export function useMyAvatarUrl() {
   const { account } = useRepositories();
   const { profile } = useSession();
   const query = useQuery({
-    queryKey: accountKeys.avatar(profile?.version ?? 0),
+    queryKey: accountKeys.avatar(profile?.id, profile?.version ?? 0),
     queryFn: ({ signal }) => account.avatar(signal),
     enabled: Boolean(profile?.avatar),
     staleTime: Infinity,
   });
-  const blob = profile?.avatar ? (query.data ?? null) : null;
-  const url = useMemo(() => (blob ? URL.createObjectURL(blob) : null), [blob]);
-  useEffect(
-    () => () => {
-      if (url) URL.revokeObjectURL(url);
-    },
-    [url],
-  );
-  return url;
+  return useAvatarUrl(profile?.avatar ? query.data : null);
+}
+
+/** Only expose the URL of the current blob, even during a profile or membership change. */
+export function useAvatarUrl(blob: Blob | null | undefined) {
+  const [image, setImage] = useState<{ blob: Blob; url: string }>();
+  useEffect(() => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const preview = new Image();
+    preview.onload = () => setImage({ blob, url });
+    preview.src = url;
+    return () => {
+      preview.onload = null;
+      URL.revokeObjectURL(url);
+    };
+  }, [blob]);
+  return image && image.blob === blob ? image.url : null;
 }
 
 export function useSessions() {

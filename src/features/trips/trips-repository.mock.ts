@@ -291,6 +291,9 @@ export function createMockTripsRepository(seed: Trip[] = MOCK_TRIPS): MockTripsR
     async cover(tripId) {
       return covers.get(tripId) ?? null;
     },
+    async memberAvatar() {
+      return null;
+    },
     async members(tripId) {
       const trip = trips.find((item) => item.id === tripId);
       return trip ? crewOf(trip) : [];

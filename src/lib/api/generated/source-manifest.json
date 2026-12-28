@@ -91,8 +91,8 @@
   },
   "plan-items": {
     "source": "Wolfari-backend/docs/api/plan-items.openapi.json",
-    "sha256": "b52141676a1989e1b422832ade1d82e638b76e9edec625e070528d1cc492ea28",
-    "ref_label": "2e056314cb87d9be3c079179408cb0956e97c87d"
+    "sha256": "22ff080feeee8324cf981d599f286bb80d7a0b6d9a88934ff1bab558b1176254",
+    "ref_label": "working-tree-ad9acfe26760e371"
   },
   "poi-images": {
     "source": "Wolfari-backend/docs/api/poi-images.openapi.json",
@@ -141,12 +141,12 @@
   },
   "trip-invitations": {
     "source": "Wolfari-backend/docs/api/trip-invitations.openapi.json",
-    "sha256": "fb7cae7bdda54703210717489a4236351d75d3a7b2d842d5e84c788ac83b687d",
-    "ref_label": "2e056314cb87d9be3c079179408cb0956e97c87d"
+    "sha256": "65b12d54493c927dabe29c31c8cdb1f936056abe19b1efd47a7307ec7950c579",
+    "ref_label": "working-tree-0a990e072b2b8736"
   },
   "trip-member-lifecycle": {
     "source": "Wolfari-backend/docs/api/trip-member-lifecycle.openapi.json",
-    "sha256": "9d9503a82d76decfc271f71f90d5e755d66041be8eab4d6df9b78591ffbe13e8",
-    "ref_label": "2e056314cb87d9be3c079179408cb0956e97c87d"
+    "sha256": "50afedb5d10220c4c98960ab0b10d99443eca0b8d79c826b1f632654f37b2fe8",
+    "ref_label": "working-tree-5f9283a2c67fa126"
   }
 }

@@ -54,30 +54,31 @@ describe('place selection', () => {
     expect(search).toHaveBeenCalledTimes(2);
   });
 
-  it('switches from the trip anchor to nationwide and keeps pagination scoped to that term', async () => {
+  it('searches nationally first, keeps pagination scoped and lets the user prioritize the trip', async () => {
     const { user, input, search, repositories, trip, model } = await fixture();
     const sample = (await repositories.plan.searchPlaces(trip.id, { q: 'Chùa Cầu' }))[0]!;
     const meta = { status: 'SUCCESS' as const, stale: false, warnings: [], bbox_truncated: false };
     search
-      .mockResolvedValueOnce({ items: [sample], meta: { ...meta, area: 'AROUND' } })
       .mockResolvedValueOnce({
         items: [sample],
         meta: { ...meta, area: 'NATIONWIDE', nextCursor: 'page2' },
       })
-      .mockResolvedValueOnce({ items: [{ ...sample, id: 'next', name: 'Chùa khác' }], meta });
+      .mockResolvedValueOnce({ items: [{ ...sample, id: 'next', name: 'Chùa khác' }], meta })
+      .mockResolvedValueOnce({ items: [sample], meta: { ...meta, area: 'AROUND' } });
     await user.type(input, 'chua{Enter}');
-    await user.click(await screen.findByRole('button', { name: 'Tìm trên toàn quốc' }));
     await user.click(await screen.findByRole('button', { name: 'Xem thêm' }));
     await screen.findByRole('option', { name: /Thêm Chùa khác/ });
+    await user.click(await screen.findByRole('button', { name: /Ưu tiên quanh/ }));
+    await screen.findByRole('button', { name: 'Tìm trên toàn quốc' });
     expect(search.mock.calls.map(([, params]) => params)).toEqual([
-      { q: 'chua', near: model.at(-1)!.coordinate },
       { q: 'chua', nationwide: true },
       { q: 'chua', nationwide: true, cursor: 'page2' },
+      { q: 'chua', near: model.at(-1)!.coordinate },
     ]);
     await user.clear(input);
-    await user.type(input, 'Ngũ Hành Sơn{Enter}');
-    await screen.findByRole('option', { name: /Ngũ Hành Sơn/ });
-    expect(search.mock.calls[3]![1]).toEqual({ q: 'Ngũ Hành Sơn', near: model.at(-1)!.coordinate });
+    await user.type(input, 'Ho Hoan Kiem{Enter}');
+    await screen.findByRole('option', { name: /Hồ Hoàn Kiếm/ });
+    expect(search.mock.calls[3]![1]).toEqual({ q: 'Ho Hoan Kiem', nationwide: true });
   });
 
   it('re-queries near the new stop and refuses an older answer or a stale provider response', async () => {
@@ -92,15 +93,17 @@ describe('place selection', () => {
       meta: { status: 'SUCCESS', warnings: [], stale: false, bbox_truncated: false },
     };
     search
+      .mockResolvedValueOnce(page)
       .mockImplementationOnce(() => slow)
       .mockResolvedValueOnce({ ...page, meta: { ...page.meta, stale: true } });
     await user.type(input, 'chua{Enter}');
-    await waitFor(() => expect(search).toHaveBeenCalledOnce());
+    await user.click(await screen.findByRole('button', { name: /Ưu tiên quanh/ }));
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
     view.rerender(app([...model].reverse()));
     const option = await screen.findByRole('option', { name: 'Thêm Chùa Cầu vào lộ trình' });
-    expect(search).toHaveBeenCalledTimes(2);
-    expect(search.mock.calls[0]![1].near).not.toEqual(search.mock.calls[1]![1].near);
-    expect(search.mock.calls[0]![2]?.aborted).toBe(true);
+    expect(search).toHaveBeenCalledTimes(3);
+    expect(search.mock.calls[1]![1].near).not.toEqual(search.mock.calls[2]![1].near);
+    expect(search.mock.calls[1]![2]?.aborted).toBe(true);
     await act(async () => {
       release(page);
     });

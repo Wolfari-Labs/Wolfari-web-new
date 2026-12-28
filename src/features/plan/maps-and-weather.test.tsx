@@ -306,7 +306,7 @@ describe('explore tab', () => {
   it('replaces the old map tab, which now redirects to it', async () => {
     renderAt('map');
     expect(
-      await screen.findByRole('heading', { name: 'Khám phá quanh chuyến đi' }, { timeout: 25_000 }),
+      await screen.findByRole('heading', { name: 'Khám phá địa điểm' }, { timeout: 25_000 }),
     ).toBeInTheDocument();
     expect(window.location.pathname).toBe(`/app/trips/${trip.id}/explore`);
     expect(screen.getByRole('link', { name: 'Khám phá' })).toHaveAttribute('aria-current', 'page');
@@ -320,7 +320,7 @@ describe('explore tab', () => {
     const user = renderAt('explore', undefined, plan);
     const ideas = await screen.findByRole(
       'region',
-      { name: 'Gợi ý trong khung bản đồ' },
+      { name: 'Kết quả khám phá' },
       { timeout: 25_000 },
     );
     // Places already in the trip are not suggested again.
@@ -332,7 +332,7 @@ describe('explore tab', () => {
     expect(await within(ideas).findByRole('button', { name: /Chợ Cồn/ })).toBeVisible();
     expect(within(ideas).queryByRole('button', { name: /Ngũ Hành Sơn/ })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Tham quan' }));
+    await user.click(screen.getByRole('button', { name: 'Tất cả' }));
     await user.click(await within(ideas).findByRole('button', { name: /Ngũ Hành Sơn/ }));
     const card = screen.getByRole('region', { name: 'Chi tiết Ngũ Hành Sơn' });
     expect(within(card).getByText('Nên dành khoảng 2 giờ 00')).toBeInTheDocument();
@@ -371,6 +371,43 @@ describe('explore tab', () => {
     const bbox = search.mock.calls[1]![1].bbox!;
     expect(bbox[0]).toBeLessThan(bbox[2]);
     expect(bbox[1]).toBeLessThan(bbox[3]);
+  }, 25_000);
+
+  it('finds Hanoi from a Da Nang trip, with an explicit viewport option and All even before typing', async () => {
+    const plan = createMockPlanRepository();
+    const search = vi.spyOn(plan, 'explorePlaces');
+    const user = renderAt('explore', undefined, plan);
+    await screen.findByRole('button', { name: /Ngũ Hành Sơn/ });
+    const all = screen.getByRole('button', { name: 'Tất cả' });
+    expect(all).toHaveAttribute('aria-pressed', 'true');
+    expect(search.mock.calls[0]![1]).toMatchObject({
+      category: 'all',
+      bbox: [107.9, 15.8, 108.5, 16.15],
+    });
+    expect(screen.getByRole('button', { name: /Chợ Cồn/ })).toBeVisible();
+    await user.type(screen.getByRole('searchbox'), 'Ho Hoan Kiem{Enter}');
+    const result = await screen.findByRole('button', { name: /Hồ Hoàn Kiếm/ });
+    expect(search.mock.calls[1]![1]).toMatchObject({
+      bbox: null,
+      category: 'all',
+      q: 'Ho Hoan Kiem',
+    });
+    expect(search.mock.calls[1]![1]).not.toHaveProperty('near');
+    await user.click(screen.getByText('move map'));
+    expect(result).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Tìm trong vùng này' }));
+    await screen.findByText(/Không có gợi ý nào/);
+    expect(search.mock.calls[2]![1].bbox).toEqual([108, 15.85, 108.4, 16.12]);
+    await user.click(screen.getByRole('button', { name: 'Tìm toàn quốc' }));
+    await user.click(await screen.findByRole('button', { name: /Hồ Hoàn Kiếm/ }));
+    expect(screen.getByRole('button', { name: 'Thêm vào chuyến đi' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Xóa từ khóa' }));
+    await screen.findByRole('button', { name: /Chợ Cồn/ });
+    expect(all).toHaveAttribute('aria-pressed', 'true');
+    expect(search.mock.calls.at(-1)![1]).toMatchObject({
+      category: 'all',
+      bbox: [108, 15.85, 108.4, 16.12],
+    });
   }, 25_000);
 
   it('searches by name on a country-wide map, with no implicit centre for a trip without pins', async () => {
@@ -554,7 +591,7 @@ describe('explore tab', () => {
     search.mockRejectedValueOnce(new ApiError({ status: 503, code: 'PLACES_SCOPE_UNSUPPORTED' }));
     const input = screen.getByRole('searchbox', { name: /Tên địa điểm/ });
     await user.type(input, 'chua{Enter}');
-    await screen.findByText(/Máy chủ chưa hỗ trợ tìm theo tên trong vùng/);
+    await screen.findByText(/Máy chủ chưa hỗ trợ phạm vi tìm kiếm này/);
     expect(screen.queryByRole('button', { name: /Ngũ Hành Sơn/ })).toBeNull();
     expect(search).toHaveBeenCalledTimes(2);
     await user.clear(input);

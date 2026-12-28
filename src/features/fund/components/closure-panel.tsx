@@ -274,12 +274,7 @@ export function ClosurePanel({
           ? 'ready'
           : 'notReady';
   return (
-    <Panel
-      headingId="fund-closure"
-      icon={Lock}
-      title={t('fundAdvanced.closure.title')}
-      description={t('fundAdvanced.closure.intro')}
-    >
+    <Panel headingId="fund-closure" icon={Lock} title={t('fundAdvanced.closure.title')}>
       <section aria-labelledby="fund-closure-readiness" className="grid gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <h4

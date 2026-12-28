@@ -65,6 +65,40 @@ describe('packing page', () => {
     vi.restoreAllMocks();
   });
 
+  it('assigns independent rows to chosen members and selects everyone on creation', async () => {
+    const trip = MOCK_TRIPS[0]!;
+    const plan = createMockPlanRepository();
+    const trips = createMockTripsRepository();
+    const user = renderPacking(0, plan, trips);
+    const rows = async (name: string) =>
+      (await plan.get(trip.id)).packing_items.filter((item) => item.name === name);
+    await user.click(await screen.findByRole('button', { name: 'Tuỳ chọn cho Áo khoác mỏng' }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: /Bảo An/ }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: /Bạn Đồng Hành/ }));
+    await user.click(screen.getByRole('menuitem', { name: 'Giao cho 2 người' }));
+    await waitFor(async () => expect(await rows('Áo khoác mỏng')).toHaveLength(2));
+    expect(new Set((await rows('Áo khoác mỏng')).map((item) => item.assigned_member_id)).size).toBe(
+      2,
+    );
+    await waitFor(() =>
+      expect(screen.getAllByRole('checkbox', { name: /Đã xếp: Áo khoác mỏng/ })).toHaveLength(2),
+    );
+    await user.click(screen.getAllByRole('checkbox', { name: /Đã xếp: Áo khoác mỏng/ })[0]!);
+    await waitFor(async () =>
+      expect(
+        (await rows('Áo khoác mỏng')).filter((item) => item.status === 'COMPLETED'),
+      ).toHaveLength(1),
+    );
+    await user.click(screen.getByRole('button', { name: 'Chọn người mang món mới trong Quần áo' }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Chọn tất cả' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Giao cho 4 người' }));
+    await user.type(
+      screen.getByRole('textbox', { name: 'Thêm món vào Quần áo' }),
+      'Khăn lạnh{Enter}',
+    );
+    await waitFor(async () => expect(await rows('Khăn lạnh')).toHaveLength(4));
+  }, 25000);
+
   it('assigns new items and templates to my membership in the personal tab', async () => {
     const trip = MOCK_TRIPS[0]!;
     const plan = createMockPlanRepository();

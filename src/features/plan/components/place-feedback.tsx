@@ -27,7 +27,7 @@ export function PlaceFeedback({
     warnings.length > 0 && warnings.every((warning) => warning === 'POI_IMAGES_UNAVAILABLE');
   const message = (() => {
     if (unsupported) return 'tripMap.explore.unsupported';
-    if (isApiError(error, 'BBOX_TOO_LARGE')) return 'tripMap.explore.zoomIn';
+    if (isApiError(error, 'BBOX_TOO_LARGE')) return null;
     if (
       isApiError(error) &&
       error.details &&

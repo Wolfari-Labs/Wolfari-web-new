@@ -259,13 +259,7 @@ export function ContributionList({
   const { t, i18n } = useTranslation();
   const tracker = usePaymentTracker(people.me, tripId);
   if (requests.length === 0)
-    return (
-      <EmptyRow
-        icon="fund"
-        title={t('fund.contributions.emptyTitle')}
-        body={t('fund.contributions.emptyBody')}
-      />
-    );
+    return <EmptyRow icon="fund" title={t('fund.contributions.emptyTitle')} />;
 
   const owed = requests
     .filter((request) => request.status === 'OPEN')

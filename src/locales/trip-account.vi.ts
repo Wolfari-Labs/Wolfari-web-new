@@ -42,11 +42,7 @@ export const tripAccountVi = {
   lifecycle: {
     section: 'Quản lý',
     title: 'Quản lý chuyến đi',
-    hint: 'Chỉ chủ chuyến làm được những việc này. Mỗi thao tác được ghi lại cùng lý do bạn nhập.',
     reason: 'Lý do',
-    reasonHint: 'Được lưu vào nhật ký của chuyến đi. Để trống thì dùng lý do gợi ý.',
-    fundNote:
-      'Lưu trữ và xoá cần quỹ chung đã chốt xong, hoặc chuyến chưa bật quỹ. Mọi thao tác ở đây đều huỷ các lời mời đang chờ.',
     archive: {
       title: 'Lưu trữ chuyến đi',
       body: 'Chuyến đi chuyển sang mục Đã lưu trữ và chỉ còn xem được. Bạn mở lại được bất cứ lúc nào.',
@@ -90,7 +86,6 @@ export const tripAccountVi = {
       confirmBody:
         'Không ai còn mở được lịch trình, hành lý và danh sách thành viên của chuyến này. Không hoàn tác được.',
       typeName: 'Gõ tên chuyến đi để xác nhận: {{name}}',
-      typeHint: 'Không cần gõ dấu hay chữ hoa.',
       confirm: 'Xoá vĩnh viễn',
       defaultReason: 'Không đi chuyến này nữa',
       done: 'Đã xoá “{{name}}”.',
@@ -129,13 +124,11 @@ export const tripAccountVi = {
   pdf: {
     section: 'Xuất file',
     title: 'Tải kế hoạch',
-    hint: 'Bản PDF để in và gửi, hoặc Excel để chỉnh sửa và tính toán.',
     menu: 'Tải kế hoạch (PDF)',
     download: 'Tải PDF',
     making: 'Đang tạo PDF…',
     done: 'Đã tải file PDF.',
     contents: 'Lịch trình, danh sách hành lý và trang phục theo kế hoạch hiện tại.',
-    privacy: 'File không có số liệu quỹ chung. Mọi thành viên của chuyến đều tải được.',
     tooLarge:
       'Kế hoạch có quá nhiều mục để xuất PDF (tối đa 1.000 hoạt động, đồ dùng và trang phục).',
     busy: 'Máy chủ đang tạo PDF khác. Thử lại sau ít giây.',
@@ -180,7 +173,6 @@ export const tripAccountVi = {
   },
   savedFiles: {
     title: 'File đã xuất',
-    hint: 'Bản sao lưu trong trình duyệt này, tối đa {{count}} file mới nhất. Thiết bị khác không thấy.',
     empty: 'Chưa có file nào. File bạn tải về sẽ được giữ lại ở đây.',
     again: 'Tải lại {{name}}',
     remove: 'Xoá {{name}}',
@@ -189,7 +181,6 @@ export const tripAccountVi = {
   reminders: {
     section: 'Nhắc nhở',
     title: 'Nhắc nhở của tôi',
-    hint: 'Chỉ mình bạn thấy và nhận những lời nhắc này.',
     menu: 'Nhắc nhở của tôi',
     newTitle: 'Thêm lời nhắc',
     source: 'Nhắc cho',

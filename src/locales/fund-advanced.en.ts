@@ -176,8 +176,6 @@ export const fundAdvancedEn: Widen<typeof fundAdvancedVi> = {
     payer: 'Payer: {{name}}',
     nextConfirmer: 'Waiting for {{name}} to confirm',
     needsVerifier: 'The trip owner needs to assign a verifier.',
-    intro:
-      'Give unused fund money back to a member. It leaves the fund only when the recipient confirms they got it.',
     reserved: 'Held for refunds',
     available: 'Available to spend',
     empty: 'No refunds yet.',
@@ -343,7 +341,6 @@ export const fundAdvancedEn: Widen<typeof fundAdvancedVi> = {
     },
     lookup: {
       title: 'Look up a payment',
-      body: 'Enter a payment ID a member shared with you to see its status and ask to reconcile it.',
       field: 'Payment ID',
       submit: 'Look up',
       invalid: 'A payment ID looks like 8-4-4-4-12 characters.',
@@ -351,8 +348,6 @@ export const fundAdvancedEn: Widen<typeof fundAdvancedVi> = {
   },
   destinations: {
     title: 'Receiving accounts',
-    intro:
-      'The bank account the group pays contributions into. The trip owner adds or edits it; the holder confirms it is theirs before any money comes in.',
     empty: 'No receiving accounts yet.',
     noneActive: 'No receiving account in use.',
     default: 'Default',
@@ -361,7 +356,6 @@ export const fundAdvancedEn: Widen<typeof fundAdvancedVi> = {
     unconfirmed: 'Waiting for the holder',
     momo: 'MoMo Sandbox',
     phone: 'MoMo phone number',
-    accountHint: 'Letters and digits, up to 19; spaces are removed.',
     accountInvalid: 'An account number has 1–19 letters or digits.',
     add: 'Add account',
     addTitle: 'Add a receiving account',
@@ -420,8 +414,6 @@ export const fundAdvancedEn: Widen<typeof fundAdvancedVi> = {
   },
   handover: {
     title: 'Holder hand-over',
-    intro:
-      'A hand-over only changes who looks after the fund. Money moves outside the app; the ledger stays the same.',
     current: 'Current holder',
     nominate: 'Nominate a new holder',
     nominateTitle: 'Nominate a new holder',
@@ -429,7 +421,6 @@ export const fundAdvancedEn: Widen<typeof fundAdvancedVi> = {
       'The nominee accepts first, then the old and the new holder both confirm the balance snapshot.',
     candidate: 'New holder',
     nominated: 'New holder nominated.',
-    noCandidates: 'Add another member to hand the fund over.',
     onlyOpen: 'The fund can be handed over only while it is open.',
     history: 'Hand-over history',
     empty: 'No hand-overs yet.',
@@ -530,8 +521,6 @@ export const fundAdvancedEn: Widen<typeof fundAdvancedVi> = {
       NEW_HOLDER: 'New holder',
     },
     title: 'Close the fund',
-    intro:
-      'Once everything is settled and the balance is zero, the trip owner closes the fund. When everyone confirms, it closes for good.',
     readiness: 'Ready to close?',
     readinessLabel: {
       ready: 'Ready',
