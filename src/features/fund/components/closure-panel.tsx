@@ -310,7 +310,12 @@ export function ClosurePanel({
       : [];
 
   return (
-    <section aria-labelledby="fund-closure" className={cn(styles.card, styles.wide)} data-slide="">
+    <section
+      aria-labelledby="fund-closure"
+      className={cn(styles.card, styles.wide)}
+      data-slide=""
+      data-part="closure"
+    >
       <div className={styles.sh}>
         <h3 id="fund-closure">{t('fundAdvanced.closure.title')}</h3>
         {readiness.data && (

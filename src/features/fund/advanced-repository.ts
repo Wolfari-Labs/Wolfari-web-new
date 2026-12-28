@@ -17,7 +17,12 @@ export type PaymentInstruction = ContributionComponents['schemas']['PaymentInstr
 export type FileReference = ReceiptComponents['schemas']['FileReference'];
 export type BankTransfer = TransferComponents['schemas']['BankTransfer'];
 export type BankTransferResolution = TransferComponents['schemas']['BankTransferResolution'];
-export type Refund = RefundComponents['schemas']['Refund'];
+type RefundRow = RefundComponents['schemas']['Refund'];
+export type Refund = Omit<RefundRow, 'available_actions'> & {
+  available_actions?: (NonNullable<RefundRow['available_actions']>[number] | 'CANCEL_REVERSAL')[];
+  /** A former Holder reported paying, nobody got it: today's Holder cancels once it came back. */
+  previous_holder_confirmation_required?: boolean;
+};
 export type Closure = ClosureComponents['schemas']['Closure'];
 export type ClosureReadiness = ClosureComponents['schemas']['ClosureReadiness'];
 export type ClosureBlockerKind = ClosureComponents['schemas']['ClosureBlocker']['kind'];
@@ -69,6 +74,7 @@ export type RefundAction =
   | 'cancel'
   | 'request-reversal'
   | 'consent-reversal'
+  | 'cancel-reversal'
   | 'reverse'
   | 'assign-verifier';
 export type ClosureAction = 'confirm' | 'cancel' | 'remind';
@@ -152,7 +158,12 @@ export interface AdvancedFundRepository {
     fund: Fund,
     refund: Refund,
     action: RefundAction,
-    extra?: { reason?: string; verifierUserId?: string },
+    extra?: {
+      reason?: string;
+      verifierUserId?: string;
+      /** Only for `cancel`: the Holder says a former Holder gave this money back. */
+      previousHolderTransferConfirmed?: true;
+    },
   ): Promise<void>;
 
   closureReadiness(fundId: string, signal?: AbortSignal): Promise<ClosureReadiness>;
@@ -315,9 +326,16 @@ export function createApiAdvancedRepository(): AdvancedFundRepository {
         action === 'cancel' ||
         action === 'confirm-nonreceipt' ||
         action === 'request-reversal' ||
+        action === 'cancel-reversal' ||
         action === 'reverse'
       )
         body.reason = extra.reason?.trim();
+      if (
+        action === 'cancel' &&
+        refund.previous_holder_confirmation_required &&
+        extra.previousHolderTransferConfirmed
+      )
+        body.previous_holder_transfer_confirmed = true;
       await command('POST', `/refunds/${enc(refund.id)}/${action}`, body);
     },
 

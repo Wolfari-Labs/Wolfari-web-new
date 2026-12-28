@@ -328,6 +328,7 @@ export function HandoverPanel({
   return (
     <section
       aria-labelledby="fund-handover"
+      data-part="handover"
       className={cn(styles.card, wide && styles.wide)}
       data-slide=""
     >

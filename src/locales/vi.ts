@@ -1050,10 +1050,12 @@ export const vi = {
         TRIP_REVIEW_REQUIRED: 'Chủ chuyến cần kiểm tra trạng thái chuyến đi.',
         FUND_HOLDER: 'Cần bàn giao quỹ cho thủ quỹ mới.',
         HOLDER_HANDOVER_OPEN: 'Đang chờ hoàn tất bàn giao quỹ.',
+        UNSETTLED_HOLDER_MONEY: 'Còn khoản tiền thủ quỹ cũ phải bàn giao hoặc đối chiếu xong.',
         TRANSFER_REPORTED: 'Còn khoản chuyển tiền chưa được xác nhận.',
         PAYMENTS_OPEN: 'Còn giao dịch chưa hoàn tất.',
         REFUNDS_OPEN: 'Còn khoản hoàn tiền chưa hoàn tất.',
         FINANCE_REVIEW_REQUIRED: 'Cần kiểm tra các khoản quỹ trước khi rời chuyến.',
+        other: 'Còn việc cần xử lý xong trước khi rời chuyến.',
       },
     },
     leave: {

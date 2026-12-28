@@ -14,7 +14,7 @@ import { useCoins, useFundMotion, useHeld } from '../fund-motion';
 import type { Fund } from '../fund-repository';
 import { useRefunds } from '../queries';
 import { useMovingRows } from '../use-moving-rows';
-import { ActionButton, ListState } from './advanced-shared';
+import { ActionButton, Attest, ListState } from './advanced-shared';
 import { Jar } from './fund-cards';
 import { MoneyInput } from './fund-dialogs';
 import { Face, FacePicker, Money, StatusChip } from './fund-shared';
@@ -131,6 +131,65 @@ function Track({
   );
 }
 
+/**
+ * A former Holder said they paid this refund, the recipient got nothing. Only today's Holder can
+ * cancel it, once that money is back with them.
+ */
+function TakeBack({
+  tripId,
+  refund,
+  people,
+  available,
+}: {
+  tripId: string;
+  refund: Refund;
+  people: People;
+  available: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  const about = [
+    refund.version,
+    refund.amount,
+    refund.member_user_id,
+    refund.payer_user_id,
+    refund.nonreceipt_confirmed_at,
+  ].join('|');
+  const [ticked, setTicked] = useState<string | null>(null);
+  const payer = people.name(refund.payer_user_id ?? null);
+  return (
+    <ActionButton
+      tripId={tripId}
+      available={available}
+      variant="primary"
+      label={t('fundAdvanced.refunds.actions.takeBack.label')}
+      title={t('fundAdvanced.refunds.actions.takeBack.title')}
+      description={t('fundAdvanced.refunds.actions.takeBack.body', {
+        amount: formatVnd(refund.amount, i18n.language),
+        name: people.name(refund.member_user_id),
+        payer,
+      })}
+      reason={{ label: t('fundAdvanced.common.reason') }}
+      ready={ticked === about}
+      done={t('fundAdvanced.refunds.actions.takeBack.done')}
+      onOpenChange={() => setTicked(null)}
+      run={(repository, fund, reason) =>
+        repository.refundAction(fund, refund, 'cancel', {
+          reason,
+          previousHolderTransferConfirmed: ticked === about ? true : undefined,
+        })
+      }
+    >
+      <Attest
+        about={about}
+        ticked={ticked}
+        onTick={setTicked}
+        label={t('fundAdvanced.refunds.actions.takeBack.verified', { payer })}
+        again={available && t('fundAdvanced.refunds.actions.takeBack.verifyAgain')}
+      />
+    </ActionButton>
+  );
+}
+
 function RefundCard({
   tripId,
   refund,
@@ -163,6 +222,14 @@ function RefundCard({
       ? 'fundAdvanced.refunds.actions.confirmReceived.label'
       : 'fundAdvanced.refunds.actions.confirmReceived.labelVerifier',
   );
+  // The Holder takes back their own request, also when the refund was theirs.
+  const stopReversal = t(
+    viewer.isHolder
+      ? 'fundAdvanced.refunds.actions.cancelReversal.withdraw'
+      : 'fundAdvanced.refunds.actions.cancelReversal.refuse',
+  );
+  /** The request an open dialog is about: it may be dropped and made anew meanwhile. */
+  const asked = [refund.version, refund.reversal_requested_at, refund.reversal_reason].join('|');
   const face = `[data-refund="${refund.id}"]`;
   const settle = () => {
     motion.release('refunds');
@@ -171,7 +238,13 @@ function RefundCard({
   const warning = refund.verifier_required
     ? t('fundAdvanced.refunds.needsVerifier')
     : refund.status === 'HOLDER_REPORTED' && refund.nonreceipt_confirmed_at
-      ? t('fundAdvanced.refunds.nonreceipt')
+      ? refund.previous_holder_confirmation_required
+        ? t(`fundAdvanced.refunds.${allowed.takeBack ? 'takeBack' : 'waitTakeBack'}`, {
+            amount,
+            holder: people.whom(viewer.holderId),
+            payer: people.whom(refund.payer_user_id ?? null),
+          })
+        : t('fundAdvanced.refunds.nonreceipt')
       : refund.status === 'CONFIRMED' && refund.reversal_requested_at
         ? t(
             refund.reversal_consented_at
@@ -231,6 +304,7 @@ function RefundCard({
             repository.refundAction(fund, refund, 'cancel', { reason })
           }
         />
+        <TakeBack tripId={tripId} refund={refund} people={people} available={can('takeBack')} />
         <ActionButton
           tripId={tripId}
           available={can('assignVerifier')}
@@ -314,6 +388,21 @@ function RefundCard({
         />
         <ActionButton
           tripId={tripId}
+          available={can('cancelReversal')}
+          variant="ghost"
+          tone="danger"
+          label={stopReversal}
+          title={stopReversal}
+          description={t('fundAdvanced.refunds.actions.cancelReversal.body')}
+          basis={asked}
+          reason={{ label: t('fundAdvanced.common.reason') }}
+          done={t('fundAdvanced.refunds.actions.cancelReversal.done')}
+          run={(repository, fund, reason) =>
+            repository.refundAction(fund, refund, 'cancel-reversal', { reason })
+          }
+        />
+        <ActionButton
+          tripId={tripId}
           available={can('consentReversal')}
           variant="primary"
           label={t('fundAdvanced.refunds.actions.consentReversal.label')}
@@ -322,6 +411,7 @@ function RefundCard({
             amount,
             reason: refund.reversal_reason ?? '',
           })}
+          basis={asked}
           done={t('fundAdvanced.refunds.actions.consentReversal.done')}
           run={(repository, fund) => repository.refundAction(fund, refund, 'consent-reversal')}
         />

@@ -121,17 +121,22 @@ export function refundConfirmer(refund: Refund, viewer: Viewer) {
 /** The refund actions this viewer may take now; the server is the final judge. */
 export function refundActions(refund: Refund, viewer: Viewer) {
   const actions = refund.available_actions;
-  if (actions)
+  if (actions) {
+    // Cancelling money a former Holder kept is another question, put to today's Holder.
+    const kept = refund.previous_holder_confirmation_required === true;
     return {
       reportPaid: actions.includes('REPORT_PAID'),
       assignVerifier: actions.includes('ASSIGN_VERIFIER'),
       confirmReceived: actions.includes('CONFIRM_RECEIVED'),
       confirmNonreceipt: actions.includes('CONFIRM_NONRECEIPT'),
-      cancel: actions.includes('CANCEL'),
+      cancel: actions.includes('CANCEL') && !kept,
+      takeBack: actions.includes('CANCEL') && kept,
       requestReversal: actions.includes('REQUEST_REVERSAL'),
       consentReversal: actions.includes('CONSENT_REVERSAL'),
+      cancelReversal: actions.includes('CANCEL_REVERSAL'),
       reverse: actions.includes('REVERSE'),
     };
+  }
   const recipient = refund.member_user_id === viewer.me;
   const open = refund.status === 'PENDING' || refund.status === 'HOLDER_REPORTED';
   const confirmed = refund.status === 'CONFIRMED';
@@ -147,6 +152,9 @@ export function refundActions(refund: Refund, viewer: Viewer) {
       viewer.isOwner &&
       (refund.status === 'PENDING' ||
         (refund.status === 'HOLDER_REPORTED' && Boolean(refund.nonreceipt_confirmed_at))),
+    // A server that does not list the actions does not know these two either.
+    takeBack: false,
+    cancelReversal: false,
     requestReversal: viewer.isHolder && confirmed && !refund.reversal_requested_at,
     consentReversal:
       recipient &&

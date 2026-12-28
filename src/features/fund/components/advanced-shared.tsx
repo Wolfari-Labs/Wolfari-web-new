@@ -183,6 +183,7 @@ export function ActionButton({
   confirmLabel,
   disabled,
   describedBy,
+  open: asked,
   onOpenChange,
   ...action
 }: ActionProps & {
@@ -195,8 +196,11 @@ export function ActionButton({
   disabled?: boolean;
   /** The visible text that says why the button is disabled. */
   describedBy?: string;
+  /** Only when something else on the page opens the dialog too. */
+  open?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [own, setOpen] = useState(false);
+  const open = asked ?? own;
   const { available = true, tone } = action;
   if (!available && !open) return null;
   return (
@@ -226,6 +230,44 @@ export function ActionButton({
         ))
       }
     />
+  );
+}
+
+/**
+ * What only this reader can say is true. The tick belongs to what was on screen: `about` as it was
+ * then, so a changed record has to be checked again.
+ */
+export function Attest({
+  about,
+  ticked,
+  onTick,
+  label,
+  again,
+}: {
+  about: string;
+  ticked: string | null;
+  onTick: (about: string | null) => void;
+  label: string;
+  /** Said when the record changed under the tick; false when the action is gone anyway. */
+  again: string | false;
+}) {
+  return (
+    <>
+      <label className="flex items-start gap-3 rounded-2xl bg-surface-muted p-3 text-sm">
+        <input
+          type="checkbox"
+          checked={ticked === about}
+          onChange={(event) => onTick(event.target.checked ? about : null)}
+          className="mt-0.5 size-4 shrink-0 accent-primary"
+        />
+        {label}
+      </label>
+      {again && ticked !== null && ticked !== about && (
+        <p role="alert" className="text-sm font-semibold text-warning">
+          {again}
+        </p>
+      )}
+    </>
   );
 }
 

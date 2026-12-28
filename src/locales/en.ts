@@ -1053,10 +1053,13 @@ export const en: Messages = {
         TRIP_REVIEW_REQUIRED: 'The owner needs to review the trip.',
         FUND_HOLDER: 'Hand the fund over to another member first.',
         HOLDER_HANDOVER_OPEN: 'Finish the fund handover first.',
+        UNSETTLED_HOLDER_MONEY:
+          'Money held as the former holder still has to be handed over or settled.',
         TRANSFER_REPORTED: 'A transfer is waiting for confirmation.',
         PAYMENTS_OPEN: 'Payments are still in progress.',
         REFUNDS_OPEN: 'Refunds are still in progress.',
         FINANCE_REVIEW_REQUIRED: 'Review the fund before leaving the trip.',
+        other: 'Something still has to be settled before leaving the trip.',
       },
     },
     leave: {

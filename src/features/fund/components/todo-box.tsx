@@ -54,6 +54,21 @@ export function TodoBox({
           body: t(`fundAdvanced.todo.${task.kind}.body`, { total: task.count }),
           go: t(`fundAdvanced.todo.${task.kind}.go`),
         };
+      case 'takeBack':
+      case 'answerReversal': {
+        const { refund } = task;
+        const values = {
+          amount: formatVnd(refund.amount, i18n.language),
+          name: people.whom(refund.member_user_id),
+          payer: people.whom(refund.payer_user_id ?? null),
+          reason: refund.reversal_reason ?? '',
+        };
+        return {
+          title: t(`fundAdvanced.todo.${task.kind}.title`),
+          body: t(`fundAdvanced.todo.${task.kind}.body`, values),
+          go: t(`fundAdvanced.todo.${task.kind}.go`),
+        };
+      }
       case 'closure':
         return {
           title: t('fundAdvanced.todo.closure.title'),
@@ -65,7 +80,7 @@ export function TodoBox({
           title: t('fundAdvanced.destinations.prompt.title'),
           before: task.afterHandover && t('fundAdvanced.destinations.prompt.afterHandover'),
           body: t(`fundAdvanced.destinations.prompt.${task.kind}`),
-          go: t('fundAdvanced.destinations.prompt.open'),
+          go: t(`fundAdvanced.destinations.prompt.go.${task.kind}`),
         };
     }
   };
@@ -95,7 +110,10 @@ export function TodoBox({
           {tasks.map((task) => {
             const { title, before, body, go } = { before: false as const, ...words(task) };
             return (
-              <li key={task.kind} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5">
+              <li
+                key={'refund' in task ? task.kind + task.refund.id : task.kind}
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5"
+              >
                 <BrandIcon name="tasks" className="size-6 shrink-0" />
                 <div className="min-w-[12rem] flex-1 [overflow-wrap:anywhere]">
                   <p className="font-semibold text-ink">{title}</p>
