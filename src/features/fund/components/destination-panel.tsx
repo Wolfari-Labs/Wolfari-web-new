@@ -1,8 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, Landmark } from 'lucide-react';
-import { TriangleAlert } from '@/components/brand/icons';
-import { Button } from '@/components/ui/button';
+import { ChevronDown } from 'lucide-react';
 import { Field, Input } from '@/components/ui/input';
 import { receivingState, type Viewer } from '../advanced-model';
 import {
@@ -11,7 +9,7 @@ import {
   type DestinationPatch,
 } from '../advanced-repository';
 import type { Bank, Destination, Fund } from '../fund-repository';
-import { useBanks, useHandovers } from '../queries';
+import { useBanks, type Loadable } from '../queries';
 import { cn } from '@/lib/utils';
 import { useFundMotion } from '../fund-motion';
 import { ActionButton, ListState } from './advanced-shared';
@@ -114,12 +112,14 @@ function AddDestination({
   banks,
   loading,
   suggestDefault,
+  available,
 }: {
   tripId: string;
   banks: Bank[];
   loading: boolean;
   /** No usable default yet, so the new account most likely should be it. */
   suggestDefault: boolean;
+  available: boolean;
 }) {
   const { t } = useTranslation();
   const id = useId();
@@ -128,6 +128,7 @@ function AddDestination({
   return (
     <ActionButton
       tripId={tripId}
+      available={available}
       label={t('fundAdvanced.destinations.add')}
       title={t('fundAdvanced.destinations.addTitle')}
       description={t('fundAdvanced.destinations.addBody')}
@@ -168,11 +169,13 @@ function EditDestination({
   destination,
   banks,
   loading,
+  available,
 }: {
   tripId: string;
   destination: Destination;
   banks: Bank[];
   loading: boolean;
+  available: boolean;
 }) {
   const { t } = useTranslation();
   const [value, setValue] = useState(() => recipientOf(destination));
@@ -188,6 +191,7 @@ function EditDestination({
   return (
     <ActionButton
       tripId={tripId}
+      available={available}
       label={t('fundAdvanced.destinations.edit')}
       title={t('fundAdvanced.destinations.editTitle')}
       description={t('fundAdvanced.destinations.editBody')}
@@ -275,67 +279,61 @@ function DestinationRow({
           </span>
         </div>
       </div>
-      {(owner || viewer.isHolder) && (
-        <div className={cn(styles.acts, 'empty:hidden')}>
-          {open && viewer.isHolder && destination.active && !destination.confirmed_by_holder_at && (
-            <ActionButton
-              tripId={tripId}
-              variant="primary"
-              label={t(`${action('confirm')}.label`)}
-              title={t(`${action('confirm')}.title`)}
-              description={t(`${action('confirm')}.body`)}
-              done={t(`${action('confirm')}.done`)}
-              run={(repository, fund) => repository.confirmDestination(fund, destination)}
-            />
-          )}
-          {owner && bank && (
-            <EditDestination
-              tripId={tripId}
-              destination={destination}
-              banks={banks}
-              loading={banksLoading}
-            />
-          )}
-          {owner && destination.active && !destination.is_default && (
-            <ActionButton
-              tripId={tripId}
-              label={t(`${action('setDefault')}.label`)}
-              title={t(`${action('setDefault')}.title`)}
-              description={t(`${action('setDefault')}.body`)}
-              done={t(`${action('setDefault')}.done`)}
-              run={(repository, fund) =>
-                repository.updateDestination(fund, destination, { isDefault: true })
-              }
-            />
-          )}
-          {owner && destination.active && (
-            <ActionButton
-              tripId={tripId}
-              variant="ghost"
-              tone="danger"
-              label={t(`${action('deactivate')}.label`)}
-              title={t(`${action('deactivate')}.title`)}
-              description={t(`${action('deactivate')}.body`)}
-              done={t(`${action('deactivate')}.done`)}
-              run={(repository, fund) =>
-                repository.updateDestination(fund, destination, { active: false })
-              }
-            />
-          )}
-          {owner && !destination.active && (
-            <ActionButton
-              tripId={tripId}
-              label={t(`${action('reactivate')}.label`)}
-              title={t(`${action('reactivate')}.title`)}
-              description={t(`${action('reactivate')}.body`)}
-              done={t(`${action('reactivate')}.done`)}
-              run={(repository, fund) =>
-                repository.updateDestination(fund, destination, { active: true })
-              }
-            />
-          )}
-        </div>
-      )}
+      <div className={cn(styles.acts, 'empty:hidden')}>
+        <ActionButton
+          tripId={tripId}
+          available={open && viewer.isHolder && active && !confirmed}
+          variant="primary"
+          label={t(`${action('confirm')}.label`)}
+          title={t(`${action('confirm')}.title`)}
+          description={t(`${action('confirm')}.body`)}
+          basis={Object.values(recipientOf(destination)).join('|')}
+          done={t(`${action('confirm')}.done`)}
+          run={(repository, fund) => repository.confirmDestination(fund, destination)}
+        />
+        <EditDestination
+          tripId={tripId}
+          destination={destination}
+          banks={banks}
+          loading={banksLoading}
+          available={owner && bank}
+        />
+        <ActionButton
+          tripId={tripId}
+          available={owner && active && !destination.is_default}
+          label={t(`${action('setDefault')}.label`)}
+          title={t(`${action('setDefault')}.title`)}
+          description={t(`${action('setDefault')}.body`)}
+          done={t(`${action('setDefault')}.done`)}
+          run={(repository, fund) =>
+            repository.updateDestination(fund, destination, { isDefault: true })
+          }
+        />
+        <ActionButton
+          tripId={tripId}
+          available={owner && active}
+          variant="ghost"
+          tone="danger"
+          label={t(`${action('deactivate')}.label`)}
+          title={t(`${action('deactivate')}.title`)}
+          description={t(`${action('deactivate')}.body`)}
+          done={t(`${action('deactivate')}.done`)}
+          run={(repository, fund) =>
+            repository.updateDestination(fund, destination, { active: false })
+          }
+        />
+        <ActionButton
+          tripId={tripId}
+          available={owner && !active}
+          label={t(`${action('reactivate')}.label`)}
+          title={t(`${action('reactivate')}.title`)}
+          description={t(`${action('reactivate')}.body`)}
+          done={t(`${action('reactivate')}.done`)}
+          run={(repository, fund) =>
+            repository.updateDestination(fund, destination, { active: true })
+          }
+        />
+      </div>
     </li>
   );
 }
@@ -354,7 +352,7 @@ export function DestinationPanel({
   tripId: string;
   fund: Fund;
   destinations: Destination[];
-  query: { isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown };
+  query: Loadable;
   viewer: Viewer;
 }) {
   const { t } = useTranslation();
@@ -366,14 +364,13 @@ export function DestinationPanel({
     <section aria-labelledby="fund-destinations" className={styles.card} data-slide="">
       <div className={styles.sh}>
         <h3 id="fund-destinations">{t('fundAdvanced.destinations.title')}</h3>
-        {viewer.isOwner && open && (
-          <AddDestination
-            tripId={tripId}
-            banks={banks.data ?? []}
-            loading={banks.isPending}
-            suggestDefault={state !== 'ready'}
-          />
-        )}
+        <AddDestination
+          tripId={tripId}
+          banks={banks.data ?? []}
+          loading={banks.isPending}
+          suggestDefault={state !== 'ready'}
+          available={viewer.isOwner && open}
+        />
       </div>
       {destinations.length === 0 ? (
         <ListState query={query} icon="qr" empty={t('fundAdvanced.destinations.empty')} />
@@ -395,64 +392,5 @@ export function DestinationPanel({
         </ul>
       )}
     </section>
-  );
-}
-
-/**
- * Tells the Owner or Holder what is missing before contributions can be collected, e.g. right
- * after a hand-over switched off the previous Holder's accounts.
- */
-export function ReceivingPrompt({
-  tripId,
-  fund,
-  destinations,
-  viewer,
-  onOpen,
-}: {
-  tripId: string;
-  fund: Fund;
-  destinations: Destination[];
-  viewer: Viewer;
-  onOpen: () => void;
-}) {
-  const { t } = useTranslation();
-  const handovers = useHandovers(tripId, fund.id);
-  const state = receivingState(destinations);
-  if (state === 'ready' || (state === 'noDefault' && fund.setup?.step === 'READY')) return null;
-  const latest = (handovers.data ?? []).find((item) => item.status === 'COMPLETED');
-  const handedToMe =
-    viewer.isHolder && latest?.new_holder_user_id === viewer.me && state === 'none';
-  const message =
-    state === 'unconfirmed'
-      ? viewer.isHolder
-        ? 'confirmHolder'
-        : 'waitHolder'
-      : state === 'noDefault'
-        ? viewer.isOwner
-          ? 'setDefault'
-          : 'askDefault'
-        : viewer.isOwner && viewer.isHolder
-          ? 'addSelf'
-          : viewer.isOwner
-            ? 'addForHolder'
-            : 'askOwner';
-  return (
-    <div
-      role="status"
-      className="flex flex-wrap items-start gap-3 rounded-[20px] border border-warning/30 bg-warning-soft px-4 py-3 text-sm text-foreground"
-    >
-      <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
-      <div className="min-w-0 flex-1">
-        <p className="font-bold text-ink">{t('fundAdvanced.destinations.prompt.title')}</p>
-        <p className="mt-0.5">
-          {handedToMe && <>{t('fundAdvanced.destinations.prompt.afterHandover')} </>}
-          {t(`fundAdvanced.destinations.prompt.${message}`)}
-        </p>
-      </div>
-      <Button size="sm" variant="outline" onClick={onOpen}>
-        <Landmark aria-hidden="true" />
-        {t('fundAdvanced.destinations.prompt.open')}
-      </Button>
-    </div>
   );
 }

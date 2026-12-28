@@ -11,19 +11,46 @@ import { EmptyRow, ErrorState } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
 import { cn } from '@/lib/utils';
 import type { Fund, FundRepository } from '../fund-repository';
-import { fundError } from '../fund-helpers';
-import { useFundWrite } from '../queries';
+import { fundError, useDialogFailure } from '../fund-helpers';
+import { failedToLoad, useFundWrite, type Loadable } from '../queries';
+
+interface ActionProps {
+  tripId: string;
+  title: string;
+  description?: ReactNode;
+  tone?: 'primary' | 'danger';
+  /** Ask for a reason (required, trimmed). `readOnly` keeps a server-required wording. */
+  reason?: { label: string; initial?: string; readOnly?: boolean; maxLength?: number };
+  /** Extra fields rendered by the caller are valid. */
+  ready?: boolean;
+  children?: ReactNode;
+  run: (repository: FundRepository, fund: Fund, reason: string) => Promise<unknown>;
+  done: string;
+  /** Whether the action can still be taken. An open dialog stays open and says when it cannot. */
+  available?: boolean;
+  /** Why not, when there is more to say than that things changed. */
+  unavailable?: string;
+  /**
+   * The figures this dialog asks about. When they change while it is open, the reader has to look
+   * at the new ones before anything is sent.
+   */
+  basis?: string;
+  onOpenChange?: (open: boolean) => void;
+  /** Around the write itself, for what moves on the page because of it. */
+  onStart?: () => void;
+  onDone?: () => void;
+  onFail?: () => void;
+}
 
 /**
- * One Finance action behind a confirmation dialog: says plainly what will happen, asks for a reason
- * when the server needs one, then runs the write and reads the Fund again.
+ * The confirmation dialog of one Finance action: says plainly what will happen, asks for a reason
+ * when the server needs one, then runs the write and reads the Fund again. Keep it mounted while it
+ * is open: background reads may change what it is about, never what was typed into it.
  */
-export function ActionButton({
+export function ActionDialog({
   tripId,
-  label,
-  trigger,
-  icon: Icon,
-  variant = 'outline',
+  open,
+  onOpenChange,
   title,
   description,
   confirmLabel,
@@ -33,87 +60,65 @@ export function ActionButton({
   children,
   run,
   done,
-  disabled,
-  onOpenChange,
+  available = true,
+  unavailable,
+  basis = '',
   onStart,
   onDone,
   onFail,
-}: {
-  tripId: string;
-  label: string;
-  /** Another button than the usual one, e.g. a small link in a line of text. */
+  trigger,
+}: ActionProps & {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  confirmLabel: string;
   trigger?: ReactNode;
-  icon?: LucideIcon;
-  variant?: ButtonProps['variant'];
-  title: string;
-  description?: ReactNode;
-  confirmLabel?: string;
-  tone?: 'primary' | 'danger';
-  /** Ask for a reason (required, trimmed). `readOnly` keeps a server-required wording. */
-  reason?: { label: string; initial?: string; readOnly?: boolean; maxLength?: number };
-  /** Extra fields rendered by the caller are valid. */
-  ready?: boolean;
-  children?: ReactNode;
-  run: (repository: FundRepository, fund: Fund, reason: string) => Promise<unknown>;
-  done: string;
-  disabled?: boolean;
-  onOpenChange?: (open: boolean) => void;
-  /** Around the write itself, for what moves on the page because of it. */
-  onStart?: () => void;
-  onDone?: () => void;
-  onFail?: () => void;
 }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
   const [text, setText] = useState(reason?.initial ?? '');
-  const [error, setError] = useState<string | null>(null);
+  const { error, fail, clear, isVisible } = useDialogFailure(open);
+  const [sending, setSending] = useState(false);
+  const [seen, setSeen] = useState(basis);
+  const [shown, setShown] = useState(open);
+  if (shown !== open) {
+    setShown(open);
+    clear();
+    if (open) {
+      setText(reason?.initial ?? '');
+      setSeen(basis);
+    }
+  }
   const act = useFundWrite(tripId, (repository, fund, value: string) =>
     run(repository, fund, value),
   );
-  const change = (next: boolean) => {
-    setOpen(next);
-    setError(null);
-    if (next) setText(reason?.initial ?? '');
-    onOpenChange?.(next);
-  };
-  const canSubmit = ready && (!reason || text.trim().length > 0);
+  const changed = !sending && available && seen !== basis;
+  const gone = !sending && !available;
+  const canSubmit = ready && !changed && !gone && (!reason || text.trim().length > 0);
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!canSubmit) return;
+    if (!canSubmit || sending) return;
+    clear();
+    setSending(true);
     onStart?.();
-    act.mutate(text.trim(), {
-      onSuccess: () => {
-        toast({ title: done, tone: 'success' });
-        onDone?.();
-        change(false);
-      },
-      onError: (failure) => {
-        onFail?.();
-        setError(t(fundError(failure)));
-      },
-    });
+    try {
+      // Awaited rather than given callbacks, which are dropped once the component is gone.
+      await act.mutateAsync(text.trim());
+      toast({ title: done, tone: 'success' });
+      onDone?.();
+      if (isVisible()) onOpenChange(false);
+    } catch (failure) {
+      onFail?.();
+      fail(t(fundError(failure)));
+    } finally {
+      setSending(false);
+    }
   }
 
   return (
-    <Dialog open={open} onOpenChange={change}>
-      <DialogTrigger asChild>
-        {trigger ?? (
-          <Button
-            size="sm"
-            variant={variant}
-            disabled={disabled}
-            className={cn(
-              variant === 'ghost' && tone === 'danger' && 'text-danger hover:bg-danger-soft',
-            )}
-          >
-            {Icon && <Icon aria-hidden="true" />}
-            {label}
-          </Button>
-        )}
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent variant="card" title={title} description={description}>
-        <form className="grid gap-4" onSubmit={submit} noValidate>
+        <form className="grid gap-4" onSubmit={(event) => void submit(event)} noValidate>
           {children}
           {reason && (
             <Field label={reason.label}>
@@ -128,22 +133,108 @@ export function ActionButton({
               )}
             </Field>
           )}
-          {error && (
-            <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
-              {error}
+          {error && <DialogAlert>{error}</DialogAlert>}
+          {gone && (
+            <p role="status" className="rounded-xl bg-warning-soft px-3 py-2 text-sm">
+              {unavailable ?? t('fundAdvanced.common.gone')}
             </p>
+          )}
+          {changed && (
+            <div role="alert" className="grid gap-2 rounded-xl bg-warning-soft px-3 py-2 text-sm">
+              <p>{t('fundAdvanced.common.changed')}</p>
+              <Button
+                size="sm"
+                variant="outline"
+                className="justify-self-start"
+                onClick={() => setSeen(basis)}
+              >
+                {t('fundAdvanced.common.seen')}
+              </Button>
+            </div>
           )}
           <Button
             type="submit"
             variant={tone === 'danger' ? 'danger' : 'primary'}
-            loading={act.isPending}
+            loading={sending}
             disabled={!canSubmit}
           >
-            {confirmLabel ?? label}
+            {confirmLabel}
           </Button>
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+export function DialogAlert({ children }: { children: ReactNode }) {
+  return (
+    <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
+      {children}
+    </p>
+  );
+}
+
+/** An action's button together with its dialog. Not available and not open, it shows nothing. */
+export function ActionButton({
+  label,
+  trigger,
+  icon: Icon,
+  variant = 'outline',
+  confirmLabel,
+  disabled,
+  describedBy,
+  onOpenChange,
+  ...action
+}: ActionProps & {
+  label: string;
+  /** Another button than the usual one, e.g. a small link in a line of text. */
+  trigger?: ReactNode;
+  icon?: LucideIcon;
+  variant?: ButtonProps['variant'];
+  confirmLabel?: string;
+  disabled?: boolean;
+  /** The visible text that says why the button is disabled. */
+  describedBy?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const { available = true, tone } = action;
+  if (!available && !open) return null;
+  return (
+    <ActionDialog
+      {...action}
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        onOpenChange?.(next);
+      }}
+      confirmLabel={confirmLabel ?? label}
+      trigger={
+        available &&
+        (trigger ?? (
+          <Button
+            size="sm"
+            variant={variant}
+            disabled={disabled}
+            aria-describedby={describedBy}
+            className={cn(
+              variant === 'ghost' && tone === 'danger' && 'text-danger hover:bg-danger-soft',
+            )}
+          >
+            {Icon && <Icon aria-hidden="true" />}
+            {label}
+          </Button>
+        ))
+      }
+    />
+  );
+}
+
+/** Why a button beside it cannot be pressed, in plain sight: a disabled button shows no tooltip. */
+export function WhyNot({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <p id={id} className="text-[13px] leading-5 font-medium text-muted-foreground">
+      {children}
+    </p>
   );
 }
 
@@ -199,12 +290,13 @@ export function ListState({
   empty,
   icon,
 }: {
-  query: { isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown };
+  query: Loadable;
   empty: string;
   icon: BrandIconName;
 }) {
   const { t } = useTranslation();
-  if (query.isError) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+  if (failedToLoad(query))
+    return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   if (query.isPending)
     return (
       <div role="status" className="grid gap-2">

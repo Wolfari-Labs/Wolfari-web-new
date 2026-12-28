@@ -11,7 +11,7 @@ import type { Closure, ClosureBlockerKind, ClosureReadiness } from '../advanced-
 import { useWho, type People } from '../fund-helpers';
 import { useFundMotion } from '../fund-motion';
 import type { Fund } from '../fund-repository';
-import { useClosureReadiness, useClosures } from '../queries';
+import { failedToLoad, useClosureReadiness, useClosures } from '../queries';
 import { ActionButton } from './advanced-shared';
 import { Face, StatusChip } from './fund-shared';
 import styles from './fund.module.css';
@@ -205,6 +205,61 @@ function Signers({ closure, people }: { closure: Closure; people: People }) {
   );
 }
 
+/** What the Owner and each member may do about one closing round, kept while a dialog is open. */
+function SigningActions({
+  tripId,
+  closure,
+  viewer,
+  open,
+}: {
+  tripId: string;
+  closure: Closure;
+  viewer: Viewer;
+  /** This round is the one being signed now. */
+  open: boolean;
+}) {
+  const { t } = useTranslation();
+  const mine = closure.confirmations.find((item) => item.user_id === viewer.me);
+  const action = (key: 'confirm' | 'cancel' | 'remind') =>
+    `fundAdvanced.closure.actions.${key}` as const;
+  return (
+    <>
+      <ActionButton
+        tripId={tripId}
+        available={open && viewer.isOwner}
+        variant="ghost"
+        tone="danger"
+        label={t(`${action('cancel')}.label`)}
+        title={t(`${action('cancel')}.title`)}
+        description={t(`${action('cancel')}.body`)}
+        reason={{ label: t('fundAdvanced.common.reason') }}
+        done={t(`${action('cancel')}.done`)}
+        run={(repository, _fund, reason) => repository.closureAction(closure, 'cancel', reason)}
+      />
+      <ActionButton
+        tripId={tripId}
+        available={open && viewer.isOwner}
+        label={t(`${action('remind')}.label`)}
+        title={t(`${action('remind')}.title`)}
+        description={t(`${action('remind')}.body`)}
+        done={t(`${action('remind')}.done`)}
+        run={(repository) => repository.closureAction(closure, 'remind')}
+      />
+      <ActionButton
+        tripId={tripId}
+        available={open && Boolean(mine) && !mine?.confirmed_at}
+        variant="primary"
+        label={t(`${action('confirm')}.label`)}
+        title={t(`${action('confirm')}.title`)}
+        description={t(`${action('confirm')}.body`)}
+        basis={closure.snapshot_hash}
+        done={t(`${action('confirm')}.done`)}
+        run={(repository) => repository.closureAction(closure, 'confirm')}
+      />
+    </>
+  );
+}
+
 /**
  * Closing the Fund: the server's checklist, the Owner's snapshot and every member's confirmation of
  * that exact snapshot. A closed Fund is read-only and never reopens.
@@ -214,12 +269,14 @@ export function ClosurePanel({
   fund,
   people,
   viewer,
+  ownerId,
   onOpen,
 }: {
   tripId: string;
   fund: Fund;
   people: People;
   viewer: Viewer;
+  ownerId: string | null;
   onOpen: (target: ClosureTarget) => (() => void) | undefined;
 }) {
   const { t } = useTranslation();
@@ -235,7 +292,6 @@ export function ClosurePanel({
   const signers = closure?.confirmations.length ?? 0;
   const total = CLOSURE_CONDITIONS.length;
   const met = total - (readiness.data?.blockers.length ?? total);
-  const mine = closure?.confirmations.find((item) => item.user_id === viewer.me);
   const label = shut
     ? 'closed'
     : signing
@@ -243,9 +299,15 @@ export function ClosurePanel({
       : readiness.data?.ready
         ? 'ready'
         : 'notReady';
-  const action = (key: 'confirm' | 'cancel' | 'remind') =>
-    `fundAdvanced.closure.actions.${key}` as const;
-  const query = readiness.isError ? readiness : closures;
+  const query = failedToLoad(readiness) ? readiness : closures;
+  const live = !viewer.archived;
+  // Only the Owner starts closing, so only they are told why the button beside it is off.
+  const reasons =
+    live && status === 'OPEN' && viewer.isOwner
+      ? CLOSURE_CONDITIONS.filter((kind) =>
+          readiness.data?.blockers.some((item) => item.kind === kind),
+        )
+      : [];
 
   return (
     <section aria-labelledby="fund-closure" className={cn(styles.card, styles.wide)} data-slide="">
@@ -259,7 +321,7 @@ export function ClosurePanel({
       </div>
       {readiness.isPending || closures.isPending ? (
         <Skeleton className="mt-2 h-50 rounded-2xl" />
-      ) : query.isError ? (
+      ) : failedToLoad(query) ? (
         <ErrorState error={query.error} onRetry={() => void query.refetch()} />
       ) : (
         <div className={styles.clo}>
@@ -271,58 +333,45 @@ export function ClosurePanel({
           <div>
             {!signing && readiness.data && <Checklist readiness={readiness.data} onOpen={onOpen} />}
             {signing && closure && <Signers closure={closure} people={people} />}
-            {!viewer.archived && (
-              <div className={cn(styles.acts, 'empty:hidden')}>
-                {status === 'OPEN' && viewer.isOwner && (
-                  <ActionButton
-                    tripId={tripId}
-                    variant="primary"
-                    label={t('fundAdvanced.closure.start')}
-                    title={t('fundAdvanced.closure.startTitle')}
-                    description={t('fundAdvanced.closure.startBody')}
-                    disabled={!readiness.data?.ready}
-                    done={t('fundAdvanced.closure.started')}
-                    run={(repository, current) => repository.createClosure(current)}
-                  />
-                )}
-                {status === 'CLOSING' && closure && viewer.isOwner && (
-                  <>
-                    <ActionButton
-                      tripId={tripId}
-                      variant="ghost"
-                      tone="danger"
-                      label={t(`${action('cancel')}.label`)}
-                      title={t(`${action('cancel')}.title`)}
-                      description={t(`${action('cancel')}.body`)}
-                      reason={{ label: t('fundAdvanced.common.reason') }}
-                      done={t(`${action('cancel')}.done`)}
-                      run={(repository, _fund, reason) =>
-                        repository.closureAction(closure, 'cancel', reason)
-                      }
-                    />
-                    <ActionButton
-                      tripId={tripId}
-                      label={t(`${action('remind')}.label`)}
-                      title={t(`${action('remind')}.title`)}
-                      description={t(`${action('remind')}.body`)}
-                      done={t(`${action('remind')}.done`)}
-                      run={(repository) => repository.closureAction(closure, 'remind')}
-                    />
-                  </>
-                )}
-                {status === 'CLOSING' && closure && mine && !mine.confirmed_at && (
-                  <ActionButton
-                    tripId={tripId}
-                    variant="primary"
-                    label={t(`${action('confirm')}.label`)}
-                    title={t(`${action('confirm')}.title`)}
-                    description={t(`${action('confirm')}.body`)}
-                    done={t(`${action('confirm')}.done`)}
-                    run={(repository) => repository.closureAction(closure, 'confirm')}
-                  />
-                )}
+            {reasons.length > 0 && (
+              <div id="fund-closure-why" className="mt-3 text-[13px] leading-5">
+                <p className="font-semibold text-ink">{t('fundAdvanced.blocked.closure.intro')}</p>
+                <ul className="mt-1 grid list-disc gap-1 pl-5 text-muted-foreground">
+                  {reasons.map((kind) => (
+                    <li key={kind}>
+                      {t(`fundAdvanced.blocked.closure.${kind}`, {
+                        owner: people.whom(ownerId),
+                        holder: people.whom(fund.holder_user_id),
+                      })}
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
+            <div className={cn(styles.acts, 'empty:hidden')}>
+              <ActionButton
+                tripId={tripId}
+                available={live && status === 'OPEN' && viewer.isOwner}
+                variant="primary"
+                label={t('fundAdvanced.closure.start')}
+                title={t('fundAdvanced.closure.startTitle')}
+                description={t('fundAdvanced.closure.startBody')}
+                disabled={!readiness.data?.ready}
+                describedBy={reasons.length > 0 ? 'fund-closure-why' : undefined}
+                ready={Boolean(readiness.data?.ready)}
+                done={t('fundAdvanced.closure.started')}
+                run={(repository, current) => repository.createClosure(current)}
+              />
+              {(closures.data ?? []).map((item) => (
+                <SigningActions
+                  key={item.id}
+                  tripId={tripId}
+                  closure={item}
+                  viewer={viewer}
+                  open={live && status === 'CLOSING' && item === closure}
+                />
+              ))}
+            </div>
           </div>
         </div>
       )}

@@ -125,11 +125,12 @@ export function HolderSummary({
                   size="sm"
                   loading={confirmDestination.isPending}
                   onClick={() =>
-                    confirmDestination.mutate(destination, {
-                      onSuccess: () =>
-                        toast({ title: t('fund.summary.destinationDone'), tone: 'success' }),
-                      onError: failed,
-                    })
+                    void confirmDestination
+                      .mutateAsync(destination)
+                      .then(
+                        () => toast({ title: t('fund.summary.destinationDone'), tone: 'success' }),
+                        failed,
+                      )
                   }
                 >
                   {t('fund.summary.confirmDestination')}

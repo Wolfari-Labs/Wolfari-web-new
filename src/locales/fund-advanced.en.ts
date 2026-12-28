@@ -10,41 +10,166 @@ export const fundAdvancedEn: Widen<typeof fundAdvancedVi> = {
     destination: 'Receiving account',
     pickDestination: 'Choose a confirmed account',
     handover: 'Confirm the money was handed over',
-    handoverBody:
-      '{{name}} reported sending {{amount}} to the former holder, {{holder}}. Confirm only after you receive the full amount.',
+    handoverBody: '{{name}} sent {{amount}} to {{holder}}. Have you received it from them yet?',
     verified: 'I have checked and received this payment in full from the former holder.',
-    checkHandover: 'Reload and confirm that you received the money from the former holder.',
+    verifyAgain: 'This contribution just changed, so check it and tick the box again.',
+    checkHandover:
+      'Confirm that you received this payment in full from the former holder, then try again.',
     needsDefault: 'The new holder must confirm a default receiving account.',
     changedHolder:
-      'The holder has changed. Do not use the old payment code. If you already paid, let the holder know.',
+      'The holder has changed. If you already sent the money to {{holder}}, press I have paid. If not, wait for a new code.',
+    waitNewCode: 'The holder has changed. Do not pay with the old code; wait for a new one.',
+    oldCode: 'The old code, which pays {{holder}}, no longer works.',
     unavailable: 'Payment instructions are unavailable for this contribution.',
-    reissued: 'New contribution replacing a cancelled one',
-    replaced: 'Replaced by a new contribution',
-    manage: 'Adjust',
+    settled: 'This contribution is no longer waiting for a transfer. Do not pay with this code.',
+    reissued: 'New code replacing the cancelled one',
+    replaced: 'Replaced by a new code',
+    manage: 'More actions for the contribution of {{name}}',
     edit: 'Change amount',
+    editHint: 'Use this when the amount was entered wrong.',
     editBody:
       '{{name}} owes {{amount}}. Check whether they have already paid before changing the amount.',
     edited: 'Contribution amount updated.',
     reissue: {
-      label: 'Reissue contribution',
-      body: 'Ask {{name}} whether they have already sent {{amount}}. If they have not, cancel the old contribution and issue a new reference for the same amount to the current default account.',
-      done: 'Reissued the contribution with a new transfer reference.',
+      label: 'Issue a new code',
+      hint: 'Use this when the member has not paid and the old code no longer works.',
+      body: 'Ask {{name}} whether they have already sent {{amount}}. If not, the old code is cancelled and {{name}} gets a new one for the same amount, paid to the current default account.',
+      done: 'New transfer code issued.',
     },
     waive: {
       label: 'Waive contribution',
+      hint: 'Use this when this person no longer has to pay this.',
       body: '{{name}} will be exempt from paying {{amount}}. The fund balance stays the same.',
       done: 'Contribution waived.',
     },
     cancel: {
       label: 'Cancel contribution',
+      hint: 'Use this when the collection was created by mistake.',
       body: 'Stop collecting {{amount}} from {{name}}. This does not issue a refund.',
       done: 'Contribution cancelled.',
     },
     reverse: {
-      label: 'Reverse contribution',
-      body: 'Deduct {{amount}} from the fund for the payment by {{name}}. Check the payment and return the money outside the app.',
-      done: 'Contribution reversal recorded.',
+      label: 'Undo “Received”',
+      hint: 'Use this when you pressed Received by mistake.',
+      body: 'The fund balance goes down by {{amount}}, exactly what was added for {{name}}. If you still need the money, create a new collection.',
+      done: 'Receipt undone and the amount taken off the fund balance.',
     },
+  },
+  evidence: {
+    title: 'Report your transfer',
+    body: 'The holder checks {{amount}} and then confirms it was received.',
+    bodyOld:
+      'You sent {{amount}} to {{holder}}. The current holder checks with {{holder}} and then confirms it.',
+    field: 'Photo of the transfer (optional)',
+    hint: 'JPEG, PNG or PDF, up to 10 MB. Only you and the holder can see it.',
+    uploadFailed:
+      'The file could not be uploaded, so the transfer was not reported. Try again, or remove the file and report.',
+    view: 'View transfer photo',
+    viewFor: 'View the transfer photo of {{name}}',
+    subject: 'the transfer of {{name}}',
+  },
+  bulk: {
+    open: 'Issue new codes to those who have not paid',
+    title: 'Issue new codes to those who have not paid',
+    body: 'The old codes, which pay the former holder, are cancelled. Each selected person gets a new code for the same amount, paid to the current default account.',
+    warning:
+      'Ask everyone first. Untick anyone who already paid the former holder and ask them to press “I have paid”.',
+    people: 'Who gets a new code',
+    reason: 'Reason',
+    submit: 'Issue new codes',
+    results: 'Results',
+    summary: 'New codes issued to {{done}} of {{total}} people.',
+    state: {
+      done: 'New code issued',
+      skipped: 'Skipped because the contribution just changed',
+      failed: 'Not issued: {{reason}}',
+      unsent: 'Not sent because an earlier one failed',
+    },
+    stopped: 'Stopped because of an error. Check the list before you continue.',
+  },
+  blocked: {
+    archived: 'The trip is archived, so the fund is read-only.',
+    closed: 'The fund is closed and read-only.',
+    closing:
+      'The fund is being closed, so this is paused. Waiting for {{names}} to confirm the snapshot.',
+    closingAll: 'The fund is being closed, so this is paused until everyone confirms the snapshot.',
+    handover:
+      'The fund is being handed over, so this is paused. Waiting for {{from}} to confirm the money was given and for {{to}} to confirm it was received.',
+    handoverOld:
+      'The fund is being handed over, so this is paused. Still waiting for {{from}} to confirm the money was given.',
+    handoverNew:
+      'The fund is being handed over, so this is paused. Still waiting for {{to}} to confirm the money was received.',
+    handoverStale:
+      'The fund is being handed over, so this is paused. Waiting for {{from}} or {{to}} to refresh the snapshot, then for both to confirm.',
+    needAccount:
+      'There is no receiving account. Waiting for {{owner}} to add the holder’s account.',
+    needConfirm:
+      'Waiting for {{holder}} to confirm the receiving account before a round can start.',
+    needDefault: 'Waiting for {{owner}} to make a confirmed account the default.',
+    notReady: 'The fund cannot take a new round right now. This page updates itself when it can.',
+    closure: {
+      intro: 'The fund cannot be closed yet. First finish the following:',
+      BALANCE_NOT_ZERO:
+        'Balance is not zero: {{owner}} to create a refund, {{holder}} to send the money and the recipient to confirm.',
+      CONTRIBUTIONS_OPEN:
+        'Contributions are open: {{holder}} to confirm those already sent, {{owner}} to waive or cancel the rest.',
+      EXPENSES_OPEN:
+        'Expenses are open: {{holder}} to approve or reject them, and authors to submit or delete drafts.',
+      REFUNDS_OPEN: 'Refunds are open: {{holder}} to send the money and the recipient to confirm.',
+      PAYMENTS_OPEN:
+        'Online payments are running: wait for the payer to finish, or for {{holder}} to request reconciliation.',
+      PAYMENT_WEBHOOKS_OPEN:
+        'Payments need review: {{holder}} to handle them under Reconciliation.',
+      BANK_TRANSFERS_REVIEW:
+        'Bank transactions need review: {{holder}} to handle them under Reconciliation.',
+      HOLDER_HANDOVER_OPEN:
+        'The hand-over is not finished: both holders to confirm it, or to stop it.',
+    },
+  },
+  todo: {
+    title: 'What you need to do',
+    waitingTitle: 'Waiting for others',
+    accept: {
+      title: 'You were nominated as holder',
+      body: 'Accept or decline to keep the fund in place of {{from}}.',
+      go: 'Answer the nomination',
+    },
+    refresh: {
+      title: 'The hand-over figures changed',
+      body: 'Refresh the snapshot so both sides confirm the right amount.',
+      go: 'Open the hand-over',
+    },
+    handOver: {
+      title: 'Hand the money to {{to}}',
+      body: 'Give {{amount}}, then confirm you handed it over.',
+      go: 'Go confirm the hand-over',
+    },
+    receive: {
+      title: 'Receive the money from {{from}}',
+      body: 'Once you have the full {{amount}}, confirm you received it.',
+      go: 'Go confirm receipt',
+    },
+    newCodes: {
+      title: 'Issue new transfer codes',
+      body: '{{total}} contribution(s) still use the former holder’s code.',
+      go: 'See who needs a new code',
+    },
+    review: {
+      title: 'Check contributions',
+      body: '{{total}} reported transfer(s) are waiting for you to check.',
+      go: 'See reported transfers',
+    },
+    closure: {
+      title: 'Confirm the closing snapshot',
+      body: 'Look at the final figures, then confirm so the fund can close.',
+      go: 'Open the snapshot',
+    },
+    waitAccount: {
+      none: 'Waiting for {{owner}} to add the holder’s receiving account.',
+      unconfirmed: 'Waiting for {{holder}} to confirm the receiving account.',
+      noDefault: 'Waiting for {{owner}} to pick a default receiving account.',
+    },
+    waitClosure: 'Waiting for {{names}} to confirm the closing snapshot.',
   },
   expense: {
     advance: 'Who advanced the money (optional)',
@@ -61,6 +186,20 @@ export const fundAdvancedEn: Widen<typeof fundAdvancedVi> = {
     reverseBody:
       'Credit the fund for “{{title}}”. Check that the money was returned outside the app.',
     reversed: 'Expense reversal recorded.',
+    approve: {
+      title: 'Approve “{{title}}”',
+      body: 'The fund pays {{amount}} for this expense.',
+      paidAt: 'When it was paid',
+      paidAtHint: 'In the time zone of the trip.',
+      future: 'Choose a valid time that is not in the future.',
+      method: 'How it was paid',
+      methods: {
+        BANK_TRANSFER: 'Bank transfer',
+        CASH: 'Cash',
+        OTHER: 'Other',
+      },
+      short: 'The fund no longer has enough money to approve this.',
+    },
   },
   tabs: {
     refunds: 'Refunds',
@@ -73,6 +212,9 @@ export const fundAdvancedEn: Widen<typeof fundAdvancedVi> = {
     note: 'Note',
     reload: 'Reload',
     loading: 'Loading…',
+    gone: 'This can no longer be done because the data just changed. Close this window to see the latest state.',
+    changed: 'The figures changed while you were looking. Check them again before you confirm.',
+    seen: 'I have seen the new figures',
   },
   errors: {
     accountMismatch:
@@ -389,22 +531,27 @@ export const fundAdvancedEn: Widen<typeof fundAdvancedVi> = {
     prompt: {
       title: 'A receiving account is needed',
       afterHandover: 'The hand-over is done, so the previous holder’s accounts were switched off.',
-      addSelf: 'Add your bank account and confirm it before creating a collection round.',
-      addForHolder:
+      addOwnAccount: 'Add your bank account and confirm it before creating a collection round.',
+      addHolderAccount:
         'Add the holder’s bank account, then ask the holder to confirm it before creating a collection round.',
-      askOwner:
-        'Ask the trip owner to add your bank account, then confirm it so everyone can contribute.',
-      confirmHolder: 'Confirm the receiving account to start collecting.',
-      waitHolder:
-        'The holder hasn’t confirmed the receiving account yet. Collection rounds can start once they do.',
-      setDefault:
+      confirmAccount: 'Confirm the receiving account to start collecting.',
+      pickDefault:
         'There is no default account. Make a confirmed account the default to create a collection round.',
-      askDefault: 'There is no default account. Ask the trip owner to pick one.',
       open: 'Open receiving accounts',
     },
   },
   handover: {
+    locked:
+      'Someone has confirmed giving or receiving the money, so this can no longer simply be cancelled.',
+    history: 'Hand-over history ({{total}})',
     past: '{{from}} handed over to {{to}}',
+    cancelled: '{{from}} did not hand over to {{to}}: cancelled',
+    cancelReason: 'Reason: {{reason}}',
+    cash: 'Money to hand over',
+    whyRefunds:
+      'Less {{amount}} the holder reported refunding to members who have not confirmed it yet.',
+    whyTransfers:
+      'Not including {{amount}} members reported sending. Settle that separately with “Received” after the hand-over.',
     title: 'Holder hand-over',
     nominate: 'Nominate a new holder',
     nominateTitle: 'Nominate a new holder',
@@ -420,14 +567,11 @@ export const fundAdvancedEn: Widen<typeof fundAdvancedVi> = {
     balance: 'Balance',
     reserved: 'Held for refunds',
     available: 'Available',
-    stale: 'The fund changed after the snapshot. Refresh it, then both holders confirm again.',
-    oldConfirmed: 'Old holder confirmed the hand-over',
-    newConfirmed: 'New holder confirmed receipt',
     actions: {
       accept: {
         label: 'Accept the fund',
         title: 'Become the holder',
-        body: 'The current balance is frozen in a snapshot. Then you both hand over the money and confirm. Meanwhile no new expenses can be added.',
+        body: 'The current balance is frozen in a snapshot. Then you both hand over the money and confirm. Meanwhile no new expenses or collection rounds can be added.',
         done: 'You accepted the fund.',
       },
       refresh: {
@@ -448,11 +592,74 @@ export const fundAdvancedEn: Widen<typeof fundAdvancedVi> = {
         body: 'Confirm you received {{amount}} from {{name}}. Once both confirm, you become the holder and need to set up a receiving account again.',
         done: 'Receipt confirmed.',
       },
+      decline: {
+        label: 'Decline the fund',
+        body: 'The current holder keeps the fund. Your reason is kept in the history.',
+        done: 'You declined the fund.',
+      },
+      withdraw: {
+        label: 'Withdraw nomination',
+        body: 'The current holder keeps the fund. You can nominate someone else afterwards.',
+        done: 'Nomination withdrawn.',
+      },
       cancel: {
         label: 'Cancel hand-over',
-        title: 'Cancel the hand-over',
-        body: 'The current holder stays. Any money already passed on outside the app is for the two of you to settle.',
+        body: 'The current holder keeps the fund. The reason is kept in the history.',
         done: 'Hand-over cancelled.',
+      },
+      notReceived: {
+        label: 'I have not received the money',
+        body: 'The confirmation of {{other}} is cleared so you can both check again. The balance and the current holder stay the same.',
+        done: 'Reported that the money was not received.',
+      },
+      notGiven: {
+        label: 'I have not given the money',
+        body: 'The confirmation of {{other}} is cleared so you can both check again. The balance and the current holder stay the same.',
+        done: 'Reported that the money was not given.',
+      },
+      takeBack: {
+        label: 'Take back my confirmation',
+        body: 'Your confirmation is cleared so you and {{other}} can check again. The balance and the current holder stay the same.',
+        done: 'Confirmation taken back.',
+      },
+      wrong: {
+        label: 'Report a wrong confirmation',
+        body: 'Earlier confirmations are cleared so you and {{other}} can check again. The balance and the current holder stay the same.',
+        done: 'Wrong confirmation reported.',
+      },
+    },
+    story: {
+      nominated: {
+        giver: 'You are asked to hand the fund over to {{to}}.',
+        taker: '{{from}} is asked to hand the fund over to you.',
+        other: '{{from}} is asked to hand the fund over to {{to}}.',
+      },
+      accepted: {
+        giver: 'You are handing the fund over to {{to}}.',
+        taker: '{{from}} is handing the fund over to you.',
+        other: '{{from}} is handing the fund over to {{to}}.',
+      },
+      turn: {
+        accept: 'It is your turn to accept or decline.',
+        waitAccept: 'Waiting for {{to}} to accept the fund.',
+        refresh:
+          'The fund changed after the snapshot. Refresh it, then both holders confirm again.',
+        waitRefresh: 'The fund changed. Waiting for {{from}} or {{to}} to refresh the snapshot.',
+        give: 'It is your turn to hand over the money and confirm it.',
+        giveAfter: '{{to}} confirmed receiving the money. It is your turn to confirm you gave it.',
+        gaveWait: 'You confirmed handing over the money. Waiting for {{to}} to confirm.',
+        take: 'Once you have the full amount, confirm you received it.',
+        takeAfter:
+          '{{from}} confirmed handing over the money. It is your turn to confirm once you have it all.',
+        tookWait: 'You confirmed receiving the money. Waiting for {{from}} to confirm.',
+        waitBoth:
+          'Waiting for {{from}} to confirm the money was given and for {{to}} to confirm it was received.',
+        waitOld: '{{to}} confirmed receiving the money. Waiting for {{from}} to confirm.',
+        waitNew: '{{from}} confirmed handing over the money. Waiting for {{to}} to confirm.',
+      },
+      holder: {
+        me: 'You are still the holder for now.',
+        other: '{{from}} is still the holder for now.',
       },
     },
   },

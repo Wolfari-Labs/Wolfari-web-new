@@ -7,16 +7,19 @@ import { Skeleton } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { ErrorState } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
+import { isApiError } from '@/lib/api/client';
 import { formatVnd } from '@/lib/format';
 import type { PaymentProvider } from '../advanced-repository';
 import type { Contribution } from '../fund-repository';
-import { fundError } from '../fund-helpers';
+import { fundError, useDialogFailure } from '../fund-helpers';
 import { payosReturnUrl } from '../payos-return';
 import { useFundWrite, usePaymentInstruction } from '../queries';
 import { still, useFundMotion } from '../fund-motion';
 import { Money } from './fund-shared';
 import styles from './fund.module.css';
+import { DialogAlert, WhyNot } from './advanced-shared';
 import { PaymentAttemptCard } from './payment-attempt';
+import { ReceiptPicker } from './receipts';
 
 const svgSource = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
@@ -141,6 +144,8 @@ function fold(box: HTMLElement) {
 export function PaymentDialog({
   tripId,
   contribution,
+  available,
+  notice,
   trigger,
   attemptId,
   inFlight,
@@ -151,6 +156,9 @@ export function PaymentDialog({
 }: {
   tripId: string;
   contribution: Contribution;
+  /** It can be paid now. If that ends while the window is open, `notice` says what to do. */
+  available: boolean;
+  notice: string;
   trigger: ReactNode;
   /** The last online payment this browser started for the contribution. */
   attemptId: string | null;
@@ -159,12 +167,14 @@ export function PaymentDialog({
   isHolder: boolean;
   timeZone: string;
   onStarted: (attemptId: string) => void;
-  /** Tells the Holder the transfer was made; false when that did not go through. */
-  onReport?: () => Promise<boolean>;
+  /** Tells the Holder the transfer was made, with a photo of it if there is one. */
+  onReport?: (file: File | null) => Promise<void>;
 }) {
   const { t, i18n } = useTranslation();
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [openedAt, setOpenedAt] = useState(0);
+  const { error, fail, clear } = useDialogFailure(open);
+  const [file, setFile] = useState<File | null>(null);
   const [reporting, setReporting] = useState(false);
   const motion = useFundMotion();
   const code = useRef<HTMLElement | null>(null);
@@ -181,33 +191,46 @@ export function PaymentDialog({
     repository.createPayment(fund, contribution, provider, returnUrl),
   );
   const amount = formatVnd(contribution.amount, i18n.language);
+  // Read again on every opening; later background reads replace the code without hiding it.
+  const reading =
+    instruction.isPending || (instruction.isFetching && instruction.dataUpdatedAt < openedAt);
+  // The server refused the code (it is no longer valid), which a lost connection does not mean.
+  const refused =
+    instruction.isError &&
+    (instruction.data === undefined ||
+      (isApiError(instruction.error) &&
+        instruction.error.status >= 400 &&
+        instruction.error.status < 500));
   const offersPayos =
     vietqr &&
-    !instruction.isFetching &&
-    !instruction.isError &&
+    !reading &&
+    !refused &&
     Boolean(instruction.data?.online_payment_providers.includes('PAYOS'));
   const offersMomo = __WOLFARI_DEMO__ && contribution.destination_type === 'MOMO_SANDBOX';
 
   const pay = (provider: PaymentProvider) => {
-    setError(null);
+    clear();
     start.mutate(provider, {
       onSuccess: (attempt) => {
         onStarted(attempt.id);
         toast({ title: t('fundAdvanced.pay.started'), tone: 'success' });
       },
-      onError: (failure) => setError(t(fundError(failure))),
+      onError: (failure) => fail(t(fundError(failure))),
     });
   };
 
   const report = async () => {
     if (!onReport) return;
+    clear();
     setReporting(true);
     setReported(true);
-    const sent = await onReport();
-    setReporting(false);
-    if (!sent) {
+    try {
+      await onReport(file);
+    } catch (failure) {
       setReported(false);
-      return;
+      return fail(t(fundError(failure)));
+    } finally {
+      setReporting(false);
     }
     const box = code.current;
     if (!box || still()) {
@@ -223,25 +246,40 @@ export function PaymentDialog({
     });
   };
 
+  // The money arrived while the window was open: there is nothing left to do in it.
+  if (open && contribution.status === 'CONFIRMED') setOpen(false);
+  if (!available && !open) return null;
+  const over = !available && !reported;
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        setError(null);
-        if (next) setReported(false);
+        clear();
+        if (!next) return;
+        setReported(false);
+        setFile(null);
+        setOpenedAt(Date.now());
       }}
     >
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      {available && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent variant="card" title={t('fundAdvanced.pay.title', { amount })}>
         <div className="grid gap-4.5">
-          {inFlight ? (
+          {over ? (
+            <p role="alert" className="rounded-2xl bg-warning-soft px-4 py-3 text-sm">
+              {notice}
+            </p>
+          ) : inFlight ? (
             <p className="text-sm text-muted-foreground">{t('fundAdvanced.pay.qrHidden')}</p>
           ) : vietqr ? (
-            instruction.isPending || instruction.isFetching ? (
+            reading ? (
               <Skeleton className="h-64 rounded-2xl" />
-            ) : instruction.isError ? (
-              <ErrorState error={instruction.error} onRetry={() => void instruction.refetch()} />
+            ) : refused || !instruction.data ? (
+              isApiError(instruction.error, 'STATE_CONFLICT') ? (
+                <DialogAlert>{t(fundError(instruction.error))}</DialogAlert>
+              ) : (
+                <ErrorState error={instruction.error} onRetry={() => void instruction.refetch()} />
+              )
             ) : (
               <section aria-label={t('fundAdvanced.pay.reference')} className="grid gap-2">
                 <div className={styles.qr}>
@@ -291,7 +329,7 @@ export function PaymentDialog({
             </p>
           )}
 
-          {(attemptId || offersPayos || offersMomo || inFlight) && (
+          {!over && (attemptId || offersPayos || offersMomo || inFlight) && (
             <section aria-labelledby={`pay-online-${contribution.id}`} className="grid gap-3">
               <h3
                 id={`pay-online-${contribution.id}`}
@@ -339,21 +377,32 @@ export function PaymentDialog({
             </section>
           )}
 
-          {error && (
-            <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
-              {error}
-            </p>
+          {(onReport || reported) && !inFlight && (
+            <ReceiptPicker
+              file={file}
+              onChange={setFile}
+              label={t('fundAdvanced.evidence.field')}
+              hint={t('fundAdvanced.evidence.hint')}
+            />
           )}
+          {error && <DialogAlert>{error}</DialogAlert>}
 
-          {onReport && (
-            <Button
-              onClick={() => void report()}
-              loading={reporting}
-              disabled={inFlight}
-              title={inFlight ? t('fundAdvanced.pay.reportBlocked') : undefined}
-            >
-              {t('fund.contributions.report')}
-            </Button>
+          {(onReport || reported) && (
+            <div className="grid gap-2">
+              <Button
+                onClick={() => void report()}
+                loading={reporting}
+                disabled={inFlight || !onReport}
+                aria-describedby={inFlight ? `pay-blocked-${contribution.id}` : undefined}
+              >
+                {t('fund.contributions.report')}
+              </Button>
+              {inFlight && (
+                <WhyNot id={`pay-blocked-${contribution.id}`}>
+                  {t('fundAdvanced.pay.reportBlocked')}
+                </WhyNot>
+              )}
+            </div>
           )}
         </div>
       </DialogContent>

@@ -22,7 +22,7 @@ export function mockHistory(store: MockStore): FundAuditEntry[] {
   ) => {
     if (!at) return;
     entries.push({
-      id: `${entityId}:${action}`,
+      id: `${entityId}:${action}:${at}`,
       fund_id: store.fund.id,
       action,
       actor_user_id: actor,
@@ -104,6 +104,8 @@ export function mockHistory(store: MockStore): FundAuditEntry[] {
         decided,
       );
   }
+  for (const { handoverId, actor, reason, at } of store.disputes)
+    add('DISPUTE_HOLDER_HANDOVER', at, actor, 'HolderHandover', handoverId, null, reason);
   for (const note of store.notes)
     add(
       'CREATE_FINANCIAL_NOTE',

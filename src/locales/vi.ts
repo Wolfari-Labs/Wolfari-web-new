@@ -621,9 +621,23 @@ export const vi = {
     errors: {
       conflict: 'Quỹ vừa được người khác cập nhật. Đã tải lại số liệu mới, bạn thử lại nhé.',
       balance: 'Số dư khả dụng của quỹ không đủ cho khoản chi này.',
-      locked: 'Quỹ đang bàn giao thủ quỹ hoặc đang chốt, tạm thời chưa ghi được.',
+      handover:
+        'Quỹ đang bàn giao thủ quỹ nên việc này tạm khoá. Đợi thủ quỹ cũ và thủ quỹ mới cùng xác nhận xong.',
+      handoverConfirmed:
+        'Đã có người xác nhận giao hoặc nhận tiền nên không huỷ bàn giao được nữa. Nếu xác nhận sai, thủ quỹ cũ hoặc thủ quỹ mới báo lại.',
+      closing:
+        'Quỹ đang chốt nên tạm khoá ghi. Đợi mọi người xác nhận bản chốt, hoặc nhờ chủ chuyến đi huỷ lần chốt.',
+      notOpen: 'Quỹ đã đóng nên không ghi thêm được nữa.',
+      archived: 'Chuyến đi đã lưu trữ nên quỹ chỉ còn xem được.',
+      busy: 'Một thao tác khác trên quỹ đang được xử lý. Đợi vài giây rồi thử lại.',
+      review:
+        'Một thao tác trước đó của quỹ cần bộ phận hỗ trợ kiểm tra. Hãy liên hệ hỗ trợ trước khi ghi tiếp.',
+      memberLeft: 'Thành viên này không còn trong chuyến đi nên không thực hiện được.',
+      holderChanged:
+        'Thủ quỹ đã đổi nên mã chuyển tiền này không còn dùng được. Đừng chuyển theo mã cũ.',
+      codeStillValid: 'Mã hiện tại vẫn dùng được nên không cần cấp mã mới.',
       state: 'Khoản này đã đổi trạng thái. Đã tải lại để bạn xem bản mới nhất.',
-      pending: 'Máy chủ vẫn đang xử lý. Đợi một lát rồi tải lại trang để xem kết quả.',
+      pending: 'Máy chủ vẫn đang xử lý. Đợi một lát, kết quả sẽ tự hiện trên trang này.',
     },
     categories: {
       FOOD: 'Ăn uống',
@@ -697,6 +711,7 @@ export const vi = {
         submit: 'Đã gửi khoản chi cho thủ quỹ.',
         confirm: 'Đã duyệt và trừ tiền quỹ.',
         delete: 'Đã xoá bản nháp.',
+        reject: 'Đã từ chối khoản chi.',
       },
     },
     contributions: {
@@ -716,12 +731,13 @@ export const vi = {
         CONFIRMED: 'Đã nhận',
         WAIVED: 'Được miễn',
         CANCELLED: 'Đã huỷ',
-        REVERSED: 'Đã hoàn',
+        REVERSED: 'Đã huỷ xác nhận',
       },
       requestStatus: { OPEN: 'Đang thu', CLOSED: 'Đã kết thúc', CANCELLED: 'Đã huỷ' },
       done: {
         report: 'Đã báo chuyển khoản. Thủ quỹ sẽ xác nhận khi nhận được tiền.',
         confirm: 'Đã xác nhận nhận tiền và cộng vào quỹ.',
+        reject: 'Đã báo chưa nhận được tiền.',
       },
     },
     ledger: {
@@ -798,7 +814,6 @@ export const vi = {
       save: 'Tạo đợt thu',
       invalid: 'Nhập tên, số tiền lớn hơn 0 và chọn ít nhất một người.',
       created: 'Đã tạo đợt thu.',
-      needsDestination: 'Thủ quỹ cần xác nhận tài khoản nhận tiền trước khi tạo đợt thu.',
     },
     enableForm: {
       title: 'Lập quỹ chung',

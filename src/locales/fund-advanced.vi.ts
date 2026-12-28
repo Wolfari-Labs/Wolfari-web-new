@@ -6,41 +6,157 @@ export const fundAdvancedVi = {
     destination: 'Tài khoản nhận tiền',
     pickDestination: 'Chọn tài khoản đã xác nhận',
     handover: 'Xác nhận tiền đã được bàn giao',
-    handoverBody:
-      '{{name}} báo đã chuyển {{amount}} cho thủ quỹ cũ là {{holder}}. Chỉ xác nhận khi bạn đã nhận đủ khoản này.',
+    handoverBody: '{{name}} đã chuyển {{amount}} cho {{holder}}. Bạn đã nhận lại chưa?',
     verified: 'Tôi đã đối chiếu và nhận đủ khoản tiền này từ thủ quỹ cũ.',
-    checkHandover: 'Hãy tải lại và xác nhận đã nhận đủ tiền từ thủ quỹ cũ.',
+    verifyAgain: 'Khoản góp vừa thay đổi nên bạn cần kiểm tra và tích lại.',
+    checkHandover: 'Hãy xác nhận bạn đã nhận đủ khoản này từ thủ quỹ cũ rồi thử lại.',
     needsDefault: 'Cần một tài khoản mặc định đã được thủ quỹ mới xác nhận.',
     changedHolder:
-      'Thủ quỹ đã thay đổi. Đừng chuyển theo mã cũ. Nếu đã chuyển, hãy báo cho thủ quỹ.',
+      'Thủ quỹ đã đổi. Nếu bạn đã chuyển cho {{holder}}, hãy bấm Tôi đã chuyển. Nếu chưa, hãy chờ mã mới.',
+    waitNewCode: 'Thủ quỹ đã đổi. Đừng chuyển theo mã cũ, hãy chờ mã mới.',
+    oldCode: 'Mã cũ gửi tới {{holder}} không còn dùng được.',
     unavailable: 'Chưa có hướng dẫn chuyển tiền hợp lệ cho khoản góp này.',
-    reissued: 'Khoản góp mới thay cho khoản đã huỷ',
-    replaced: 'Đã thay bằng khoản góp mới',
-    manage: 'Điều chỉnh',
+    settled: 'Khoản góp này không còn chờ chuyển tiền. Đừng chuyển theo mã này nữa.',
+    reissued: 'Mã mới thay cho mã cũ đã huỷ',
+    replaced: 'Đã thay bằng mã mới',
+    manage: 'Thao tác khác với khoản góp của {{name}}',
     edit: 'Sửa số tiền',
+    editHint: 'Dùng khi số tiền cần góp bị nhập sai.',
     editBody:
       '{{name}} đang cần góp {{amount}}. Hãy kiểm tra xem thành viên đã chuyển tiền chưa trước khi sửa.',
     edited: 'Đã cập nhật số tiền cần góp.',
     reissue: {
-      label: 'Cấp lại khoản góp',
-      body: 'Hãy hỏi {{name}} xem đã chuyển {{amount}} chưa. Nếu chưa, bạn có thể huỷ khoản cũ và cấp mã mới với cùng số tiền vào tài khoản mặc định hiện tại.',
-      done: 'Đã cấp lại khoản góp với mã chuyển tiền mới.',
+      label: 'Cấp mã mới',
+      hint: 'Dùng khi thành viên chưa chuyển tiền và mã cũ không còn dùng được.',
+      body: 'Hãy hỏi {{name}} đã chuyển {{amount}} chưa. Nếu chưa, mã cũ sẽ bị huỷ và {{name}} nhận mã mới cùng số tiền, vào tài khoản mặc định hiện tại.',
+      done: 'Đã cấp mã chuyển tiền mới.',
     },
     waive: {
       label: 'Miễn khoản góp',
+      hint: 'Dùng khi người này không cần đóng khoản này nữa.',
       body: '{{name}} sẽ được miễn khoản góp {{amount}}. Số dư quỹ không thay đổi.',
       done: 'Đã miễn khoản góp.',
     },
     cancel: {
       label: 'Huỷ khoản góp',
+      hint: 'Dùng khi khoản thu được tạo nhầm.',
       body: 'Ngừng thu {{amount}} của {{name}}. Thao tác này không hoàn tiền.',
       done: 'Đã huỷ khoản góp.',
     },
     reverse: {
-      label: 'Đảo khoản góp',
-      body: 'Ghi giảm số dư quỹ {{amount}} cho khoản góp của {{name}}. Bạn cần tự đối chiếu và chuyển tiền bên ngoài ứng dụng.',
-      done: 'Đã ghi bút toán đảo khoản góp.',
+      label: 'Huỷ xác nhận đã nhận',
+      hint: 'Dùng khi bạn bấm Đã nhận nhầm.',
+      body: 'Số dư quỹ sẽ giảm {{amount}}, đúng bằng khoản đã cộng cho {{name}}. Nếu vẫn cần thu, hãy tạo khoản thu mới.',
+      done: 'Đã huỷ xác nhận và trừ khoản này khỏi số dư quỹ.',
     },
+  },
+  evidence: {
+    title: 'Báo đã chuyển tiền',
+    body: 'Thủ quỹ sẽ đối chiếu {{amount}} rồi xác nhận đã nhận.',
+    bodyOld:
+      'Bạn đã chuyển {{amount}} cho {{holder}}. Thủ quỹ hiện tại sẽ kiểm tra với {{holder}} rồi xác nhận.',
+    field: 'Ảnh chuyển khoản (không bắt buộc)',
+    hint: 'Ảnh JPEG, PNG hoặc tệp PDF, tối đa 10 MB. Chỉ bạn và thủ quỹ xem được.',
+    uploadFailed: 'Chưa tải được ảnh nên chưa báo chuyển tiền. Thử lại, hoặc bỏ ảnh rồi báo.',
+    view: 'Xem ảnh chuyển khoản',
+    viewFor: 'Xem ảnh chuyển khoản của {{name}}',
+    subject: 'khoản chuyển của {{name}}',
+  },
+  bulk: {
+    open: 'Cấp mã mới cho người chưa chuyển',
+    title: 'Cấp mã mới cho người chưa chuyển',
+    body: 'Mã cũ gửi tới thủ quỹ cũ sẽ bị huỷ. Mỗi người được chọn nhận mã mới cùng số tiền, vào tài khoản mặc định hiện tại.',
+    warning:
+      'Hãy hỏi từng người trước. Ai đã chuyển cho thủ quỹ cũ thì bỏ chọn và nhờ họ bấm “Tôi đã chuyển”.',
+    people: 'Người nhận mã mới',
+    reason: 'Lý do',
+    submit: 'Cấp mã mới',
+    results: 'Kết quả',
+    summary: 'Đã cấp mã mới cho {{done}}/{{total}} người.',
+    state: {
+      done: 'Đã cấp mã mới',
+      skipped: 'Bỏ qua vì khoản góp vừa thay đổi',
+      failed: 'Chưa cấp được: {{reason}}',
+      unsent: 'Chưa gửi vì có lỗi ở người trước',
+    },
+    stopped: 'Đã dừng vì có lỗi. Kiểm tra lại danh sách trước khi làm tiếp.',
+  },
+  blocked: {
+    archived: 'Chuyến đi đã lưu trữ nên quỹ chỉ còn xem được.',
+    closed: 'Quỹ đã đóng nên chỉ còn xem được.',
+    closing: 'Quỹ đang chốt nên tạm khoá. Đang chờ {{names}} xác nhận bản chốt.',
+    closingAll: 'Quỹ đang chốt nên tạm khoá cho đến khi mọi người xác nhận bản chốt.',
+    handover: 'Quỹ đang bàn giao nên tạm khoá. Cần {{from}} báo giao tiền và {{to}} báo nhận đủ.',
+    handoverOld: 'Quỹ đang bàn giao nên tạm khoá. Còn chờ {{from}} xác nhận đã giao tiền.',
+    handoverNew: 'Quỹ đang bàn giao nên tạm khoá. Còn chờ {{to}} xác nhận đã nhận đủ.',
+    handoverStale:
+      'Quỹ đang bàn giao nên tạm khoá. Cần {{from}} hoặc {{to}} cập nhật bản chốt rồi cả hai xác nhận.',
+    needAccount: 'Chưa có tài khoản nhận tiền. Cần {{owner}} thêm tài khoản của thủ quỹ.',
+    needConfirm: 'Cần {{holder}} xác nhận tài khoản nhận tiền trước khi tạo đợt thu.',
+    needDefault: 'Cần {{owner}} chọn một tài khoản đã xác nhận làm mặc định.',
+    notReady: 'Quỹ chưa nhận đợt thu mới lúc này. Trang sẽ tự cập nhật khi sẵn sàng.',
+    closure: {
+      intro: 'Chưa chốt được quỹ. Cần xong các việc sau:',
+      BALANCE_NOT_ZERO:
+        'Số dư chưa về 0: {{owner}} tạo khoản hoàn, {{holder}} chuyển tiền và người nhận xác nhận.',
+      CONTRIBUTIONS_OPEN:
+        'Còn khoản góp đang chờ: {{holder}} xác nhận khoản đã chuyển, {{owner}} miễn hoặc huỷ khoản không thu nữa.',
+      EXPENSES_OPEN:
+        'Còn khoản chi dở: {{holder}} duyệt hoặc từ chối, người tạo gửi hoặc xoá bản nháp.',
+      REFUNDS_OPEN: 'Còn khoản hoàn dở: {{holder}} chuyển tiền và người nhận xác nhận.',
+      PAYMENTS_OPEN:
+        'Còn thanh toán trực tuyến đang chạy: đợi người trả tiền hoàn tất hoặc {{holder}} yêu cầu đối soát.',
+      PAYMENT_WEBHOOKS_OPEN: 'Còn thanh toán cần xem lại: {{holder}} xử lý trong mục Đối soát.',
+      BANK_TRANSFERS_REVIEW:
+        'Còn giao dịch ngân hàng cần xử lý: {{holder}} ghi nhận trong mục Đối soát.',
+      HOLDER_HANDOVER_OPEN:
+        'Bàn giao thủ quỹ chưa xong: hai thủ quỹ xác nhận xong hoặc dừng bàn giao.',
+    },
+  },
+  todo: {
+    title: 'Việc cần bạn làm',
+    waitingTitle: 'Đang chờ người khác',
+    accept: {
+      title: 'Bạn được đề cử làm thủ quỹ',
+      body: 'Đồng ý hoặc từ chối giữ quỹ thay {{from}}.',
+      go: 'Trả lời đề cử',
+    },
+    refresh: {
+      title: 'Số liệu bàn giao đã thay đổi',
+      body: 'Cập nhật bản chốt để hai bên xác nhận lại đúng số tiền.',
+      go: 'Mở bàn giao',
+    },
+    handOver: {
+      title: 'Giao tiền cho {{to}}',
+      body: 'Giao {{amount}} rồi xác nhận đã giao tiền.',
+      go: 'Đi tới xác nhận giao tiền',
+    },
+    receive: {
+      title: 'Nhận tiền từ {{from}}',
+      body: 'Khi nhận đủ {{amount}}, hãy xác nhận đã nhận đủ.',
+      go: 'Đi tới xác nhận nhận tiền',
+    },
+    newCodes: {
+      title: 'Cấp mã chuyển tiền mới',
+      body: '{{total}} khoản góp còn dùng mã của thủ quỹ cũ.',
+      go: 'Xem khoản cần mã mới',
+    },
+    review: {
+      title: 'Kiểm tra tiền góp',
+      body: '{{total}} khoản được báo đã chuyển đang chờ bạn đối chiếu.',
+      go: 'Xem khoản chờ xác nhận',
+    },
+    closure: {
+      title: 'Xác nhận bản chốt quỹ',
+      body: 'Xem số liệu cuối cùng rồi xác nhận để quỹ được đóng.',
+      go: 'Mở bản chốt',
+    },
+    waitAccount: {
+      none: 'Đang chờ {{owner}} thêm tài khoản nhận tiền của thủ quỹ.',
+      unconfirmed: 'Đang chờ {{holder}} xác nhận tài khoản nhận tiền.',
+      noDefault: 'Đang chờ {{owner}} chọn tài khoản nhận tiền mặc định.',
+    },
+    waitClosure: 'Đang chờ {{names}} xác nhận bản chốt quỹ.',
   },
   expense: {
     advance: 'Người ứng tiền (không bắt buộc)',
@@ -57,6 +173,20 @@ export const fundAdvancedVi = {
     reverseBody:
       'Ghi lại số tiền của “{{title}}” vào quỹ. Bạn cần tự đối chiếu việc hoàn tiền bên ngoài ứng dụng.',
     reversed: 'Đã ghi bút toán đảo khoản chi.',
+    approve: {
+      title: 'Duyệt “{{title}}”',
+      body: 'Quỹ sẽ trừ {{amount}} cho khoản chi này.',
+      paidAt: 'Đã chi lúc nào',
+      paidAtHint: 'Theo giờ của chuyến đi.',
+      future: 'Chọn thời điểm hợp lệ, không sau hiện tại.',
+      method: 'Trả bằng cách nào',
+      methods: {
+        BANK_TRANSFER: 'Chuyển khoản',
+        CASH: 'Tiền mặt',
+        OTHER: 'Khác',
+      },
+      short: 'Quỹ không còn đủ tiền để duyệt khoản này.',
+    },
   },
   tabs: {
     refunds: 'Hoàn tiền',
@@ -69,6 +199,9 @@ export const fundAdvancedVi = {
     note: 'Ghi chú',
     reload: 'Tải lại',
     loading: 'Đang tải…',
+    gone: 'Việc này không còn thực hiện được vì dữ liệu vừa thay đổi. Đóng cửa sổ để xem trạng thái mới.',
+    changed: 'Số liệu vừa thay đổi trong lúc bạn đang xem. Hãy kiểm tra lại trước khi xác nhận.',
+    seen: 'Tôi đã xem số liệu mới',
   },
   errors: {
     accountMismatch:
@@ -384,22 +517,26 @@ export const fundAdvancedVi = {
     prompt: {
       title: 'Cần tài khoản nhận tiền',
       afterHandover: 'Bàn giao đã xong nên tài khoản nhận của thủ quỹ cũ đã được tắt.',
-      addSelf: 'Thêm tài khoản ngân hàng của bạn rồi xác nhận nó, trước khi tạo đợt thu.',
-      addForHolder:
+      addOwnAccount: 'Thêm tài khoản ngân hàng của bạn rồi xác nhận nó, trước khi tạo đợt thu.',
+      addHolderAccount:
         'Thêm tài khoản ngân hàng của thủ quỹ, rồi nhờ thủ quỹ xác nhận trước khi tạo đợt thu.',
-      askOwner:
-        'Nhờ chủ chuyến đi thêm tài khoản ngân hàng của bạn, rồi xác nhận nó để mọi người góp quỹ.',
-      confirmHolder: 'Xác nhận tài khoản nhận tiền để bắt đầu thu quỹ.',
-      waitHolder:
-        'Thủ quỹ chưa xác nhận tài khoản nhận tiền. Khi thủ quỹ xác nhận, bạn mới tạo được đợt thu.',
-      setDefault:
+      confirmAccount: 'Xác nhận tài khoản nhận tiền để bắt đầu thu quỹ.',
+      pickDefault:
         'Chưa có tài khoản mặc định. Chọn một tài khoản đã xác nhận làm mặc định để tạo đợt thu.',
-      askDefault: 'Chưa có tài khoản mặc định. Nhờ chủ chuyến đi chọn một tài khoản làm mặc định.',
       open: 'Mở thông tin nhận tiền',
     },
   },
   handover: {
+    locked: 'Đã có người xác nhận giao/nhận tiền nên không huỷ ngang được.',
+    history: 'Lịch sử bàn giao ({{total}})',
     past: '{{from}} đã bàn giao cho {{to}}',
+    cancelled: '{{from}} chưa bàn giao cho {{to}}: đã huỷ',
+    cancelReason: 'Lý do: {{reason}}',
+    cash: 'Tiền cần bàn giao',
+    whyRefunds:
+      'Đã trừ {{amount}} thủ quỹ báo đã hoàn cho thành viên nhưng người nhận chưa xác nhận.',
+    whyTransfers:
+      'Chưa gồm {{amount}} thành viên báo đã chuyển. Khoản này xử lý riêng bằng nút “Đã nhận” sau khi bàn giao.',
     title: 'Bàn giao thủ quỹ',
     nominate: 'Đề cử thủ quỹ mới',
     nominateTitle: 'Đề cử thủ quỹ mới',
@@ -415,14 +552,11 @@ export const fundAdvancedVi = {
     balance: 'Số dư',
     reserved: 'Đang giữ để hoàn',
     available: 'Có thể chi',
-    stale: 'Số liệu quỹ đã thay đổi sau khi chốt. Cập nhật bản chốt rồi hai bên xác nhận lại.',
-    oldConfirmed: 'Thủ quỹ cũ đã báo giao tiền',
-    newConfirmed: 'Thủ quỹ mới đã báo nhận đủ tiền',
     actions: {
       accept: {
         label: 'Đồng ý nhận giữ quỹ',
         title: 'Đồng ý làm thủ quỹ',
-        body: 'Hệ thống chốt số dư hiện tại. Sau đó hai bên giao nhận tiền và cùng xác nhận. Trong lúc chờ, quỹ tạm ngừng thêm khoản chi mới.',
+        body: 'Hệ thống chốt số dư hiện tại. Sau đó hai bên giao nhận tiền và cùng xác nhận. Trong lúc chờ, quỹ tạm ngừng thêm khoản chi và đợt thu mới.',
         done: 'Đã đồng ý nhận giữ quỹ.',
       },
       refresh: {
@@ -443,11 +577,72 @@ export const fundAdvancedVi = {
         body: 'Xác nhận bạn đã nhận {{amount}} từ {{name}}. Khi cả hai bên xác nhận, bạn trở thành thủ quỹ và cần khai báo lại tài khoản nhận tiền.',
         done: 'Đã xác nhận nhận tiền.',
       },
+      decline: {
+        label: 'Từ chối nhận quỹ',
+        body: 'Thủ quỹ hiện tại tiếp tục giữ quỹ. Lý do của bạn được ghi vào lịch sử.',
+        done: 'Đã từ chối nhận quỹ.',
+      },
+      withdraw: {
+        label: 'Rút đề cử',
+        body: 'Thủ quỹ hiện tại tiếp tục giữ quỹ. Bạn có thể đề cử người khác sau đó.',
+        done: 'Đã rút đề cử.',
+      },
       cancel: {
         label: 'Huỷ bàn giao',
-        title: 'Huỷ bàn giao',
-        body: 'Thủ quỹ hiện tại giữ nguyên. Tiền đã giao bên ngoài ứng dụng thì hai bên tự đối chiếu.',
+        body: 'Thủ quỹ hiện tại tiếp tục giữ quỹ. Lý do được ghi vào lịch sử.',
         done: 'Đã huỷ bàn giao.',
+      },
+      notReceived: {
+        label: 'Tôi chưa nhận được tiền',
+        body: 'Xác nhận giao tiền của {{other}} sẽ bị xoá để hai bên kiểm tra lại. Số dư và thủ quỹ hiện tại không đổi.',
+        done: 'Đã báo chưa nhận được tiền.',
+      },
+      notGiven: {
+        label: 'Tôi chưa giao tiền',
+        body: 'Xác nhận nhận tiền của {{other}} sẽ bị xoá để hai bên kiểm tra lại. Số dư và thủ quỹ hiện tại không đổi.',
+        done: 'Đã báo chưa giao tiền.',
+      },
+      takeBack: {
+        label: 'Rút lại xác nhận',
+        body: 'Xác nhận của bạn sẽ bị xoá để bạn và {{other}} kiểm tra lại. Số dư và thủ quỹ hiện tại không đổi.',
+        done: 'Đã rút lại xác nhận.',
+      },
+      wrong: {
+        label: 'Báo sai xác nhận',
+        body: 'Các xác nhận trước đó sẽ bị xoá để bạn và {{other}} kiểm tra lại. Số dư và thủ quỹ hiện tại không đổi.',
+        done: 'Đã báo sai xác nhận.',
+      },
+    },
+    story: {
+      nominated: {
+        giver: 'Bạn được đề nghị bàn giao quỹ cho {{to}}.',
+        taker: '{{from}} được đề nghị bàn giao quỹ cho bạn.',
+        other: '{{from}} được đề nghị bàn giao quỹ cho {{to}}.',
+      },
+      accepted: {
+        giver: 'Bạn đang bàn giao quỹ cho {{to}}.',
+        taker: '{{from}} đang bàn giao quỹ cho bạn.',
+        other: '{{from}} đang bàn giao quỹ cho {{to}}.',
+      },
+      turn: {
+        accept: 'Đến lượt bạn đồng ý hoặc từ chối.',
+        waitAccept: 'Đang chờ {{to}} đồng ý nhận giữ quỹ.',
+        refresh:
+          'Số liệu quỹ đã thay đổi sau khi chốt. Cập nhật bản chốt rồi hai bên xác nhận lại.',
+        waitRefresh: 'Số liệu quỹ đã thay đổi, đang chờ {{from}} hoặc {{to}} cập nhật bản chốt.',
+        give: 'Đến lượt bạn giao tiền rồi xác nhận đã giao.',
+        giveAfter: '{{to}} đã báo nhận đủ tiền. Đến lượt bạn xác nhận đã giao.',
+        gaveWait: 'Bạn đã báo giao tiền, đang chờ {{to}} xác nhận.',
+        take: 'Khi nhận đủ tiền, hãy xác nhận đã nhận.',
+        takeAfter: '{{from}} đã báo giao tiền. Đến lượt bạn xác nhận khi đã nhận đủ.',
+        tookWait: 'Bạn đã báo nhận đủ tiền, đang chờ {{from}} xác nhận.',
+        waitBoth: 'Đang chờ {{from}} báo giao tiền và {{to}} báo nhận đủ.',
+        waitOld: '{{to}} đã báo nhận đủ tiền, đang chờ {{from}} xác nhận.',
+        waitNew: '{{from}} đã báo giao tiền, đang chờ {{to}} xác nhận.',
+      },
+      holder: {
+        me: 'Hiện tại bạn vẫn là thủ quỹ.',
+        other: 'Thủ quỹ hiện tại vẫn là {{from}}.',
       },
     },
   },

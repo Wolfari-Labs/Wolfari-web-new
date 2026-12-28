@@ -79,79 +79,77 @@ function ExceptionRow({
             {t('fundAdvanced.reconcile.exceptions.viewAttempt')}
           </Button>
         )}
-        {canResolve && exception.processing_status === 'NEEDS_REVIEW' && (
-          <>
-            <ActionButton
-              tripId={tripId}
-              variant="primary"
-              label={t('fundAdvanced.reconcile.exceptions.link')}
-              title={t('fundAdvanced.reconcile.exceptions.linkTitle')}
-              description={t('fundAdvanced.reconcile.exceptions.linkBody')}
-              reason={{ label: t('fundAdvanced.common.reason') }}
-              ready={
-                UUID.test(linked.trim()) &&
-                (code !== 'PREVIOUS_HOLDER_REVIEW_REQUIRED' || previousHolder)
-              }
-              done={t('fundAdvanced.reconcile.exceptions.linked')}
-              onOpenChange={(open) => {
-                if (!open) {
-                  setLinked(exception.payment_attempt_id ?? '');
+        <ActionButton
+          tripId={tripId}
+          available={canResolve && exception.processing_status === 'NEEDS_REVIEW'}
+          variant="primary"
+          label={t('fundAdvanced.reconcile.exceptions.link')}
+          title={t('fundAdvanced.reconcile.exceptions.linkTitle')}
+          description={t('fundAdvanced.reconcile.exceptions.linkBody')}
+          reason={{ label: t('fundAdvanced.common.reason') }}
+          ready={
+            UUID.test(linked.trim()) &&
+            (code !== 'PREVIOUS_HOLDER_REVIEW_REQUIRED' || previousHolder)
+          }
+          done={t('fundAdvanced.reconcile.exceptions.linked')}
+          onOpenChange={(open) => {
+            if (!open) {
+              setLinked(exception.payment_attempt_id ?? '');
+              setPreviousHolder(false);
+            }
+          }}
+          run={(repository, fund, reason) =>
+            repository.resolvePaymentException(fund, exception, {
+              resolution: 'LINKED',
+              linkedAttemptId: linked,
+              reason,
+              previousHolderTransferConfirmed: previousHolder,
+            })
+          }
+        >
+          <Field label={t('fundAdvanced.reconcile.exceptions.linkedAttempt')}>
+            {(control) => (
+              <Input
+                {...control}
+                value={linked}
+                spellCheck={false}
+                autoComplete="off"
+                className="font-mono text-sm"
+                onChange={(event) => {
+                  setLinked(event.target.value);
                   setPreviousHolder(false);
-                }
-              }}
-              run={(repository, fund, reason) =>
-                repository.resolvePaymentException(fund, exception, {
-                  resolution: 'LINKED',
-                  linkedAttemptId: linked,
-                  reason,
-                  previousHolderTransferConfirmed: previousHolder,
-                })
-              }
-            >
-              <Field label={t('fundAdvanced.reconcile.exceptions.linkedAttempt')}>
-                {(control) => (
-                  <Input
-                    {...control}
-                    value={linked}
-                    spellCheck={false}
-                    autoComplete="off"
-                    className="font-mono text-sm"
-                    onChange={(event) => {
-                      setLinked(event.target.value);
-                      setPreviousHolder(false);
-                    }}
-                  />
-                )}
-              </Field>
-              <div className="flex items-start gap-3 text-sm">
-                <input
-                  id={checkboxId}
-                  type="checkbox"
-                  checked={previousHolder}
-                  onChange={(event) => setPreviousHolder(event.target.checked)}
-                  className="mt-0.5 size-4 accent-primary"
-                />
-                <label htmlFor={checkboxId}>
-                  {t('fundAdvanced.reconcile.exceptions.previousHolder')}
-                </label>
-              </div>
-            </ActionButton>
-            <ActionButton
-              tripId={tripId}
-              label={t('fundAdvanced.reconcile.exceptions.dismiss')}
-              title={t('fundAdvanced.reconcile.exceptions.dismissTitle')}
-              description={t('fundAdvanced.reconcile.exceptions.dismissBody')}
-              reason={{ label: t('fundAdvanced.common.reason') }}
-              done={t('fundAdvanced.reconcile.exceptions.dismissed')}
-              run={(repository, fund, reason) =>
-                repository.resolvePaymentException(fund, exception, {
-                  resolution: 'NO_FINANCIAL_EFFECT',
-                  reason,
-                })
-              }
+                }}
+              />
+            )}
+          </Field>
+          <div className="flex items-start gap-3 text-sm">
+            <input
+              id={checkboxId}
+              type="checkbox"
+              checked={previousHolder}
+              onChange={(event) => setPreviousHolder(event.target.checked)}
+              className="mt-0.5 size-4 accent-primary"
             />
-          </>
-        )}
+            <label htmlFor={checkboxId}>
+              {t('fundAdvanced.reconcile.exceptions.previousHolder')}
+            </label>
+          </div>
+        </ActionButton>
+        <ActionButton
+          tripId={tripId}
+          available={canResolve && exception.processing_status === 'NEEDS_REVIEW'}
+          label={t('fundAdvanced.reconcile.exceptions.dismiss')}
+          title={t('fundAdvanced.reconcile.exceptions.dismissTitle')}
+          description={t('fundAdvanced.reconcile.exceptions.dismissBody')}
+          reason={{ label: t('fundAdvanced.common.reason') }}
+          done={t('fundAdvanced.reconcile.exceptions.dismissed')}
+          run={(repository, fund, reason) =>
+            repository.resolvePaymentException(fund, exception, {
+              resolution: 'NO_FINANCIAL_EFFECT',
+              reason,
+            })
+          }
+        />
       </div>
       {showAttempt && attemptId && (
         <PaymentAttemptCard
@@ -219,48 +217,47 @@ function TransferRow({
           </p>
         )}
       </div>
-      {canResolve && transfer.processing_status === 'NEEDS_REVIEW' && (
-        <div className="flex justify-end">
-          <ActionButton
-            tripId={tripId}
-            variant="primary"
-            label={t('fundAdvanced.reconcile.transfers.resolve')}
-            title={t('fundAdvanced.reconcile.transfers.resolveTitle')}
-            description={t('fundAdvanced.reconcile.transfers.resolveBody')}
-            reason={{ label: t('fundAdvanced.common.note'), maxLength: 500 }}
-            ready={Boolean(outcome)}
-            done={t('fundAdvanced.reconcile.transfers.resolved')}
-            onOpenChange={(open) => {
-              if (!open) setOutcome('');
-            }}
-            run={(repository, fund, note) =>
-              repository.resolveBankTransfer(fund, transfer, outcome || 'HANDLED_IN_APP', note)
-            }
-          >
-            <fieldset className="grid gap-2">
-              <legend className="mb-1.5 text-sm font-semibold">
-                {t('fundAdvanced.reconcile.transfers.outcome')}
-              </legend>
-              {RESOLUTIONS.map((item) => (
-                <label
-                  key={item}
-                  className="flex cursor-pointer items-center gap-3 rounded-xl border border-border px-3 py-2.5 text-sm has-checked:border-primary has-checked:bg-primary-soft/50 has-focus-visible:ring-2 has-focus-visible:ring-ring"
-                >
-                  <input
-                    type="radio"
-                    name={`resolution-${transfer.id}`}
-                    value={item}
-                    checked={outcome === item}
-                    onChange={() => setOutcome(item)}
-                    className="size-4 accent-primary"
-                  />
-                  {t(`fundAdvanced.reconcile.transfers.resolution.${item}`)}
-                </label>
-              ))}
-            </fieldset>
-          </ActionButton>
-        </div>
-      )}
+      <div className="flex justify-end empty:hidden">
+        <ActionButton
+          tripId={tripId}
+          available={canResolve && transfer.processing_status === 'NEEDS_REVIEW'}
+          variant="primary"
+          label={t('fundAdvanced.reconcile.transfers.resolve')}
+          title={t('fundAdvanced.reconcile.transfers.resolveTitle')}
+          description={t('fundAdvanced.reconcile.transfers.resolveBody')}
+          reason={{ label: t('fundAdvanced.common.note'), maxLength: 500 }}
+          ready={Boolean(outcome)}
+          done={t('fundAdvanced.reconcile.transfers.resolved')}
+          onOpenChange={(open) => {
+            if (!open) setOutcome('');
+          }}
+          run={(repository, fund, note) =>
+            repository.resolveBankTransfer(fund, transfer, outcome || 'HANDLED_IN_APP', note)
+          }
+        >
+          <fieldset className="grid gap-2">
+            <legend className="mb-1.5 text-sm font-semibold">
+              {t('fundAdvanced.reconcile.transfers.outcome')}
+            </legend>
+            {RESOLUTIONS.map((item) => (
+              <label
+                key={item}
+                className="flex cursor-pointer items-center gap-3 rounded-xl border border-border px-3 py-2.5 text-sm has-checked:border-primary has-checked:bg-primary-soft/50 has-focus-visible:ring-2 has-focus-visible:ring-ring"
+              >
+                <input
+                  type="radio"
+                  name={`resolution-${transfer.id}`}
+                  value={item}
+                  checked={outcome === item}
+                  onChange={() => setOutcome(item)}
+                  className="size-4 accent-primary"
+                />
+                {t(`fundAdvanced.reconcile.transfers.resolution.${item}`)}
+              </label>
+            ))}
+          </fieldset>
+        </ActionButton>
+      </div>
     </li>
   );
 }
