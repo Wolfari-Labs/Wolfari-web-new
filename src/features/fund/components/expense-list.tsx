@@ -11,7 +11,7 @@ import { formatVnd } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { expenseReference, subscribeToExpenseReferences } from '../expense-attempt';
 import { useFailureToast, type People } from '../fund-helpers';
-import { categoryOf, expenseDay, newestFirst, sum } from '../fund-model';
+import { categoryOf, expenseDay, isPaymentMethod, newestFirst, sum } from '../fund-model';
 import { useFundMotion, useHeld } from '../fund-motion';
 import type { Expense } from '../fund-repository';
 import { useFundWrite } from '../queries';
@@ -19,7 +19,8 @@ import { useMovingRows } from '../use-moving-rows';
 import { ActionButton } from './advanced-shared';
 import type { Look } from './fund-cards';
 import { AdvancerField } from './fund-dialogs';
-import { Money, ReasonDialog, StatusChip } from './fund-shared';
+import { ApproveExpense } from './approve-expense';
+import { Money, StatusChip } from './fund-shared';
 import styles from './fund.module.css';
 import { AttachReceipt, ReceiptViewer } from './receipts';
 
@@ -31,7 +32,7 @@ const STATUS_TONE = {
   REVERSED: 'neutral',
 } as const;
 
-type WriteAction = 'submit' | 'confirm' | 'reject' | 'delete' | 'withdraw';
+type WriteAction = 'submit' | 'delete' | 'withdraw';
 
 function ExpenseCard({
   tripId,
@@ -62,11 +63,10 @@ function ExpenseCard({
   const { t, i18n } = useTranslation();
   const motion = useFundMotion();
   const failed = useFailureToast();
-  const [rejecting, setRejecting] = useState(false);
   const [paying, setPaying] = useState(false);
   const [advancedBy, setAdvancedBy] = useState(expense.advanced_by_user_id ?? '');
-  const act = useFundWrite(tripId, (repo, fund, input: { action: WriteAction; reason?: string }) =>
-    repo.expenseAction(fund, expense, input.action, input.reason),
+  const act = useFundWrite(tripId, (repo, fund, action: WriteAction) =>
+    repo.expenseAction(fund, expense, action),
   );
   const category = categoryOf(expense);
   const mine = expense.created_by_user_id === people.me;
@@ -93,42 +93,32 @@ function ExpenseCard({
         ? expense.status === 'SUBMITTED'
         : category.id === look);
 
-  const run = (action: 'submit' | 'confirm' | 'delete' | 'withdraw') => {
-    const release = () => {
-      motion.release('spending', 'expenses');
-      setPaying(false);
-    };
-    if (action === 'confirm') {
-      // The money pours from the jar to "paid"; the figures follow, then the row changes group.
-      setPaying(true);
-      motion.hold('spending', 'expenses');
-      motion.expect('[data-num="paid"]', (ms) => {
-        motion.later(ms ? 950 : 0, () => motion.release('spending'));
-        motion.nod('paid', 1000);
-        motion.later(ms, release);
+  const settle = () => {
+    motion.release('spending', 'expenses');
+    setPaying(false);
+  };
+  /** The money pours from the jar to "paid"; the figures follow, then the row changes group. */
+  const pay = () => {
+    setPaying(true);
+    motion.hold('spending', 'expenses');
+    motion.expect('[data-num="paid"]', (ms) => {
+      motion.later(ms ? 950 : 0, () => motion.release('spending'));
+      motion.nod('paid', 1000);
+      motion.later(ms, settle);
+    });
+  };
+  const run = async (action: WriteAction) => {
+    try {
+      await act.mutateAsync(action);
+      toast({
+        title: t(
+          action === 'withdraw' ? 'fundAdvanced.expense.withdrawn' : `fund.expenses.done.${action}`,
+        ),
+        tone: 'success',
       });
+    } catch (error) {
+      failed(error);
     }
-    act.mutate(
-      { action },
-      {
-        onSuccess: () =>
-          toast({
-            title: t(
-              action === 'withdraw'
-                ? 'fundAdvanced.expense.withdrawn'
-                : `fund.expenses.done.${action}`,
-            ),
-            tone: 'success',
-          }),
-        onError: (error) => {
-          if (action === 'confirm') {
-            motion.forget();
-            release();
-          }
-          failed(error);
-        },
-      },
-    );
   };
 
   const chip =
@@ -161,6 +151,9 @@ function ExpenseCard({
                 month: 'short',
                 year: 'numeric',
               }),
+              expense.status === 'CONFIRMED' &&
+                isPaymentMethod(expense.payment_method) &&
+                t(`fundAdvanced.expense.approve.methods.${expense.payment_method}`),
               expense.advanced_by_user_id &&
                 t('fundAdvanced.expense.advancedBy', {
                   name: people.name(expense.advanced_by_user_id),
@@ -171,14 +164,15 @@ function ExpenseCard({
           </span>
           {expense.receipt_available && <ReceiptViewer expense={expense} />}
           {submitted && actions?.includes('WITHDRAW') && (
-            <button type="button" disabled={act.isPending} onClick={() => run('withdraw')}>
+            <button type="button" disabled={act.isPending} onClick={() => void run('withdraw')}>
               {t('fundAdvanced.expense.withdraw')}
             </button>
           )}
-          {canEdit && <AttachReceipt tripId={tripId} expense={expense} />}
-          {canEdit && members.length > 0 && (
+          <AttachReceipt tripId={tripId} expense={expense} available={canEdit} />
+          {members.length > 0 && (
             <ActionButton
               tripId={tripId}
+              available={canEdit}
               trigger={<button type="button">{t('fundAdvanced.expense.editAdvance')}</button>}
               label={t('fundAdvanced.expense.editAdvance')}
               title={t('fundAdvanced.expense.editAdvance')}
@@ -194,21 +188,22 @@ function ExpenseCard({
               <AdvancerField members={members} value={advancedBy} onChange={setAdvancedBy} />
             </ActionButton>
           )}
-          {open && expense.status === 'CONFIRMED' && actions?.includes('REVERSE') && (
-            <ActionButton
-              tripId={tripId}
-              trigger={<button type="button">{t('fundAdvanced.expense.reverse')}</button>}
-              tone="danger"
-              label={t('fundAdvanced.expense.reverse')}
-              title={t('fundAdvanced.expense.reverse')}
-              reason={{ label: t('fundAdvanced.common.reason') }}
-              description={t('fundAdvanced.expense.reverseBody', { title: expense.title })}
-              done={t('fundAdvanced.expense.reversed')}
-              onStart={() => motion.expect('[data-num="paid"]')}
-              onFail={() => motion.forget()}
-              run={(repo, fund, reason) => repo.expenseAction(fund, expense, 'reverse', reason)}
-            />
-          )}
+          <ActionButton
+            tripId={tripId}
+            available={
+              open && expense.status === 'CONFIRMED' && Boolean(actions?.includes('REVERSE'))
+            }
+            trigger={<button type="button">{t('fundAdvanced.expense.reverse')}</button>}
+            tone="danger"
+            label={t('fundAdvanced.expense.reverse')}
+            title={t('fundAdvanced.expense.reverse')}
+            reason={{ label: t('fundAdvanced.common.reason') }}
+            description={t('fundAdvanced.expense.reverseBody', { title: expense.title })}
+            done={t('fundAdvanced.expense.reversed')}
+            onStart={() => motion.expect('[data-num="paid"]')}
+            onFail={() => motion.forget()}
+            run={(repo, fund, reason) => repo.expenseAction(fund, expense, 'reverse', reason)}
+          />
         </small>
         {expense.rejected_reason && (
           <p className={styles.need}>
@@ -241,7 +236,7 @@ function ExpenseCard({
           <button
             type="button"
             aria-label={t('fund.expenses.delete', { title: expense.title })}
-            onClick={() => run('delete')}
+            onClick={() => void run('delete')}
             disabled={act.isPending}
             className={styles.bin}
           >
@@ -252,43 +247,42 @@ function ExpenseCard({
           <Button
             size="sm"
             variant="secondary"
-            onClick={() => run('submit')}
+            onClick={() => void run('submit')}
             disabled={act.isPending}
           >
             {t('fund.expenses.submit')}
           </Button>
         )}
-        {canReject && (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => setRejecting(true)}
-            disabled={act.isPending}
-          >
-            {t('fund.expenses.reject')}
-          </Button>
-        )}
-        {canConfirm && (
-          <Button size="sm" onClick={() => run('confirm')} disabled={act.isPending}>
-            {t('fund.expenses.confirm')}
-          </Button>
-        )}
+        <ActionButton
+          tripId={tripId}
+          available={canReject}
+          variant="ghost"
+          tone="danger"
+          label={t('fund.expenses.reject')}
+          title={t('fund.expenses.rejectTitle', { title: expense.title })}
+          confirmLabel={t('fund.rejectConfirm')}
+          reason={{ label: t('fund.reason'), maxLength: 500 }}
+          disabled={act.isPending}
+          done={t('fund.expenses.done.reject')}
+          run={(repo, fund, reason) => repo.expenseAction(fund, expense, 'reject', reason)}
+        />
+        <ApproveExpense
+          tripId={tripId}
+          expense={expense}
+          timeZone={timeZone}
+          left={available === undefined ? null : available - amount}
+          short={expense.status === 'SUBMITTED' && short > 0n}
+          available={canConfirm}
+          onStart={pay}
+          onFail={() => {
+            motion.forget();
+            settle();
+          }}
+        />
         <b className={styles.money} data-cost={expense.id}>
           <Money value={expense.amount} />
         </b>
       </span>
-      <ReasonDialog
-        open={rejecting && canReject}
-        onOpenChange={setRejecting}
-        title={t('fund.expenses.rejectTitle', { title: expense.title })}
-        pending={act.isPending}
-        onConfirm={(reason) =>
-          act.mutate(
-            { action: 'reject', reason },
-            { onSuccess: () => setRejecting(false), onError: failed },
-          )
-        }
-      />
     </li>
   );
 }

@@ -91,3 +91,9 @@ export const isOpen = (contribution: Contribution) =>
 export const receivingAccount = (destinations: Destination[]) =>
   destinations.find((item) => item.is_default && item.active) ??
   destinations.find((item) => item.active);
+
+/** The ways the web and the phone app offer; the server keeps any short text. */
+export const PAYMENT_METHODS = ['BANK_TRANSFER', 'CASH', 'OTHER'] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+export const isPaymentMethod = (value: string | null | undefined): value is PaymentMethod =>
+  (PAYMENT_METHODS as readonly (string | null | undefined)[]).includes(value);

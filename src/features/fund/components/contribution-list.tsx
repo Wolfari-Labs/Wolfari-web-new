@@ -5,19 +5,25 @@ import { Button } from '@/components/ui/button';
 import { EmptyRow } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
 import { isApiError } from '@/lib/api/client';
-import { formatShortDate } from '@/lib/format';
+import { formatShortDate, formatVnd } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { PAYMENT_TONE, paymentInFlight } from '../advanced-model';
-import { useFailureToast, useWho, type People } from '../fund-helpers';
+import { reportTransfer, useFailureToast, useWho, type People } from '../fund-helpers';
 import { ratio, sum } from '../fund-model';
 import { useFundMotion, useHeld } from '../fund-motion';
-import type { Contribution, ContributionAction, ContributionRequest } from '../fund-repository';
+import type { Contribution, ContributionRequest } from '../fund-repository';
 import { usePaymentTracker } from '../payment-tracker';
 import { useFundWrite, usePaymentAttempt } from '../queries';
-import { ContributionManagement, PreviousHolderConfirmation } from './contribution-actions';
-import { Face, Money, ReasonDialog, StatusChip } from './fund-shared';
+import { ActionButton } from './advanced-shared';
+import {
+  ContributionManagement,
+  PreviousHolderConfirmation,
+  ReportTransfer,
+} from './contribution-actions';
+import { Face, Money, StatusChip } from './fund-shared';
 import styles from './fund.module.css';
 import { PaymentDialog } from './payment-dialog';
+import { EvidenceViewer } from './receipts';
 
 type Tracker = ReturnType<typeof usePaymentTracker>;
 
@@ -48,21 +54,22 @@ function ContributionRow({
   tracker: Tracker;
   timeZone: string;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const motion = useFundMotion();
   const who = useWho(people);
   const failed = useFailureToast();
-  const [rejecting, setRejecting] = useState(false);
   const row = useRef<HTMLLIElement>(null);
-  const act = useFundWrite(tripId, (repo, fund, input: ContributionAction) =>
-    repo.contributionAction(fund, contribution, input),
+  const receive = useFundWrite(tripId, (repo, fund) =>
+    repo.contributionAction(fund, contribution, { action: 'confirm' }),
+  );
+  const send = useFundWrite(tripId, (repo, fund, file: File | null) =>
+    reportTransfer(repo, fund, contribution, file),
   );
   const { id, status } = contribution;
   const mine = contribution.member_user_id === people.me;
   const actions = contribution.available_actions;
   const pending = mine && canPay && status === 'PENDING';
   const review = isHolder && canPay && status === 'TRANSFER_REPORTED';
-  const canReport = pending && (actions?.includes('REPORT_TRANSFER') ?? true);
   const canConfirm = review && (actions?.includes('CONFIRM_RECEIVED') ?? true);
   const canReject = review && (actions?.includes('REJECT_TRANSFER') ?? true);
   const attemptId = mine
@@ -74,6 +81,8 @@ function ContributionRow({
   const inFlight =
     contribution.instruction_invalid_reason === 'PAYMENT_IN_PROGRESS' ||
     (Boolean(attemptId) && !missing && (!attempt.data || paymentInFlight(attempt.data)));
+  // While a payment runs the report stays in sight, disabled, with the reason beside it.
+  const canReport = pending && (inFlight || (actions?.includes('REPORT_TRANSFER') ?? true));
   // A live payment can mask the more specific invalid-instruction reason.
   const changedHolder =
     contribution.previous_holder_confirmation_required === true ||
@@ -115,42 +124,49 @@ function ContributionRow({
     onStart: () => motion.expect(`[data-face="${id}"]`),
     onFail: () => motion.forget(),
   };
-  const report = async () => {
+  /** The payment window that asks for this tells its own failures. */
+  const report = async (file: File | null) => {
     // The line keeps its old label until the paper plane has landed on it.
     motion.hold('requests');
     try {
-      await act.mutateAsync({ action: 'report' });
+      await send.mutateAsync(file);
       toast({ title: t('fund.contributions.done.report'), tone: 'success' });
-      return true;
     } catch (error) {
       motion.release('requests');
-      failed(error);
-      return false;
+      throw error;
     }
   };
-  const confirm = () => {
+  const confirm = async () => {
     pouring.onStart();
-    act.mutate(
-      { action: 'confirm' },
-      {
-        onSuccess: () => toast({ title: t('fund.contributions.done.confirm'), tone: 'success' }),
-        onError: (error) => {
-          pouring.onFail();
-          failed(error);
-        },
-      },
-    );
+    try {
+      await receive.mutateAsync(undefined);
+      toast({ title: t('fund.contributions.done.confirm'), tone: 'success' });
+    } catch (error) {
+      pouring.onFail();
+      failed(error);
+    }
   };
+  const former = people.name(contribution.recipient_holder_user_id ?? null);
+  const fromFormer = contribution.previous_holder_confirmation_required === true;
   const notes = [
     status === 'PENDING' &&
-      (contribution.instruction_valid === false || changedHolder) &&
-      t(
-        changedHolder
-          ? 'fundAdvanced.contribution.changedHolder'
-          : inFlight
-            ? 'fundAdvanced.pay.busy'
-            : 'fundAdvanced.contribution.unavailable',
-      ),
+      (changedHolder
+        ? mine
+          ? canReport
+            ? t('fundAdvanced.contribution.changedHolder', { holder: former })
+            : t('fundAdvanced.contribution.waitNewCode')
+          : t('fundAdvanced.contribution.oldCode', { holder: former })
+        : contribution.instruction_valid === false &&
+          t(inFlight ? 'fundAdvanced.pay.busy' : 'fundAdvanced.contribution.unavailable')),
+    // A disabled "I have paid" button says why right here.
+    canReport && inFlight && changedHolder && t('fundAdvanced.pay.reportBlocked'),
+    review &&
+      fromFormer &&
+      t('fundAdvanced.contribution.handoverBody', {
+        name: people.name(contribution.member_user_id),
+        amount: formatVnd(contribution.amount, i18n.language),
+        holder: former,
+      }),
     status === 'PENDING' &&
       contribution.rejected_reason &&
       t('fund.contributions.rejectedBecause', { reason: contribution.rejected_reason }),
@@ -192,6 +208,11 @@ function ContributionRow({
             {contribution.transfer_reference}
           </code>
         )}
+        {contribution.transfer_evidence_available && (mine || isHolder) && (
+          <small>
+            <EvidenceViewer contribution={contribution} name={who(contribution.member_user_id)} />
+          </small>
+        )}
         {attempt.data && (
           <span className="mt-1 block">
             <StatusChip tone={PAYMENT_TONE[attempt.data.status]}>
@@ -206,18 +227,27 @@ function ContributionRow({
         )}
       </div>
       <span className={styles.end}>
-        {canPay && (
-          <ContributionManagement
-            key={`manage-${contribution.finance_version}`}
-            tripId={tripId}
-            contribution={contribution}
-            people={people}
-          />
-        )}
-        {canOpenPayment && (
+        <ContributionManagement
+          tripId={tripId}
+          contribution={contribution}
+          people={people}
+          available={canPay}
+        />
+        {mine && (
           <PaymentDialog
             tripId={tripId}
             contribution={contribution}
+            available={canOpenPayment}
+            notice={
+              changedHolder && pending
+                ? t(
+                    canReport
+                      ? 'fundAdvanced.contribution.changedHolder'
+                      : 'fundAdvanced.contribution.waitNewCode',
+                    { holder: former },
+                  )
+                : t('fundAdvanced.contribution.settled')
+            }
             attemptId={attemptId}
             inFlight={inFlight}
             isHolder={isHolder}
@@ -232,42 +262,45 @@ function ContributionRow({
           />
         )}
         {/* With no payment to open, someone who already sent the money still says so here. */}
-        {canReport && !canOpenPayment && (
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => void report().then(() => motion.release('requests'))}
-            loading={act.isPending}
+        {mine && (
+          <ReportTransfer
+            tripId={tripId}
+            contribution={contribution}
+            people={people}
+            available={canReport && !canOpenPayment}
+            formerHolder={changedHolder}
             disabled={inFlight}
-            title={inFlight ? t('fundAdvanced.pay.reportBlocked') : undefined}
-          >
-            {t('fund.contributions.report')}
+          />
+        )}
+        <ActionButton
+          tripId={tripId}
+          available={canReject}
+          variant="ghost"
+          tone="danger"
+          label={t('fund.contributions.reject')}
+          title={t('fund.contributions.rejectTitle', {
+            name: people.name(contribution.member_user_id),
+          })}
+          confirmLabel={t('fund.rejectConfirm')}
+          reason={{ label: t('fund.reason'), maxLength: 500 }}
+          disabled={receive.isPending}
+          done={t('fund.contributions.done.reject')}
+          run={(repo, fund, reason) =>
+            repo.contributionAction(fund, contribution, { action: 'reject', reason })
+          }
+        />
+        <PreviousHolderConfirmation
+          tripId={tripId}
+          contribution={contribution}
+          people={people}
+          available={canConfirm && fromFormer}
+          {...pouring}
+        />
+        {canConfirm && !fromFormer && (
+          <Button size="sm" onClick={() => void confirm()} loading={receive.isPending}>
+            {t('fund.contributions.confirm')}
           </Button>
         )}
-        {canReject && (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => setRejecting(true)}
-            disabled={act.isPending}
-          >
-            {t('fund.contributions.reject')}
-          </Button>
-        )}
-        {canConfirm &&
-          (contribution.previous_holder_confirmation_required ? (
-            <PreviousHolderConfirmation
-              key={`confirm-${contribution.finance_version}`}
-              tripId={tripId}
-              contribution={contribution}
-              people={people}
-              {...pouring}
-            />
-          ) : (
-            <Button size="sm" onClick={confirm} loading={act.isPending}>
-              {t('fund.contributions.confirm')}
-            </Button>
-          ))}
         <span data-chip={id}>
           <StatusChip tone={STATUS_TONE[status]}>
             {t(`fund.contributions.status.${status}`)}
@@ -277,20 +310,6 @@ function ContributionRow({
           <Money value={contribution.amount} />
         </b>
       </span>
-      <ReasonDialog
-        open={rejecting && canReject}
-        onOpenChange={setRejecting}
-        title={t('fund.contributions.rejectTitle', {
-          name: people.name(contribution.member_user_id),
-        })}
-        pending={act.isPending}
-        onConfirm={(reason) =>
-          act.mutate(
-            { action: 'reject', reason },
-            { onSuccess: () => setRejecting(false), onError: failed },
-          )
-        }
-      />
     </li>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { UseQueryResult } from '@tanstack/react-query';
 import { Download, FileText, Paperclip, X } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/card';
@@ -9,9 +10,9 @@ import { ErrorState } from '@/components/ui/states';
 import { toast } from '@/components/ui/toaster';
 import { checkReceipt } from '../advanced-model';
 import { RECEIPT_TYPES } from '../advanced-repository';
-import type { Expense } from '../fund-repository';
-import { receiptError } from '../fund-helpers';
-import { useExpenseReceipt, useFundWrite } from '../queries';
+import type { Contribution, Expense } from '../fund-repository';
+import { receiptError, useDialogFailure } from '../fund-helpers';
+import { useContributionEvidence, useExpenseReceipt, useFundWrite } from '../queries';
 import styles from './fund.module.css';
 
 const sizeLabel = (bytes: number) =>
@@ -23,9 +24,13 @@ const sizeLabel = (bytes: number) =>
 export function ReceiptPicker({
   file,
   onChange,
+  label,
+  hint,
 }: {
   file: File | null;
   onChange: (file: File | null) => void;
+  label?: string;
+  hint?: string;
 }) {
   const { t } = useTranslation();
   const [error, setError] = useState<string | null>(null);
@@ -37,8 +42,8 @@ export function ReceiptPicker({
   };
   return (
     <Field
-      label={t('fundAdvanced.receipt.field')}
-      hint={t('fundAdvanced.receipt.hint')}
+      label={label ?? t('fundAdvanced.receipt.field')}
+      hint={hint ?? t('fundAdvanced.receipt.hint')}
       error={error}
     >
       {(control) =>
@@ -143,43 +148,105 @@ function ReceiptPreview({ file, title }: { file: Blob; title: string }) {
   );
 }
 
-/** Opens the current receipt of an expense; any current member may read it. */
-export function ReceiptViewer({ expense }: { expense: Expense }) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const receipt = useExpenseReceipt(expense.id, expense.version, open);
+type FileQuery = Pick<UseQueryResult<Blob>, 'isPending' | 'isError' | 'error' | 'data' | 'refetch'>;
+
+/** A small link that opens a private file, read only while someone looks at it. */
+function FileViewer({
+  link,
+  linkFor,
+  title,
+  subject,
+  open,
+  onOpenChange,
+  file,
+}: {
+  link: string;
+  linkFor: string;
+  title: string;
+  /** What the file belongs to, for its text alternative. */
+  subject: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  file: FileQuery;
+}) {
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>
-        <button
-          type="button"
-          aria-label={t('fundAdvanced.receipt.viewFor', { title: expense.title })}
-        >
-          {t('fundAdvanced.receipt.view')}
+        <button type="button" aria-label={linkFor}>
+          {link}
         </button>
       </DialogTrigger>
-      <DialogContent
-        variant="card"
-        title={t('fundAdvanced.receipt.viewTitle', { title: expense.title })}
-      >
-        {receipt.isPending ? (
-          <Skeleton className="h-72 rounded-xl" />
-        ) : receipt.isError ? (
-          <ErrorState error={receipt.error} onRetry={() => void receipt.refetch()} />
+      <DialogContent variant="card" title={title}>
+        {file.data ? (
+          <ReceiptPreview file={file.data} title={subject} />
+        ) : file.isError ? (
+          <ErrorState error={file.error} onRetry={() => void file.refetch()} />
         ) : (
-          <ReceiptPreview file={receipt.data} title={expense.title} />
+          <Skeleton className="h-72 rounded-xl" />
         )}
       </DialogContent>
     </Dialog>
   );
 }
 
+/** Opens the current receipt of an expense; any current member may read it. */
+export function ReceiptViewer({ expense }: { expense: Expense }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const file = useExpenseReceipt(expense.id, expense.version, open);
+  const { title } = expense;
+  return (
+    <FileViewer
+      link={t('fundAdvanced.receipt.view')}
+      linkFor={t('fundAdvanced.receipt.viewFor', { title })}
+      title={t('fundAdvanced.receipt.viewTitle', { title })}
+      subject={title}
+      open={open}
+      onOpenChange={setOpen}
+      file={file}
+    />
+  );
+}
+
+/** Opens what a member attached to a reported transfer; only they and the Holder may read it. */
+export function EvidenceViewer({
+  contribution,
+  name,
+}: {
+  contribution: Contribution;
+  name: string;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const file = useContributionEvidence(contribution, open);
+  return (
+    <FileViewer
+      link={t('fundAdvanced.evidence.view')}
+      linkFor={t('fundAdvanced.evidence.viewFor', { name })}
+      title={t('fundAdvanced.evidence.view')}
+      subject={t('fundAdvanced.evidence.subject', { name })}
+      open={open}
+      onOpenChange={setOpen}
+      file={file}
+    />
+  );
+}
+
 /** Uploads a receipt and binds it to a DRAFT expense (its creator or the Owner). */
-export function AttachReceipt({ tripId, expense }: { tripId: string; expense: Expense }) {
+export function AttachReceipt({
+  tripId,
+  expense,
+  available,
+}: {
+  tripId: string;
+  expense: Expense;
+  /** The expense is still a draft. An open dialog stays and says when it no longer is. */
+  available: boolean;
+}) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState<File | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { error, fail, clear, isVisible } = useDialogFailure(open);
   const attach = useFundWrite(tripId, async (repository, fund, picked: File) => {
     const staged = await repository.uploadReceipt(fund.id, picked);
     await repository.attachReceipt(fund, expense, staged.object_key);
@@ -188,49 +255,59 @@ export function AttachReceipt({ tripId, expense }: { tripId: string; expense: Ex
     ? t('fundAdvanced.receipt.replace')
     : t('fundAdvanced.receipt.attach');
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     if (!file) return;
-    attach.mutate(file, {
-      onSuccess: () => {
-        toast({ title: t('fundAdvanced.receipt.attached'), tone: 'success' });
-        setOpen(false);
-        setFile(null);
-      },
-      onError: (failure) => setError(t(receiptError(failure))),
-    });
+    clear();
+    try {
+      await attach.mutateAsync(file);
+      toast({ title: t('fundAdvanced.receipt.attached'), tone: 'success' });
+      if (isVisible()) setOpen(false);
+      setFile(null);
+    } catch (failure) {
+      fail(t(receiptError(failure)));
+    }
   }
 
+  if (!available && !open) return null;
+  const gone = !available && !attach.isPending;
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        setError(null);
+        clear();
         if (!next) setFile(null);
       }}
     >
-      <DialogTrigger asChild>
-        <button
-          type="button"
-          aria-label={t('fundAdvanced.receipt.attachFor', { title: expense.title })}
-        >
-          {label}
-        </button>
-      </DialogTrigger>
+      {available && (
+        <DialogTrigger asChild>
+          <button
+            type="button"
+            aria-label={t('fundAdvanced.receipt.attachFor', { title: expense.title })}
+          >
+            {label}
+          </button>
+        </DialogTrigger>
+      )}
       <DialogContent
         variant="card"
         title={label}
         description={t('fundAdvanced.receipt.attachDescription')}
       >
-        <form className="grid gap-4" onSubmit={submit} noValidate>
+        <form className="grid gap-4" onSubmit={(event) => void submit(event)} noValidate>
           <ReceiptPicker file={file} onChange={setFile} />
           {error && (
             <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
               {error}
             </p>
           )}
-          <Button type="submit" loading={attach.isPending} disabled={!file}>
+          {gone && (
+            <p role="status" className="rounded-xl bg-warning-soft px-3 py-2 text-sm">
+              {t('fundAdvanced.common.gone')}
+            </p>
+          )}
+          <Button type="submit" loading={attach.isPending} disabled={!file || gone}>
             {t('fundAdvanced.receipt.save')}
           </Button>
         </form>

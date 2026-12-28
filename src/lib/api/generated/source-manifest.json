@@ -16,23 +16,23 @@
   },
   "finance-contributions": {
     "source": "Wolfari-backend/docs/api/finance-contributions.openapi.json",
-    "sha256": "99ddc3b659aff0fe5d8c9fa629bd402d791e9b6d4bb96d499b4ce9c8e940dd48",
-    "ref_label": "2e056314cb87d9be3c079179408cb0956e97c87d"
+    "sha256": "c4e6bda586a1e69d24d165023739afbb4797bf92b3aa1ebbf5c1d76db4cedcb8",
+    "ref_label": "working-tree-cd77400724398b99"
   },
   "finance-expenses": {
     "source": "Wolfari-backend/docs/api/finance-expenses.openapi.json",
-    "sha256": "2082ca50d92cf5f464b6af8404611694b1db2598e583d0511f2d49d307fb459c",
-    "ref_label": "2e056314cb87d9be3c079179408cb0956e97c87d"
+    "sha256": "0b503313ca54c420647ac5db5e1517a6a390b308051a6f02ef97af1efcab6173",
+    "ref_label": "working-tree-cd77400724398b99"
   },
   "finance-fund": {
     "source": "Wolfari-backend/docs/api/finance-fund.openapi.json",
-    "sha256": "d6dcd0abda1b8aa15ef5852d2f0a9b15fbba0b242fb23c85d217aedeea2939ff",
-    "ref_label": "2e056314cb87d9be3c079179408cb0956e97c87d"
+    "sha256": "48b816e72eb4dc1db58f6c5148960e910579208719c53089fd7133abedf009c5",
+    "ref_label": "working-tree-cd77400724398b99"
   },
   "finance-handovers": {
     "source": "Wolfari-backend/docs/api/finance-handovers.openapi.json",
-    "sha256": "a256eaf6348d8875d1c579f4734e6effbfcee87a171d92eec72cdf078c206466",
-    "ref_label": "2e056314cb87d9be3c079179408cb0956e97c87d"
+    "sha256": "cd9eeffde415ccd833d4280d1b4923a785218f9213066b1fa8f1b6c8b1cdb830",
+    "ref_label": "working-tree-cd77400724398b99"
   },
   "finance-history": {
     "source": "Wolfari-backend/docs/api/finance-history.openapi.json",
