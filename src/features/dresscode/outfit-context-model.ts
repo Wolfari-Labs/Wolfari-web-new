@@ -72,8 +72,7 @@ export function useOutfitLibrary(
         ...(result.discovery_outfits ?? []).map((outfit) => ({ outfit, discovery: true })),
       ]
         .sort((a, b) => {
-          const specialFirst =
-            scope.scope_type === 'ACTIVITY' ? Number(b.discovery) - Number(a.discovery) : 0;
+          const specialFirst = Number(b.discovery) - Number(a.discovery);
           if (specialFirst) return specialFirst;
           const casualFirst =
             Number(b.outfit.id === 'casual_nang_dong') - Number(a.outfit.id === 'casual_nang_dong');
