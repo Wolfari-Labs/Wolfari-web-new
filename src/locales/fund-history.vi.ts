@@ -2,8 +2,6 @@
 export const fundHistoryVi = {
   tab: 'Lịch sử',
   label: 'Lịch sử thay đổi của quỹ',
-  intro:
-    'Ai đã làm gì với quỹ, và khi nào. Đây là nhật ký thao tác, không phải sổ quỹ: một thao tác không nhất thiết làm số dư thay đổi.',
   filter: 'Lọc theo phần',
   all: 'Tất cả',
   groups: {

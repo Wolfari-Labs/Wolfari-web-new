@@ -307,7 +307,7 @@ export const landingEn: Widen<typeof landingVi> = {
       'When you create a trip, Wolfari will copy the activities to each day and pin the stops in this order. You can edit them later.',
     day: 'Day {{n}}',
     summary: 'Sample itinerary · {{days}} days · {{stops}} stops',
-    extraPlaces: 'Additional destinations (optional)',
+    extraPlaces: 'Additional destinations',
     extraPlacesHint:
       'Sample stops are added automatically. You can confirm extra places after creating the trip.',
     dateHint: 'Pick a start date to fill in the end date. You can stay longer.',

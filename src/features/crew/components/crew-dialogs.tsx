@@ -1,4 +1,5 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import qrCode from 'qrcode-generator';
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRepositories } from '@/app/repositories';
 import { formatVnd } from '@/lib/format';
@@ -13,9 +14,14 @@ import { toast } from '@/components/ui/toaster';
 import { EMAIL_PATTERN } from '@/features/auth/auth-links';
 import type { BrandIconName } from '@/components/brand/brand-icons';
 import { cn } from '@/lib/utils';
-import type { CreatedInvitation } from '../crew-repository';
-import { crewError } from '../crew-model';
-import { useCrewWrite } from '../queries';
+import {
+  GROUP_LINK_USES,
+  type CreatedInvitation,
+  type Invitation,
+  type LinkUses,
+} from '../crew-repository';
+import { crewError, isPending } from '../crew-model';
+import { useCreateInvitation, useInvitations } from '../queries';
 
 export function CopyField({ label, value }: { label: string; value: string }) {
   const { t } = useTranslation();
@@ -47,20 +53,229 @@ export function CopyField({ label, value }: { label: string; value: string }) {
   );
 }
 
+export function LinkAudience({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: LinkUses;
+  onChange: (value: LinkUses) => void;
+  disabled: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <fieldset disabled={disabled} className="grid min-w-0 gap-2">
+      <legend className="mb-2 text-sm font-semibold text-ink">{t('crew.invite.audience')}</legend>
+      <div className="flex flex-wrap gap-2">
+        {([GROUP_LINK_USES, 1] as const).map((uses) => (
+          <label
+            key={uses}
+            className={cn(
+              'flex min-h-10 flex-auto cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold',
+              value === uses
+                ? 'border-primary bg-primary-soft text-primary-soft-foreground'
+                : 'border-border',
+            )}
+          >
+            <input
+              type="radio"
+              name="link-audience"
+              className="size-4 accent-primary"
+              checked={value === uses}
+              onChange={() => onChange(uses)}
+            />
+            {uses === 1 ? t('crew.invite.single') : t('crew.invite.group', { count: uses })}
+          </label>
+        ))}
+      </div>
+      <p className="text-sm text-muted-foreground">
+        {value === 1
+          ? t('crew.invite.singleExplain')
+          : t('crew.invite.groupExplain', { count: value })}
+      </p>
+    </fieldset>
+  );
+}
+
+function InviteQr({ link }: { link: string }) {
+  const { t } = useTranslation();
+  const matrix = useMemo(() => {
+    const qr = qrCode(0, 'M');
+    qr.addData(link);
+    qr.make();
+    const size = qr.getModuleCount();
+    let path = '';
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++) if (qr.isDark(y, x)) path += `M${x + 4} ${y + 4}h1v1h-1z`;
+    return { path, size: size + 8 };
+  }, [link]);
+  return (
+    <svg
+      role="img"
+      aria-label={t('crew.invite.qr')}
+      viewBox={`0 0 ${matrix.size} ${matrix.size}`}
+      shapeRendering="crispEdges"
+      className="mx-auto size-44 rounded-xl bg-white"
+    >
+      <path d={matrix.path} fill="#0b1f33" />
+    </svg>
+  );
+}
+
+/** Lists contain hints only. Mount the private read only while a particular ticket is open. */
+export function ViewInviteTicket({ tripId }: { tripId: string }) {
+  const { t } = useTranslation();
+  const { data } = useInvitations(tripId, true);
+  const [selected, setSelected] = useState<Invitation | null>(null);
+  const links =
+    data?.filter(
+      (entry) => entry.invitation_type === 'LINK' && isPending(entry) && entry.can_view_ticket,
+    ) ?? [];
+  if (!links.length && !selected) return null;
+  return (
+    <>
+      {links.length > 0 && (
+        <div className="grid max-h-36 gap-2 overflow-y-auto">
+          {links.map((entry) => (
+            <Button
+              key={entry.id}
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setSelected(entry)}
+            >
+              {t('crew.invite.view')}
+              {links.length > 1 &&
+                ` ••••-${entry.code_hint} · ${entry.use_count}/${entry.max_uses}`}
+            </Button>
+          ))}
+        </div>
+      )}
+      {selected && <TicketDialog key={selected.id} invitation={selected} onChange={setSelected} />}
+    </>
+  );
+}
+
+export function TicketDialog({
+  invitation,
+  onChange,
+}: {
+  invitation: Invitation;
+  onChange: (value: Invitation | null) => void;
+}) {
+  const { t } = useTranslation();
+  const { crew } = useRepositories();
+  const { id, trip_id: tripId } = invitation;
+  const legacy = !invitation.can_view_ticket;
+  const [confirm, setConfirm] = useState(legacy);
+  const replace = useCreateInvitation(tripId);
+  const ticket = useQuery({
+    queryKey: ['invitation-ticket', tripId, id],
+    queryFn: ({ signal }) => crew.ticket(tripId, id, signal),
+    enabled: !legacy,
+    retry: false,
+    gcTime: 0,
+    staleTime: 0,
+    refetchOnMount: 'always',
+  });
+  const current = ticket.data?.invitation ?? invitation;
+  const available = legacy || (!ticket.isError && ticket.data && isPending(current));
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !replace.isPending) onChange(null);
+      }}
+    >
+      <DialogContent
+        closeDisabled={replace.isPending}
+        badge={{ icon: 'invitation' }}
+        title={t('crew.invite.ticket')}
+      >
+        {ticket.isFetching ? (
+          <p role="status">{t('common.loading')}</p>
+        ) : !available ? (
+          <p role="alert">{t('crew.invite.unavailable')}</p>
+        ) : confirm ? (
+          <div className="grid gap-4">
+            {legacy && <p>{t('crew.invite.legacy')}</p>}
+            <p>{t('crew.invite.replaceHint')}</p>
+            {replace.error && <p role="alert">{t(crewError(replace.error))}</p>}
+            <DialogActions>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={replace.isPending}
+                onClick={() => (legacy ? onChange(null) : setConfirm(false))}
+              >
+                {t('common.cancel')}
+              </Button>
+              <Button
+                type="button"
+                loading={replace.isPending}
+                onClick={() =>
+                  replace.mutate(
+                    {
+                      type: 'LINK',
+                      maxUses: current.max_uses === 1 ? 1 : GROUP_LINK_USES,
+                      replaces: { id, version: current.version },
+                    },
+                    { onSuccess: (created) => onChange(created.invitation) },
+                  )
+                }
+              >
+                {t('crew.invite.confirmReplace')}
+              </Button>
+            </DialogActions>
+          </div>
+        ) : (
+          ticket.data && (
+            <div className="grid gap-4">
+              <CreatedLink result={ticket.data} />
+              <Button type="button" variant="outline" onClick={() => setConfirm(true)}>
+                {t('crew.invite.replace')}
+              </Button>
+            </div>
+          )
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function CreatedLink({ result }: { result: CreatedInvitation }) {
+  const { t } = useTranslation();
+  const max = result.invitation.max_uses;
+  return (
+    <div className="grid min-w-0 gap-3">
+      <p className="font-semibold text-primary" role="status">
+        {max > 1 ? t('crew.invite.group', { count: max }) : t('crew.invite.single')}
+      </p>
+      {result.link && result.joinCode && <InviteQr link={result.link} />}
+      {result.link && <CopyField label={t('crew.invite.link')} value={result.link} />}
+      {result.joinCode && <CopyField label={t('crew.invite.code')} value={result.joinCode} />}
+      <p className="text-sm text-muted-foreground">
+        {t('crew.pending.expires', {
+          date: new Date(result.invitation.expires_at).toLocaleDateString(),
+        })}
+        {max > 1 && ` · ${t('crew.pending.uses', { used: result.invitation.use_count, max })}`}
+      </p>
+    </div>
+  );
+}
+
 export function InviteDialog({ tripId, trigger }: { tripId: string; trigger: ReactNode }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<'EMAIL' | 'LINK'>('EMAIL');
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [maxUses, setMaxUses] = useState<LinkUses>(GROUP_LINK_USES);
   const [created, setCreated] = useState<CreatedInvitation | null>(null);
-  const invite = useCrewWrite(
-    tripId,
-    (repo, revision, input: { type: 'EMAIL'; email: string } | { type: 'LINK' }) =>
-      repo.invite(tripId, revision, input),
-  );
+  const invite = useCreateInvitation(tripId);
 
   function reset() {
+    setMaxUses(GROUP_LINK_USES);
     setEmail('');
     setError(null);
     setCreated(null);
@@ -72,7 +287,7 @@ export function InviteDialog({ tripId, trigger }: { tripId: string; trigger: Rea
       setError(t('validation.email'));
       return;
     }
-    invite.mutate(mode === 'EMAIL' ? { type: 'EMAIL', email } : { type: 'LINK' }, {
+    invite.mutate(mode === 'EMAIL' ? { type: 'EMAIL', email } : { type: 'LINK', maxUses }, {
       onSuccess: (result) => {
         if (mode === 'EMAIL') {
           toast({ title: t('crew.invite.sent', { email: email.trim() }), tone: 'success' });
@@ -111,6 +326,7 @@ export function InviteDialog({ tripId, trigger }: { tripId: string; trigger: Rea
                 type="button"
                 role="tab"
                 aria-selected={mode === value}
+                disabled={invite.isPending}
                 onClick={() => {
                   setMode(value);
                   setError(null);
@@ -129,12 +345,15 @@ export function InviteDialog({ tripId, trigger }: { tripId: string; trigger: Rea
         </div>
         {created ? (
           <div className="grid gap-4">
-            {created.link && <CopyField label={t('crew.invite.link')} value={created.link} />}
-            {created.joinCode && (
-              <CopyField label={t('crew.invite.code')} value={created.joinCode} />
-            )}
-            <p className="text-sm text-muted-foreground">{t('crew.invite.linkHint')}</p>
-            <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+            <CreatedLink result={created} />
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                reset();
+                setOpen(false);
+              }}
+            >
               {t('common.close')}
             </Button>
           </div>
@@ -148,14 +367,15 @@ export function InviteDialog({ tripId, trigger }: { tripId: string; trigger: Rea
                     type="email"
                     autoComplete="off"
                     value={email}
-                    placeholder="ban@example.com"
+                    placeholder="email@example.com"
                     onChange={(event) => setEmail(event.target.value)}
                   />
                 )}
               </Field>
             ) : (
               <>
-                <p className="text-sm text-muted-foreground">{t('crew.invite.linkExplain')}</p>
+                <LinkAudience value={maxUses} onChange={setMaxUses} disabled={invite.isPending} />
+                <ViewInviteTicket tripId={tripId} />
                 {error && (
                   <p
                     role="alert"

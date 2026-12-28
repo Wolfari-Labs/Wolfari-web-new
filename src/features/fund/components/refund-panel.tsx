@@ -351,7 +351,6 @@ export function RefundPanel({
       headingId="fund-refunds"
       icon={Undo2}
       title={t('fundAdvanced.tabs.refunds')}
-      description={t('fundAdvanced.refunds.intro')}
       actions={
         viewer.isOwner && open ? (
           <CreateRefund tripId={tripId} members={members} people={people} />

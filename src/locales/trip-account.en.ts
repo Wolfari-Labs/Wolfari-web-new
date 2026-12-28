@@ -45,11 +45,7 @@ export const tripAccountEn: Widen<typeof tripAccountVi> = {
   lifecycle: {
     section: 'Manage',
     title: 'Manage the trip',
-    hint: 'Only the trip owner can do these. Each one is logged with the reason you give.',
     reason: 'Reason',
-    reasonHint: 'Saved in the trip log. Leave it empty to use the suggested reason.',
-    fundNote:
-      'Archiving and deleting need the shared fund closed, or no fund at all. Every action here cancels pending invitations.',
     archive: {
       title: 'Archive the trip',
       body: 'The trip moves to Archived and becomes read-only. You can reopen it at any time.',
@@ -93,7 +89,6 @@ export const tripAccountEn: Widen<typeof tripAccountVi> = {
       confirmBody:
         'Nobody will be able to open its itinerary, packing list or members again. This cannot be undone.',
       typeName: 'Type the trip name to confirm: {{name}}',
-      typeHint: 'Accents and capitals do not matter.',
       confirm: 'Delete forever',
       defaultReason: 'We are not taking this trip',
       done: '“{{name}}” deleted.',
@@ -134,13 +129,11 @@ export const tripAccountEn: Widen<typeof tripAccountVi> = {
   pdf: {
     section: 'Export',
     title: 'Download the plan',
-    hint: 'A PDF to print and send, or an Excel file to edit and calculate.',
     menu: 'Download plan (PDF)',
     download: 'Download PDF',
     making: 'Making the PDF…',
     done: 'PDF downloaded.',
     contents: 'Itinerary, packing list and outfits from the current plan.',
-    privacy: 'The file has no shared fund figures. Every member of the trip can download it.',
     tooLarge:
       'The plan has too many items for a PDF (at most 1,000 activities, items and outfits).',
     busy: 'The server is making other PDFs. Try again in a few seconds.',
@@ -185,7 +178,6 @@ export const tripAccountEn: Widen<typeof tripAccountVi> = {
   },
   savedFiles: {
     title: 'Exported files',
-    hint: 'Copies kept in this browser, the newest {{count}} files. Other devices do not see them.',
     empty: 'No files yet. Files you download are kept here.',
     again: 'Download {{name}} again',
     remove: 'Delete {{name}}',
@@ -194,7 +186,6 @@ export const tripAccountEn: Widen<typeof tripAccountVi> = {
   reminders: {
     section: 'Reminders',
     title: 'My reminders',
-    hint: 'Only you see and get these reminders.',
     menu: 'My reminders',
     newTitle: 'Add a reminder',
     source: 'Remind me about',

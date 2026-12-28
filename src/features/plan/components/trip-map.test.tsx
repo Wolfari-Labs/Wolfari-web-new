@@ -620,51 +620,35 @@ describe('trip map loading', () => {
     expect(primary.sources.size).toBe(0);
   });
 
-  it('uses the raster fallback when the initial style request fails, including with no stops', async () => {
+  it('starts with a local, controlled vector style and tolerates a late missing tile', async () => {
     renderMap();
     const primary = await mapAt(0);
-    expect(primary.options.style).toBe('https://tiles.openfreemap.org/styles/positron');
-
-    act(() => primary.emit('error', { error: new Error('Failed to fetch') }));
-    const fallback = await mapAt(1);
-    expect(primary.remove).toHaveBeenCalledOnce();
-    const fallbackStyle = fallback.options.style as { sources: Record<string, unknown> };
-    expect(Object.values(fallbackStyle.sources)).toContainEqual(
-      expect.objectContaining({
-        type: 'raster',
-        tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-      }),
-    );
-
-    act(() => fallback.emit('load'));
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    const style = primary.options.style as { sources: Record<string, { type: string }> };
+    expect(style.sources.openmaptiles?.type).toBe('vector');
+    expect(style.sources['vn-islands']?.type).toBe('geojson');
+    expect(JSON.stringify(style)).not.toContain('tile.openstreetmap.org');
+    act(() => primary.emit('load'));
+    act(() => primary.emit('error', { error: new Error('Tile 404') }));
     expect(screen.queryByText('Không tải được bản đồ lúc này.')).not.toBeInTheDocument();
-    expect(fallback.getSource('route')).toBeDefined();
-    expect(fallback.getSource('points')).toBeDefined();
-
-    // A later missing tile must not replace a map that is already usable.
-    act(() => fallback.emit('error', { error: new Error('Tile 404') }));
-    expect(screen.queryByText('Không tải được bản đồ lúc này.')).not.toBeInTheDocument();
-    expect(maps.MockMap.instances).toHaveLength(2);
+    expect(maps.MockMap.instances).toHaveLength(1);
+    act(() => primary.emit('webglcontextlost'));
+    expect(screen.getByRole('button', { name: 'Thử lại' })).toBeVisible();
   });
 
-  it('offers a working retry after both map sources fail', async () => {
+  it('offers a working retry without ever switching to an unreviewed source', async () => {
     renderMap();
     const primary = await mapAt(0);
     act(() => primary.emit('error', { error: new Error('Failed to fetch') }));
-    const fallback = await mapAt(1);
-    act(() => fallback.emit('error', { error: new Error('Network unavailable') }));
-    act(() => fallback.emit('load'));
-
+    act(() => primary.emit('load'));
     expect(screen.getByText('Không tải được bản đồ lúc này.')).toBeVisible();
-    expect(fallback.getSource('route')).toBeUndefined();
+    expect(primary.getSource('route')).toBeUndefined();
+    expect(primary.remove).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
-    const retried = await mapAt(2);
-    expect(fallback.remove).toHaveBeenCalledOnce();
-    expect(retried.options.style).toBe(primary.options.style);
-
+    const retried = await mapAt(1);
+    expect(retried.options.style).toEqual(primary.options.style);
     act(() => retried.emit('load'));
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(retried.getSource('route')).toBeDefined();
+    expect(retried.getSource('points')).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Thử lại' })).not.toBeInTheDocument();
   });
 
@@ -679,18 +663,15 @@ describe('trip map loading', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(12_000);
     });
-    expect(maps.MockMap.instances).toHaveLength(2);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(12_000);
-    });
+    expect(maps.MockMap.instances).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Thử lại' })).toBeVisible();
 
     fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(maps.MockMap.instances).toHaveLength(3);
-    const retried = maps.MockMap.instances[2]!;
+    expect(maps.MockMap.instances).toHaveLength(2);
+    const retried = maps.MockMap.instances[1]!;
     view.unmount();
     expect(retried.remove).toHaveBeenCalledOnce();
     expect(vi.getTimerCount()).toBe(0);

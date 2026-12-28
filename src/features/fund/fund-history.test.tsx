@@ -73,7 +73,7 @@ describe('fund history tab', () => {
     const log = within(
       await screen.findByRole('region', { name: 'Lịch sử thay đổi của quỹ' }, { timeout: 15_000 }),
     );
-    expect(log.getByText(/không phải sổ quỹ/)).toBeVisible();
+    expect(log.queryByText(/không phải sổ quỹ/)).not.toBeInTheDocument();
     // An expense row names the expense it touched.
     expect(log.getAllByText(/· Vé cáp treo Bà Nà/).length).toBeGreaterThan(0);
     // Newest first: the oldest step is on a later page.

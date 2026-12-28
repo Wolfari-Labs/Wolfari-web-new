@@ -55,6 +55,8 @@ export function createMockCrewRepository(
   trips: MockTripsRepository = createMockTripsRepository(),
 ): CrewRepository {
   const invitations = new Map<string, Invitation[]>();
+  const codes = new Map<string, string>();
+  const shareLink = (code: string) => `${window.location.origin}/invitations#code=${code}`;
   const policies = new Map<string, Omit<PlanPolicy, 'membership_revision'>>();
   const first = MOCK_TRIPS[0];
   if (first)
@@ -107,22 +109,52 @@ export function createMockCrewRepository(
       if (!isOwner(members)) throw forbidden();
       return structuredClone(invitations.get(tripId) ?? []);
     },
+    async ticket(tripId, invitationId) {
+      const found = (await this.invitations(tripId)).find((row) => row.id === invitationId);
+      const code = codes.get(invitationId);
+      if (
+        !code ||
+        !found ||
+        found.status !== 'PENDING' ||
+        found.use_count >= found.max_uses ||
+        Date.parse(found.expires_at) <= Date.now()
+      )
+        throw new ApiError({ status: 404, code: 'RESOURCE_NOT_FOUND' });
+      return { invitation: found, joinCode: code, link: shareLink(code) };
+    },
     async invite(tripId, revision, input) {
       const { trip, members } = await current(tripId);
       check(trip, revision);
       if (!isOwner(members)) throw forbidden();
+      if (input.type === 'LINK' && input.replaces) {
+        const previous = invitations.get(tripId)?.find((entry) => entry.id === input.replaces?.id);
+        if (
+          !previous ||
+          previous.version !== input.replaces.version ||
+          previous.invitation_type !== 'LINK'
+        )
+          throw conflict();
+        await this.revoke(tripId, previous);
+      }
+      const code = input.type === 'LINK' ? (input.replaces ? 'Q82B-M9TV' : 'K4PX-R2VD') : null;
       const created = invitation(
         trip,
         input.type === 'EMAIL'
           ? { email: input.email.trim().toLowerCase() }
-          : { invitation_type: 'LINK', code_hint: 'R2VD', max_uses: 20 },
+          : {
+              invitation_type: 'LINK',
+              code_hint: code?.slice(-4),
+              max_uses: input.maxUses,
+              can_view_ticket: true,
+            },
       );
+      if (code) codes.set(created.id, code);
       invitations.set(tripId, [created, ...(invitations.get(tripId) ?? [])]);
       const token = `inv1_${created.id.slice(-8)}`;
       return {
         invitation: created,
-        link: `${window.location.origin}/invitations/local#token=${token}`,
-        joinCode: input.type === 'LINK' ? 'K4PX-R2VD' : null,
+        link: code ? shareLink(code) : `${window.location.origin}/invitations/local#token=${token}`,
+        joinCode: code,
       };
     },
     async revoke(tripId, target) {

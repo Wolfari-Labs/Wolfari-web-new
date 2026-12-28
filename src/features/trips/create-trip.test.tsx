@@ -100,8 +100,12 @@ describe('create trip dialog', () => {
     await user.click(await screen.findByRole('button', { name: 'Tạo chuyến đi' }));
     const dialog = await screen.findByRole('dialog', { name: 'Chuyến đi mới' });
 
+    expect(dialog).not.toHaveTextContent(/không bắt buộc/i);
+    expect(dialog.querySelectorAll('[aria-required="true"]')).toHaveLength(3);
+    for (const label of ['Tên chuyến đi', 'Ngày đi', 'Ngày về'])
+      expect(within(dialog).getByLabelText(label)).toHaveAttribute('aria-required', 'true');
     await user.type(within(dialog).getByLabelText('Tên chuyến đi'), 'Hội An mùa lồng đèn');
-    const destination = within(dialog).getByLabelText('Điểm đến (không bắt buộc)');
+    const destination = within(dialog).getByLabelText('Điểm đến');
     await user.type(destination, 'Phố cổ Hội An{Enter}');
     await user.type(destination, 'Atlantis{Enter}');
     expect(within(dialog).getByRole('button', { name: 'Bỏ Atlantis' })).toBeInTheDocument();
@@ -133,9 +137,7 @@ describe('create trip dialog', () => {
     await user.click(within(calendar).getByRole('button', { name: /, 4 tháng 9, 2027/ }));
     expect(within(dialog).getByText('4 ngày')).toBeInTheDocument();
 
-    const budget = within(dialog).getByLabelText<HTMLInputElement>(
-      'Ngân sách dự kiến (VND, không bắt buộc)',
-    );
+    const budget = within(dialog).getByLabelText<HTMLInputElement>('Ngân sách dự kiến (VND)');
     await user.type(budget, 'abc-15e000000');
     expect(budget).toHaveValue('15.000.000');
     budget.setSelectionRange(1, 1);

@@ -298,7 +298,7 @@ export const landingVi = {
       'Khi tạo chuyến, Wolfari sẽ chép các hoạt động theo ngày và ghim các điểm trên bản đồ theo thứ tự dưới đây. Bạn có thể chỉnh lại sau.',
     day: 'Ngày {{n}}',
     summary: 'Lịch trình mẫu · {{days}} ngày · {{stops}} điểm dừng',
-    extraPlaces: 'Điểm đến bổ sung (không bắt buộc)',
+    extraPlaces: 'Điểm đến bổ sung',
     extraPlacesHint:
       'Các điểm trong mẫu sẽ được thêm tự động. Bạn có thể chọn thêm điểm khác sau khi tạo chuyến.',
     dateHint: 'Chọn ngày đi để tự điền ngày về. Bạn có thể ở lại lâu hơn.',

@@ -21,14 +21,7 @@ export function LedgerList({
   timeZone: string;
 }) {
   const { t, i18n } = useTranslation();
-  if (entries.length === 0)
-    return (
-      <EmptyRow
-        icon="export"
-        title={t('fund.ledger.emptyTitle')}
-        body={t('fund.ledger.emptyBody')}
-      />
-    );
+  if (entries.length === 0) return <EmptyRow icon="export" title={t('fund.ledger.emptyTitle')} />;
   const expenseTitle = new Map(expenses.map((item) => [item.id, item.title]));
   const contributor = new Map(
     requests.flatMap((request) =>

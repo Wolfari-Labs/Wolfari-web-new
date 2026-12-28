@@ -48,7 +48,7 @@ function TripPlaceSearch({ tripId, stops, className, focusOnOpen, onPick }: Plac
   const [query, setQuery] = useState('');
   const [highlight, setHighlight] = useState(0);
   const anchor = stops.findLast((stop) => stop.coordinate);
-  const [nationwide, setNationwide] = useState(false);
+  const [nationwide, setNationwide] = useState(true);
   const near = nationwide ? null : (anchor?.coordinate ?? null);
   const centre = near ? near.latitude + ',' + near.longitude : '';
   const [pagination, setPagination] = useState<{ centre: string; cursors: string[] }>();
@@ -58,9 +58,11 @@ function TripPlaceSearch({ tripId, stops, className, focusOnOpen, onPick }: Plac
     setHighlight(0);
     input.current?.focus();
   }
-  function searchCountry() {
-    setNationwide(true);
-    movePage([]);
+  function toggleArea() {
+    setNationwide(!nationwide);
+    setPagination(undefined);
+    setHighlight(0);
+    input.current?.focus();
   }
   const select = useSelectPlace(tripId);
   const [adding, setAdding] = useState<string | null>(null);
@@ -100,7 +102,7 @@ function TripPlaceSearch({ tripId, stops, className, focusOnOpen, onPick }: Plac
 
   function changeText(text: string) {
     setDraft(text);
-    setNationwide(false);
+    setNationwide(true);
     setPagination(undefined);
     setQuery('');
     setHighlight(0);
@@ -233,14 +235,18 @@ function TripPlaceSearch({ tripId, stops, className, focusOnOpen, onPick }: Plac
                     ? t('tripMap.explore.around', { name: anchor.location.name })
                     : t('tripMap.explore.country')}
                 </span>
-                {nearby && (
+                {anchor && (
                   <Button
                     variant="link"
                     size="sm"
-                    className="min-h-7 px-0 text-xs"
-                    onClick={searchCountry}
+                    className="min-h-7 max-w-full px-0 text-xs"
+                    onClick={toggleArea}
                   >
-                    {t('tripMap.explore.searchCountry')}
+                    <span className="truncate">
+                      {near
+                        ? t('tripMap.explore.searchCountry')
+                        : t('tripMap.explore.priority', { name: anchor.location.name })}
+                    </span>
                   </Button>
                 )}
               </div>
@@ -289,7 +295,7 @@ function TripPlaceSearch({ tripId, stops, className, focusOnOpen, onPick }: Plac
                     id={optionId(index)}
                     role="option"
                     aria-selected={index === active}
-                    title={[place.name, place.address, place.province_name]
+                    title={[place.name, place.province_name, place.address]
                       .filter(Boolean)
                       .join(' · ')}
                     aria-disabled={!usable || !selectable}
@@ -318,7 +324,7 @@ function TripPlaceSearch({ tripId, stops, className, focusOnOpen, onPick }: Plac
                         id={`${optionId(index)}-address`}
                         className="block truncate text-xs text-muted-foreground"
                       >
-                        {[place.category_label, place.address, place.province_name]
+                        {[place.province_name, place.category_label, place.address]
                           .filter(Boolean)
                           .join(' · ')}
                       </span>

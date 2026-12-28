@@ -173,8 +173,6 @@ export const fundAdvancedVi = {
     payer: 'Người chuyển tiền là {{name}}',
     nextConfirmer: 'Đang chờ {{name}} xác nhận',
     needsVerifier: 'Chủ chuyến cần chọn người kiểm chứng.',
-    intro:
-      'Hoàn phần tiền quỹ chưa dùng cho thành viên. Tiền chỉ trừ khỏi quỹ khi người nhận xác nhận đã nhận.',
     reserved: 'Đang giữ để hoàn',
     available: 'Có thể chi',
     empty: 'Chưa có khoản hoàn tiền nào.',
@@ -338,7 +336,6 @@ export const fundAdvancedVi = {
     },
     lookup: {
       title: 'Tra cứu thanh toán',
-      body: 'Nhập mã thanh toán thành viên gửi cho bạn để xem trạng thái và yêu cầu đối soát.',
       field: 'Mã thanh toán',
       submit: 'Tra cứu',
       invalid: 'Mã thanh toán có dạng 8-4-4-4-12 ký tự.',
@@ -346,8 +343,6 @@ export const fundAdvancedVi = {
   },
   destinations: {
     title: 'Thông tin nhận tiền',
-    intro:
-      'Tài khoản ngân hàng cả nhóm chuyển tiền góp quỹ vào. Chủ chuyến đi thêm hoặc sửa; thủ quỹ xác nhận tài khoản là của mình trước khi nhận tiền.',
     empty: 'Chưa có tài khoản nhận nào.',
     noneActive: 'Chưa có tài khoản nhận tiền đang dùng.',
     default: 'Mặc định',
@@ -356,7 +351,6 @@ export const fundAdvancedVi = {
     unconfirmed: 'Chờ thủ quỹ xác nhận',
     momo: 'MoMo Sandbox',
     phone: 'Số điện thoại MoMo',
-    accountHint: 'Chữ và số, tối đa 19 ký tự; khoảng trắng sẽ được bỏ.',
     accountInvalid: 'Số tài khoản gồm 1–19 chữ cái hoặc chữ số.',
     add: 'Thêm tài khoản',
     addTitle: 'Thêm tài khoản nhận tiền',
@@ -415,8 +409,6 @@ export const fundAdvancedVi = {
   },
   handover: {
     title: 'Bàn giao thủ quỹ',
-    intro:
-      'Bàn giao chỉ đổi người chịu trách nhiệm giữ quỹ. Tiền được chuyển bên ngoài ứng dụng; sổ quỹ không đổi.',
     current: 'Thủ quỹ hiện tại',
     nominate: 'Đề cử thủ quỹ mới',
     nominateTitle: 'Đề cử thủ quỹ mới',
@@ -424,7 +416,6 @@ export const fundAdvancedVi = {
       'Người được đề cử đồng ý trước, sau đó thủ quỹ cũ và mới cùng xác nhận bản chốt số dư.',
     candidate: 'Thủ quỹ mới',
     nominated: 'Đã đề cử thủ quỹ mới.',
-    noCandidates: 'Cần thêm thành viên khác để bàn giao thủ quỹ.',
     onlyOpen: 'Chỉ bàn giao được khi quỹ đang mở.',
     history: 'Lịch sử bàn giao',
     empty: 'Chưa có lần bàn giao nào.',
@@ -525,8 +516,6 @@ export const fundAdvancedVi = {
       NEW_HOLDER: 'Thủ quỹ mới',
     },
     title: 'Chốt quỹ',
-    intro:
-      'Khi mọi khoản đã xong và số dư về 0, chủ chuyến đi chốt quỹ. Ai cũng xác nhận thì quỹ đóng hẳn.',
     readiness: 'Điều kiện chốt quỹ',
     readinessLabel: {
       ready: 'Đủ điều kiện',

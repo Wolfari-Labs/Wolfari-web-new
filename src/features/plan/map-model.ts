@@ -92,9 +92,9 @@ export function tripFrame(
     if (line && line.length >= 2 && (!status?.[i] || status[i] === 'ok')) line.forEach(include);
   });
 
-  // With no coordinates, show the whole service area without choosing a city or running a search.
+  // Include both archipelagos only in the empty national view. A real trip always fits its own pins.
   const empty = west === Infinity;
-  const bounds: BBox = empty ? [102, 8, 110, 23.5] : [west, south, east, north];
+  const bounds: BBox = empty ? [102, 6.5, 117.5, 23.5] : [west, south, east, north];
   // Labels are up to 144px wide. Allow for the pin above its anchor, the actual number of
   // toolbar rows and the attribution below. Always leave usable space on short screens.
   const side = Math.min(empty ? 24 : 80, width * 0.28);

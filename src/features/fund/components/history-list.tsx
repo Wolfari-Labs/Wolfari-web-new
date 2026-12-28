@@ -120,7 +120,6 @@ export function HistoryList({
 
   return (
     <section aria-label={t('fundHistory.label')} className="grid gap-4">
-      <p className="text-sm text-muted-foreground">{t('fundHistory.intro')}</p>
       <div
         role="radiogroup"
         aria-label={t('fundHistory.filter')}

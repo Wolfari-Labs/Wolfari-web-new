@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Avatar } from '@/components/ui/avatar';
+import { MemberAvatar } from '@/features/account/components/profile-avatar';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogActions, DialogContent } from '@/components/ui/dialog';
 import { Field, Textarea } from '@/components/ui/input';
@@ -41,7 +41,8 @@ export function Person({
     <span className="inline-flex min-w-0 items-center gap-2">
       {/* The name is written next to it; the avatar would only repeat it to screen readers. */}
       <span aria-hidden="true" className="contents">
-        <Avatar
+        <MemberAvatar
+          member={people.member?.(userId)}
           name={name}
           size="sm"
           className={cn(size === 'xs' && 'size-6 text-[11px] ring-1')}

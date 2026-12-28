@@ -36,6 +36,24 @@ export function DropdownMenuItem({ className, ...props }: ComponentProps<typeof 
   return <Menu.Item className={cn(itemClass, className)} {...props} />;
 }
 
+export function DropdownMenuCheckboxItem({
+  children,
+  className,
+  ...props
+}: ComponentProps<typeof Menu.CheckboxItem>) {
+  return (
+    <Menu.CheckboxItem className={cn(itemClass, className)} {...props}>
+      <span
+        aria-hidden
+        className="grid size-4 shrink-0 place-items-center rounded border border-input text-xs text-primary"
+      >
+        <Menu.ItemIndicator>{props.checked === 'indeterminate' ? '−' : '✓'}</Menu.ItemIndicator>
+      </span>
+      {children}
+    </Menu.CheckboxItem>
+  );
+}
+
 export function DropdownMenuRadioItem({
   className,
   children,

@@ -118,6 +118,7 @@ export interface NewPackingItem {
   category: string | null;
   /** Trip membership id (not user id) of who brings it. */
   assignedMemberId: string | null;
+  additionalMemberIds?: string[];
 }
 export type PackingChange = Partial<{
   name: string;
@@ -125,6 +126,7 @@ export type PackingChange = Partial<{
   quantity: string;
   category: string | null;
   assignedMemberId: string | null;
+  additionalMemberIds: string[];
 }>;
 
 /**
@@ -599,6 +601,7 @@ export function createApiPlanRepository(): PlanRepository {
           ...(input.note !== undefined ? { note: input.note } : {}),
           category: input.category,
           assigned_member_id: input.assignedMemberId,
+          additional_member_ids: input.additionalMemberIds,
           ...(input.dueAt !== undefined ? { due_at: input.dueAt } : {}),
         },
       });
@@ -616,6 +619,7 @@ export function createApiPlanRepository(): PlanRepository {
             ...(change.quantity !== undefined ? { quantity: change.quantity } : {}),
             ...(change.category !== undefined ? { category: change.category } : {}),
             ...(change.dueAt !== undefined ? { due_at: change.dueAt } : {}),
+            additional_member_ids: change.additionalMemberIds,
             ...(change.assignedMemberId !== undefined
               ? { assigned_member_id: change.assignedMemberId }
               : {}),

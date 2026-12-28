@@ -55,6 +55,7 @@ export function DatePicker({
   placeholder?: string;
   'aria-describedby'?: string;
   'aria-invalid'?: boolean;
+  'aria-required'?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const locale = intlLocale(i18n.language);
@@ -111,6 +112,7 @@ export function DatePicker({
             autoComplete="off"
             placeholder={t('datePicker.typeHint')}
             value={draft ?? typed(value)}
+            aria-required={aria['aria-required']}
             aria-describedby={aria['aria-describedby']}
             aria-invalid={aria['aria-invalid'] || badDraft || undefined}
             title={badDraft ? t('datePicker.invalid') : undefined}
@@ -131,6 +133,7 @@ export function DatePicker({
         <Popover.Root open={open} onOpenChange={setOpen}>
           <Popover.Trigger
             id={id}
+            aria-required={aria['aria-required']}
             aria-describedby={aria['aria-describedby']}
             aria-invalid={aria['aria-invalid']}
             className={cn(boxClass, 'flex-1 data-[state=open]:border-primary')}

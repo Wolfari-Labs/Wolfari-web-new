@@ -143,7 +143,7 @@ export function PackingPage() {
     (item) => !searching || matchesSearch(item, search),
   );
   const lists = groupPacking(visible, !searching ? extra : []);
-  const crew = members.data ?? [];
+  const crew = (members.data ?? []).filter((member) => !member.left_at);
   const empty = all.length === 0 && extra.length === 0;
 
   function addTemplate(id: TemplateId) {

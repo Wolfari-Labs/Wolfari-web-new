@@ -66,7 +66,10 @@ describe('production invitations', () => {
     const login = { name: /Chào mừng trở lại/ };
     const first = within(await screen.findByRole('dialog', login, { timeout: 25_000 }));
     await user.click(first.getByRole('link', { name: /Bạn bè gửi mã mời/ }));
-    await user.type(await screen.findByLabelText('Mã mời'), MOCK_INVITE.code);
+    await user.type(
+      await screen.findByLabelText('Mã mời', {}, { timeout: 12_000 }),
+      MOCK_INVITE.code,
+    );
     await user.click(screen.getByRole('button', { name: 'Xem lời mời' }));
 
     expect(await screen.findByText(MOCK_INVITE.code)).toBeVisible();

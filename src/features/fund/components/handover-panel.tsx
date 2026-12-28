@@ -279,7 +279,6 @@ export function HandoverPanel({
       headingId="fund-handover"
       icon={UserRoundCog}
       title={t('fundAdvanced.handover.title')}
-      description={t('fundAdvanced.handover.intro')}
       actions={
         canNominate && candidates.length > 0 ? (
           <Nominate tripId={tripId} candidates={candidates} people={people} />
@@ -294,11 +293,6 @@ export function HandoverPanel({
       </div>
       {viewer.isOwner && !open && (
         <p className="mb-3 text-sm text-muted-foreground">{t('fundAdvanced.handover.onlyOpen')}</p>
-      )}
-      {canNominate && candidates.length === 0 && (
-        <p className="mb-3 text-sm text-muted-foreground">
-          {t('fundAdvanced.handover.noCandidates')}
-        </p>
       )}
       <h4 className="mb-2 text-[11px] font-extrabold tracking-[0.12em] text-muted-foreground uppercase">
         {t('fundAdvanced.handover.history')}

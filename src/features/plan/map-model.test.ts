@@ -7,7 +7,7 @@ describe('initial trip camera', () => {
   const pin = { coordinate: { longitude: 108.22, latitude: 16.06 } };
   it('frames the service area without inventing a destination when no location is usable', () => {
     const frame = tripFrame([{ coordinate: null }], [], [], 360, 440, 0);
-    expect(frame.bounds).toEqual([102, 8, 110, 23.5]);
+    expect(frame.bounds).toEqual([102, 6.5, 117.5, 23.5]);
     expect(searchFrame(frame.bounds)).toBeNull();
   });
   it('treats coincident pins as a single neighbourhood and ignores unsuccessful roads', () => {
