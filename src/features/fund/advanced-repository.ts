@@ -21,7 +21,21 @@ export type Refund = RefundComponents['schemas']['Refund'];
 export type Closure = ClosureComponents['schemas']['Closure'];
 export type ClosureReadiness = ClosureComponents['schemas']['ClosureReadiness'];
 export type ClosureBlockerKind = ClosureComponents['schemas']['ClosureBlocker']['kind'];
-export type Handover = HandoverComponents['schemas']['Handover'];
+type HandoverRow = HandoverComponents['schemas']['Handover'];
+/** The money figures are absent on snapshots taken before the server kept them. */
+export type HandoverSnapshot = NonNullable<HandoverRow['snapshot']> & {
+  /** What the old Holder really holds now: the balance less refunds already paid out. */
+  cash_to_hand_over?: string | null;
+  /** Refunds the Holder paid that nobody confirmed yet, so the balance still counts them. */
+  reported_refund_amount?: string | null;
+  /** Transfers members reported; not in the balance, settled one by one afterwards. */
+  reported_contribution_amount?: string | null;
+};
+export type Handover = Omit<HandoverRow, 'snapshot'> & {
+  snapshot: HandoverSnapshot | null;
+  /** Someone confirmed since the last dispute, even when a new snapshot hides the timestamps. */
+  confirmation_outstanding?: boolean;
+};
 export type FinancialNote = NoteComponents['schemas']['FinancialNote'];
 
 /**
@@ -78,7 +92,7 @@ export interface DestinationPatch {
 /** NAPAS account numbers: 1–19 letters or digits once spaces are removed. */
 export const normalizeAccountNumber = (value: string) => value.replace(/\s+/g, '');
 export const isAccountNumber = (value: string) => /^[A-Za-z0-9]{1,19}$/.test(value);
-export type HandoverAction = 'accept' | 'confirm' | 'cancel' | 'refresh-snapshot';
+export type HandoverAction = 'accept' | 'confirm' | 'cancel' | 'dispute' | 'refresh-snapshot';
 
 /** Receipts the server accepts: JPEG, PNG or PDF of at most 10 MiB. */
 export const RECEIPT_TYPES = ['image/jpeg', 'image/png', 'application/pdf'] as const;
@@ -126,6 +140,8 @@ export interface AdvancedFundRepository {
   attachReceipt(fund: Fund, expense: Expense, objectKey: string): Promise<void>;
   /** The current receipt of an expense, for any current member. */
   expenseReceipt(expenseId: string, signal?: AbortSignal): Promise<Blob>;
+  /** What a member attached when reporting a transfer; for that member and the current Holder. */
+  contributionEvidence(contributionId: string, signal?: AbortSignal): Promise<Blob>;
 
   refunds(fundId: string, signal?: AbortSignal): Promise<Refund[]>;
   createRefund(
@@ -280,6 +296,8 @@ export function createApiAdvancedRepository(): AdvancedFundRepository {
     },
     expenseReceipt: (expenseId, signal) =>
       apiBlob(`/expenses/${enc(expenseId)}/receipt`, { signal }),
+    contributionEvidence: (contributionId, signal) =>
+      apiBlob(`/contributions/${enc(contributionId)}/evidence`, { signal }),
 
     refunds: (fundId, signal) => pages<Refund>(`/funds/${enc(fundId)}/refunds`, signal),
     async createRefund(fund, input) {
@@ -362,7 +380,7 @@ export function createApiAdvancedRepository(): AdvancedFundRepository {
       // Both Holders confirm the very snapshot they saw; a stale one is refused.
       if (action === 'confirm')
         body.expected_snapshot_finance_version = handover.snapshot_finance_version;
-      if (action === 'cancel') body.reason = reason?.trim();
+      if (action === 'cancel' || action === 'dispute') body.reason = reason?.trim();
       await command('POST', `/holder-handovers/${enc(handover.id)}/${action}`, body);
     },
   };

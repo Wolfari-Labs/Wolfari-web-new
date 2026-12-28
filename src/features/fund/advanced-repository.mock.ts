@@ -44,9 +44,42 @@ export interface MockStore {
   transfers: BankTransfer[];
   /** Notes outside the Fund, newest first; deleted ones are gone from reads. */
   notes: FinancialNote[];
-  /** Bound receipt bytes by expense ID. */
+  /** Bound receipt bytes by expense ID, and transfer photos by contribution ID. */
   receipts: Map<string, Blob>;
+  /** How many hand-overs were already complete when each contribution was issued. */
+  issued: Map<string, number>;
+  /** Who reported a hand-over confirmation as wrong, for the history. */
+  disputes: { handoverId: string; actor: string; reason: string; at: string }[];
+  /** Who paid a refund: the Holder who reported it. */
+  payers: Map<string, string>;
 }
+
+/** Everything several signed-in people share; each acts on it through their own repository. */
+export interface MockFundWorld {
+  stores: Map<string, MockStore>;
+  /** Uploaded files not bound to anything yet, by object key. */
+  staged: Map<string, Blob>;
+  /**
+   * Demo only: the other Holder, a crew member nobody can sign in as, confirms their side at once
+   * so the demo can finish a hand-over. Turn it off to act as both.
+   */
+  autoConfirm: boolean;
+}
+
+const completedHandovers = (store: MockStore) =>
+  store.handovers.filter((item) => item.status === 'COMPLETED').length;
+export const issueNow = (store: MockStore, contributionId: string) =>
+  store.issued.set(contributionId, completedHandovers(store));
+/** A code issued before the latest hand-over is dead, even when the same person holds again. */
+export const isOldCode = (store: MockStore, contribution: Contribution) =>
+  (store.issued.get(contribution.id) ?? 0) < completedHandovers(store) ||
+  contribution.recipient_holder_user_id !== store.fund.holder_user_id;
+export const hasActiveAttempt = (store: MockStore, contributionId: string) =>
+  store.attempts.some(
+    (item) =>
+      item.contribution_id === contributionId &&
+      (item.status === 'CREATED' || item.status === 'PENDING' || item.needs_reconciliation),
+  );
 
 export interface MockContext {
   actor: string;
@@ -59,8 +92,8 @@ export interface MockContext {
   bump(store: MockStore): void;
   append(store: MockStore, entry: NewLedgerEntry): void;
   uuid(prefix: string): string;
-  /** Uploaded receipts not bound to an expense yet, by object key. */
-  staged: Map<string, Blob>;
+  staged: MockFundWorld['staged'];
+  autoConfirm: boolean;
   /** Codes of the NAPAS banks the mock bank list offers. */
   bankCodes: string[];
 }
@@ -281,10 +314,26 @@ export function createMockAdvanced(ctx: MockContext): AdvancedFundRepository {
   function snapshotOf(store: MockStore): NonNullable<Handover['snapshot']> {
     const ids = <T extends { id: string }>(items: T[], open: (item: T) => boolean) =>
       items.filter(open).map((item) => item.id);
+    const total = (items: { amount: string }[]) =>
+      items.reduce((amount, item) => amount + BigInt(item.amount), 0n);
+    const refunded = total(
+      store.refunds.filter(
+        (item) => item.status === 'HOLDER_REPORTED' && !item.nonreceipt_confirmed_at,
+      ),
+    );
     return {
       current_balance: store.fund.current_balance,
       reserved_refund: store.fund.reserved_refund,
       available_balance: store.fund.available_balance,
+      cash_to_hand_over: String(BigInt(store.fund.current_balance) - refunded),
+      reported_refund_amount: String(refunded),
+      reported_contribution_amount: String(
+        total(
+          store.requests
+            .flatMap((request) => request.contributions)
+            .filter((item) => item.status === 'TRANSFER_REPORTED'),
+        ),
+      ),
       ledger_sequence: String(store.ledger.length),
       fingerprint: fakeHash(`${store.fund.id}:${store.fund.finance_version}`),
       pending_contribution_ids: ids(
@@ -347,9 +396,6 @@ export function createMockAdvanced(ctx: MockContext): AdvancedFundRepository {
       available_balance: String(BigInt(store.fund.current_balance) - reserved),
     };
   }
-  /** Who paid a refund: the Holder who reported it, else the current Holder. */
-  const payers = new Map<string, string>();
-
   /** The server's recipient checks: a bank from the directory, a NAPAS account, a name. */
   function recipient(bankCode: string, accountNumber: string, accountName: string) {
     const number = normalizeAccountNumber(accountNumber);
@@ -453,6 +499,7 @@ export function createMockAdvanced(ctx: MockContext): AdvancedFundRepository {
       const { store, contribution } = findContribution(contributionId);
       if (contribution.member_user_id !== actor) throw forbidden();
       if (contribution.status !== 'PENDING' || !isOpen(store)) throw conflict();
+      if (isOldCode(store, contribution)) throw conflict('DESTINATION_HOLDER_CHANGED');
       const destination = store.destinations.find((item) => item.active && item.is_default);
       if (contribution.destination_type !== 'VIETQR' || !destination?.account_number)
         throw conflict();
@@ -481,6 +528,7 @@ export function createMockAdvanced(ctx: MockContext): AdvancedFundRepository {
       if (contribution.version !== target.version) throw versionConflict();
       requireOpen(store);
       if (contribution.status !== 'PENDING') throw conflict();
+      if (isOldCode(store, contribution)) throw conflict('DESTINATION_HOLDER_CHANGED');
       const open = store.attempts.find(
         (item) => item.contribution_id === contribution.id && activeAttempt(item),
       );
@@ -647,6 +695,14 @@ export function createMockAdvanced(ctx: MockContext): AdvancedFundRepository {
       throw notFound();
     },
 
+    async contributionEvidence(contributionId) {
+      const { store, contribution } = findContribution(contributionId);
+      if (actor !== contribution.member_user_id && actor !== holderOf(store)) throw forbidden();
+      const evidence = store.receipts.get(contributionId);
+      if (!evidence) throw notFound();
+      return evidence;
+    },
+
     async refunds(fundId) {
       return clone(ctx.byFund(fundId).refunds);
     },
@@ -698,14 +754,14 @@ export function createMockAdvanced(ctx: MockContext): AdvancedFundRepository {
       const holder = holderOf(store);
       const owner = store.ownerId;
       const recipient = refund.member_user_id;
-      const payer = payers.get(refund.id) ?? holder;
+      const payer = store.payers.get(refund.id) ?? holder;
       const stamp = now();
       let next: Refund = { ...refund };
       switch (action) {
         case 'report-paid':
           if (actor !== holder) throw forbidden();
           if (refund.status !== 'PENDING') throw conflict();
-          payers.set(refund.id, actor);
+          store.payers.set(refund.id, actor);
           next = { ...next, status: 'HOLDER_REPORTED', holder_reported_at: stamp };
           break;
         case 'assign-verifier': {
@@ -908,7 +964,8 @@ export function createMockAdvanced(ctx: MockContext): AdvancedFundRepository {
           item.user_id === actor ? { ...item, confirmed_at: stamp } : item,
         );
         const done = confirmations.every((item) => item.confirmed_at);
-        ctx.bump(store);
+        // Only the last signature moves the Finance version, like the server.
+        if (done) ctx.bump(store);
         next = {
           ...closure,
           confirmations,
@@ -1038,9 +1095,8 @@ export function createMockAdvanced(ctx: MockContext): AdvancedFundRepository {
           accepted_at: stamp,
           snapshot: snapshotOf(store),
           snapshot_finance_version: store.fund.finance_version,
-          // Mock only: the other Holder (a demo crew member nobody can sign in as) confirms her
-          // side at once, so the demo can finish the hand-over.
-          old_holder_confirmed_at: handover.old_holder_user_id === actor ? null : stamp,
+          old_holder_confirmed_at: ctx.autoConfirm ? stamp : null,
+          confirmation_outstanding: ctx.autoConfirm,
         });
       } else if (action === 'refresh-snapshot') {
         if (!party) throw forbidden();
@@ -1049,17 +1105,40 @@ export function createMockAdvanced(ctx: MockContext): AdvancedFundRepository {
           ...handover,
           snapshot: snapshotOf(store),
           snapshot_finance_version: store.fund.finance_version,
+          // The cash may already have moved, so what was confirmed once stays outstanding.
+          old_holder_confirmed_at:
+            ctx.autoConfirm && actor !== handover.old_holder_user_id ? stamp : null,
+          new_holder_confirmed_at: null,
+          confirmation_outstanding:
+            handover.confirmation_outstanding === true ||
+            (ctx.autoConfirm && actor !== handover.old_holder_user_id),
+        });
+      } else if (action === 'dispute') {
+        if (actor !== handover.old_holder_user_id && actor !== handover.new_holder_user_id)
+          throw forbidden();
+        if (handover.status !== 'ACCEPTED' || !handover.confirmation_outstanding) throw conflict();
+        if (!reason?.trim()) throw invalid();
+        saveHandover(store, {
+          ...handover,
           old_holder_confirmed_at: null,
           new_holder_confirmed_at: null,
+          confirmation_outstanding: false,
         });
+        store.disputes = [
+          { handoverId: handover.id, actor, reason: reason.trim(), at: stamp },
+          ...store.disputes,
+        ];
       } else if (action === 'confirm') {
         const old = actor === handover.old_holder_user_id;
         if (!old && actor !== handover.new_holder_user_id) throw forbidden();
         if (handover.status !== 'ACCEPTED') throw conflict();
         if (handover.snapshot_finance_version !== store.fund.finance_version)
           throw versionConflict();
+        if (old ? handover.old_holder_confirmed_at : handover.new_holder_confirmed_at)
+          throw conflict('INVALID_TRANSITION');
         const next: Handover = {
           ...handover,
+          confirmation_outstanding: true,
           ...(old ? { old_holder_confirmed_at: stamp } : { new_holder_confirmed_at: stamp }),
         };
         if (next.old_holder_confirmed_at && next.new_holder_confirmed_at) {
@@ -1073,11 +1152,17 @@ export function createMockAdvanced(ctx: MockContext): AdvancedFundRepository {
             version: item.version + 1,
           }));
           ctx.bump(store);
-          saveHandover(store, { ...next, status: 'COMPLETED', completed_at: stamp });
+          saveHandover(store, {
+            ...next,
+            status: 'COMPLETED',
+            completed_at: stamp,
+            confirmation_outstanding: false,
+          });
         } else saveHandover(store, next);
       } else {
         if (!party) throw forbidden();
         if (handover.status !== 'NOMINATED' && handover.status !== 'ACCEPTED') throw conflict();
+        if (handover.confirmation_outstanding) throw conflict('HANDOVER_CONFIRMED');
         if (!reason?.trim()) throw invalid();
         saveHandover(store, {
           ...handover,

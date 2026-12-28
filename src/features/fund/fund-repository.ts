@@ -11,11 +11,17 @@ export type Fund = FundComponents['schemas']['Fund'];
 export type Destination = FundComponents['schemas']['Destination'];
 export type LedgerEntry = FundComponents['schemas']['LedgerEntry'];
 export type Bank = FundComponents['schemas']['Bank'];
-export type ContributionRequest = ContributionComponents['schemas']['ContributionRequest'];
-export type Contribution = ContributionComponents['schemas']['Contribution'];
+export type Contribution = ContributionComponents['schemas']['Contribution'] & {
+  /** The member attached a file to the report; absent on an older server. */
+  transfer_evidence_available?: boolean;
+};
+export type ContributionRequest = Omit<
+  ContributionComponents['schemas']['ContributionRequest'],
+  'contributions'
+> & { contributions: Contribution[] };
 export type Expense = ExpenseComponents['schemas']['Expense'];
 export type ContributionAction =
-  | { action: 'report' }
+  | { action: 'report'; evidenceObjectKey?: string }
   | { action: 'confirm'; previousHolderTransferConfirmed?: true }
   | { action: 'reject' | 'waive' | 'cancel' | 'reissue' | 'reverse'; reason: string }
   | { action: 'amount'; amount: string };
@@ -38,6 +44,11 @@ export interface NewExpense {
   description: string | null;
   /** A staged receipt (see `uploadReceipt`) the new expense binds. */
   receiptObjectKey?: string | null;
+}
+/** When and how the Holder paid an expense they approve. */
+export interface ExpensePayment {
+  paidAt: string;
+  method: string;
 }
 export interface NewContributionRequest {
   title: string;
@@ -75,6 +86,7 @@ export interface FundRepository extends AdvancedFundRepository {
     expense: Expense,
     action: 'submit' | 'confirm' | 'reject' | 'delete' | 'withdraw' | 'reverse',
     reason?: string,
+    payment?: ExpensePayment,
   ): Promise<void>;
   setExpenseAdvancer(fund: Fund, expense: Expense, member: string | null): Promise<void>;
   createRequest(fund: Fund, input: NewContributionRequest): Promise<void>;
@@ -187,7 +199,7 @@ export function createApiFundRepository(): FundRepository {
         advanced_by_user_id: member,
       });
     },
-    async expenseAction(fund, expense, action, reason) {
+    async expenseAction(fund, expense, action, reason, payment) {
       const versions = {
         expected_finance_version: fund.finance_version,
         expected_version: expense.version,
@@ -197,8 +209,8 @@ export function createApiFundRepository(): FundRepository {
       else if (action === 'confirm')
         await command('POST', `${path}/confirm`, {
           ...versions,
-          paid_at: expense.paid_at ?? new Date().toISOString(),
-          payment_method: expense.payment_method ?? 'FUND',
+          paid_at: payment?.paidAt ?? expense.paid_at ?? new Date().toISOString(),
+          payment_method: payment?.method ?? expense.payment_method ?? 'FUND',
         });
       else if (action === 'reject' || action === 'reverse')
         await command('POST', `${path}/${action}`, { ...versions, reason });
@@ -223,7 +235,11 @@ export function createApiFundRepository(): FundRepository {
         expected_version: contribution.version,
       };
       const path = `/contributions/${enc(contribution.id)}`;
-      if (input.action === 'report') await command('POST', `${path}/report-transfer`, versions);
+      if (input.action === 'report')
+        await command('POST', `${path}/report-transfer`, {
+          ...versions,
+          ...(input.evidenceObjectKey ? { evidence_object_key: input.evidenceObjectKey } : {}),
+        });
       else if (input.action === 'confirm') {
         const required = contribution.previous_holder_confirmation_required === true;
         if (required && !input.previousHolderTransferConfirmed)
