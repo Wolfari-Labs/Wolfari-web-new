@@ -1,5 +1,5 @@
-import { receivingState, type ReceivingState, type Viewer } from './advanced-model';
-import type { Closure, Handover } from './advanced-repository';
+import { receivingState, refundActions, type ReceivingState, type Viewer } from './advanced-model';
+import type { Closure, Handover, Refund } from './advanced-repository';
 import type { Contribution, ContributionRequest, Destination, Fund } from './fund-repository';
 import { activeHandover, handoverDuty, handoverStory, type HandoverTurn } from './handover-model';
 
@@ -12,6 +12,7 @@ export type Task =
       afterHandover: boolean;
     }
   | { kind: 'newCodes' | 'review'; tab: 'contributions'; count: number }
+  | { kind: 'takeBack' | 'answerReversal'; tab: 'refunds'; refund: Refund }
   | { kind: 'closure'; tab: 'manage' };
 
 /** What the group is waiting for somebody else to do. */
@@ -36,6 +37,7 @@ export function fundTodo({
   handovers,
   destinations,
   requests,
+  refunds,
   closures,
 }: {
   fund: Fund;
@@ -43,6 +45,7 @@ export function fundTodo({
   handovers?: Handover[];
   destinations?: Destination[];
   requests?: ContributionRequest[];
+  refunds?: Refund[];
   closures?: Closure[];
 }): { tasks: Task[]; waiting: Waiting | null } {
   const tasks: Task[] = [];
@@ -98,5 +101,10 @@ export function fundTodo({
         ).length
     : 0;
   if (reported > 0) tasks.push({ kind: 'review', tab: 'contributions', count: reported });
+  for (const refund of refunds ?? []) {
+    const { takeBack, consentReversal } = refundActions(refund, viewer);
+    if (takeBack) tasks.push({ kind: 'takeBack', tab: 'refunds', refund });
+    if (consentReversal) tasks.push({ kind: 'answerReversal', tab: 'refunds', refund });
+  }
   return { tasks, waiting: waiting[0] ?? null };
 }

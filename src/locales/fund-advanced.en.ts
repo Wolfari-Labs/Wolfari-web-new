@@ -159,6 +159,16 @@ export const fundAdvancedEn: Widen<typeof fundAdvancedVi> = {
       body: '{{total}} reported transfer(s) are waiting for you to check.',
       go: 'See reported transfers',
     },
+    takeBack: {
+      title: 'Get refund money back from the former holder',
+      body: '{{payer}} reported refunding {{amount}} to {{name}}, but the recipient did not get it.',
+      go: 'See the money to get back',
+    },
+    answerReversal: {
+      title: 'Answer the request to reverse a refund',
+      body: 'The holder asks to reverse your refund of {{amount}}. Reason: {{reason}}',
+      go: 'See the refund',
+    },
     closure: {
       title: 'Confirm the closing snapshot',
       body: 'Look at the final figures, then confirm so the fund can close.',
@@ -338,6 +348,9 @@ export const fundAdvancedEn: Widen<typeof fundAdvancedVi> = {
     verifier: 'Verifier: {{name}}',
     nonreceipt:
       'The recipient says the money hasn’t arrived. The trip owner can cancel this refund.',
+    takeBack:
+      'The recipient says the money hasn’t arrived. Once {{payer}} has given you back the full {{amount}}, press “Got the money back”.',
+    waitTakeBack: 'Waiting for {{holder}} to get {{amount}} back from {{payer}}.',
     reversalRequested: 'The holder asked to reverse this refund: {{reason}}',
     reversalConsented: 'The recipient agreed to reverse it: {{reason}}',
     actions: {
@@ -373,6 +386,14 @@ export const fundAdvancedEn: Widen<typeof fundAdvancedVi> = {
         body: 'The held amount goes back to the fund. This doesn’t undo money already sent outside the app.',
         done: 'Refund cancelled.',
       },
+      takeBack: {
+        label: 'Got the money back',
+        title: 'Confirm you got the money back',
+        body: '{{payer}} reported refunding {{amount}} to {{name}}, but {{name}} did not get it. Confirm only once {{payer}} has given you the full amount back. The refund is cancelled and the money stays in the fund.',
+        verified: 'I received this money in full from {{payer}}.',
+        verifyAgain: 'This refund just changed, so check it and tick the box again.',
+        done: 'Refund cancelled; the money stays in the fund.',
+      },
       requestReversal: {
         label: 'Ask to reverse',
         title: 'Ask to reverse this refund',
@@ -384,6 +405,12 @@ export const fundAdvancedEn: Widen<typeof fundAdvancedVi> = {
         title: 'Agree to reverse this refund',
         body: 'The holder will put {{amount}} back in the fund. Reason: {{reason}}',
         done: 'You agreed to the reversal.',
+      },
+      cancelReversal: {
+        refuse: 'Refuse the reversal',
+        withdraw: 'Withdraw the request',
+        body: 'The refund stays as received. The fund balance does not change.',
+        done: 'Reversal request dropped; the refund stands.',
       },
       reverse: {
         label: 'Reverse refund',
@@ -537,7 +564,12 @@ export const fundAdvancedEn: Widen<typeof fundAdvancedVi> = {
       confirmAccount: 'Confirm the receiving account to start collecting.',
       pickDefault:
         'There is no default account. Make a confirmed account the default to create a collection round.',
-      open: 'Open receiving accounts',
+      go: {
+        addOwnAccount: 'Add your account',
+        addHolderAccount: 'Add the holder’s account',
+        confirmAccount: 'See the account to confirm',
+        pickDefault: 'Choose the default account',
+      },
     },
   },
   handover: {
@@ -549,7 +581,7 @@ export const fundAdvancedEn: Widen<typeof fundAdvancedVi> = {
     cancelReason: 'Reason: {{reason}}',
     cash: 'Money to hand over',
     whyRefunds:
-      'Less {{amount}} the holder reported refunding to members who have not confirmed it yet.',
+      'Less {{amount}} the holder or a former holder reported refunding to members who have not confirmed receiving it.',
     whyTransfers:
       'Not including {{amount}} members reported sending. Settle that separately with “Received” after the hand-over.',
     title: 'Holder hand-over',

@@ -106,6 +106,8 @@ export function mockHistory(store: MockStore): FundAuditEntry[] {
   }
   for (const { handoverId, actor, reason, at } of store.disputes)
     add('DISPUTE_HOLDER_HANDOVER', at, actor, 'HolderHandover', handoverId, null, reason);
+  for (const { refundId, actor, reason, at } of store.droppedReversals)
+    add('CANCEL_REFUND_REVERSAL', at, actor, 'Refund', refundId, null, reason);
   for (const note of store.notes)
     add(
       'CREATE_FINANCIAL_NOTE',

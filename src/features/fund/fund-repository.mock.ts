@@ -106,6 +106,7 @@ function newFund(tripId: string, holder: string, budget: string | null): Store {
     receipts: new Map(),
     issued: new Map(),
     disputes: [],
+    droppedReversals: [],
     payers: new Map(),
   };
 }
@@ -444,6 +445,7 @@ function seedMemberDesk(store: Store) {
       finance_version: 1,
     },
   ];
+  for (const refund of store.refunds) store.payers.set(refund.id, linh);
   const reserved = 300000n;
   store.fund = {
     ...store.fund,

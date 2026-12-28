@@ -72,6 +72,7 @@ export const fundHistoryVi = {
     CANCEL_REFUND: 'Huỷ khoản hoàn tiền',
     REQUEST_REFUND_REVERSAL: 'Đề nghị đảo khoản hoàn tiền',
     CONSENT_REFUND_REVERSAL: 'Đồng ý đảo khoản hoàn tiền',
+    CANCEL_REFUND_REVERSAL: 'Huỷ yêu cầu đảo khoản hoàn',
     REVERSE_REFUND: 'Đảo khoản hoàn tiền',
     CREATE_CLOSURE: 'Bắt đầu chốt quỹ',
     CONFIRM_CLOSURE: 'Xác nhận bản tổng kết quỹ',

@@ -173,7 +173,7 @@ function ContributionRow({
   ].filter(Boolean);
 
   return (
-    <li ref={row} className={styles.row}>
+    <li ref={row} className={styles.row} data-part={canConfirm ? 'review' : undefined}>
       <span className={styles.glow} data-glow={id} aria-hidden="true" />
       <Face userId={contribution.member_user_id} people={people} data-face={id}>
         {status === 'CONFIRMED' && (

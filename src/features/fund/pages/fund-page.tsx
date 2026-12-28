@@ -65,7 +65,7 @@ import {
   useRequests,
   type Loadable,
 } from '../queries';
-import { fundTodo, needNewCode } from '../todo-model';
+import { fundTodo, needNewCode, type Task } from '../todo-model';
 
 type Tab = 'expenses' | 'contributions' | 'refunds' | 'ledger' | 'history' | 'reconcile' | 'manage';
 /** The three everyone comes for stay in sight; the rest wait in the menu beside them. */
@@ -198,6 +198,7 @@ function FundContent({ motion }: { motion: FundMotion }) {
   const counted = useHeld('spending', expenses.data);
   const adding = useRef<ExpenseDialogHandle>(null);
   const [look, setLook] = useState<Look | null>(null);
+  const [addingAccount, setAddingAccount] = useState(false);
 
   const isOwner = fund.data?.viewer?.is_owner ?? trip.data?.current_membership.role === 'OWNER';
   const me = profile?.id ?? trip.data?.current_membership.user_id ?? null;
@@ -368,7 +369,37 @@ function FundContent({ motion }: { motion: FundMotion }) {
     });
   };
   const openCondition = (target: ClosureTarget) =>
-    target === 'reconcile' && !isOwner && !isHolder ? undefined : () => openTab(target);
+    target === 'reconcile' && !isOwner && !isHolder
+      ? undefined
+      : () =>
+          openTab(target, () => {
+            // The checklist is on this very tab: only moving there would do nothing.
+            if (target === 'manage') motion.reveal('[data-part="handover"]');
+          });
+  /** Takes the reader to the thing itself, also when its tab is the one already open. */
+  const goTo = (task: Task) =>
+    openTab(task.tab, () => {
+      switch (task.kind) {
+        case 'addOwnAccount':
+        case 'addHolderAccount':
+          motion.reveal('[data-part="accounts"]', false);
+          return setAddingAccount(true);
+        case 'confirmAccount':
+        case 'pickDefault':
+          return motion.reveal('[data-part="account-todo"]');
+        case 'newCodes':
+          return motion.reveal('[data-part="codes"]');
+        case 'review':
+          return motion.reveal('[data-part="review"]');
+        case 'takeBack':
+        case 'answerReversal':
+          return motion.reveal(`[data-row="${task.refund.id}"]`);
+        case 'closure':
+          return motion.reveal('[data-part="closure"]');
+        default:
+          return motion.reveal('[data-part="handover"]');
+      }
+    });
 
   const holderCard = (
     <HolderSummary
@@ -387,6 +418,7 @@ function FundContent({ motion }: { motion: FundMotion }) {
     handovers: handovers.data,
     destinations: destinations.data,
     requests: requests.data,
+    refunds: refunds.data,
     closures: closures.data,
   });
 
@@ -446,7 +478,7 @@ function FundContent({ motion }: { motion: FundMotion }) {
             people={people}
             holderId={current.holder_user_id}
             ownerId={ownerId}
-            onGo={(task) => openTab(task.tab)}
+            onGo={goTo}
           />
 
           <FundCards
@@ -602,11 +634,13 @@ function FundContent({ motion }: { motion: FundMotion }) {
                           </WhyNot>
                         </div>
                       )}
-                      <BulkReissue
-                        tripId={tripId}
-                        candidates={open ? needNewCode(allRequests) : []}
-                        people={people}
-                      />
+                      <div data-part="codes" className="rounded-full empty:hidden">
+                        <BulkReissue
+                          tripId={tripId}
+                          candidates={open ? needNewCode(allRequests) : []}
+                          people={people}
+                        />
+                      </div>
                     </div>
                   )}
                   {part(requests) ?? (
@@ -649,6 +683,8 @@ function FundContent({ motion }: { motion: FundMotion }) {
                       destinations={destinations.data ?? []}
                       query={destinations}
                       viewer={viewer}
+                      adding={addingAccount}
+                      onAdding={setAddingAccount}
                     />
                   )}
                   <HandoverPanel

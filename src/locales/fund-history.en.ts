@@ -74,6 +74,7 @@ export const fundHistoryEn: typeof fundHistoryVi = {
     CANCEL_REFUND: 'Cancelled a refund',
     REQUEST_REFUND_REVERSAL: 'Asked to reverse a refund',
     CONSENT_REFUND_REVERSAL: 'Agreed to reverse a refund',
+    CANCEL_REFUND_REVERSAL: 'Dropped a refund reversal request',
     REVERSE_REFUND: 'Reversed a refund',
     CREATE_CLOSURE: 'Started closing the fund',
     CONFIRM_CLOSURE: 'Confirmed the closing summary',

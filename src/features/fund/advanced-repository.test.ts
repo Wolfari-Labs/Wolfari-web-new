@@ -127,6 +127,53 @@ describe('Gateway Finance commands', () => {
         .confirmReceived,
     ).toBe(false);
   });
+  it('offers the newer refund actions only when the server lists them', () => {
+    const viewer = { me: 'me', isHolder: true, isOwner: true, holderId: 'me', memberCount: 3 };
+    const kept = {
+      status: 'HOLDER_REPORTED',
+      member_user_id: 'other',
+      nonreceipt_confirmed_at: '2026-11-30T00:00:00.000Z',
+      previous_holder_confirmation_required: true,
+      available_actions: ['CANCEL'],
+    } as Refund;
+    expect(refundActions(kept, viewer)).toMatchObject({ takeBack: true, cancel: false });
+    expect(
+      refundActions({ ...kept, previous_holder_confirmation_required: false }, viewer),
+    ).toMatchObject({ takeBack: false, cancel: true });
+    const asked = {
+      status: 'CONFIRMED',
+      member_user_id: 'me',
+      reversal_requested_at: '2026-11-30T00:00:00.000Z',
+    } as Refund;
+    expect(
+      refundActions({ ...asked, available_actions: ['CANCEL_REVERSAL'] }, viewer).cancelReversal,
+    ).toBe(true);
+    for (const old of [{ ...kept, available_actions: undefined }, asked])
+      expect(refundActions(old, viewer)).toMatchObject({ takeBack: false, cancelReversal: false });
+  });
+  it('sends the former-holder attestation with that one cancel, and drops a reversal', async () => {
+    fetchMock.mockImplementation(async () => json(200, {}));
+    const repository = createApiFundRepository();
+    const refund = { id: 'r-1', version: 4 } as Refund;
+    const reason = ' Đã nhận lại ';
+    await repository.refundAction(
+      fund,
+      { ...refund, previous_holder_confirmation_required: true },
+      'cancel',
+      { reason, previousHolderTransferConfirmed: true },
+    );
+    await repository.refundAction(fund, refund, 'cancel', {
+      reason,
+      previousHolderTransferConfirmed: true,
+    });
+    await repository.refundAction(fund, refund, 'cancel-reversal', { reason });
+    const body = { expected_finance_version: 7, expected_version: 4, reason: 'Đã nhận lại' };
+    expect(sent(0).url).toBe('/api/v1/refunds/r-1/cancel');
+    expect(sent(0).body).toEqual({ ...body, previous_holder_transfer_confirmed: true });
+    expect(sent(1).body).toEqual(body);
+    expect(sent(2).url).toBe('/api/v1/refunds/r-1/cancel-reversal');
+    expect(sent(2).body).toEqual(body);
+  });
   it('starts a payOS payment and takes the 202 attempt as the result', async () => {
     fetchMock.mockResolvedValueOnce(json(202, attempt));
     const returnUrl = `http://localhost:3000${PAYOS_RETURN_PATH}abc`;

@@ -124,6 +124,30 @@ describe('crew page', () => {
     await user.click(confirm);
     expect(remove).not.toHaveBeenCalled();
   });
+  it('says what a former holder still has to settle, and copes with a reason it does not know', async () => {
+    const trips = createMockTripsRepository();
+    const crew = createMockCrewRepository(trips);
+    const preview = crew.previewDeparture;
+    vi.spyOn(crew, 'previewDeparture').mockImplementation(async (id, memberId) => ({
+      ...(await preview(id, memberId)),
+      can_leave: false,
+      blockers: [
+        { kind: 'UNSETTLED_HOLDER_MONEY', count: 2 },
+        { kind: 'SOMETHING_NEWER' as 'UNSETTLED_HOLDER_MONEY', count: 1 },
+      ],
+    }));
+    const user = renderAt(`/app/trips/${tripId}/crew`, trips, crew);
+    await user.click(await screen.findByRole('button', { name: 'Tuỳ chọn cho Bảo An' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Mời Bảo An ra khỏi chuyến' }));
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Mời Bảo An ra khỏi chuyến?' }),
+    );
+    expect(
+      await dialog.findByText('Còn khoản tiền thủ quỹ cũ phải bàn giao hoặc đối chiếu xong. (2)'),
+    ).toBeVisible();
+    expect(dialog.getByText('Còn việc cần xử lý xong trước khi rời chuyến.')).toBeVisible();
+    expect(dialog.getByRole('button', { name: 'Mời ra khỏi chuyến' })).toBeDisabled();
+  });
   it('explains what each role may do, folded, and marks the roles you hold', async () => {
     const user = renderAt(`/app/trips/${tripId}/crew`);
     const guide = within(await screen.findByRole('region', { name: 'Ai làm được gì' }));
