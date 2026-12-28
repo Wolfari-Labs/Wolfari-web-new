@@ -8,6 +8,7 @@ import { Skeleton } from '@/components/ui/card';
 import { EmptyState, ErrorState } from '@/components/ui/states';
 import { useSession } from '@/features/auth/session';
 import { beginGoogleOAuth, googleOAuthEnabled } from '@/features/auth/google-oauth';
+import { usePageRestored } from '@/features/auth/use-page-restored';
 import { toast } from '@/components/ui/toaster';
 import { CreateTripDialog } from '@/features/trips/components/create-trip-dialog';
 import { TripRow } from '@/features/trips/components/trip-card';
@@ -48,6 +49,7 @@ export function ProfilePage() {
   const { t } = useTranslation();
   const { profile } = useSession();
   const [linking, setLinking] = useState(false);
+  usePageRestored(() => setLinking(false));
   const list = useTripList();
   const { data: totals } = useTripStats();
   const unread = useUnreadCount();

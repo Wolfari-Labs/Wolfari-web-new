@@ -34,6 +34,11 @@ export function authPath(mode: AuthMode, next?: string | null) {
   return `/${authSearch(mode, next)}`;
 }
 
+/** A trip opens only for its members: an account that may not be one starts at the trips page. */
+export function withoutTrip(next: string): string {
+  return /^\/app\/trips(?=[/?#]|$)/.test(next) ? '/app' : next;
+}
+
 /** Link target that opens the dialog over the public page the visitor is already on. */
 export function useAuthLink() {
   const { pathname } = useLocation();
