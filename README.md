@@ -23,7 +23,7 @@ On the Đà Nẵng and Hội An trip, search for **Ngũ Hành Sơn** (the Marble
 - **Plan each day.** Switch from the route to the daily schedule. Check for overlapping activities before settling on a time.
 - **Travel together.** Invite people to the trip, review who is coming and follow contributions and expenses in the shared fund.
 - **Pack for the trip.** Keep personal items separate from shared supplies. The responsive web view below shows the same trip.
-- **Take a copy.** The [plan PDF](src/features/trips/components/plan-pdf-export.tsx) includes the itinerary, packing and outfits. Fund details stay out of the export.
+- **Take a copy.** The [plan PDF](src/features/trips/plan-pdf.ts) includes the itinerary, packing and outfits. Fund details stay out of the export.
 
 <p align="center">
   <a href="docs/readme/assets/packing-mobile.png"><img src="docs/readme/assets/packing-mobile.png" width="282" alt="Responsive web view of the demo packing checklist for Đà Nẵng and Hội An"></a>
